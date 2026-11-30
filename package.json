@@ -1,0 +1,11 @@
+{
+  "name": "yeni-duzen-frp",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "İşgalin 20. Yılı — Çok oyunculu GitHub Pages FRP masası + sıfır API key Antigravity GM köprüsü",
+  "scripts": {
+    "bridge": "node bridge/gm-bridge.mjs",
+    "wait-turn": "node bridge/wait-for-turn.mjs"
+  }
+}

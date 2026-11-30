@@ -1,0 +1,114 @@
+{
+  "campaignTitle": "YENİ DÜZEN: İŞGALİN 20. YILI",
+  "turnNumber": 0,
+  "phase": "lobby",
+  "sector": {
+    "name": "Sektör 04 — Eski Sanayi Çevre Yolu",
+    "region": "Kuzeybatı Megapolis Çeperi",
+    "threatLevel": 2,
+    "threatLabel": "GÖZETİM ALTINDA",
+    "timeOfDay": "Akşamüstü · Şiddetli Yağmur",
+    "ambientMood": "rain_dystopia"
+  },
+  "scene": {
+    "title": "Toplanma Noktası — Direniş Konvoyu Beklemede",
+    "subtitle": "İşgalin 20. Yılı · Sektör 04 Sınırı",
+    "mediaType": "image",
+    "mediaUrl": "assets/scene_opening_convoy.jpg",
+    "atmosphere": "rain",
+    "summary": "Tüm oyuncular karakterlerini oluşturup kilitlediğinde paslı nakliye minibüsü hareket edecek ve işgal altındaki sokaklardan yeraltı direniş HQ'suna yolculuk başlayacak."
+  },
+  "players": {},
+  "pendingRolls": [],
+  "feed": [
+    {
+      "id": "init_1",
+      "turn": 0,
+      "timestamp": "2046-11-30T19:40:00Z",
+      "type": "broadcast",
+      "speaker": "CHAIRMAN HENRIK SOLBERG (YAYIN)",
+      "portrait": "assets/npc_chairman_solberg.jpg",
+      "text": "\"Yirmi yıl önce harabeler içindeydik. Bugün düzenimiz, güvencemiz ve yıldızlara uzanan bir geleceğimiz var. Asayiş devriyelerine yardımcı olun; karanlıkta saklanan eski dünya kalıntılarına değil, yarının ışığına inanın.\""
+    },
+    {
+      "id": "init_2",
+      "turn": 0,
+      "timestamp": "2046-11-30T19:41:00Z",
+      "type": "system",
+      "speaker": "DİRENİŞ TERMİNALİ",
+      "text": "Şifreli kanal açıldı. Karakterinizi oluşturup kilitleyin; tüm ekip hazır olduğunda Sektör 04'ten HQ'ya intikal başlayacak."
+    }
+  ],
+  "map": {
+    "title": "Sektör 04 — Transit Güzergâhı",
+    "nodes": [
+      {
+        "id": "depot",
+        "label": "Terk Edilmiş Hangar",
+        "x": 14,
+        "y": 74,
+        "status": "visited",
+        "type": "safe",
+        "desc": "Direniş sürücüsüyle buluşup kamyonete bindiğiniz eski sanayi deposu."
+      },
+      {
+        "id": "avenue",
+        "label": "3. Bulvar Kontrol Noktası",
+        "x": 44,
+        "y": 54,
+        "status": "current",
+        "type": "danger",
+        "desc": "Asayiş barikatları, projektörlü dronlar ve yağmur altında biriken öfkeli kalabalık."
+      },
+      {
+        "id": "viaduct",
+        "label": "Kuzey Viyadüğü",
+        "x": 68,
+        "y": 38,
+        "status": "unknown",
+        "type": "unknown",
+        "desc": "Henüz keşfedilmedi."
+      },
+      {
+        "id": "hq_metro",
+        "label": "Eski Metro Deposu (HQ)",
+        "x": 86,
+        "y": 22,
+        "status": "rumor",
+        "type": "objective",
+        "desc": "Sektör 04 direniş hücresinin gizli yeraltı karargâhı."
+      }
+    ],
+    "edges": [
+      ["depot", "avenue"],
+      ["avenue", "viaduct"],
+      ["viaduct", "hq_metro"]
+    ]
+  },
+  "codex": {
+    "npcs": [
+      {
+        "id": "chairman_solberg",
+        "name": "Chairman Henrik Solberg",
+        "role": "Dünya Valisi (İmparatorluk Atamalı)",
+        "status": "Aktif · Merkez Kule",
+        "portrait": "assets/npc_chairman_solberg.jpg",
+        "notes": "64 yaşında. Eski dünyada siyasi skandallarla gözden düşmüş hırslı bir politikacıydı; işgali yeniden güce kavuşmak için fırsat bilip teslimiyet anlaşmasını imzaladı. Dev ekranlardan babacan konuşmalar yapıyor ama perde arkasında tamamen uzaylıların çıkarına hizmet ediyor."
+      }
+    ],
+    "intel": [
+      {
+        "id": "intel_world_20",
+        "title": "İşgalin 20. Yılı — Küresel Durum",
+        "category": "ARŞİV",
+        "body": "İmparatorluk Dünya'yı dev bir üretim vilayeti ve asker deposuna çevirdi. 18–22 yaş arası 'İşgal Çocukları' tamamen yeni düzenin propagandasıyla büyüdü. Direniş hücreleri eski dünya silahlarıyla (AK-47, M4, eski tabancalar) hayatta kalmaya çalışıyor; İmparatorluk birlikleri ise ileri zırh, tarama dronları ve enerji silahları kullanıyor."
+      },
+      {
+        "id": "intel_rules_quick",
+        "title": "Saha Kuralları (Özet)",
+        "category": "SİSTEM",
+        "body": "Zar: 1d20 + Stat (Kolay 10 · Orta 13 · Zor 16 · Ölümcül 19). Doğal 20 = Kritik Başarı, Doğal 1 = Kritik Hata (tutukluk/alarm/yara). Siper: Yarım (+2), Tam (+4). 0 HP = Can Çekişme (2 turda müdahale yoksa kalıcı ölüm). Cephane sınırlıdır; uzaylı zırhına karşı pusu ve zayıf nokta şarttır."
+      }
+    ]
+  }
+}

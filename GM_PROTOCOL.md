@@ -1,0 +1,85 @@
+# ANTIGRAVITY GM PROTOKOLÜ (UZUN KAMPANYA & SIFIR SPOILER)
+
+Yeni bir sohbette GM modunu devraldığında **sadece şu 4 dosyayı** oku:
+1. `campaign/public_state.json`
+2. `campaign/gm_secret/world_bible.md`
+3. `campaign/gm_secret/npcs.json`
+4. `campaign/gm_secret/story_ledger.md`
+
+## Canlı Oturum Döngüsü (Otonom, Sıfır API Key)
+1. Yerel köprünün çalıştığından emin ol (`node bridge/gm-bridge.mjs`, varsayılan port `3847`, `IsDaemon: true`).
+2. `node bridge/wait-for-turn.mjs` komutunu arka planda başlat (`WaitMsBeforeAsync: 500`, `NotificationTimeoutSeconds: 600`).
+3. Oyuncular aksiyonlarını kilitlediğinde veya istenen zarı attığında `wait-for-turn.mjs` gelen JSON paketini basıp çıkar ve seni otomatik uyandırır.
+4. Turu değerlendir; gerekiyorsa `image-generator` ile yeni sahne/NPC görseli üretip `campaign/media/` içine kopyala.
+5. Çıktıyı `campaign/outbox/reply_<turn>.json` olarak yaz (şema aşağıda). `gm-bridge.mjs` 200ms içinde otomatik işler, `public_state.json` ve `whispers.json`'ı günceller, `campaign/logs/` altına arşivler ve tüm oyunculara anında yayınlar.
+6. Her sahne/bölüm geçişinde `story_ledger.md` ve `npcs.json`'ı güncelle.
+7. Tekrar `node bridge/wait-for-turn.mjs` başlatıp sonraki turu bekle.
+
+## Outbox JSON Şeması (`campaign/outbox/reply_XXX.json`)
+```json
+{
+  "turnNumber": 1,
+  "phase": "playing",
+  "sectorPatch": {
+    "threatLevel": 3,
+    "threatLabel": "ARAMA EMRİ",
+    "ambientMood": "tension"
+  },
+  "scenePatch": {
+    "title": "3. Bulvar — Yağmur Altında Barikat",
+    "subtitle": "Sektör 04 · Asayiş Müdahalesi",
+    "mediaType": "image",
+    "mediaUrl": "/media/scene_barricade.png",
+    "atmosphere": "alert",
+    "summary": "Önde bir asayiş zırhlısı yolu kesti..."
+  },
+  "feedEntries": [
+    {
+      "type": "narration",
+      "speaker": "SAHNE",
+      "text": "Silecekler yağmura yetişemiyor..."
+    },
+    {
+      "type": "npc",
+      "speaker": "MAREK (SÜRÜCÜ)",
+      "text": "\"Eğilin lan! Dron taraması geçiyor!\""
+    }
+  ],
+  "playerPatches": {
+    "player_id_1": {
+      "hpDelta": -2,
+      "stressDelta": 1,
+      "cover": "half",
+      "statusEffectsAdd": ["Kanama"],
+      "ammoDelta": { "itemId": "ak47", "delta": -3 },
+      "inventoryAdd": [{ "id": "keycard_01", "name": "Kırık Asayiş Kartı", "type": "intel", "desc": "Kanlı bir giriş kartı." }]
+    }
+  },
+  "pendingRolls": [
+    {
+      "id": "roll_t1_1",
+      "playerId": "player_id_1",
+      "stat": "agi",
+      "statLabel": "ÇEVİKLİK",
+      "dc": 14,
+      "reason": "Dron projektöründen sıyrılıp karanlık geçide kaymak"
+    }
+  ],
+  "whispers": [
+    {
+      "playerId": "player_id_1",
+      "from": "GÖZLEM (SADECE SEN)",
+      "text": "Barikattaki genç asayiş memurunun kaskı aralık — eski mahallendeki fırıncının oğlu gibi duruyor."
+    }
+  ],
+  "mapPatch": {
+    "nodeUpdates": [
+      { "id": "viaduct", "status": "current", "type": "danger", "desc": "Dumanlar yükselen yıkık üst geçit." }
+    ]
+  },
+  "codexAdd": {
+    "npcs": [],
+    "intel": []
+  }
+}
+```

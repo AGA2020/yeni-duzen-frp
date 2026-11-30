@@ -1,0 +1,555 @@
+import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+import crypto from 'node:crypto';
+import { fileURLToPath } from 'node:url';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const ROOT = path.resolve(__dirname, '..');
+
+const PORT = Number(process.env.PORT || 3847);
+const DOCS_DIR = path.join(ROOT, 'docs');
+const CAMPAIGN_DIR = path.join(ROOT, 'campaign');
+const MEDIA_DIR = path.join(CAMPAIGN_DIR, 'media');
+const INBOX_DIR = path.join(CAMPAIGN_DIR, 'inbox');
+const OUTBOX_DIR = path.join(CAMPAIGN_DIR, 'outbox');
+const LOGS_DIR = path.join(CAMPAIGN_DIR, 'logs');
+const PROCESSED_DIR = path.join(LOGS_DIR, 'processed');
+const PUBLIC_STATE_PATH = path.join(CAMPAIGN_DIR, 'public_state.json');
+const WHISPERS_PATH = path.join(CAMPAIGN_DIR, 'whispers.json');
+const SESSION_LOG_PATH = path.join(LOGS_DIR, 'session_01.jsonl');
+
+for (const dir of [DOCS_DIR, MEDIA_DIR, INBOX_DIR, OUTBOX_DIR, LOGS_DIR, PROCESSED_DIR]) {
+  fs.mkdirSync(dir, { recursive: true });
+}
+
+const MIME_TYPES = {
+  '.html': 'text/html; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.js': 'application/javascript; charset=utf-8',
+  '.mjs': 'application/javascript; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.webp': 'image/webp',
+  '.gif': 'image/gif',
+  '.svg': 'image/svg+xml',
+  '.mp4': 'video/mp4',
+  '.webm': 'video/webm',
+  '.mp3': 'audio/mpeg',
+  '.ogg': 'audio/ogg',
+  '.wav': 'audio/wav'
+};
+
+const sseClients = new Set();
+
+function readJsonSafe(filePath, fallback) {
+  try {
+    if (!fs.existsSync(filePath)) return fallback;
+    return JSON.parse(fs.readFileSync(filePath, 'utf8'));
+  } catch (err) {
+    console.error(`[bridge] Failed reading ${filePath}:`, err.message);
+    return fallback;
+  }
+}
+
+function writeJsonAtomic(filePath, data) {
+  const tmp = `${filePath}.tmp.${process.pid}.${Date.now()}`;
+  fs.writeFileSync(tmp, JSON.stringify(data, null, 2), 'utf8');
+  fs.renameSync(tmp, filePath);
+}
+
+function appendLog(entry) {
+  const line = JSON.stringify({ loggedAt: new Date().toISOString(), ...entry }) + '\n';
+  fs.appendFileSync(SESSION_LOG_PATH, line, 'utf8');
+}
+
+function broadcastSSE(eventName, payload) {
+  const chunk = `event: ${eventName}\ndata: ${JSON.stringify(payload)}\n\n`;
+  for (const res of sseClients) {
+    try {
+      res.write(chunk);
+    } catch {
+      sseClients.delete(res);
+    }
+  }
+}
+
+function parseBody(req) {
+  return new Promise((resolve, reject) => {
+    let raw = '';
+    req.on('data', (chunk) => {
+      raw += chunk;
+      if (raw.length > 5 * 1024 * 1024) {
+        reject(new Error('Payload too large'));
+        req.destroy();
+      }
+    });
+    req.on('end', () => {
+      if (!raw.trim()) return resolve({});
+      try {
+        resolve(JSON.parse(raw));
+      } catch (err) {
+        reject(err);
+      }
+    });
+    req.on('error', reject);
+  });
+}
+
+function sendJson(res, status, data) {
+  res.writeHead(status, {
+    'Content-Type': 'application/json; charset=utf-8',
+    'Cache-Control': 'no-store',
+    'Access-Control-Allow-Origin': '*',
+    'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+    'Access-Control-Allow-Headers': 'Content-Type',
+    'Access-Control-Allow-Private-Network': 'true'
+  });
+  res.end(JSON.stringify(data));
+}
+
+function serveStaticFile(res, baseDir, relPath) {
+  const safePath = path.normalize(relPath).replace(/^(\.\.(\/|\\|$))+/, '');
+  const fullPath = path.resolve(baseDir, safePath);
+  if (!fullPath.startsWith(baseDir)) {
+    res.writeHead(403);
+    res.end('Forbidden');
+    return;
+  }
+  if (!fs.existsSync(fullPath) || fs.statSync(fullPath).isDirectory()) {
+    res.writeHead(404);
+    res.end('Not Found');
+    return;
+  }
+  const ext = path.extname(fullPath).toLowerCase();
+  const mime = MIME_TYPES[ext] || 'application/octet-stream';
+  const stat = fs.statSync(fullPath);
+  res.writeHead(200, {
+    'Content-Type': mime,
+    'Content-Length': stat.size,
+    'Cache-Control': ext === '.html' || ext === '.js' || ext === '.css' ? 'no-cache' : 'public, max-age=3600',
+    'Access-Control-Allow-Origin': '*'
+  });
+  fs.createReadStream(fullPath).pipe(res);
+}
+
+function applyOutboxReply(reply, fileName) {
+  const state = readJsonSafe(PUBLIC_STATE_PATH, {});
+  const whispersMap = readJsonSafe(WHISPERS_PATH, {});
+  const now = new Date().toISOString();
+
+  if (typeof reply.turnNumber === 'number') {
+    state.turnNumber = reply.turnNumber;
+  } else {
+    state.turnNumber = (state.turnNumber || 0) + 1;
+  }
+
+  if (reply.sectorPatch && typeof reply.sectorPatch === 'object') {
+    state.sector = { ...(state.sector || {}), ...reply.sectorPatch };
+  }
+
+  if (reply.scenePatch && typeof reply.scenePatch === 'object') {
+    state.scene = { ...(state.scene || {}), ...reply.scenePatch };
+  }
+
+  if (!Array.isArray(state.feed)) state.feed = [];
+  if (Array.isArray(reply.feedEntries)) {
+    for (const item of reply.feedEntries) {
+      state.feed.push({
+        id: item.id || `gm_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`,
+        turn: state.turnNumber,
+        timestamp: item.timestamp || now,
+        type: item.type || 'narration',
+        speaker: item.speaker || 'GM',
+        portrait: item.portrait || null,
+        text: item.text || ''
+      });
+    }
+    if (state.feed.length > 90) {
+      state.feed = state.feed.slice(-90);
+    }
+  }
+
+  // Reset ready flags on all players for next turn unless explicitly kept
+  if (state.players && typeof state.players === 'object') {
+    for (const pid of Object.keys(state.players)) {
+      if (reply.keepReady !== true) {
+        state.players[pid].ready = false;
+        state.players[pid].draftAction = '';
+      }
+    }
+  }
+
+  if (reply.playerPatches && typeof reply.playerPatches === 'object' && state.players) {
+    for (const [pid, patch] of Object.entries(reply.playerPatches)) {
+      const p = state.players[pid];
+      if (!p || !patch) continue;
+
+      if (typeof patch.hpDelta === 'number') {
+        const maxHp = p.maxHp || 12;
+        p.hp = Math.max(0, Math.min(maxHp, (p.hp ?? maxHp) + patch.hpDelta));
+      }
+      if (typeof patch.hp === 'number') {
+        p.hp = Math.max(0, Math.min(p.maxHp || 12, patch.hp));
+      }
+      if (typeof patch.stressDelta === 'number') {
+        p.stress = Math.max(0, Math.min(10, (p.stress ?? 0) + patch.stressDelta));
+      }
+      if (typeof patch.stress === 'number') {
+        p.stress = Math.max(0, Math.min(10, patch.stress));
+      }
+      if (patch.cover) {
+        p.cover = patch.cover;
+      }
+      if (typeof patch.alive === 'boolean') {
+        p.alive = patch.alive;
+      }
+      if (typeof patch.dyingTurns === 'number') {
+        p.dyingTurns = patch.dyingTurns;
+      }
+      if (!Array.isArray(p.statusEffects)) p.statusEffects = [];
+      if (Array.isArray(patch.statusEffectsAdd)) {
+        for (const eff of patch.statusEffectsAdd) {
+          if (!p.statusEffects.includes(eff)) p.statusEffects.push(eff);
+        }
+      }
+      if (Array.isArray(patch.statusEffectsRemove)) {
+        p.statusEffects = p.statusEffects.filter((e) => !patch.statusEffectsRemove.includes(e));
+      }
+      if (!Array.isArray(p.inventory)) p.inventory = [];
+      if (patch.ammoDelta && patch.ammoDelta.itemId) {
+        const item = p.inventory.find((i) => i.id === patch.ammoDelta.itemId);
+        if (item && typeof item.ammo === 'number') {
+          item.ammo = Math.max(0, item.ammo + (patch.ammoDelta.delta || 0));
+        }
+      }
+      if (Array.isArray(patch.inventoryAdd)) {
+        for (const newItem of patch.inventoryAdd) {
+          p.inventory.push({
+            id: newItem.id || `item_${crypto.randomBytes(3).toString('hex')}`,
+            ...newItem
+          });
+        }
+      }
+      if (Array.isArray(patch.inventoryRemove)) {
+        p.inventory = p.inventory.filter((i) => !patch.inventoryRemove.includes(i.id));
+      }
+    }
+  }
+
+  // Pending rolls
+  if (Array.isArray(reply.pendingRolls)) {
+    state.pendingRolls = reply.pendingRolls.map((r) => {
+      const target = state.players?.[r.playerId];
+      return {
+        id: r.id || `roll_${Date.now()}_${crypto.randomBytes(2).toString('hex')}`,
+        playerId: r.playerId,
+        playerName: r.playerName || target?.name || r.playerId,
+        stat: r.stat || 'aim',
+        statLabel: r.statLabel || String(r.stat || 'STAT').toUpperCase(),
+        dc: Number(r.dc || 13),
+        reason: r.reason || 'Kritik kontrol',
+        resolved: false,
+        result: null
+      };
+    });
+  } else if (reply.clearPendingRolls !== false) {
+    state.pendingRolls = [];
+  }
+
+  // Determine next phase
+  if (reply.phase) {
+    state.phase = reply.phase;
+  } else {
+    state.phase = state.pendingRolls.length > 0 ? 'awaiting_roll' : 'playing';
+  }
+
+  // Map patch
+  if (reply.mapPatch && state.map) {
+    if (reply.mapPatch.title) state.map.title = reply.mapPatch.title;
+    if (Array.isArray(reply.mapPatch.nodes)) {
+      state.map.nodes = reply.mapPatch.nodes;
+    }
+    if (Array.isArray(reply.mapPatch.edges)) {
+      state.map.edges = reply.mapPatch.edges;
+    }
+    if (Array.isArray(reply.mapPatch.nodeUpdates)) {
+      for (const upd of reply.mapPatch.nodeUpdates) {
+        const existing = state.map.nodes.find((n) => n.id === upd.id);
+        if (existing) {
+          Object.assign(existing, upd);
+        } else {
+          state.map.nodes.push(upd);
+        }
+      }
+    }
+  }
+
+  // Codex additions
+  if (reply.codexAdd) {
+    if (!state.codex) state.codex = { npcs: [], intel: [] };
+    if (Array.isArray(reply.codexAdd.npcs)) {
+      for (const npc of reply.codexAdd.npcs) {
+        const idx = state.codex.npcs.findIndex((n) => n.id === npc.id);
+        if (idx >= 0) state.codex.npcs[idx] = { ...state.codex.npcs[idx], ...npc };
+        else state.codex.npcs.push(npc);
+      }
+    }
+    if (Array.isArray(reply.codexAdd.intel)) {
+      for (const entry of reply.codexAdd.intel) {
+        const idx = state.codex.intel.findIndex((i) => i.id === entry.id);
+        if (idx >= 0) state.codex.intel[idx] = { ...state.codex.intel[idx], ...entry };
+        else state.codex.intel.push(entry);
+      }
+    }
+  }
+
+  // Private whispers (strictly keyed per playerId)
+  const dispatchedWhispers = [];
+  if (Array.isArray(reply.whispers)) {
+    for (const w of reply.whispers) {
+      if (!w.playerId || !w.text) continue;
+      if (!Array.isArray(whispersMap[w.playerId])) whispersMap[w.playerId] = [];
+      const whisperObj = {
+        id: w.id || `wh_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`,
+        turn: state.turnNumber,
+        timestamp: now,
+        from: w.from || 'GİZLİ KANAL',
+        text: w.text
+      };
+      whispersMap[w.playerId].push(whisperObj);
+      dispatchedWhispers.push({ playerId: w.playerId, whisper: whisperObj });
+    }
+  }
+
+  writeJsonAtomic(PUBLIC_STATE_PATH, state);
+  writeJsonAtomic(WHISPERS_PATH, whispersMap);
+  appendLog({ kind: 'gm_reply', fileName, turnNumber: state.turnNumber, reply });
+
+  // Archive any currently waiting inbox files since GM has replied
+  for (const inFile of fs.readdirSync(INBOX_DIR).filter((f) => f.endsWith('.json'))) {
+    try {
+      fs.renameSync(path.join(INBOX_DIR, inFile), path.join(PROCESSED_DIR, inFile));
+    } catch { /* ignore */ }
+  }
+
+  broadcastSSE('state_update', { state, whispersByPlayer: whispersMap, dispatchedWhispers });
+  console.log(`[bridge] Applied GM reply (${fileName}) -> Turn #${state.turnNumber} (${state.phase})`);
+}
+
+function pollOutbox() {
+  try {
+    const files = fs.readdirSync(OUTBOX_DIR).filter((f) => f.endsWith('.json')).sort();
+    for (const file of files) {
+      const fullPath = path.join(OUTBOX_DIR, file);
+      let raw;
+      try {
+        raw = fs.readFileSync(fullPath, 'utf8');
+      } catch {
+        continue;
+      }
+      if (!raw.trim()) continue;
+      let parsed;
+      try {
+        parsed = JSON.parse(raw);
+      } catch {
+        // File may still be flushing; retry next tick
+        continue;
+      }
+      try {
+        applyOutboxReply(parsed, file);
+        fs.renameSync(fullPath, path.join(PROCESSED_DIR, `${Date.now()}_${file}`));
+      } catch (err) {
+        console.error(`[bridge] Error applying outbox ${file}:`, err);
+      }
+    }
+  } catch (err) {
+    console.error('[bridge] Outbox poll error:', err.message);
+  }
+}
+
+setInterval(pollOutbox, 250);
+setInterval(() => broadcastSSE('ping', { ts: Date.now() }), 20000);
+
+const server = http.createServer(async (req, res) => {
+  const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
+  const pathname = decodeURIComponent(url.pathname);
+
+  if (req.method === 'OPTIONS') {
+    res.writeHead(204, {
+      'Access-Control-Allow-Origin': '*',
+      'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+      'Access-Control-Allow-Headers': 'Content-Type',
+      'Access-Control-Allow-Private-Network': 'true'
+    });
+    res.end();
+    return;
+  }
+
+  // Health
+  if (req.method === 'GET' && pathname === '/api/health') {
+    const state = readJsonSafe(PUBLIC_STATE_PATH, {});
+    return sendJson(res, 200, {
+      ok: true,
+      mode: 'gm-bridge',
+      campaignTitle: state.campaignTitle || 'YENİ DÜZEN',
+      turnNumber: state.turnNumber || 0,
+      phase: state.phase || 'lobby'
+    });
+  }
+
+  // Get state (+ relay whispers for Host peer routing)
+  if (req.method === 'GET' && pathname === '/api/state') {
+    const state = readJsonSafe(PUBLIC_STATE_PATH, {});
+    const includeWhispers = url.searchParams.get('relay') === '1';
+    const whispersByPlayer = includeWhispers ? readJsonSafe(WHISPERS_PATH, {}) : undefined;
+    return sendJson(res, 200, { state, whispersByPlayer });
+  }
+
+  // SSE stream for Host Relay
+  if (req.method === 'GET' && pathname === '/api/events') {
+    res.writeHead(200, {
+      'Content-Type': 'text/event-stream; charset=utf-8',
+      'Cache-Control': 'no-cache',
+      'Connection': 'keep-alive',
+      'Access-Control-Allow-Origin': '*'
+    });
+    res.write(': connected\n\n');
+    sseClients.add(res);
+    req.on('close', () => sseClients.delete(res));
+    return;
+  }
+
+  // Sync players (join / character create / lock / cover / ready)
+  if (req.method === 'POST' && pathname === '/api/sync-players') {
+    try {
+      const body = await parseBody(req);
+      const state = readJsonSafe(PUBLIC_STATE_PATH, {});
+      if (body.players && typeof body.players === 'object') {
+        state.players = body.players;
+        writeJsonAtomic(PUBLIC_STATE_PATH, state);
+      }
+      return sendJson(res, 200, { ok: true, state });
+    } catch (err) {
+      return sendJson(res, 400, { ok: false, error: err.message });
+    }
+  }
+
+  // Submit player turn / campaign start / roll result to GM inbox
+  if (req.method === 'POST' && pathname === '/api/turn') {
+    try {
+      const body = await parseBody(req);
+      const state = readJsonSafe(PUBLIC_STATE_PATH, {});
+      const now = new Date().toISOString();
+
+      if (body.players && typeof body.players === 'object') {
+        state.players = body.players;
+      }
+
+      if (!Array.isArray(state.feed)) state.feed = [];
+
+      if (body.eventType === 'roll_result' && body.roll) {
+        const r = body.roll;
+        const targetRoll = (state.pendingRolls || []).find((pr) => pr.id === r.id);
+        if (targetRoll) {
+          targetRoll.resolved = true;
+          targetRoll.result = r;
+        }
+        const badge = r.natural === 20 ? 'KRİTİK BAŞARI!' : r.natural === 1 ? 'KRİTİK HATA!' : r.success ? 'BAŞARILI' : 'BAŞARISIZ';
+        state.feed.push({
+          id: `roll_${Date.now()}_${crypto.randomBytes(2).toString('hex')}`,
+          turn: state.turnNumber || 0,
+          timestamp: now,
+          type: 'roll',
+          speaker: `${r.playerName} · ZAR (${r.statLabel})`,
+          text: `🎲 d20(${r.natural}) ${r.bonus >= 0 ? '+' : ''}${r.bonus} = ${r.total} (Zorluk ${r.dc}) → ${badge} — "${r.reason}"`
+        });
+
+        const allResolved = (state.pendingRolls || []).every((pr) => pr.resolved);
+        if (!allResolved) {
+          writeJsonAtomic(PUBLIC_STATE_PATH, state);
+          broadcastSSE('state_update', { state, whispersByPlayer: readJsonSafe(WHISPERS_PATH, {}) });
+          return sendJson(res, 200, { ok: true, waitingMoreRolls: true, state });
+        }
+      }
+
+      if (body.eventType === 'player_turn' && Array.isArray(body.actions)) {
+        for (const act of body.actions) {
+          if (!act.text?.trim()) continue;
+          state.feed.push({
+            id: `act_${Date.now()}_${crypto.randomBytes(2).toString('hex')}`,
+            turn: state.turnNumber || 0,
+            timestamp: now,
+            type: 'action',
+            speaker: act.playerName || act.playerId,
+            text: act.text.trim()
+          });
+        }
+      }
+
+      state.phase = 'gm_thinking';
+      writeJsonAtomic(PUBLIC_STATE_PATH, state);
+
+      const inboxPacket = {
+        eventType: body.eventType || 'player_turn',
+        turnNumber: state.turnNumber || 0,
+        submittedAt: now,
+        actions: body.actions || [],
+        resolvedRolls: body.eventType === 'roll_result' ? state.pendingRolls : [],
+        rosterSnapshot: Object.values(state.players || {}).map((p) => ({
+          id: p.id,
+          name: p.name,
+          age: p.age,
+          generation: p.generation,
+          archetype: p.archetype,
+          hp: p.hp,
+          maxHp: p.maxHp,
+          stress: p.stress,
+          cover: p.cover,
+          stats: p.stats,
+          statusEffects: p.statusEffects || [],
+          inventory: p.inventory || [],
+          bio: p.bio || ''
+        }))
+      };
+
+      const inboxFile = `turn_${Date.now()}_${String(state.turnNumber || 0).padStart(3, '0')}.json`;
+      writeJsonAtomic(path.join(INBOX_DIR, inboxFile), inboxPacket);
+      appendLog({ kind: 'player_inbox', fileName: inboxFile, packet: inboxPacket });
+
+      broadcastSSE('state_update', { state, whispersByPlayer: readJsonSafe(WHISPERS_PATH, {}) });
+      console.log(`[bridge] Queued ${inboxFile} (${inboxPacket.eventType}) for Antigravity GM`);
+      return sendJson(res, 200, { ok: true, queued: inboxFile, state });
+    } catch (err) {
+      return sendJson(res, 400, { ok: false, error: err.message });
+    }
+  }
+
+  // Dynamic media generated mid-session (campaign/media/)
+  if (req.method === 'GET' && pathname.startsWith('/media/')) {
+    const rel = pathname.slice('/media/'.length);
+    return serveStaticFile(res, MEDIA_DIR, rel);
+  }
+
+  // Static frontend (docs/ ONLY — gm_secret is strictly unreachable)
+  if (req.method === 'GET') {
+    const rel = pathname === '/' ? 'index.html' : pathname.replace(/^\/+/, '');
+    return serveStaticFile(res, DOCS_DIR, rel);
+  }
+
+  res.writeHead(404);
+  res.end('Not Found');
+});
+
+server.listen(PORT, '127.0.0.1', () => {
+  console.log(`\n==================================================`);
+  console.log(`  YENİ DÜZEN FRP — ANTIGRAVITY GM KÖPRÜSÜ HAZIR`);
+  console.log(`  Host + Oyuncu Adresi: http://localhost:${PORT}`);
+  console.log(`  Inbox:  ${INBOX_DIR}`);
+  console.log(`  Outbox: ${OUTBOX_DIR}`);
+  console.log(`  Gizli GM Klasörü: TARAYICIYA KAPALI (Sıfır Spoiler)`);
+  console.log(`==================================================\n`);
+});

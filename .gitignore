@@ -1,0 +1,10 @@
+# GİZLİ GM DOSYALARI ASLA GITHUB'A GİTMEMELİ (Sıfır Spoiler Kuralı)
+campaign/gm_secret/
+campaign/whispers.json
+campaign/inbox/
+campaign/outbox/
+campaign/logs/
+campaign/media/
+*.tmp.*
+.DS_Store
+node_modules/

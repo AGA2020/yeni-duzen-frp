@@ -1,0 +1,1458 @@
+import { AudioEngine } from './audio.js';
+
+// ================= GAME DATA DEFINITIONS =================
+const GENERATIONS = [
+  {
+    id: 'old_world',
+    label: 'Eski Dünya (35+)',
+    ageDefault: 42,
+    desc: 'İşgali ve özgür dünyayı bizzat gördün. Eski mekanikleri ve eski taktikleri bilirsin.',
+    bonusText: '+1 İRADE, +1 DAYANIKLILIK',
+    bonuses: { wil: 1, end: 1 }
+  },
+  {
+    id: 'between',
+    label: 'Ara Kuşak (25–34)',
+    ageDefault: 29,
+    desc: 'Çocukluğun enkazda geçti. Sokaklarda hayatta kalma ve doğaçlama refleksi yüksek.',
+    bonusText: '+1 ÇEVİKLİK, +1 NİŞAN',
+    bonuses: { agi: 1, aim: 1 }
+  },
+  {
+    id: 'occupation_child',
+    label: 'İşgal Çocuğu (18–24)',
+    ageDefault: 21,
+    desc: 'İmparatorluk düzeninde büyüdün. Asayiş protokollerini ve dron sistemlerini içeriden tanırsın.',
+    bonusText: '+1 TEKNOLOJİ, +1 ÇEVİKLİK',
+    bonuses: { tec: 1, agi: 1 }
+  }
+];
+
+const ARCHETYPES = [
+  {
+    id: 'veteran',
+    label: 'Eski Asker / Nişancı',
+    desc: 'Çatışma tecrübesi yüksek. Eski dünya tüfeklerine hâkim.',
+    gearText: 'AK-47 (24 mermi) · Kasatura · Sargı Bezi',
+    hpBonus: 2,
+    inventory: [
+      { id: 'ak47', name: 'Yıpranmış AK-47', type: 'weapon', ammo: 24, maxAmmo: 30, desc: '7.62mm eski dünya tüfeği. İnsan asayişe ölümcül, ağır uzaylı zırhına karşı zayıf.' },
+      { id: 'bayonet', name: 'Eski Kasatura', type: 'melee', desc: 'Sessiz yakın dövüş ve acil alet.' },
+      { id: 'bandage_1', name: 'Saha Sargı Bezi', type: 'med', uses: 1, desc: 'Kanamayı durdurur ve +2 HP verir.' }
+    ]
+  },
+  {
+    id: 'smuggler',
+    label: 'Kaçakçı / Sürücü',
+    desc: 'Kontrol noktalarını, ara sokakları ve karaborsayı avucunun içi gibi bilir.',
+    gearText: 'Makarov (12 mermi) · Sahte Kimlik · Levye',
+    hpBonus: 1,
+    inventory: [
+      { id: 'makarov', name: 'Makarov Tabanca', type: 'weapon', ammo: 12, maxAmmo: 16, desc: 'Gizlemesi kolay, eski 9mm tabanca.' },
+      { id: 'fake_id', name: 'Sahte Asayiş Geçiş Kartı', type: 'tool', desc: 'Rutin kontrol noktalarında blöf zarına avantaj sağlar.' },
+      { id: 'crowbar', name: 'Çelik Levye', type: 'melee', desc: 'Kapı zorlama ve yakın savunma.' }
+    ]
+  },
+  {
+    id: 'medic',
+    label: 'Saha Doktoru',
+    desc: 'Ağır yaraları ve uzaylı silahı yanıklarını hayatta tutabilen nadir insanlardan.',
+    gearText: '9mm Tabanca (10 mermi) · Travma Çantası (2) · Morfin',
+    hpBonus: 0,
+    inventory: [
+      { id: 'pistol9', name: 'Eski 9mm Tabanca', type: 'weapon', ammo: 10, maxAmmo: 15, desc: 'Öz savunma için hafif tabanca.' },
+      { id: 'medkit', name: 'Travma Çantası', type: 'med', uses: 2, desc: 'Can çekişen arkadaşı kurtarır, +4 HP ve kanama tedavisi.' },
+      { id: 'stim', name: 'Acil Ağrı Kesici', type: 'med', uses: 1, desc: 'Stresi -2 azaltır, şok etkisini siler.' }
+    ]
+  },
+  {
+    id: 'techie',
+    label: 'Teknisyen / Hacker',
+    desc: 'Tarama dronlarını kör edebilir, eski elektroniklerle harikalar yaratır.',
+    gearText: 'Kısa Av Tüfeği (6 fişek) · Sinyal Bozucu · Fener',
+    hpBonus: 0,
+    inventory: [
+      { id: 'shotgun', name: 'Kısa Namlu Av Tüfeği', type: 'weapon', ammo: 6, maxAmmo: 8, desc: 'Yakın mesafede yıkıcı, çok gürültülü.' },
+      { id: 'jammer', name: 'El Yapımı Sinyal Bozucu', type: 'tool', uses: 2, desc: 'Dron/kamera taramasını 1 tur kör eder.' },
+      { id: 'toolkit', name: 'Bypass & Lehim Kiti', type: 'tool', desc: 'Kilit kırma, telsiz dinleme ve tamir.' }
+    ]
+  },
+  {
+    id: 'defector',
+    label: 'Firari Asayiş Memuru',
+    desc: 'İmparatorluk düzeninin içinden kaçtı. Telsiz kodlarını ve devriye düzenini bilir.',
+    gearText: 'M4 Karabina (20 mermi) · Çatlak Yelek · Telsiz',
+    hpBonus: 2,
+    inventory: [
+      { id: 'm4', name: 'Eski Stok M4 Karabina', type: 'weapon', ammo: 20, maxAmmo: 30, desc: '5.56mm hassas tüfek. İnsan hedeflere etkili.' },
+      { id: 'vest', name: 'Çatlak Asayiş Yeleği', type: 'armor', desc: 'Gelen ilk hafif hasarı 1 azaltır.' },
+      { id: 'radio', name: 'Eski Devriye Telsizi', type: 'tool', desc: 'Yakındaki asayiş frekanslarını dinleyebilir.' }
+    ]
+  },
+  {
+    id: 'infiltrator',
+    label: 'Yeraltı Casusu',
+    desc: 'Gölgelerde ilerler, kilit açar ve çatışmaya girmeden hedefi etkisizleştirir.',
+    gearText: 'Susturuculu .22 (14 mermi) · Maymuncuk · Duman',
+    hpBonus: 0,
+    inventory: [
+      { id: 'silenced22', name: 'Susturuculu .22 Tabanca', type: 'weapon', ammo: 14, maxAmmo: 20, desc: 'Sessiz atış, düşük hasar, kafa/zayıf nokta odaklı.' },
+      { id: 'lockpick', name: 'Maymuncuk Takımı', type: 'tool', desc: 'Mekanik kilitleri sessizce açar.' },
+      { id: 'smoke', name: 'El Yapımı Duman Bombası', type: 'tool', uses: 1, desc: 'Görüş hattını keser, kaçış veya siper sağlar.' }
+    ]
+  }
+];
+
+const STATS_META = [
+  { key: 'aim', label: 'NİŞAN' },
+  { key: 'agi', label: 'ÇEVİKLİK' },
+  { key: 'end', label: 'DAYAN.' },
+  { key: 'tec', label: 'TEKN.' },
+  { key: 'wil', label: 'İRADE' }
+];
+
+const PEER_PREFIX = 'yeniduzen20-';
+const MAX_FREE_POINTS = 4;
+
+// ================= APPLICATION STATE =================
+const audio = new AudioEngine();
+
+function getOrCreatePlayerId() {
+  let id = localStorage.getItem('yd_player_id');
+  if (!id) {
+    id = 'p_' + Math.random().toString(36).slice(2, 10);
+    localStorage.setItem('yd_player_id', id);
+  }
+  return id;
+}
+
+const app = {
+  myPlayerId: getOrCreatePlayerId(),
+  role: null, // 'host' | 'client' | 'solo'
+  bridgeAvailable: false,
+  roomCode: '',
+  peer: null,
+  hostConn: null, // for clients
+  clientConns: new Map(), // peerId -> DataConnection (host only)
+  playerToPeer: new Map(), // playerId -> peerId (host only)
+  sse: null,
+
+  // Game data
+  state: null,
+  whispersByPlayer: {}, // Host keeps relay copy; UI strictly renders ONLY myPlayerId
+  myWhispers: [],
+  unreadWhispers: 0,
+  mediaCache: new Map(), // '/media/...' -> dataUrl
+  incomingChunks: new Map(), // chunkKey -> { total, parts[] }
+
+  // Character builder draft
+  draft: {
+    name: localStorage.getItem('yd_char_name') || '',
+    age: 29,
+    generation: 'between',
+    archetype: 'veteran',
+    alloc: { aim: 1, agi: 1, end: 1, tec: 1, wil: 0 },
+    bio: '',
+    locked: false
+  },
+
+  // UI state
+  activeTab: 'whispers',
+  lastFeedId: null,
+  lastMediaUrl: null,
+  selectedMapNode: null,
+  rollingNow: false
+};
+
+// ================= DOM HELPERS =================
+const $ = (id) => document.getElementById(id);
+
+function showToast(msg) {
+  const el = $('toast');
+  el.textContent = msg;
+  el.classList.remove('hidden');
+  clearTimeout(showToast._t);
+  showToast._t = setTimeout(() => el.classList.add('hidden'), 2800);
+}
+
+function escapeHtml(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function generateRoomCode() {
+  const digits = Math.floor(1000 + Math.random() * 9000);
+  return `DZN-${digits}`;
+}
+
+function computeStats(genId, alloc) {
+  const gen = GENERATIONS.find((g) => g.id === genId) || GENERATIONS[1];
+  const out = {};
+  for (const s of STATS_META) {
+    out[s.key] = (alloc[s.key] || 0) + (gen.bonuses[s.key] || 0);
+  }
+  return out;
+}
+
+function buildCharacterObject() {
+  const gen = GENERATIONS.find((g) => g.id === app.draft.generation) || GENERATIONS[1];
+  const arch = ARCHETYPES.find((a) => a.id === app.draft.archetype) || ARCHETYPES[0];
+  const stats = computeStats(app.draft.generation, app.draft.alloc);
+  const maxHp = 10 + (stats.end || 0) + (arch.hpBonus || 0);
+  const existing = app.state?.players?.[app.myPlayerId];
+  const inLobby = !app.state || app.state.phase === 'lobby';
+  const sameArch = existing && existing.archetypeId === arch.id;
+
+  return {
+    id: app.myPlayerId,
+    name: (app.draft.name || '').trim() || `Direnişçi-${app.myPlayerId.slice(-3).toUpperCase()}`,
+    age: Number(app.draft.age) || gen.ageDefault,
+    generation: gen.label,
+    generationId: gen.id,
+    archetype: arch.label,
+    archetypeId: arch.id,
+    stats,
+    hp: inLobby ? maxHp : (existing ? Math.min(existing.hp, maxHp) : maxHp),
+    maxHp,
+    stress: existing?.stress ?? 0,
+    cover: existing?.cover || 'open',
+    statusEffects: existing?.statusEffects || [],
+    inventory: (!inLobby && sameArch && existing?.inventory?.length) ? existing.inventory : structuredClone(arch.inventory),
+    bio: (app.draft.bio || '').trim(),
+    locked: Boolean(app.draft.locked),
+    ready: existing?.ready || false,
+    draftAction: existing?.draftAction || '',
+    alive: existing?.alive ?? true,
+    isHost: app.role === 'host'
+  };
+}
+
+// ================= MEDIA P2P HELPER (DYNAMIC IMAGEGEN) =================
+async function compressImageToDataUrl(url) {
+  const resp = await fetch(url);
+  if (!resp.ok) throw new Error('Media fetch failed');
+  const blob = await resp.blob();
+  if (blob.type.startsWith('video/')) {
+    return await new Promise((resolve, reject) => {
+      const fr = new FileReader();
+      fr.onload = () => resolve(fr.result);
+      fr.onerror = reject;
+      fr.readAsDataURL(blob);
+    });
+  }
+  const bmp = await createImageBitmap(blob);
+  const maxW = 1280;
+  const scale = bmp.width > maxW ? maxW / bmp.width : 1;
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.round(bmp.width * scale);
+  canvas.height = Math.round(bmp.height * scale);
+  const ctx = canvas.getContext('2d');
+  ctx.drawImage(bmp, 0, 0, canvas.width, canvas.height);
+  bmp.close();
+  return canvas.toDataURL('image/jpeg', 0.82);
+}
+
+function sendChunkedMedia(conn, key, dataUrl) {
+  const CHUNK_SIZE = 42000;
+  const total = Math.ceil(dataUrl.length / CHUNK_SIZE);
+  for (let idx = 0; idx < total; idx++) {
+    conn.send({
+      type: 'media_chunk',
+      key,
+      idx,
+      total,
+      data: dataUrl.slice(idx * CHUNK_SIZE, (idx + 1) * CHUNK_SIZE)
+    });
+  }
+}
+
+async function ensureAndBroadcastDynamicMedia(state) {
+  if (app.role !== 'host' || !state) return;
+  const urls = new Set();
+  if (state.scene?.mediaUrl?.startsWith('/media/')) urls.add(state.scene.mediaUrl);
+  for (const e of state.feed || []) {
+    if (e.portrait?.startsWith('/media/')) urls.add(e.portrait);
+  }
+  for (const n of state.codex?.npcs || []) {
+    if (n.portrait?.startsWith('/media/')) urls.add(n.portrait);
+  }
+  for (const url of urls) {
+    if (!app.mediaCache.has(url)) {
+      try {
+        const dataUrl = await compressImageToDataUrl(url);
+        app.mediaCache.set(url, dataUrl);
+        for (const conn of app.clientConns.values()) {
+          if (conn.open) sendChunkedMedia(conn, url, dataUrl);
+        }
+      } catch (err) {
+        console.warn('Media compress error:', err);
+      }
+    }
+  }
+}
+
+function resolveMediaUrl(url) {
+  if (!url) return '';
+  if (app.mediaCache.has(url)) return app.mediaCache.get(url);
+  return url;
+}
+
+// ================= BRIDGE / HOST / CLIENT NETWORKING =================
+async function detectBridge() {
+  const pill = $('bridgeStatusPill');
+  try {
+    const res = await fetch('/api/health', { cache: 'no-store' });
+    if (res.ok) {
+      const data = await res.json();
+      if (data.ok && data.mode === 'gm-bridge') {
+        app.bridgeAvailable = true;
+        pill.className = 'bridge-pill online';
+        pill.innerHTML = `<span>🟢 ANTIGRAVITY GM KÖPRÜSÜ BAĞLI</span><span>Tur #${data.turnNumber || 0}</span>`;
+        return;
+      }
+    }
+  } catch { /* remote GitHub Pages */ }
+  app.bridgeAvailable = false;
+  pill.className = 'bridge-pill remote';
+  pill.innerHTML = `<span>🌐 GITHUB PAGES OYUNCU MODU</span><span>Oda Kodu ile Katıl</span>`;
+  $('hostBox').style.opacity = '0.88';
+}
+
+function defaultOfflineState() {
+  return {
+    campaignTitle: 'YENİ DÜZEN: İŞGALİN 20. YILI',
+    turnNumber: 0,
+    phase: 'lobby',
+    sector: {
+      name: 'Sektör 04 — Eski Sanayi Çevre Yolu',
+      region: 'Kuzeybatı Megapolis Çeperi',
+      threatLevel: 2,
+      threatLabel: 'GÖZETİM ALTINDA',
+      timeOfDay: 'Akşamüstü · Şiddetli Yağmur',
+      ambientMood: 'rain_dystopia'
+    },
+    scene: {
+      title: 'Toplanma Noktası — Direniş Konvoyu Beklemede',
+      subtitle: 'İşgalin 20. Yılı · Sektör 04 Sınırı',
+      mediaType: 'image',
+      mediaUrl: 'assets/scene_opening_convoy.jpg',
+      atmosphere: 'rain',
+      summary: 'Karakterler kilitlendiğinde araç hareket edecek.'
+    },
+    players: {},
+    pendingRolls: [],
+    feed: [
+      {
+        id: 'off_1',
+        turn: 0,
+        type: 'broadcast',
+        speaker: 'CHAIRMAN HENRIK SOLBERG (YAYIN)',
+        portrait: 'assets/npc_chairman_solberg.jpg',
+        text: '"Yirmi yıl önce harabeler içindeydik. Bugün düzenimiz, güvencemiz ve yıldızlara uzanan bir geleceğimiz var. Asayiş devriyelerine yardımcı olun."'
+      }
+    ],
+    map: {
+      title: 'Sektör 04 — Transit Güzergâhı',
+      nodes: [
+        { id: 'depot', label: 'Terk Edilmiş Hangar', x: 14, y: 74, status: 'visited', type: 'safe', desc: 'Kamyonete bindiğiniz eski depo.' },
+        { id: 'avenue', label: '3. Bulvar Kontrol Noktası', x: 44, y: 54, status: 'current', type: 'danger', desc: 'Asayiş barikatları ve öfkeli kalabalık.' },
+        { id: 'viaduct', label: 'Kuzey Viyadüğü', x: 68, y: 38, status: 'unknown', type: 'unknown', desc: 'Henüz keşfedilmedi.' },
+        { id: 'hq_metro', label: 'Eski Metro Deposu (HQ)', x: 86, y: 22, status: 'rumor', type: 'objective', desc: 'Gizli direniş karargâhı.' }
+      ],
+      edges: [['depot', 'avenue'], ['avenue', 'viaduct'], ['viaduct', 'hq_metro']]
+    },
+    codex: {
+      npcs: [
+        {
+          id: 'chairman_solberg',
+          name: 'Chairman Henrik Solberg',
+          role: 'Dünya Valisi (İmparatorluk Atamalı)',
+          status: 'Aktif · Merkez Kule',
+          portrait: 'assets/npc_chairman_solberg.jpg',
+          notes: 'Eski dünyada gözden düşmüş 64 yaşındaki politikacı. Uzaylıların kuklası olarak yeniden zirveye çıktı.'
+        }
+      ],
+      intel: []
+    }
+  };
+}
+
+function broadcastStateToPeers() {
+  if (app.role !== 'host' || !app.state) return;
+  for (const [peerId, conn] of app.clientConns.entries()) {
+    if (!conn.open) continue;
+    conn.send({ type: 'state_sync', state: app.state });
+  }
+  // Strictly route private whispers ONLY to each target player's peer connection
+  for (const [playerId, peerId] of app.playerToPeer.entries()) {
+    const conn = app.clientConns.get(peerId);
+    if (conn && conn.open) {
+      const list = app.whispersByPlayer[playerId] || [];
+      conn.send({ type: 'whispers_sync', whispers: list });
+    }
+  }
+  ensureAndBroadcastDynamicMedia(app.state);
+}
+
+async function hostPersistPlayers() {
+  if (app.role !== 'host' || !app.bridgeAvailable) return;
+  try {
+    await fetch('/api/sync-players', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ players: app.state.players })
+    });
+  } catch (err) {
+    console.warn('sync-players failed:', err);
+  }
+}
+
+async function hostSubmitTurnToBridge(payload) {
+  if (app.role === 'solo') {
+    showToast('Önizleme modunda GM köprüsü bağlı değil (localhost:3847 ile açın).');
+    return;
+  }
+  if (!app.bridgeAvailable) {
+    showToast('Yerel GM köprüsü algılanmadı! Host bilgisayarda `node bridge/gm-bridge.mjs` çalışmalı.');
+    return;
+  }
+  try {
+    const res = await fetch('/api/turn', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ...payload, players: app.state.players })
+    });
+    const data = await res.json();
+    if (data.state) {
+      applyIncomingState(data.state, app.whispersByPlayer);
+      broadcastStateToPeers();
+    }
+  } catch (err) {
+    showToast('GM köprüsüne iletilemedi: ' + err.message);
+  }
+}
+
+function checkAllPlayersReadyAndSubmit() {
+  if (app.role !== 'host' || !app.state) return;
+  if (app.state.phase !== 'playing') return;
+  const players = Object.values(app.state.players || {}).filter((p) => p.alive !== false);
+  if (players.length === 0) return;
+  const allReady = players.every((p) => p.ready);
+  if (allReady) {
+    const actions = players.map((p) => ({
+      playerId: p.id,
+      playerName: p.name,
+      cover: p.cover,
+      text: p.draftAction || '(Pozisyonunu koruyor / bekliyor)'
+    }));
+    hostSubmitTurnToBridge({ eventType: 'player_turn', actions });
+  }
+}
+
+function handleClientMessage(conn, msg) {
+  if (!msg || !msg.type) return;
+  if (msg.type === 'hello') {
+    if (msg.playerId) {
+      app.playerToPeer.set(msg.playerId, conn.peer);
+      if (msg.character) {
+        app.state.players[msg.playerId] = {
+          ...(app.state.players[msg.playerId] || {}),
+          ...msg.character
+        };
+        hostPersistPlayers();
+      }
+      // Send full state + ONLY this player's whispers + cached dynamic media
+      conn.send({ type: 'state_sync', state: app.state });
+      conn.send({ type: 'whispers_sync', whispers: app.whispersByPlayer[msg.playerId] || [] });
+      for (const [key, dataUrl] of app.mediaCache.entries()) {
+        sendChunkedMedia(conn, key, dataUrl);
+      }
+      broadcastStateToPeers();
+      renderAll();
+    }
+  } else if (msg.type === 'update_character') {
+    if (!msg.playerId || !msg.character) return;
+    app.playerToPeer.set(msg.playerId, conn.peer);
+    app.state.players[msg.playerId] = {
+      ...(app.state.players[msg.playerId] || {}),
+      ...msg.character
+    };
+    hostPersistPlayers();
+    broadcastStateToPeers();
+    renderAll();
+  } else if (msg.type === 'player_ready') {
+    const p = app.state.players?.[msg.playerId];
+    if (!p) return;
+    p.ready = Boolean(msg.ready);
+    p.draftAction = msg.draftAction || '';
+    if (msg.cover) p.cover = msg.cover;
+    hostPersistPlayers();
+    broadcastStateToPeers();
+    renderAll();
+    checkAllPlayersReadyAndSubmit();
+  } else if (msg.type === 'player_cover') {
+    const p = app.state.players?.[msg.playerId];
+    if (!p) return;
+    p.cover = msg.cover || 'open';
+    hostPersistPlayers();
+    broadcastStateToPeers();
+    renderAll();
+  } else if (msg.type === 'roll_result') {
+    hostSubmitTurnToBridge({ eventType: 'roll_result', roll: msg.roll });
+  }
+}
+
+function connectHostSSE() {
+  if (!app.bridgeAvailable) return;
+  if (app.sse) app.sse.close();
+  app.sse = new EventSource('/api/events');
+  app.sse.addEventListener('state_update', (ev) => {
+    try {
+      const data = JSON.parse(ev.data);
+      applyIncomingState(data.state, data.whispersByPlayer || app.whispersByPlayer);
+      broadcastStateToPeers();
+    } catch (err) {
+      console.warn('SSE parse error:', err);
+    }
+  });
+}
+
+async function startHostMode() {
+  $('entryStatus').textContent = 'Oda oluşturuluyor...';
+  app.role = 'host';
+  app.roomCode = localStorage.getItem('yd_last_host_code') || generateRoomCode();
+  localStorage.setItem('yd_last_host_code', app.roomCode);
+
+  if (app.bridgeAvailable) {
+    try {
+      const res = await fetch('/api/state?relay=1', { cache: 'no-store' });
+      const data = await res.json();
+      app.state = data.state || defaultOfflineState();
+      app.whispersByPlayer = data.whispersByPlayer || {};
+      app.myWhispers = app.whispersByPlayer[app.myPlayerId] || [];
+    } catch {
+      app.state = defaultOfflineState();
+    }
+    connectHostSSE();
+  } else {
+    app.state = defaultOfflineState();
+  }
+
+  // Ensure Host's own character slot exists if previously saved
+  if (app.state.players?.[app.myPlayerId]) {
+    hydrateDraftFromPlayer(app.state.players[app.myPlayerId]);
+  } else {
+    app.state.players[app.myPlayerId] = buildCharacterObject();
+    hostPersistPlayers();
+  }
+
+  if (typeof window.Peer === 'undefined') {
+    $('entryStatus').textContent = 'PeerJS yüklenemedi; yerel modda devam ediliyor.';
+    enterRoomUI();
+    return;
+  }
+
+  const initPeer = (code, retry = false) => {
+    const peerId = PEER_PREFIX + code;
+    const peer = new window.Peer(peerId);
+    app.peer = peer;
+
+    peer.on('open', () => {
+      app.roomCode = code;
+      localStorage.setItem('yd_last_host_code', code);
+      $('entryStatus').textContent = '';
+      enterRoomUI();
+      showToast(`Oda açıldı: ${code}`);
+    });
+
+    peer.on('connection', (conn) => {
+      conn.on('open', () => {
+        app.clientConns.set(conn.peer, conn);
+        conn.send({ type: 'state_sync', state: app.state });
+      });
+      conn.on('data', (msg) => handleClientMessage(conn, msg));
+      conn.on('close', () => {
+        app.clientConns.delete(conn.peer);
+      });
+    });
+
+    peer.on('error', (err) => {
+      if (err.type === 'unavailable-id' && !retry) {
+        const fresh = generateRoomCode();
+        initPeer(fresh, true);
+      } else {
+        $('entryStatus').textContent = `Ağ uyarısı (${err.type}) — yerel host aktif.`;
+        if ($('lobbyScreen').classList.contains('hidden') && $('gameScreen').classList.contains('hidden')) {
+          enterRoomUI();
+        }
+      }
+    });
+  };
+
+  initPeer(app.roomCode);
+}
+
+function startClientMode(rawCode) {
+  const code = rawCode.trim().toUpperCase();
+  if (!code) {
+    $('entryStatus').textContent = 'Lütfen geçerli bir oda kodu gir (ör. DZN-4821).';
+    return;
+  }
+  if (typeof window.Peer === 'undefined') {
+    $('entryStatus').textContent = 'PeerJS kütüphanesi yüklenemedi. İnternet bağlantısını kontrol et.';
+    return;
+  }
+
+  app.role = 'client';
+  app.roomCode = code;
+  localStorage.setItem('yd_last_join_code', code);
+  $('entryStatus').textContent = `${code} odasına bağlanılıyor...`;
+
+  const peer = new window.Peer();
+  app.peer = peer;
+
+  peer.on('open', () => {
+    const conn = peer.connect(PEER_PREFIX + code, { reliable: true });
+    app.hostConn = conn;
+
+    conn.on('open', () => {
+      $('entryStatus').textContent = '';
+      conn.send({
+        type: 'hello',
+        playerId: app.myPlayerId,
+        character: buildCharacterObject()
+      });
+      enterRoomUI();
+      showToast(`Odaya bağlandın: ${code}`);
+    });
+
+    conn.on('data', (msg) => {
+      if (!msg || !msg.type) return;
+      if (msg.type === 'state_sync' && msg.state) {
+        if (msg.state.players?.[app.myPlayerId] && !app.draft.locked) {
+          hydrateDraftFromPlayer(msg.state.players[app.myPlayerId]);
+        }
+        applyIncomingState(msg.state, null);
+      } else if (msg.type === 'whispers_sync' && Array.isArray(msg.whispers)) {
+        const prevLen = app.myWhispers.length;
+        app.myWhispers = msg.whispers;
+        if (msg.whispers.length > prevLen) {
+          app.unreadWhispers += msg.whispers.length - prevLen;
+          audio.playWhisperPing();
+          showToast('📡 Yeni gizli fısıltı geldi!');
+        }
+        renderWhispers();
+      } else if (msg.type === 'media_chunk') {
+        let entry = app.incomingChunks.get(msg.key);
+        if (!entry) {
+          entry = { total: msg.total, parts: new Array(msg.total) };
+          app.incomingChunks.set(msg.key, entry);
+        }
+        entry.parts[msg.idx] = msg.data;
+        if (entry.parts.filter(Boolean).length === entry.total) {
+          app.mediaCache.set(msg.key, entry.parts.join(''));
+          app.incomingChunks.delete(msg.key);
+          renderStage();
+          renderCodex();
+          renderFeed();
+        }
+      }
+    });
+
+    conn.on('close', () => {
+      showToast('Host bağlantısı kesildi — sayfayı yenileyerek tekrar bağlanabilirsin.');
+    });
+  });
+
+  peer.on('error', (err) => {
+    $('entryStatus').textContent = `Bağlantı hatası: ${err.type}. Oda kodunu ve Host'un açık olduğunu kontrol et.`;
+  });
+}
+
+function startSoloPreview() {
+  app.role = 'solo';
+  app.roomCode = 'DEMO-01';
+  app.state = defaultOfflineState();
+  app.state.players[app.myPlayerId] = buildCharacterObject();
+  enterRoomUI();
+  showToast('Önizleme modu açıldı.');
+}
+
+function hydrateDraftFromPlayer(p) {
+  if (!p) return;
+  app.draft.name = p.name || app.draft.name;
+  app.draft.age = p.age || app.draft.age;
+  if (p.generationId) app.draft.generation = p.generationId;
+  if (p.archetypeId) app.draft.archetype = p.archetypeId;
+  app.draft.bio = p.bio || '';
+  app.draft.locked = Boolean(p.locked);
+}
+
+function applyIncomingState(newState, whispersMap) {
+  if (!newState) return;
+  const prevPhase = app.state?.phase;
+  const prevFeedLen = app.state?.feed?.length || 0;
+  app.state = newState;
+
+  if (whispersMap && app.role === 'host') {
+    app.whispersByPlayer = whispersMap;
+    const mine = whispersMap[app.myPlayerId] || [];
+    if (mine.length > app.myWhispers.length) {
+      app.unreadWhispers += mine.length - app.myWhispers.length;
+      audio.playWhisperPing();
+      showToast('📡 Yeni gizli fısıltı geldi!');
+    }
+    app.myWhispers = mine;
+  }
+
+  // Auto-transition from lobby to game when campaign begins
+  if (newState.phase !== 'lobby' && !$('lobbyScreen').classList.contains('hidden')) {
+    showGameScreen();
+  }
+
+  // Audio mood & notifications
+  if (newState.sector?.ambientMood) {
+    audio.setMood(newState.sector.ambientMood);
+  }
+
+  const newFeed = newState.feed || [];
+  if (newFeed.length > prevFeedLen && prevPhase === 'gm_thinking' && newState.phase !== 'gm_thinking') {
+    audio.playTurnNotify();
+    const newestNarrative = [...newFeed].reverse().find((e) => e.type === 'narration' || e.type === 'broadcast' || e.type === 'npc');
+    if (newestNarrative && audio.ttsEnabled) {
+      audio.speak(newestNarrative.text);
+    }
+  }
+
+  renderAll();
+}
+
+// ================= SCREEN SWITCHING =================
+function enterRoomUI() {
+  $('entryScreen').classList.add('hidden');
+  if (app.state && app.state.phase !== 'lobby') {
+    showGameScreen();
+  } else {
+    showLobbyScreen();
+  }
+  renderAll();
+}
+
+function showLobbyScreen() {
+  $('entryScreen').classList.add('hidden');
+  $('gameScreen').classList.add('hidden');
+  $('lobbyScreen').classList.remove('hidden');
+}
+
+function showGameScreen() {
+  $('entryScreen').classList.add('hidden');
+  $('lobbyScreen').classList.add('hidden');
+  $('gameScreen').classList.remove('hidden');
+}
+
+// ================= RENDERERS =================
+function renderAll() {
+  if (!app.state) return;
+  renderLobby();
+  renderHudTop();
+  renderSquadAndSheet();
+  renderStage();
+  renderRollBanner();
+  renderFeed();
+  renderComposer();
+  renderWhispers();
+  renderMap();
+  renderCodex();
+}
+
+function renderLobby() {
+  $('lobbyRoomBadge').textContent = `ODA: ${app.roomCode}`;
+  $('btnEnterGameView').classList.toggle('hidden', app.state.phase === 'lobby' && app.role !== 'solo');
+
+  // Form inputs
+  if (document.activeElement !== $('charName')) $('charName').value = app.draft.name;
+  if (document.activeElement !== $('charAge')) $('charAge').value = app.draft.age;
+  if (document.activeElement !== $('charBio')) $('charBio').value = app.draft.bio;
+
+  const isLocked = app.draft.locked;
+  $('charLockBadge').textContent = isLocked ? 'KİLİTLENDİ ✓' : 'DÜZENLENİYOR';
+  $('charLockBadge').className = isLocked ? 'badge green' : 'badge amber';
+  $('btnLockChar').classList.toggle('hidden', isLocked);
+  $('btnUnlockChar').classList.toggle('hidden', !isLocked);
+  $('charName').disabled = isLocked;
+  $('charAge').disabled = isLocked;
+  $('charBio').disabled = isLocked;
+
+  // Generation cards
+  $('genCards').innerHTML = GENERATIONS.map((g) => `
+    <div class="choice-card ${app.draft.generation === g.id ? 'selected' : ''}" data-gen="${g.id}">
+      <div class="c-title">${escapeHtml(g.label)}</div>
+      <div class="c-sub">${escapeHtml(g.desc)}</div>
+      <div class="c-bonus">${escapeHtml(g.bonusText)}</div>
+    </div>
+  `).join('');
+
+  // Archetype cards
+  $('archCards').innerHTML = ARCHETYPES.map((a) => `
+    <div class="choice-card ${app.draft.archetype === a.id ? 'selected' : ''}" data-arch="${a.id}">
+      <div class="c-title">${escapeHtml(a.label)}</div>
+      <div class="c-sub">${escapeHtml(a.desc)}</div>
+      <div class="c-bonus">${escapeHtml(a.gearText)}</div>
+    </div>
+  `).join('');
+
+  // Stats builder
+  const spent = Object.values(app.draft.alloc).reduce((acc, v) => acc + v, 0);
+  const left = MAX_FREE_POINTS - spent;
+  $('statPointsLeft').textContent = `KALAN PUAN: ${left}`;
+  const computed = computeStats(app.draft.generation, app.draft.alloc);
+
+  $('statsBuilder').innerHTML = STATS_META.map((s) => {
+    const val = computed[s.key];
+    return `
+      <div class="stat-box">
+        <div class="s-label">${s.label}</div>
+        <div class="s-val">${val >= 0 ? '+' : ''}${val}</div>
+        <div class="stat-btns">
+          <button data-stat-dec="${s.key}" ${isLocked || app.draft.alloc[s.key] <= -1 ? 'disabled' : ''}>−</button>
+          <button data-stat-inc="${s.key}" ${isLocked || left <= 0 || val >= 4 ? 'disabled' : ''}>+</button>
+        </div>
+      </div>
+    `;
+  }).join('');
+
+  // Connected roster
+  const players = Object.values(app.state.players || {});
+  $('lobbyCountBadge').textContent = `${players.length} OYUNCU`;
+  $('lobbyRosterList').innerHTML = players.length === 0
+    ? '<div class="mono" style="font-size:0.78rem; color:var(--text-dim);">Henüz bağlı oyuncu yok.</div>'
+    : players.map((p) => `
+      <div class="roster-card ${p.locked ? 'locked' : ''}">
+        <div>
+          <div style="font-weight:700; font-size:0.88rem;">
+            ${escapeHtml(p.name)} ${p.id === app.myPlayerId ? '<span class="badge cyan">SEN</span>' : ''}
+          </div>
+          <div style="font-size:0.74rem; color:var(--text-dim);">
+            ${escapeHtml(p.archetype)} · ${escapeHtml(p.generation)} (${p.age}) · HP ${p.maxHp}
+          </div>
+        </div>
+        <span class="badge ${p.locked ? 'green' : 'amber'}">${p.locked ? 'HAZIR ✓' : 'SEÇİYOR...'}</span>
+      </div>
+    `).join('');
+
+  // Host launch button
+  const canStart = app.role === 'host' || app.role === 'solo';
+  $('btnStartCampaign').classList.toggle('hidden', !canStart);
+  $('waitingHostNote').classList.toggle('hidden', canStart);
+}
+
+function renderHudTop() {
+  const sec = app.state.sector || {};
+  $('hudSectorName').textContent = sec.name || 'Sektör 04';
+  $('hudSectorSub').textContent = `${sec.region || ''} · ${sec.timeOfDay || ''}`;
+  $('hudTurnBadge').textContent = `TUR #${app.state.turnNumber || 0}`;
+  $('btnHudRoomCopy').textContent = `ODA: ${app.roomCode}`;
+
+  const lvl = Math.max(1, Math.min(5, Number(sec.threatLevel || 1)));
+  $('threatLabel').textContent = sec.threatLabel || 'GÖZETİM';
+  const cls = lvl >= 4 ? 'on-high' : lvl >= 3 ? 'on-mid' : 'on-low';
+  $('threatPips').innerHTML = [1, 2, 3, 4, 5]
+    .map((n) => `<span class="threat-pip ${n <= lvl ? cls : ''}"></span>`)
+    .join('');
+}
+
+function renderSquadAndSheet() {
+  const players = Object.values(app.state.players || {});
+  const readyCount = players.filter((p) => p.ready).length;
+  $('readyCounterBadge').textContent = `${readyCount}/${players.length} HAZIR`;
+
+  const coverMap = { open: 'Açıkta', half: 'Yarım +2', full: 'Tam +4' };
+
+  $('hudSquadList').innerHTML = players.map((p) => {
+    const hpPct = Math.round(((p.hp ?? 10) / (p.maxHp || 12)) * 100);
+    const stPct = Math.round(((p.stress ?? 0) / 10) * 100);
+    const effects = (p.statusEffects || []).map((e) => `<span class="badge red">${escapeHtml(e)}</span>`).join(' ');
+    return `
+      <div class="squad-member ${p.id === app.myPlayerId ? 'is-me' : ''} ${p.hp <= 0 ? 'is-dying' : ''}">
+        <div class="sm-head">
+          <span class="sm-name">${escapeHtml(p.name)}</span>
+          <div style="display:flex; gap:4px;">
+            <span class="badge">${coverMap[p.cover] || 'Açıkta'}</span>
+            ${p.ready ? '<span class="badge green">HAZIR ✓</span>' : ''}
+          </div>
+        </div>
+        <div class="bars-row">
+          <div>
+            <div class="mini-bar-label"><span>HP</span><span>${p.hp}/${p.maxHp}</span></div>
+            <div class="mini-bar"><div class="mini-bar-fill fill-hp" style="width:${hpPct}%"></div></div>
+          </div>
+          <div>
+            <div class="mini-bar-label"><span>STRES</span><span>${p.stress ?? 0}/10</span></div>
+            <div class="mini-bar"><div class="mini-bar-fill fill-stress" style="width:${stPct}%"></div></div>
+          </div>
+        </div>
+        ${effects ? `<div style="display:flex; flex-wrap:wrap; gap:4px; margin-top:4px;">${effects}</div>` : ''}
+      </div>
+    `;
+  }).join('');
+
+  const me = app.state.players?.[app.myPlayerId];
+  if (!me) return;
+  $('myCoverSelect').value = me.cover || 'open';
+
+  $('myStatsRow').innerHTML = STATS_META.map((s) => {
+    const val = me.stats?.[s.key] ?? 0;
+    return `<div class="my-stat-chip"><span class="k">${s.label}</span><span class="v">${val >= 0 ? '+' : ''}${val}</span></div>`;
+  }).join('');
+
+  $('myInventoryList').innerHTML = (me.inventory || []).map((item) => {
+    let badge = '';
+    if (typeof item.ammo === 'number') {
+      const low = item.ammo <= 4;
+      badge = `<span class="badge ${low ? 'red' : 'amber'}">${item.ammo}${item.maxAmmo ? '/' + item.maxAmmo : ''} MERMİ</span>`;
+    } else if (typeof item.uses === 'number') {
+      badge = `<span class="badge cyan">${item.uses} KULLANIM</span>`;
+    }
+    return `
+      <div class="inv-item">
+        <div class="inv-head">
+          <span>${escapeHtml(item.name)}</span>
+          ${badge}
+        </div>
+        ${item.desc ? `<div class="inv-desc">${escapeHtml(item.desc)}</div>` : ''}
+      </div>
+    `;
+  }).join('');
+}
+
+function renderStage() {
+  const sc = app.state.scene || {};
+  $('stageTitle').textContent = sc.title || 'Sektör 04';
+  $('stageSubtitle').textContent = sc.subtitle || '';
+  $('stageCard').className = `stage-card atmo-${sc.atmosphere || 'rain'}`;
+
+  const resolved = resolveMediaUrl(sc.mediaUrl || 'assets/scene_opening_convoy.jpg');
+  const isVideo = sc.mediaType === 'video' || /\.(mp4|webm)(\?|$)/i.test(resolved);
+
+  if (isVideo) {
+    $('stageImage').classList.add('hidden');
+    $('stageVideo').classList.remove('hidden');
+    if (app.lastMediaUrl !== resolved) {
+      $('stageVideo').src = resolved;
+      app.lastMediaUrl = resolved;
+    }
+  } else {
+    $('stageVideo').classList.add('hidden');
+    $('stageImage').classList.remove('hidden');
+    if (app.lastMediaUrl !== resolved) {
+      $('stageImage').style.opacity = '0.2';
+      $('stageImage').src = resolved;
+      $('stageImage').onload = () => { $('stageImage').style.opacity = '1'; };
+      app.lastMediaUrl = resolved;
+    }
+  }
+
+  $('gmThinkingBar').classList.toggle('hidden', app.state.phase !== 'gm_thinking');
+}
+
+function renderRollBanner() {
+  const pending = (app.state.pendingRolls || []).filter((r) => !r.resolved);
+  const banner = $('rollBanner');
+  if (pending.length === 0) {
+    banner.classList.add('hidden');
+    return;
+  }
+  banner.classList.remove('hidden');
+
+  const myRoll = pending.find((r) => r.playerId === app.myPlayerId);
+  const me = app.state.players?.[app.myPlayerId];
+
+  if (myRoll) {
+    const bonus = me?.stats?.[myRoll.stat] ?? 0;
+    banner.innerHTML = `
+      <div style="display:flex; align-items:center; gap:12px;">
+        <div id="liveDiceBox" class="dice-box">d20</div>
+        <div>
+          <div class="mono" style="font-size:0.74rem; color:var(--amber); font-weight:700;">🎲 GM ZAR İSTEĞİ · ZORLUK ${myRoll.dc}</div>
+          <div style="font-size:0.9rem; font-weight:600;">${escapeHtml(myRoll.reason)}</div>
+          <div class="mono" style="font-size:0.74rem; color:var(--text-dim);">Stat: ${escapeHtml(myRoll.statLabel)} (${bonus >= 0 ? '+' : ''}${bonus})</div>
+        </div>
+      </div>
+      <button id="btnRollNow" class="btn-amber" ${app.rollingNow ? 'disabled' : ''}>🎲 ZARI AT (1d20 ${bonus >= 0 ? '+' : ''}${bonus})</button>
+    `;
+    $('btnRollNow').onclick = () => executeDiceRoll(myRoll, bonus);
+  } else {
+    const names = pending.map((r) => `${r.playerName} (${r.statLabel})`).join(', ');
+    banner.innerHTML = `
+      <div class="mono" style="font-size:0.82rem; color:var(--amber);">
+        🎲 ZAR BEKLENİYOR: <strong>${escapeHtml(names)}</strong>
+      </div>
+    `;
+  }
+}
+
+function executeDiceRoll(rollReq, bonus) {
+  if (app.rollingNow) return;
+  app.rollingNow = true;
+  audio.playDiceRoll();
+  const box = $('liveDiceBox');
+  if (box) box.classList.add('rolling');
+
+  let ticks = 0;
+  const spin = setInterval(() => {
+    ticks++;
+    if (box) box.textContent = String(1 + Math.floor(Math.random() * 20));
+    if (ticks >= 10) {
+      clearInterval(spin);
+      const natural = 1 + Math.floor(Math.random() * 20);
+      const total = natural + bonus;
+      const success = natural === 20 ? true : natural === 1 ? false : total >= rollReq.dc;
+      if (box) {
+        box.classList.remove('rolling');
+        box.textContent = String(natural);
+      }
+      audio.playRollResult(natural, success);
+
+      const me = app.state.players?.[app.myPlayerId];
+      const resultPayload = {
+        id: rollReq.id,
+        playerId: app.myPlayerId,
+        playerName: me?.name || rollReq.playerName,
+        stat: rollReq.stat,
+        statLabel: rollReq.statLabel,
+        dc: rollReq.dc,
+        reason: rollReq.reason,
+        natural,
+        bonus,
+        total,
+        success
+      };
+
+      setTimeout(() => {
+        app.rollingNow = false;
+        if (app.role === 'host') {
+          hostSubmitTurnToBridge({ eventType: 'roll_result', roll: resultPayload });
+        } else if (app.hostConn?.open) {
+          app.hostConn.send({ type: 'roll_result', roll: resultPayload });
+        }
+      }, 650);
+    }
+  }, 65);
+}
+
+function renderFeed() {
+  const feed = app.state.feed || [];
+  const phaseLabels = {
+    lobby: 'LOBİ',
+    playing: 'OYUNCU TURU',
+    awaiting_roll: 'ZAR BEKLENİYOR',
+    gm_thinking: 'GM İŞLİYOR...'
+  };
+  $('feedPhaseBadge').textContent = phaseLabels[app.state.phase] || 'AKTİF';
+
+  const container = $('feedList');
+  const shouldScroll = container.scrollHeight - container.scrollTop - container.clientHeight < 90;
+
+  container.innerHTML = feed.map((e) => {
+    const portraitUrl = e.portrait ? resolveMediaUrl(e.portrait) : '';
+    return `
+      <div class="feed-entry type-${escapeHtml(e.type || 'narration')}">
+        <div class="feed-head">
+          ${portraitUrl ? `<img class="feed-portrait" src="${escapeHtml(portraitUrl)}" alt="" />` : ''}
+          <span class="feed-speaker">${escapeHtml(e.speaker || 'GM')}</span>
+          ${typeof e.turn === 'number' && e.turn > 0 ? `<span class="mono" style="font-size:0.65rem; color:var(--text-muted); margin-left:auto;">T#${e.turn}</span>` : ''}
+        </div>
+        <div style="white-space:pre-line;">${escapeHtml(e.text)}</div>
+      </div>
+    `;
+  }).join('');
+
+  const newestId = feed.length ? feed[feed.length - 1].id : null;
+  if (shouldScroll || newestId !== app.lastFeedId) {
+    container.scrollTop = container.scrollHeight;
+    app.lastFeedId = newestId;
+  }
+}
+
+function renderComposer() {
+  const me = app.state.players?.[app.myPlayerId];
+  const disabled = app.state.phase === 'gm_thinking' || app.state.phase === 'awaiting_roll';
+  const isReady = Boolean(me?.ready);
+
+  $('actionInput').disabled = disabled || isReady;
+  if (!isReady && me && !me.draftAction && app.state.phase === 'playing' && $('actionInput').dataset.lastTurn !== String(app.state.turnNumber)) {
+    $('actionInput').value = '';
+    $('actionInput').dataset.lastTurn = String(app.state.turnNumber);
+  }
+
+  const btn = $('btnToggleReady');
+  btn.disabled = disabled;
+  if (isReady) {
+    btn.textContent = '↺ Hazırı Geri Al';
+    btn.className = 'btn-danger';
+  } else {
+    btn.textContent = '✓ Hazır / Kilitle';
+    btn.className = 'btn-primary';
+  }
+
+  $('btnForceSubmitTurn').classList.toggle('hidden', app.role !== 'host' || app.state.phase !== 'playing');
+}
+
+function renderWhispers() {
+  $('whisperDot').classList.toggle('hidden', app.unreadWhispers === 0 || app.activeTab === 'whispers');
+  const list = app.myWhispers || [];
+  if (list.length === 0) {
+    $('tabWhispers').innerHTML = `
+      <div class="mono" style="font-size:0.78rem; color:var(--text-dim); padding:10px; text-align:center;">
+        Henüz sadece sana özel bir şifreli gözlem veya telsiz fısıltısı gelmedi.
+      </div>
+    `;
+    return;
+  }
+  $('tabWhispers').innerHTML = [...list].reverse().map((w) => `
+    <div class="whisper-card">
+      <div class="whisper-from">📡 ${escapeHtml(w.from || 'GİZLİ KANAL')} · T#${w.turn ?? 0}</div>
+      <div style="white-space:pre-line;">${escapeHtml(w.text)}</div>
+    </div>
+  `).join('');
+}
+
+function renderMap() {
+  const m = app.state.map;
+  if (!m) return;
+  $('mapTitle').textContent = m.title || 'Sektör Haritası';
+  const nodes = m.nodes || [];
+  const edges = m.edges || [];
+  const byId = Object.fromEntries(nodes.map((n) => [n.id, n]));
+
+  const linesSvg = edges.map(([a, b]) => {
+    const na = byId[a];
+    const nb = byId[b];
+    if (!na || !nb) return '';
+    const dashed = na.status === 'unknown' || nb.status === 'unknown';
+    return `<line x1="${na.x}" y1="${na.y}" x2="${nb.x}" y2="${nb.y}" stroke="${dashed ? 'rgba(140,160,181,0.28)' : 'rgba(56,189,248,0.55)'}" stroke-width="1.2" ${dashed ? 'stroke-dasharray="2.5 2.5"' : ''} />`;
+  }).join('');
+
+  const colorFor = (n) => {
+    if (n.status === 'current') return '#f59e0b';
+    if (n.type === 'danger') return '#ef4444';
+    if (n.type === 'objective') return '#38bdf8';
+    if (n.status === 'visited') return '#22c55e';
+    return '#64748b';
+  };
+
+  const nodesSvg = nodes.map((n) => {
+    const col = colorFor(n);
+    return `
+      <g class="map-node" data-node="${escapeHtml(n.id)}" style="cursor:pointer;">
+        ${n.status === 'current' ? `<circle cx="${n.x}" cy="${n.y}" r="5.5" fill="none" stroke="${col}" stroke-width="0.9" opacity="0.65" />` : ''}
+        <circle cx="${n.x}" cy="${n.y}" r="3.2" fill="${col}" stroke="#070b10" stroke-width="0.8" />
+        <text x="${n.x}" y="${n.y + 9.8}" text-anchor="middle" fill="#cbd5e1" font-size="3.4" font-family="JetBrains Mono, monospace">${escapeHtml(n.label)}</text>
+      </g>
+    `;
+  }).join('');
+
+  $('mapSvg').innerHTML = linesSvg + nodesSvg;
+
+  const activeNode = byId[app.selectedMapNode] || nodes.find((n) => n.status === 'current') || nodes[0];
+  if (activeNode) {
+    $('mapNodeInfo').innerHTML = `
+      <div style="font-weight:700; color:var(--text); margin-bottom:4px;">${escapeHtml(activeNode.label)}</div>
+      <div>${escapeHtml(activeNode.desc || '')}</div>
+    `;
+  }
+}
+
+function renderCodex() {
+  const codex = app.state.codex || { npcs: [], intel: [] };
+  const npcsHtml = (codex.npcs || []).map((n) => `
+    <div class="codex-npc">
+      ${n.portrait ? `<img src="${escapeHtml(resolveMediaUrl(n.portrait))}" alt="${escapeHtml(n.name)}" />` : ''}
+      <div>
+        <div style="font-weight:700; font-size:0.86rem;">${escapeHtml(n.name)}</div>
+        <div class="mono" style="font-size:0.68rem; color:var(--cyan); margin:2px 0 4px;">${escapeHtml(n.role || '')} · ${escapeHtml(n.status || '')}</div>
+        <div style="font-size:0.76rem; color:var(--text-dim); line-height:1.4;">${escapeHtml(n.notes || '')}</div>
+      </div>
+    </div>
+  `).join('');
+
+  const intelHtml = (codex.intel || []).map((i) => `
+    <div class="codex-intel">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
+        <strong style="font-size:0.84rem;">${escapeHtml(i.title)}</strong>
+        <span class="badge cyan">${escapeHtml(i.category || 'NOT')}</span>
+      </div>
+      <div style="font-size:0.77rem; color:var(--text-dim); line-height:1.45;">${escapeHtml(i.body || '')}</div>
+    </div>
+  `).join('');
+
+  $('tabCodex').innerHTML = `
+    <div class="mono" style="font-size:0.72rem; color:var(--amber); margin-bottom:6px;">ÖNEMLİ KİŞİLER</div>
+    ${npcsHtml || '<div class="mono" style="font-size:0.75rem; color:var(--text-muted); margin-bottom:10px;">Henüz kayıt yok.</div>'}
+    <div class="mono" style="font-size:0.72rem; color:var(--amber); margin:10px 0 6px;">İSTİHBARAT & BELGELER</div>
+    ${intelHtml || '<div class="mono" style="font-size:0.75rem; color:var(--text-muted);">Henüz belge yok.</div>'}
+  `;
+}
+
+// ================= SYNC MY CHARACTER / ACTIONS =================
+function pushMyCharacterUpdate() {
+  const charObj = buildCharacterObject();
+  localStorage.setItem('yd_char_name', charObj.name);
+  if (!app.state.players) app.state.players = {};
+  app.state.players[app.myPlayerId] = charObj;
+
+  if (app.role === 'host') {
+    hostPersistPlayers();
+    broadcastStateToPeers();
+  } else if (app.role === 'client' && app.hostConn?.open) {
+    app.hostConn.send({ type: 'update_character', playerId: app.myPlayerId, character: charObj });
+  }
+  renderAll();
+}
+
+function toggleMyReady() {
+  const me = app.state.players?.[app.myPlayerId];
+  if (!me) return;
+  const nextReady = !me.ready;
+  const draftAction = $('actionInput').value.trim();
+  if (nextReady && !draftAction) {
+    showToast('Önce bu tur ne yapacağını kısaca yaz!');
+    $('actionInput').focus();
+    return;
+  }
+  me.ready = nextReady;
+  me.draftAction = draftAction;
+
+  if (app.role === 'host') {
+    hostPersistPlayers();
+    broadcastStateToPeers();
+    renderAll();
+    if (nextReady) checkAllPlayersReadyAndSubmit();
+  } else if (app.role === 'client' && app.hostConn?.open) {
+    app.hostConn.send({
+      type: 'player_ready',
+      playerId: app.myPlayerId,
+      ready: nextReady,
+      draftAction,
+      cover: me.cover
+    });
+    renderAll();
+  } else {
+    renderAll();
+    showToast('Önizleme modunda hamle yerel kaydedildi.');
+  }
+}
+
+// ================= WIRE UP EVENTS =================
+function bindEvents() {
+  $('btnHostRoom').addEventListener('click', () => startHostMode());
+  $('btnJoinRoom').addEventListener('click', () => startClientMode($('inputRoomCode').value));
+  $('inputRoomCode').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') startClientMode($('inputRoomCode').value);
+  });
+  $('btnSoloPreview').addEventListener('click', () => startSoloPreview());
+
+  $('btnCopyRoomCode').addEventListener('click', () => {
+    navigator.clipboard?.writeText(app.roomCode);
+    showToast(`Oda kodu kopyalandı: ${app.roomCode}`);
+  });
+  $('btnHudRoomCopy').addEventListener('click', () => {
+    navigator.clipboard?.writeText(app.roomCode);
+    showToast(`Oda kodu kopyalandı: ${app.roomCode}`);
+  });
+  $('btnCopyInviteLink').addEventListener('click', () => {
+    const base = location.hostname === 'localhost' || location.hostname === '127.0.0.1'
+      ? `https://aga2020.github.io/yeni-duzen-frp/?room=${app.roomCode}`
+      : `${location.origin}${location.pathname}?room=${app.roomCode}`;
+    navigator.clipboard?.writeText(base);
+    showToast('Davet linki kopyalandı!');
+  });
+
+  $('btnEnterGameView').addEventListener('click', () => showGameScreen());
+  $('btnBackToLobby').addEventListener('click', () => showLobbyScreen());
+
+  // Character builder delegation
+  $('charName').addEventListener('input', (e) => { app.draft.name = e.target.value; });
+  $('charAge').addEventListener('input', (e) => { app.draft.age = Number(e.target.value); });
+  $('charBio').addEventListener('input', (e) => { app.draft.bio = e.target.value; });
+
+  $('genCards').addEventListener('click', (e) => {
+    if (app.draft.locked) return;
+    const card = e.target.closest('[data-gen]');
+    if (!card) return;
+    app.draft.generation = card.dataset.gen;
+    const g = GENERATIONS.find((x) => x.id === app.draft.generation);
+    if (g) app.draft.age = g.ageDefault;
+    renderLobby();
+  });
+
+  $('archCards').addEventListener('click', (e) => {
+    if (app.draft.locked) return;
+    const card = e.target.closest('[data-arch]');
+    if (!card) return;
+    app.draft.archetype = card.dataset.arch;
+    renderLobby();
+  });
+
+  $('statsBuilder').addEventListener('click', (e) => {
+    if (app.draft.locked) return;
+    const inc = e.target.closest('[data-stat-inc]');
+    const dec = e.target.closest('[data-stat-dec]');
+    if (inc) {
+      const k = inc.dataset.statInc;
+      const spent = Object.values(app.draft.alloc).reduce((a, b) => a + b, 0);
+      const comp = computeStats(app.draft.generation, app.draft.alloc);
+      if (spent < MAX_FREE_POINTS && comp[k] < 4) {
+        app.draft.alloc[k]++;
+        renderLobby();
+      }
+    } else if (dec) {
+      const k = dec.dataset.statDec;
+      if (app.draft.alloc[k] > -1) {
+        app.draft.alloc[k]--;
+        renderLobby();
+      }
+    }
+  });
+
+  $('btnLockChar').addEventListener('click', () => {
+    if (!app.draft.name.trim()) {
+      showToast('Karakterine bir ad/kod adı yaz!');
+      $('charName').focus();
+      return;
+    }
+    app.draft.locked = true;
+    pushMyCharacterUpdate();
+    showToast('Karakter kilitlendi!');
+  });
+
+  $('btnUnlockChar').addEventListener('click', () => {
+    app.draft.locked = false;
+    pushMyCharacterUpdate();
+  });
+
+  $('btnStartCampaign').addEventListener('click', () => {
+    if (!app.draft.locked) {
+      app.draft.locked = true;
+      pushMyCharacterUpdate();
+    }
+    showGameScreen();
+    if (app.role === 'host') {
+      hostSubmitTurnToBridge({
+        eventType: 'start_campaign',
+        actions: [{ playerId: app.myPlayerId, playerName: 'HOST', text: 'Tüm ekip araçta, Sektör 04 açılış sekansını başlat.' }]
+      });
+    }
+  });
+
+  // HUD controls
+  $('btnToggleReady').addEventListener('click', () => toggleMyReady());
+  $('actionInput').addEventListener('keydown', (e) => {
+    if (e.ctrlKey && e.key === 'Enter') toggleMyReady();
+  });
+
+  $('btnForceSubmitTurn').addEventListener('click', () => {
+    if (app.role !== 'host') return;
+    const me = app.state.players?.[app.myPlayerId];
+    if (me && $('actionInput').value.trim()) {
+      me.draftAction = $('actionInput').value.trim();
+      me.ready = true;
+    }
+    const players = Object.values(app.state.players || {}).filter((p) => p.alive !== false);
+    const actions = players.map((p) => ({
+      playerId: p.id,
+      playerName: p.name,
+      cover: p.cover,
+      text: p.draftAction || '(Pozisyonunu koruyor / bekliyor)'
+    }));
+    hostSubmitTurnToBridge({ eventType: 'player_turn', actions });
+  });
+
+  $('myCoverSelect').addEventListener('change', (e) => {
+    const cover = e.target.value;
+    const me = app.state.players?.[app.myPlayerId];
+    if (!me) return;
+    me.cover = cover;
+    if (app.role === 'host') {
+      hostPersistPlayers();
+      broadcastStateToPeers();
+      renderSquadAndSheet();
+    } else if (app.hostConn?.open) {
+      app.hostConn.send({ type: 'player_cover', playerId: app.myPlayerId, cover });
+      renderSquadAndSheet();
+    }
+  });
+
+  // Tabs
+  document.querySelectorAll('.tab-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.tab-btn').forEach((b) => b.classList.remove('active'));
+      btn.classList.add('active');
+      app.activeTab = btn.dataset.tab;
+      $('tabWhispers').classList.toggle('hidden', app.activeTab !== 'whispers');
+      $('tabMap').classList.toggle('hidden', app.activeTab !== 'map');
+      $('tabCodex').classList.toggle('hidden', app.activeTab !== 'codex');
+      if (app.activeTab === 'whispers') {
+        app.unreadWhispers = 0;
+        renderWhispers();
+      }
+    });
+  });
+
+  // Map click
+  $('mapSvg').addEventListener('click', (e) => {
+    const nodeEl = e.target.closest('[data-node]');
+    if (!nodeEl) return;
+    app.selectedMapNode = nodeEl.dataset.node;
+    renderMap();
+  });
+
+  // Audio & TTS
+  $('btnAudioToggle').addEventListener('click', () => {
+    const on = audio.toggle();
+    $('btnAudioToggle').textContent = on ? '🔊 Ses: Açık' : '🔇 Ses';
+    if (on && app.state?.sector?.ambientMood) {
+      audio.setMood(app.state.sector.ambientMood);
+    }
+  });
+  $('audioVolSlider').addEventListener('input', (e) => audio.setVolume(e.target.value));
+  $('btnTtsToggle').addEventListener('click', () => {
+    audio.ttsEnabled = !audio.ttsEnabled;
+    if (!audio.ttsEnabled) audio.stopSpeak();
+    $('btnTtsToggle').textContent = audio.ttsEnabled ? '🗣️ TTS: Açık' : '🗣️ TTS: Kapalı';
+  });
+
+  // Lightbox
+  $('btnExpandMedia').addEventListener('click', () => {
+    const sc = app.state?.scene || {};
+    const resolved = resolveMediaUrl(sc.mediaUrl || 'assets/scene_opening_convoy.jpg');
+    const isVideo = sc.mediaType === 'video' || /\.(mp4|webm)(\?|$)/i.test(resolved);
+    $('lightboxImg').classList.toggle('hidden', isVideo);
+    $('lightboxVideo').classList.toggle('hidden', !isVideo);
+    if (isVideo) $('lightboxVideo').src = resolved;
+    else $('lightboxImg').src = resolved;
+    $('lightbox').classList.remove('hidden');
+  });
+  $('lightbox').addEventListener('click', () => {
+    $('lightbox').classList.add('hidden');
+    $('lightboxVideo').pause();
+  });
+}
+
+// ================= INIT =================
+async function init() {
+  bindEvents();
+  await detectBridge();
+  const params = new URLSearchParams(location.search);
+  const urlRoom = params.get('room');
+  if (urlRoom) {
+    $('inputRoomCode').value = urlRoom.toUpperCase();
+  } else if (localStorage.getItem('yd_last_join_code')) {
+    $('inputRoomCode').value = localStorage.getItem('yd_last_join_code');
+  }
+}
+
+init();

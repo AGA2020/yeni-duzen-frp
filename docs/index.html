@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>YENİ DÜZEN — İşgalin 20. Yılı | Direniş FRP Terminali</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="style.css" />
+  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+</head>
+<body>
+  <!-- ================= ENTRY / ROOM SELECT ================= -->
+  <section id="entryScreen" class="entry-screen">
+    <div class="entry-bg"></div>
+    <div class="entry-card">
+      <div class="entry-kicker">● ŞİFRELİ DİRENİŞ AĞI · YIL 20</div>
+      <h1 class="entry-title">YENİ DÜZEN: İŞGALİN 20. YILI</h1>
+      <p class="entry-subtitle">
+        Dünya yirmi yıl önce düştü. Eski dünya silahları, sınırlı cephane ve hayatta kalma mücadelesiyle yürüyen çok oyunculu FRP masası.
+      </p>
+
+      <div id="bridgeStatusPill" class="bridge-pill remote">
+        <span>📡 Ağ durumu kontrol ediliyor...</span>
+      </div>
+
+      <div class="entry-grid">
+        <div id="hostBox" class="entry-box">
+          <h3>📡 Online Oda Kur <span class="badge cyan">HOST + OYUNCU</span></h3>
+          <p>Odayı açar, arkadaşlarına paylaşacağın oda kodunu üretir ve yerel Antigravity GM köprüsüne bağlanır. Sen de sıfır spoiler ile oyuncu olarak oynarsın.</p>
+          <button id="btnHostRoom" class="btn-primary" style="width:100%;">⚓ Online Oda Kur (Host Başlat)</button>
+        </div>
+
+        <div class="entry-box">
+          <h3>🔗 Odaya Katıl <span class="badge amber">ODA KODU</span></h3>
+          <p>Host arkadaşının verdiği oda kodunu girerek Sektör 04 direniş terminaline anında bağlan.</p>
+          <div class="join-row">
+            <input id="inputRoomCode" type="text" placeholder="DZN-4821" maxlength="16" autocomplete="off" />
+            <button id="btnJoinRoom" class="btn-amber">Katıl</button>
+          </div>
+        </div>
+      </div>
+
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-top:14px; gap:8px;">
+        <button id="btnSoloPreview" class="btn-ghost btn-sm">🧪 Tek Başına Önizleme / Karakter Testi</button>
+        <span class="mono" style="font-size:0.7rem; color:var(--text-muted);">v1.0 · P2P WebRTC</span>
+      </div>
+
+      <div id="entryStatus" class="entry-status"></div>
+    </div>
+  </section>
+
+  <!-- ================= LOBBY / CHARACTER CREATOR ================= -->
+  <section id="lobbyScreen" class="lobby-screen hidden">
+    <header class="lobby-header">
+      <div>
+        <div class="mono" style="font-size:0.72rem; color:var(--amber);">SEKTÖR 04 · İNTİKAL ÖNCESİ BRİFİNG</div>
+        <h2 style="margin:2px 0 0; font-size:1.25rem;">Direniş Ekibi & Karakter Oluşturma</h2>
+      </div>
+      <div style="display:flex; flex-wrap:wrap; align-items:center; gap:8px;">
+        <span id="lobbyRoomBadge" class="room-badge">ODA: ---</span>
+        <button id="btnCopyRoomCode" class="btn-sm">📋 Kodu Kopyala</button>
+        <button id="btnCopyInviteLink" class="btn-sm">🔗 Davet Linki</button>
+        <button id="btnEnterGameView" class="btn-primary btn-sm hidden">▶ Oyun Ekranına Geç</button>
+      </div>
+    </header>
+
+    <div class="lobby-layout">
+      <!-- Character Form -->
+      <div class="panel">
+        <div class="panel-title">
+          <span>👤 KARAKTER DOSYASI</span>
+          <span id="charLockBadge" class="badge amber">DÜZENLENİYOR</span>
+        </div>
+
+        <div class="form-row">
+          <div class="field">
+            <label for="charName">Ad / Kod Adı</label>
+            <input id="charName" type="text" placeholder="Örn: Kaan 'Pas' Demir" maxlength="32" />
+          </div>
+          <div class="field">
+            <label for="charAge">Yaş</label>
+            <input id="charAge" type="number" min="18" max="68" value="29" />
+          </div>
+        </div>
+
+        <div class="field" style="margin-bottom:6px;">
+          <label>Kuşak (İşgalin 20. Yılı)</label>
+        </div>
+        <div id="genCards" class="card-grid-3"></div>
+
+        <div class="field" style="margin-bottom:6px;">
+          <label>Uzmanlık / Başlangıç Teçhizatı (Eski Dünya Silahları)</label>
+        </div>
+        <div id="archCards" class="card-grid-2"></div>
+
+        <div class="panel-title" style="margin-top:6px;">
+          <span>📊 STAT DAĞILIMI (1d20 + STAT)</span>
+          <span id="statPointsLeft" class="badge cyan">KALAN PUAN: 4</span>
+        </div>
+        <div id="statsBuilder" class="stats-builder"></div>
+
+        <div class="field" style="margin-bottom:14px;">
+          <label for="charBio">Kısa Geçmiş & Direnişe Katılma Sebebin (1–2 cümle)</label>
+          <textarea id="charBio" rows="2" placeholder="Örn: Eski belediye elektrikçisiyim. Kardeşimi yörünge sevkiyat listesine aldılar..."></textarea>
+        </div>
+
+        <div style="display:flex; gap:10px; align-items:center;">
+          <button id="btnLockChar" class="btn-primary" style="flex:1;">🔒 Karakteri Kaydet ve Kilitle</button>
+          <button id="btnUnlockChar" class="btn-sm hidden">🔓 Kilidi Aç</button>
+        </div>
+      </div>
+
+      <!-- Connected Squad + Launch -->
+      <div style="display:flex; flex-direction:column; gap:14px;">
+        <div class="panel">
+          <div class="panel-title">
+            <span>🪖 BAĞLI EKİP</span>
+            <span id="lobbyCountBadge" class="badge cyan">0 OYUNCU</span>
+          </div>
+          <div id="lobbyRosterList"></div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-title"><span>📜 AÇILIŞ ÖZETİ</span></div>
+          <p style="margin:0 0 10px; font-size:0.84rem; color:var(--text-dim); line-height:1.5;">
+            Yağmurlu bir akşamüstü, paslı bir bakım minibüsünün kasasında <strong>Sektör 04 Direniş HQ'suna</strong> götürülüyorsunuz. Dışarıda <strong>Chairman Henrik Solberg</strong>'in propaganda ekranları parlıyor ve 3. Bulvar'da asayiş ekipleriyle siviller arasında gerginlik tırmanıyor.
+          </p>
+          <p style="margin:0 0 14px; font-size:0.78rem; color:var(--amber); font-family:var(--font-mono);">
+            ⚠ ZOR MOD: Cephane sınırlı, uzaylı zırhı ağır, 0 HP'de 2 tur içinde kurtarılmazsan karakter kalıcı ölür.
+          </p>
+          <button id="btnStartCampaign" class="btn-amber hidden" style="width:100%; padding:11px;">
+            🚐 OPERASYONU BAŞLAT (KONVOY HAREKET)
+          </button>
+          <div id="waitingHostNote" class="mono" style="font-size:0.76rem; color:var(--text-dim); text-align:center;">
+            Host operasyonu başlattığında oyun ekranı otomatik açılacak.
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= MAIN GAME HUD ================= -->
+  <section id="gameScreen" class="game-screen hidden">
+    <header class="topbar">
+      <div class="topbar-left">
+        <span class="brand-tag">YENİ DÜZEN · YIL 20</span>
+        <div class="sector-meta">
+          <strong id="hudSectorName">Sektör 04</strong>
+          <span id="hudSectorSub">Akşamüstü · Yağmurlu</span>
+        </div>
+        <div id="hudThreatMeter" class="threat-meter">
+          <span>TEHDİT</span>
+          <div id="threatPips" class="threat-pips"></div>
+          <span id="threatLabel" style="color:var(--amber);">GÖZETİM</span>
+        </div>
+      </div>
+
+      <div class="topbar-right">
+        <span id="hudTurnBadge" class="badge cyan">TUR #0</span>
+        <button id="btnHudRoomCopy" class="btn-sm mono" title="Oda kodunu kopyala">ODA: ---</button>
+        <button id="btnAudioToggle" class="btn-sm" title="Ortam ambiyansı ve efektler">🔇 Ses</button>
+        <input id="audioVolSlider" type="range" min="0" max="1" step="0.05" value="0.35" style="width:64px; padding:0;" title="Ses seviyesi" />
+        <button id="btnTtsToggle" class="btn-sm" title="GM anlatımını sesli oku (TTS)">🗣️ TTS: Kapalı</button>
+        <button id="btnBackToLobby" class="btn-ghost btn-sm" title="Lobi / Karakter Düzenle">⚙️</button>
+      </div>
+    </header>
+
+    <main class="hud-grid">
+      <!-- LEFT: Squad & Active Player Sheet -->
+      <aside class="hud-col">
+        <div class="panel" style="flex:0 0 auto; max-height:46%; display:flex; flex-direction:column;">
+          <div class="panel-title">
+            <span>🪖 TİM DURUMU</span>
+            <span id="readyCounterBadge" class="badge green">0/0 HAZIR</span>
+          </div>
+          <div id="hudSquadList" class="scroll-box"></div>
+        </div>
+
+        <div class="panel" style="flex:1; min-height:0; display:flex; flex-direction:column;">
+          <div class="panel-title">
+            <span>🎒 KARAKTER & TEÇHİZAT</span>
+            <select id="myCoverSelect" style="padding:2px 6px; font-size:0.72rem; font-family:var(--font-mono);">
+              <option value="open">Siper: Açıkta (0)</option>
+              <option value="half">Siper: Yarım (+2)</option>
+              <option value="full">Siper: Tam (+4)</option>
+            </select>
+          </div>
+          <div id="myStatsRow" class="my-stats-row"></div>
+          <div id="myInventoryList" class="scroll-box"></div>
+        </div>
+      </aside>
+
+      <!-- CENTER: Visual Stage + Roll Prompt + Feed + Action -->
+      <section class="hud-col">
+        <div id="stageCard" class="stage-card">
+          <img id="stageImage" class="stage-media" src="assets/scene_opening_convoy.jpg" alt="Sahne" />
+          <video id="stageVideo" class="stage-media hidden" autoplay loop muted playsinline></video>
+          <div class="stage-vignette"></div>
+          <div class="stage-overlay">
+            <div>
+              <h2 id="stageTitle" class="stage-title">Toplanma Noktası</h2>
+              <div id="stageSubtitle" class="stage-sub">Sektör 04 · İşgalin 20. Yılı</div>
+            </div>
+            <button id="btnExpandMedia" class="btn-sm" title="Görseli büyüt">🔍 Büyüt</button>
+          </div>
+        </div>
+
+        <div id="gmThinkingBar" class="gm-thinking-bar hidden">
+          <span>📡</span>
+          <span>ANTIGRAVITY GM TURU İŞLİYOR — SAHNE VE SONUÇLAR HAZIRLANIYOR...</span>
+        </div>
+
+        <div id="rollBanner" class="roll-banner hidden"></div>
+
+        <div class="feed-panel">
+          <div class="panel-title" style="margin-bottom:8px;">
+            <span>📜 CANLI OPERASYON KAYDI</span>
+            <span id="feedPhaseBadge" class="badge cyan">HAZIR</span>
+          </div>
+          <div id="feedList" class="scroll-box"></div>
+        </div>
+
+        <div class="action-composer">
+          <div class="composer-row">
+            <textarea id="actionInput" placeholder="Bu tur ne yapıyorsun? (Siper al, pusu kur, blöf yap, çevreyi tara, ateş et...)"></textarea>
+            <div style="display:flex; flex-direction:column; gap:6px;">
+              <button id="btnToggleReady" class="btn-primary" style="min-width:140px;">✓ Hazır / Kilitle</button>
+              <button id="btnForceSubmitTurn" class="btn-amber btn-sm hidden">📤 Turu Gönder</button>
+            </div>
+          </div>
+          <div class="composer-foot">
+            <span id="composerHint">Tüm oyuncular "Hazır" dediğinde tur otomatik olarak Antigravity GM'e iletilir.</span>
+            <span class="mono" style="font-size:0.7rem;">Ctrl+Enter = Hazır</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- RIGHT: Private Whispers / Sector Map / Codex -->
+      <aside class="hud-col">
+        <div class="panel" style="flex:1; min-height:0; display:flex; flex-direction:column;">
+          <div class="tabs-bar">
+            <button class="tab-btn active" data-tab="whispers">
+              📡 FISILTI
+              <span id="whisperDot" class="tab-dot hidden"></span>
+            </button>
+            <button class="tab-btn" data-tab="map">🗺️ HARİTA</button>
+            <button class="tab-btn" data-tab="codex">📁 DOSYA</button>
+          </div>
+
+          <div id="tabWhispers" class="scroll-box"></div>
+
+          <div id="tabMap" class="scroll-box hidden">
+            <div class="mono" id="mapTitle" style="font-size:0.75rem; color:var(--amber); margin-bottom:6px;">Sektör Haritası</div>
+            <div class="map-svg-wrap">
+              <svg id="mapSvg" class="map-svg" viewBox="0 0 100 100" preserveAspectRatio="xMidYMid meet"></svg>
+            </div>
+            <div id="mapNodeInfo" class="map-node-info">Detay görmek için haritadaki bir noktaya tıkla.</div>
+          </div>
+
+          <div id="tabCodex" class="scroll-box hidden"></div>
+        </div>
+      </aside>
+    </main>
+  </section>
+
+  <!-- Lightbox Modal -->
+  <div id="lightbox" class="lightbox hidden">
+    <img id="lightboxImg" class="hidden" alt="Büyük Sahne" />
+    <video id="lightboxVideo" class="hidden" controls autoplay loop></video>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>
