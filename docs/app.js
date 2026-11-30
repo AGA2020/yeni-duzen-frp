@@ -1046,11 +1046,14 @@ function renderRollBanner() {
 
   if (myRoll) {
     const bonus = me?.stats?.[myRoll.stat] ?? 0;
+    const headerText = myRoll.contested
+      ? '⚖️ İKNA ÇEKİŞMESİ · EN YÜKSEK KAZANIR (EŞİTLİKTE TEKRAR ZAR)'
+      : `🎲 GM ZAR İSTEĞİ · ZORLUK ${myRoll.dc}`;
     banner.innerHTML = `
       <div style="display:flex; align-items:center; gap:12px;">
         <div id="liveDiceBox" class="dice-box">d20</div>
         <div>
-          <div class="mono" style="font-size:0.74rem; color:var(--amber); font-weight:700;">🎲 GM ZAR İSTEĞİ · ZORLUK ${myRoll.dc}</div>
+          <div class="mono" style="font-size:0.74rem; color:var(--amber); font-weight:700;">${headerText}</div>
           <div style="font-size:0.9rem; font-weight:600;">${escapeHtml(myRoll.reason)}</div>
           <div class="mono" style="font-size:0.74rem; color:var(--text-dim);">Stat: ${escapeHtml(myRoll.statLabel)} (${bonus >= 0 ? '+' : ''}${bonus})</div>
         </div>
@@ -1083,7 +1086,7 @@ function executeDiceRoll(rollReq, bonus) {
       clearInterval(spin);
       const natural = 1 + Math.floor(Math.random() * 20);
       const total = natural + bonus;
-      const success = natural === 20 ? true : natural === 1 ? false : total >= rollReq.dc;
+      const success = rollReq.contested ? true : (natural === 20 ? true : natural === 1 ? false : total >= rollReq.dc);
       if (box) {
         box.classList.remove('rolling');
         box.textContent = String(natural);
@@ -1098,6 +1101,7 @@ function executeDiceRoll(rollReq, bonus) {
         stat: rollReq.stat,
         statLabel: rollReq.statLabel,
         dc: rollReq.dc,
+        contested: Boolean(rollReq.contested),
         reason: rollReq.reason,
         natural,
         bonus,

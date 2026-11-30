@@ -251,7 +251,8 @@ function applyOutboxReply(reply, fileName) {
         playerName: r.playerName || target?.name || r.playerId,
         stat: r.stat || 'aim',
         statLabel: r.statLabel || String(r.stat || 'STAT').toUpperCase(),
-        dc: Number(r.dc || 13),
+        dc: r.contested ? 0 : Number(r.dc || 13),
+        contested: Boolean(r.contested),
         reason: r.reason || 'Kritik kontrol',
         resolved: false,
         result: null
@@ -456,19 +457,24 @@ const server = http.createServer(async (req, res) => {
       if (body.eventType === 'roll_result' && body.roll) {
         const r = body.roll;
         const targetRoll = (state.pendingRolls || []).find((pr) => pr.id === r.id);
+        const isContested = Boolean(r.contested || targetRoll?.contested);
         if (targetRoll) {
           targetRoll.resolved = true;
           targetRoll.result = r;
         }
         const badge = r.natural === 20 ? 'KRİTİK BAŞARI!' : r.natural === 1 ? 'KRİTİK HATA!' : r.success ? 'BAŞARILI' : 'BAŞARISIZ';
+        const rollLine = isContested
+          ? `⚖️ İKNA ÇEKİŞMESİ: d20(${r.natural}) ${r.bonus >= 0 ? '+' : ''}${r.bonus} = ${r.total} — "${r.reason}"`
+          : `🎲 d20(${r.natural}) ${r.bonus >= 0 ? '+' : ''}${r.bonus} = ${r.total} (Zorluk ${r.dc}) → ${badge} — "${r.reason}"`;
+
         state.feed.push({
           id: `roll_${Date.now()}_${crypto.randomBytes(2).toString('hex')}`,
           turn: state.turnNumber || 0,
           timestamp: now,
           type: 'roll',
-          speaker: `${r.playerName} · ZAR (${r.statLabel})`,
+          speaker: `${r.playerName} · ${isContested ? 'İKNA' : 'ZAR'} (${r.statLabel})`,
           portrait: state.players?.[r.playerId]?.portrait || null,
-          text: `🎲 d20(${r.natural}) ${r.bonus >= 0 ? '+' : ''}${r.bonus} = ${r.total} (Zorluk ${r.dc}) → ${badge} — "${r.reason}"`
+          text: rollLine
         });
 
         const allResolved = (state.pendingRolls || []).every((pr) => pr.resolved);
@@ -476,6 +482,49 @@ const server = http.createServer(async (req, res) => {
           writeJsonAtomic(PUBLIC_STATE_PATH, state);
           broadcastSSE('state_update', { state, whispersByPlayer: readJsonSafe(WHISPERS_PATH, {}) });
           return sendJson(res, 200, { ok: true, waitingMoreRolls: true, state });
+        }
+
+        // Contested persuasion roll auto-resolution & instant tiebreaker
+        const contestedGroup = (state.pendingRolls || []).filter((pr) => pr.contested && pr.result);
+        if (contestedGroup.length >= 2) {
+          const maxTotal = Math.max(...contestedGroup.map((pr) => pr.result.total));
+          const leaders = contestedGroup.filter((pr) => pr.result.total === maxTotal);
+          if (leaders.length > 1) {
+            const names = leaders.map((l) => l.playerName).join(' & ');
+            state.feed.push({
+              id: `tie_${Date.now()}_${crypto.randomBytes(2).toString('hex')}`,
+              turn: state.turnNumber || 0,
+              timestamp: now,
+              type: 'system',
+              speaker: 'İKNA ÇEKİŞMESİ · BERABERLİK',
+              text: `⚖️ En yüksek skor (${maxTotal}) ${names} arasında berabere! Sadece berabere kalanlar tekrar İkna zarı atıyor.`
+            });
+            state.pendingRolls = leaders.map((l) => ({
+              id: `tie_${Date.now()}_${crypto.randomBytes(2).toString('hex')}`,
+              playerId: l.playerId,
+              playerName: l.playerName,
+              stat: l.stat,
+              statLabel: l.statLabel,
+              dc: 0,
+              contested: true,
+              reason: `BERABERLİK BOZMA: ${l.reason.replace(/^BERABERLİK BOZMA:\s*/, '')}`,
+              resolved: false,
+              result: null
+            }));
+            state.phase = 'awaiting_roll';
+            writeJsonAtomic(PUBLIC_STATE_PATH, state);
+            broadcastSSE('state_update', { state, whispersByPlayer: readJsonSafe(WHISPERS_PATH, {}) });
+            return sendJson(res, 200, { ok: true, tiebreaker: true, state });
+          } else if (leaders.length === 1) {
+            state.feed.push({
+              id: `win_${Date.now()}_${crypto.randomBytes(2).toString('hex')}`,
+              turn: state.turnNumber || 0,
+              timestamp: now,
+              type: 'system',
+              speaker: 'İKNA ÇEKİŞMESİ SONUCU',
+              text: `⚖️ ${leaders[0].playerName} (${maxTotal}) İkna çekişmesini kazandı!`
+            });
+          }
         }
       }
 

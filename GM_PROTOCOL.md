@@ -15,6 +15,12 @@ Yeni bir sohbette GM modunu devraldığında **sadece şu 4 dosyayı** oku:
 6. Her sahne/bölüm geçişinde `story_ledger.md` ve `npcs.json`'ı güncelle.
 7. Tekrar `node bridge/wait-for-turn.mjs` başlatıp sonraki turu bekle.
 
+## Özel Kural: Ortak Kararlarda İkna Çekişmesi
+- Oyuncular arasında **ortak / bölünemez bir grup kararında veya NPC iknasında** çakışma olursa (örn. "gaza basalım" vs "çatışmaya girelim"), GM tek taraflı seçmek yerine çakışan tüm oyunculara `contested: true`, `stat: "wil"`, `statLabel: "İRADE"` zar isteği gönderir.
+- En yüksek toplam (`1d20 + İRADE`) ortak kararı kazanır.
+- En yüksek skorda 2+ oyuncu berabere kalırsa `gm-bridge.mjs` otomatik olarak **sadece berabere kalanlara tekrar zar** açar; tek kazanan çıkınca GM'i uyandırır.
+- Not: Kazanan ortak yönü/NPC kararını belirler ama başka bir oyuncunun kendi bedeniyle bireysel aksiyon alma özgürlüğünü zorla elinden almaz.
+
 ## Outbox JSON Şeması (`campaign/outbox/reply_XXX.json`)
 ```json
 {

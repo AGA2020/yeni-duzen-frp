@@ -107,7 +107,7 @@
         "id": "intel_rules_quick",
         "title": "Saha Kuralları (Özet)",
         "category": "SİSTEM",
-        "body": "Zar: 1d20 + Stat (Kolay 10 · Orta 13 · Zor 16 · Ölümcül 19). ZEKÂ hem teknoloji/hack hem ilk yardım ve araştırma becerisi verir. Doğal 20 = Kritik Başarı, Doğal 1 = Kritik Hata (tutukluk/alarm/yara). Siper: Yarım (+2), Tam (+4). 0 HP = Can Çekişme (2 turda müdahale yoksa kalıcı ölüm)."
+        "body": "Zar: 1d20 + Stat (Kolay 10 · Orta 13 · Zor 16 · Ölümcül 19). ZEKÂ hem teknoloji/hack hem ilk yardım ve araştırma becerisi verir. Ortak grup kararlarında çakışma olursa taraflar 1d20 + İRADE (İkna Çekişmesi) atar; en yüksek kazanır, eşitlikte sadece berabere kalanlar otomatik tekrar atar. Doğal 20 = Kritik Başarı, Doğal 1 = Kritik Hata. Siper: Yarım (+2), Tam (+4). 0 HP = Can Çekişme (2 turda müdahale yoksa kalıcı ölüm)."
       }
     ]
   }
