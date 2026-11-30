@@ -179,7 +179,8 @@ const app = {
   lastFeedId: null,
   lastMediaUrl: null,
   selectedMapNode: null,
-  rollingNow: false
+  rollingNow: false,
+  respawning: false
 };
 
 // ================= DOM HELPERS =================
@@ -222,6 +223,7 @@ function buildCharacterObject() {
   const maxHp = 10 + (stats.end || 0) + (arch.hpBonus || 0);
   const existing = app.state?.players?.[app.myPlayerId];
   const inLobby = !app.state || app.state.phase === 'lobby';
+  const freshRecruit = inLobby || app.respawning;
   const sameArch = existing && existing.archetypeId === arch.id;
 
   return {
@@ -234,17 +236,18 @@ function buildCharacterObject() {
     archetypeId: arch.id,
     portrait: app.draft.portrait || portraitForArchetype(arch.id),
     stats,
-    hp: inLobby ? maxHp : (existing ? Math.min(existing.hp, maxHp) : maxHp),
+    hp: freshRecruit ? maxHp : (existing ? Math.min(existing.hp, maxHp) : maxHp),
     maxHp,
-    stress: existing?.stress ?? 0,
-    cover: existing?.cover || 'open',
-    statusEffects: existing?.statusEffects || [],
-    inventory: (!inLobby && sameArch && existing?.inventory?.length) ? existing.inventory : structuredClone(arch.inventory),
+    stress: app.respawning ? 0 : (existing?.stress ?? 0),
+    cover: app.respawning ? 'open' : (existing?.cover || 'open'),
+    statusEffects: app.respawning ? [] : (existing?.statusEffects || []),
+    inventory: (!freshRecruit && sameArch && existing?.inventory?.length) ? existing.inventory : structuredClone(arch.inventory),
     bio: (app.draft.bio || '').trim(),
     locked: Boolean(app.draft.locked),
-    ready: existing?.ready || false,
-    draftAction: existing?.draftAction || '',
-    alive: existing?.alive ?? true,
+    ready: app.respawning ? false : (existing?.ready || false),
+    draftAction: app.respawning ? '' : (existing?.draftAction || ''),
+    alive: app.respawning ? true : (existing?.alive ?? true),
+    dyingTurns: app.respawning ? 0 : (existing?.dyingTurns ?? 0),
     isHost: app.role === 'host'
   };
 }
@@ -433,17 +436,67 @@ function broadcastStateToPeers() {
   ensureAndBroadcastDynamicMedia(app.state);
 }
 
-async function hostPersistPlayers() {
+async function hostPersistPlayers(announcement = null) {
   if (app.role !== 'host' || !app.bridgeAvailable) return;
   try {
     await fetch(bridgeUrl('/api/sync-players'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ players: app.state.players })
+      body: JSON.stringify({ players: app.state.players, announcement })
     });
   } catch (err) {
     console.warn('sync-players failed:', err);
   }
+}
+
+async function hostDispatchPlayerWhisper({ fromPlayerId, fromName, toPlayerId, toName, text }) {
+  if (!fromPlayerId || !toPlayerId || !text?.trim()) return;
+  const cleanText = text.trim().slice(0, 400);
+  if (app.bridgeAvailable) {
+    try {
+      const res = await fetch(bridgeUrl('/api/whisper'), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ fromPlayerId, fromName, toPlayerId, toName, text: cleanText })
+      });
+      const data = await res.json();
+      if (data.whispersByPlayer) {
+        app.whispersByPlayer = data.whispersByPlayer;
+        app.myWhispers = app.whispersByPlayer[app.myPlayerId] || [];
+        broadcastStateToPeers();
+        renderWhispers();
+        return;
+      }
+    } catch (err) {
+      console.warn('whisper bridge failed:', err);
+    }
+  }
+  // Pure P2P fallback without bridge
+  const turn = app.state?.turnNumber || 0;
+  if (!Array.isArray(app.whispersByPlayer[toPlayerId])) app.whispersByPlayer[toPlayerId] = [];
+  if (!Array.isArray(app.whispersByPlayer[fromPlayerId])) app.whispersByPlayer[fromPlayerId] = [];
+  app.whispersByPlayer[toPlayerId].push({
+    id: `p2p_${Date.now()}`,
+    turn,
+    kind: 'p2p',
+    from: `🤫 ${fromName} (SADECE SANA)`,
+    text: cleanText
+  });
+  app.whispersByPlayer[fromPlayerId].push({
+    id: `p2p_s_${Date.now()}`,
+    turn,
+    kind: 'p2p_sent',
+    from: `🤫 SEN → ${toName}`,
+    text: cleanText
+  });
+  if (toPlayerId === app.myPlayerId) {
+    app.unreadWhispers++;
+    audio.playWhisperPing();
+    showToast(`🤫 ${fromName} sana gizli fısıltı gönderdi!`);
+  }
+  app.myWhispers = app.whispersByPlayer[app.myPlayerId] || [];
+  broadcastStateToPeers();
+  renderWhispers();
 }
 
 async function hostSubmitTurnToBridge(payload) {
@@ -523,9 +576,11 @@ function handleClientMessage(conn, msg) {
       ...(app.state.players[msg.playerId] || {}),
       ...msg.character
     };
-    hostPersistPlayers();
+    hostPersistPlayers(msg.announcement || null);
     broadcastStateToPeers();
     renderAll();
+  } else if (msg.type === 'player_whisper') {
+    hostDispatchPlayerWhisper(msg);
   } else if (msg.type === 'player_ready') {
     const p = app.state.players?.[msg.playerId];
     if (!p) return;
@@ -961,7 +1016,7 @@ function renderSquadAndSheet() {
                 <div class="mini-bar"><div class="mini-bar-fill ${stCls}" style="width:${stPct}%"></div></div>
               </div>
             </div>
-            ${p.hp <= 0 ? '<div class="badge red" style="margin-top:4px;">⚠ CAN ÇEKİŞİYOR (2 TUR)</div>' : ''}
+            ${p.alive === false ? '<div class="badge red" style="margin-top:4px;">💀 ÖLDÜ (KIA)</div>' : p.hp <= 0 ? `<div class="badge red" style="margin-top:4px;">⚠ CAN ÇEKİŞİYOR (${p.dyingTurns || 2} TUR)</div>` : ''}
             ${effects ? `<div style="display:flex; flex-wrap:wrap; gap:4px; margin-top:4px;">${effects}</div>` : ''}
           </div>
         </div>
@@ -1163,6 +1218,11 @@ function renderFeed() {
 
 function renderComposer() {
   const me = app.state.players?.[app.myPlayerId];
+  const isDead = me?.alive === false;
+  $('deadBanner').classList.toggle('hidden', !isDead);
+  $('aliveComposerWrap').classList.toggle('hidden', isDead);
+  if (isDead) return;
+
   const disabled = app.state.phase === 'gm_thinking' || app.state.phase === 'awaiting_roll';
   const isReady = Boolean(me?.ready);
 
@@ -1187,22 +1247,41 @@ function renderComposer() {
 
 function renderWhispers() {
   $('whisperDot').classList.toggle('hidden', app.unreadWhispers === 0 || app.activeTab === 'whispers');
+
+  // Populate P2P whisper target dropdown
+  const sel = $('whisperTargetSelect');
+  const prevTarget = sel.value;
+  const others = Object.values(app.state?.players || {}).filter((p) => p.id !== app.myPlayerId);
+  if (others.length === 0) {
+    sel.innerHTML = '<option value="">Fısıldamak için başka oyuncu yok</option>';
+    sel.disabled = true;
+    $('whisperInput').disabled = true;
+    $('btnSendWhisper').disabled = true;
+  } else {
+    sel.disabled = false;
+    $('whisperInput').disabled = false;
+    $('btnSendWhisper').disabled = false;
+    sel.innerHTML = others.map((p) => `<option value="${escapeHtml(p.id)}">Kime: ${escapeHtml(p.name)}</option>`).join('');
+    if (others.some((p) => p.id === prevTarget)) sel.value = prevTarget;
+  }
+
   const list = app.myWhispers || [];
   if (list.length === 0) {
-    $('tabWhispers').innerHTML = `
+    $('whisperList').innerHTML = `
       <div class="mono" style="font-size:0.78rem; color:var(--text-dim); padding:10px; text-align:center;">
-        Henüz sadece sana özel bir şifreli gözlem veya telsiz fısıltısı gelmedi.
+        Henüz gizli bir GM gözlemi veya oyuncu fısıltısı yok.
       </div>
     `;
     return;
   }
   const maxTurn = list.reduce((m, w) => Math.max(m, Number(w.turn || 0)), 0);
-  $('tabWhispers').innerHTML = [...list].reverse().map((w, idx) => {
-    const isFresh = idx === 0 && (Number(w.turn || 0) >= maxTurn) && maxTurn >= (app.state?.turnNumber || 0) - 1;
+  $('whisperList').innerHTML = [...list].reverse().map((w, idx) => {
+    const isFresh = idx === 0 && w.kind !== 'p2p_sent' && (Number(w.turn || 0) >= maxTurn) && maxTurn >= (app.state?.turnNumber || 0) - 1;
+    const kindCls = w.kind === 'p2p' ? 'is-p2p' : w.kind === 'p2p_sent' ? 'is-p2p-sent' : '';
     return `
-      <div class="whisper-card ${isFresh ? 'is-fresh' : 'is-old'}">
+      <div class="whisper-card ${kindCls} ${isFresh ? 'is-fresh' : 'is-old'}">
         <div class="whisper-from" style="display:flex; justify-content:space-between; align-items:center; gap:6px;">
-          <span>📡 ${escapeHtml(w.from || 'GİZLİ KANAL')} · T#${w.turn ?? 0}</span>
+          <span>${w.kind ? '' : '📡 '}${escapeHtml(w.from || 'GİZLİ KANAL')} · T#${w.turn ?? 0}</span>
           ${isFresh ? '<span class="badge amber">YENİ</span>' : ''}
         </div>
         <div style="white-space:pre-line;">${escapeHtml(w.text)}</div>
@@ -1280,28 +1359,63 @@ function renderCodex() {
     </div>
   `).join('');
 
+  const fallenHtml = (codex.fallen || []).map((f) => `
+    <div class="codex-fallen">
+      ${f.portrait ? `<img src="${escapeHtml(resolveMediaUrl(f.portrait))}" alt="${escapeHtml(f.name)}" />` : ''}
+      <div>
+        <div style="font-weight:700; font-size:0.84rem; color:#fca5a5;">${escapeHtml(f.name)}</div>
+        <div class="mono" style="font-size:0.66rem; color:var(--text-dim);">${escapeHtml(f.archetype || '')} · Tur #${f.turnDied ?? '?'}</div>
+        <div style="font-size:0.74rem; color:var(--text-dim); margin-top:2px;">${escapeHtml(f.cause || '')}</div>
+      </div>
+    </div>
+  `).join('');
+
   $('tabCodex').innerHTML = `
     <div class="mono" style="font-size:0.72rem; color:var(--amber); margin-bottom:6px;">ÖNEMLİ KİŞİLER</div>
     ${npcsHtml || '<div class="mono" style="font-size:0.75rem; color:var(--text-muted); margin-bottom:10px;">Henüz kayıt yok.</div>'}
     <div class="mono" style="font-size:0.72rem; color:var(--amber); margin:10px 0 6px;">İSTİHBARAT & BELGELER</div>
     ${intelHtml || '<div class="mono" style="font-size:0.75rem; color:var(--text-muted);">Henüz belge yok.</div>'}
+    ${fallenHtml ? `<div class="mono" style="font-size:0.72rem; color:#fca5a5; margin:12px 0 6px;">🕯️ KAYIPLAR (KIA)</div>${fallenHtml}` : ''}
   `;
 }
 
 // ================= SYNC MY CHARACTER / ACTIONS =================
-function pushMyCharacterUpdate() {
+function pushMyCharacterUpdate(announcement = null) {
   const charObj = buildCharacterObject();
   localStorage.setItem('yd_char_name', charObj.name);
   if (!app.state.players) app.state.players = {};
   app.state.players[app.myPlayerId] = charObj;
 
   if (app.role === 'host') {
-    hostPersistPlayers();
+    hostPersistPlayers(announcement);
     broadcastStateToPeers();
   } else if (app.role === 'client' && app.hostConn?.open) {
-    app.hostConn.send({ type: 'update_character', playerId: app.myPlayerId, character: charObj });
+    app.hostConn.send({ type: 'update_character', playerId: app.myPlayerId, character: charObj, announcement });
   }
   renderAll();
+}
+
+function sendPlayerWhisper() {
+  const toPlayerId = $('whisperTargetSelect').value;
+  const text = $('whisperInput').value.trim();
+  if (!toPlayerId || !text) return;
+  const me = app.state?.players?.[app.myPlayerId];
+  const target = app.state?.players?.[toPlayerId];
+  const payload = {
+    type: 'player_whisper',
+    fromPlayerId: app.myPlayerId,
+    fromName: me?.name || 'Direnişçi',
+    toPlayerId,
+    toName: target?.name || toPlayerId,
+    text
+  };
+  $('whisperInput').value = '';
+  if (app.role === 'host') {
+    hostDispatchPlayerWhisper(payload);
+  } else if (app.role === 'client' && app.hostConn?.open) {
+    app.hostConn.send(payload);
+  }
+  showToast(`🤫 ${payload.toName} kişisine gizli fısıltı gönderildi.`);
 }
 
 function toggleMyReady() {
@@ -1428,8 +1542,41 @@ function bindEvents() {
       return;
     }
     app.draft.locked = true;
-    pushMyCharacterUpdate();
-    showToast('Karakter kilitlendi!');
+    const wasRespawn = app.respawning;
+    const announcement = wasRespawn
+      ? `🪖 TAKVİYE HAZIR: ${app.draft.name.trim()} yeni direnişçi olarak sıradaki uygun anda ekibe katılacak.`
+      : null;
+    pushMyCharacterUpdate(announcement);
+    if (wasRespawn) {
+      app.respawning = false;
+      showGameScreen();
+      showToast('Yeni direnişçi hazır — takviye olarak oyuna döndün!');
+    } else {
+      showToast('Karakter kilitlendi!');
+    }
+  });
+
+  $('btnCreateReplacement').addEventListener('click', () => {
+    app.respawning = true;
+    app.draft = {
+      name: '',
+      age: 26,
+      generation: 'between',
+      archetype: 'veteran',
+      portrait: portraitForArchetype('veteran'),
+      portraitManual: false,
+      alloc: { aim: 1, agi: 1, end: 1, int: 1, wil: 0 },
+      bio: '',
+      locked: false
+    };
+    showLobbyScreen();
+    renderLobby();
+    showToast('Yeni çaylak direnişçini oluştur ve kilitle!');
+  });
+
+  $('btnSendWhisper').addEventListener('click', () => sendPlayerWhisper());
+  $('whisperInput').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') sendPlayerWhisper();
   });
 
   $('btnUnlockChar').addEventListener('click', () => {

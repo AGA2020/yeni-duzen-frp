@@ -206,7 +206,21 @@ function applyOutboxReply(reply, fileName) {
         p.cover = patch.cover;
       }
       if (typeof patch.alive === 'boolean') {
+        const wasAlive = p.alive !== false;
         p.alive = patch.alive;
+        if (wasAlive && patch.alive === false) {
+          if (!state.codex) state.codex = { npcs: [], intel: [], fallen: [] };
+          if (!Array.isArray(state.codex.fallen)) state.codex.fallen = [];
+          state.codex.fallen.push({
+            id: `kia_${Date.now()}_${crypto.randomBytes(2).toString('hex')}`,
+            name: p.name,
+            archetype: p.archetype || '',
+            generation: p.generation || '',
+            portrait: p.portrait || null,
+            turnDied: state.turnNumber,
+            cause: patch.deathCause || 'Saha operasyonunda hayatını kaybetti.'
+          });
+        }
       }
       if (typeof patch.dyingTurns === 'number') {
         p.dyingTurns = patch.dyingTurns;
@@ -426,16 +440,74 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
-  // Sync players (join / character create / lock / cover / ready)
+  // Sync players (join / character create / lock / cover / ready / replacement recruit)
   if (req.method === 'POST' && pathname === '/api/sync-players') {
     try {
       const body = await parseBody(req);
       const state = readJsonSafe(PUBLIC_STATE_PATH, {});
       if (body.players && typeof body.players === 'object') {
         state.players = body.players;
-        writeJsonAtomic(PUBLIC_STATE_PATH, state);
+      }
+      if (body.announcement && typeof body.announcement === 'string') {
+        if (!Array.isArray(state.feed)) state.feed = [];
+        state.feed.push({
+          id: `sys_${Date.now()}_${crypto.randomBytes(2).toString('hex')}`,
+          turn: state.turnNumber || 0,
+          timestamp: new Date().toISOString(),
+          type: 'system',
+          speaker: 'DİRENİŞ TERMİNALİ',
+          text: body.announcement
+        });
+      }
+      writeJsonAtomic(PUBLIC_STATE_PATH, state);
+      if (body.announcement) {
+        broadcastSSE('state_update', { state, whispersByPlayer: readJsonSafe(WHISPERS_PATH, {}) });
       }
       return sendJson(res, 200, { ok: true, state });
+    } catch (err) {
+      return sendJson(res, 400, { ok: false, error: err.message });
+    }
+  }
+
+  // Player-to-player private whisper (strictly routed to sender & target only)
+  if (req.method === 'POST' && pathname === '/api/whisper') {
+    try {
+      const body = await parseBody(req);
+      const { fromPlayerId, fromName, toPlayerId, toName, text } = body || {};
+      if (!fromPlayerId || !toPlayerId || !text?.trim()) {
+        return sendJson(res, 400, { ok: false, error: 'Missing whisper fields' });
+      }
+      const state = readJsonSafe(PUBLIC_STATE_PATH, {});
+      const whispersMap = readJsonSafe(WHISPERS_PATH, {});
+      const now = new Date().toISOString();
+      const turn = state.turnNumber || 0;
+      const cleanText = text.trim().slice(0, 600);
+
+      if (!Array.isArray(whispersMap[toPlayerId])) whispersMap[toPlayerId] = [];
+      if (!Array.isArray(whispersMap[fromPlayerId])) whispersMap[fromPlayerId] = [];
+
+      whispersMap[toPlayerId].push({
+        id: `p2p_${Date.now()}_${crypto.randomBytes(2).toString('hex')}`,
+        turn,
+        timestamp: now,
+        kind: 'p2p',
+        from: `🤫 ${fromName || fromPlayerId} (SADECE SANA)`,
+        text: cleanText
+      });
+
+      whispersMap[fromPlayerId].push({
+        id: `p2p_s_${Date.now()}_${crypto.randomBytes(2).toString('hex')}`,
+        turn,
+        timestamp: now,
+        kind: 'p2p_sent',
+        from: `🤫 SEN → ${toName || toPlayerId}`,
+        text: cleanText
+      });
+
+      writeJsonAtomic(WHISPERS_PATH, whispersMap);
+      appendLog({ kind: 'p2p_whisper', fromPlayerId, toPlayerId, text: cleanText });
+      broadcastSSE('state_update', { state, whispersByPlayer: whispersMap });
+      return sendJson(res, 200, { ok: true, whispersByPlayer: whispersMap });
     } catch (err) {
       return sendJson(res, 400, { ok: false, error: err.message });
     }

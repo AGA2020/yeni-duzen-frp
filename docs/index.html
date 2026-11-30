@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=1.5" />
+  <link rel="stylesheet" href="style.css?v=1.6" />
   <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 </head>
 <body>
@@ -44,7 +44,7 @@
 
       <div style="display:flex; justify-content:space-between; align-items:center; margin-top:14px; gap:8px;">
         <button id="btnSoloPreview" class="btn-ghost btn-sm">🧪 Tek Başına Önizleme / Karakter Testi</button>
-        <span class="mono" style="font-size:0.7rem; color:var(--text-muted);">v1.5 · P2P WebRTC</span>
+        <span class="mono" style="font-size:0.7rem; color:var(--text-muted);">v1.6 · P2P WebRTC</span>
       </div>
 
       <div id="entryStatus" class="entry-status"></div>
@@ -240,23 +240,32 @@
         </div>
 
         <div class="action-composer">
-          <div id="quickActionChips" class="quick-chips">
-            <button type="button" class="quick-chip" data-quick="Siper alıp pozisyonumu koruyorum.">🛡️ Siper Al</button>
-            <button type="button" class="quick-chip" data-quick="Pusu (Overwatch) kurup ilk hareket eden hedefi bekliyorum.">🎯 Pusu</button>
-            <button type="button" class="quick-chip" data-quick="Hedefe kısa seri ateş ediyorum.">🔫 Ateş Et</button>
-            <button type="button" class="quick-chip" data-quick="Çevreyi, sesleri ve olası tehditleri dikkatlice tarıyorum.">🔍 İncele</button>
-            <button type="button" class="quick-chip" data-quick="İlk yardım uygulayıp yarayı sarıyorum.">🩹 İlk Yardım</button>
-          </div>
-          <div class="composer-row">
-            <textarea id="actionInput" placeholder="Bu tur ne yapıyorsun? (Kısayol çiplerine veya envanter eşyalarına da tıklayabilirsin)"></textarea>
-            <div style="display:flex; flex-direction:column; gap:5px;">
-              <button id="btnToggleReady" class="btn-primary" style="min-width:136px;">✓ Hazır / Kilitle</button>
-              <button id="btnForceSubmitTurn" class="btn-amber btn-sm hidden">📤 Turu Gönder</button>
+          <div id="deadBanner" class="dead-banner hidden">
+            <div>
+              <div class="mono" style="font-size:0.76rem; color:#fca5a5; font-weight:700;">💀 KARAKTERİN HAYATINI KAYBETTİ (KIA)</div>
+              <div style="font-size:0.8rem; color:var(--text-dim);">Yeni bir direnişçi oluşturup sıradaki uygun anda takviye olarak oyuna dönebilirsin.</div>
             </div>
+            <button id="btnCreateReplacement" class="btn-amber">➕ Yeni Direnişçi Oluştur</button>
           </div>
-          <div class="composer-foot">
-            <span id="composerHint">Herkes "Hazır" dediğinde tur otomatik olarak Antigravity GM'e iletilir.</span>
-            <span class="mono" style="font-size:0.68rem;">Ctrl+Enter = Hazır</span>
+          <div id="aliveComposerWrap">
+            <div id="quickActionChips" class="quick-chips">
+              <button type="button" class="quick-chip" data-quick="Siper alıp pozisyonumu koruyorum.">🛡️ Siper Al</button>
+              <button type="button" class="quick-chip" data-quick="Pusu (Overwatch) kurup ilk hareket eden hedefi bekliyorum.">🎯 Pusu</button>
+              <button type="button" class="quick-chip" data-quick="Hedefe kısa seri ateş ediyorum.">🔫 Ateş Et</button>
+              <button type="button" class="quick-chip" data-quick="Çevreyi, sesleri ve olası tehditleri dikkatlice tarıyorum.">🔍 İncele</button>
+              <button type="button" class="quick-chip" data-quick="İlk yardım uygulayıp yarayı sarıyorum.">🩹 İlk Yardım</button>
+            </div>
+            <div class="composer-row">
+              <textarea id="actionInput" placeholder="Bu tur ne yapıyorsun? (Kısayol çiplerine veya envanter eşyalarına da tıklayabilirsin)"></textarea>
+              <div style="display:flex; flex-direction:column; gap:5px;">
+                <button id="btnToggleReady" class="btn-primary" style="min-width:136px;">✓ Hazır / Kilitle</button>
+                <button id="btnForceSubmitTurn" class="btn-amber btn-sm hidden">📤 Turu Gönder</button>
+              </div>
+            </div>
+            <div class="composer-foot">
+              <span id="composerHint">Herkes "Hazır" dediğinde tur otomatik olarak Antigravity GM'e iletilir.</span>
+              <span class="mono" style="font-size:0.68rem;">Ctrl+Enter = Hazır</span>
+            </div>
           </div>
         </div>
       </section>
@@ -273,7 +282,18 @@
             <button class="tab-btn" data-tab="codex">📁 DOSYA</button>
           </div>
 
-          <div id="tabWhispers" class="scroll-box"></div>
+          <div id="tabWhispers" class="whisper-pane">
+            <div id="whisperList" class="scroll-box"></div>
+            <div class="whisper-composer">
+              <div style="display:flex; gap:5px; margin-bottom:5px;">
+                <select id="whisperTargetSelect" style="flex:1; padding:5px 8px; font-size:0.75rem;"></select>
+              </div>
+              <div style="display:flex; gap:5px;">
+                <input id="whisperInput" type="text" placeholder="Seçili oyuncuya gizli fısıltı..." style="flex:1; padding:6px 9px; font-size:0.8rem;" maxlength="400" />
+                <button id="btnSendWhisper" class="btn-primary btn-sm">🤫 Gönder</button>
+              </div>
+            </div>
+          </div>
 
           <div id="tabMap" class="scroll-box hidden">
             <div class="mono" id="mapTitle" style="font-size:0.75rem; color:var(--amber); margin-bottom:6px;">Sektör Haritası</div>
@@ -297,6 +317,6 @@
 
   <div id="toast" class="toast hidden"></div>
 
-  <script type="module" src="app.js?v=1.5"></script>
+  <script type="module" src="app.js?v=1.6"></script>
 </body>
 </html>
