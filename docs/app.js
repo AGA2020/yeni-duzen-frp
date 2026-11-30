@@ -130,12 +130,14 @@ const app = {
   myPlayerId: getOrCreatePlayerId(),
   role: null, // 'host' | 'client' | 'solo'
   bridgeAvailable: false,
+  bridgeBase: '', // '' on localhost:3847, or 'http://127.0.0.1:3847' from GitHub Pages
   roomCode: '',
   peer: null,
   hostConn: null, // for clients
   clientConns: new Map(), // peerId -> DataConnection (host only)
   playerToPeer: new Map(), // playerId -> peerId (host only)
   sse: null,
+  didInitialHydrate: false,
 
   // Game data
   state: null,
@@ -232,7 +234,8 @@ function buildCharacterObject() {
 
 // ================= MEDIA P2P HELPER (DYNAMIC IMAGEGEN) =================
 async function compressImageToDataUrl(url) {
-  const resp = await fetch(url);
+  const fetchTarget = url.startsWith('/media/') ? bridgeUrl(url) : url;
+  const resp = await fetch(fetchTarget);
   if (!resp.ok) throw new Error('Media fetch failed');
   const blob = await resp.blob();
   if (blob.type.startsWith('video/')) {
@@ -301,21 +304,34 @@ function resolveMediaUrl(url) {
 }
 
 // ================= BRIDGE / HOST / CLIENT NETWORKING =================
+function bridgeUrl(path) {
+  return `${app.bridgeBase}${path}`;
+}
+
 async function detectBridge() {
   const pill = $('bridgeStatusPill');
-  try {
-    const res = await fetch('/api/health', { cache: 'no-store' });
-    if (res.ok) {
-      const data = await res.json();
-      if (data.ok && data.mode === 'gm-bridge') {
-        app.bridgeAvailable = true;
-        pill.className = 'bridge-pill online';
-        pill.innerHTML = `<span>🟢 ANTIGRAVITY GM KÖPRÜSÜ BAĞLI</span><span>Tur #${data.turnNumber || 0}</span>`;
-        return;
+  const candidates = (location.hostname === 'localhost' || location.hostname === '127.0.0.1')
+    ? ['']
+    : ['http://127.0.0.1:3847', 'http://localhost:3847'];
+
+  for (const base of candidates) {
+    try {
+      const res = await fetch(`${base}/api/health`, { cache: 'no-store' });
+      if (res.ok) {
+        const data = await res.json();
+        if (data.ok && data.mode === 'gm-bridge') {
+          app.bridgeAvailable = true;
+          app.bridgeBase = base;
+          pill.className = 'bridge-pill online';
+          pill.innerHTML = `<span>🟢 ANTIGRAVITY GM KÖPRÜSÜ BAĞLI</span><span>Tur #${data.turnNumber || 0}</span>`;
+          return;
+        }
       }
-    }
-  } catch { /* remote GitHub Pages */ }
+    } catch { /* try next candidate */ }
+  }
+
   app.bridgeAvailable = false;
+  app.bridgeBase = '';
   pill.className = 'bridge-pill remote';
   pill.innerHTML = `<span>🌐 GITHUB PAGES OYUNCU MODU</span><span>Oda Kodu ile Katıl</span>`;
   $('hostBox').style.opacity = '0.88';
@@ -400,7 +416,7 @@ function broadcastStateToPeers() {
 async function hostPersistPlayers() {
   if (app.role !== 'host' || !app.bridgeAvailable) return;
   try {
-    await fetch('/api/sync-players', {
+    await fetch(bridgeUrl('/api/sync-players'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ players: app.state.players })
@@ -412,15 +428,22 @@ async function hostPersistPlayers() {
 
 async function hostSubmitTurnToBridge(payload) {
   if (app.role === 'solo') {
+    app.state.phase = 'playing';
+    renderAll();
     showToast('Önizleme modunda GM köprüsü bağlı değil (localhost:3847 ile açın).');
     return;
   }
+  // Always transition phase and sync peers immediately so nobody gets stuck in lobby
+  app.state.phase = 'gm_thinking';
+  broadcastStateToPeers();
+  renderAll();
+
   if (!app.bridgeAvailable) {
     showToast('Yerel GM köprüsü algılanmadı! Host bilgisayarda `node bridge/gm-bridge.mjs` çalışmalı.');
     return;
   }
   try {
-    const res = await fetch('/api/turn', {
+    const res = await fetch(bridgeUrl('/api/turn'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ ...payload, players: app.state.players })
@@ -508,7 +531,7 @@ function handleClientMessage(conn, msg) {
 function connectHostSSE() {
   if (!app.bridgeAvailable) return;
   if (app.sse) app.sse.close();
-  app.sse = new EventSource('/api/events');
+  app.sse = new EventSource(bridgeUrl('/api/events'));
   app.sse.addEventListener('state_update', (ev) => {
     try {
       const data = JSON.parse(ev.data);
@@ -528,7 +551,7 @@ async function startHostMode() {
 
   if (app.bridgeAvailable) {
     try {
-      const res = await fetch('/api/state?relay=1', { cache: 'no-store' });
+      const res = await fetch(bridgeUrl('/api/state?relay=1'), { cache: 'no-store' });
       const data = await res.json();
       app.state = data.state || defaultOfflineState();
       app.whispersByPlayer = data.whispersByPlayer || {};
@@ -632,9 +655,10 @@ function startClientMode(rawCode) {
     conn.on('data', (msg) => {
       if (!msg || !msg.type) return;
       if (msg.type === 'state_sync' && msg.state) {
-        if (msg.state.players?.[app.myPlayerId] && !app.draft.locked) {
+        if (!app.didInitialHydrate && msg.state.players?.[app.myPlayerId]?.locked) {
           hydrateDraftFromPlayer(msg.state.players[app.myPlayerId]);
         }
+        app.didInitialHydrate = true;
         applyIncomingState(msg.state, null);
       } else if (msg.type === 'whispers_sync' && Array.isArray(msg.whispers)) {
         const prevLen = app.myWhispers.length;
@@ -782,6 +806,7 @@ function renderLobby() {
   $('charLockBadge').className = isLocked ? 'badge green' : 'badge amber';
   $('btnLockChar').classList.toggle('hidden', isLocked);
   $('btnUnlockChar').classList.toggle('hidden', !isLocked);
+  $('btnRandomizeChar').disabled = isLocked;
   $('charName').disabled = isLocked;
   $('charAge').disabled = isLocked;
   $('charBio').disabled = isLocked;
@@ -1332,6 +1357,54 @@ function bindEvents() {
   $('btnUnlockChar').addEventListener('click', () => {
     app.draft.locked = false;
     pushMyCharacterUpdate();
+  });
+
+  $('btnRandomizeChar').addEventListener('click', () => {
+    if (app.draft.locked) return;
+    const firstNames = ['Kaan', 'Ece', 'Mert', 'Selin', 'Bora', 'Deniz', 'Arda', 'Zeynep', 'Emre', 'Defne', 'Tuna', 'Irmak', 'Volkan', 'Nehir', 'Ozan'];
+    const callsigns = ['Pas', 'Kıvılcım', 'Gölge', 'Çekiç', 'Frekans', 'Kuzgun', 'Barut', 'Sinyal', 'Kırık', 'Vardiya', 'Kül', 'Şimşek', 'Pusu'];
+    const surnames = ['Demir', 'Kaya', 'Aksoy', 'Yılmaz', 'Arslan', 'Çelik', 'Kurt', 'Şahin', 'Koç', 'Aydın', 'Öztürk', 'Karaca'];
+    const bios = [
+      'Kardeşim yörünge sevkiyat listesine alındı; onu bulmadan durmayacağım.',
+      'Eski belediye bakım ekibindeydim, Sektör 04 tünellerini avucumun içi gibi bilirim.',
+      'Asayiş akademisinde iki yıl okudum, kliniklerin arkasında gördüğüm şeyden sonra kaçtım.',
+      'Eski dünyadan kalan tek şey babamın garajındaki paslı silah ve bitmeyen öfkem.',
+      'Karaborsada yedek parça satarken direnişle tanıştım; artık saklanmak yetmiyor.',
+      'Başkan Solberg\'in dev ekranlardaki yalanlarını dinlemekten midem bulanıyor.'
+    ];
+    const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
+    const gen = pick(GENERATIONS);
+    const arch = pick(ARCHETYPES);
+    const ageRange = gen.id === 'old_world' ? [36, 56] : gen.id === 'between' ? [25, 34] : [18, 24];
+    const age = ageRange[0] + Math.floor(Math.random() * (ageRange[1] - ageRange[0] + 1));
+
+    const alloc = { aim: 0, agi: 0, end: 0, tec: 0, wil: 0 };
+    const keys = STATS_META.map((s) => s.key);
+    let points = MAX_FREE_POINTS;
+    // Optionally give one -1 flaw for +1 extra spike
+    if (Math.random() < 0.45) {
+      const flaw = pick(keys);
+      alloc[flaw] = -1;
+      points++;
+    }
+    while (points > 0) {
+      const k = pick(keys);
+      const comp = computeStats(gen.id, alloc);
+      if (comp[k] < 4) {
+        alloc[k]++;
+        points--;
+      }
+    }
+
+    app.draft.name = `${pick(firstNames)} "${pick(callsigns)}" ${pick(surnames)}`;
+    app.draft.generation = gen.id;
+    app.draft.age = age;
+    app.draft.archetype = arch.id;
+    app.draft.alloc = alloc;
+    app.draft.bio = pick(bios);
+    renderLobby();
+    audio.playDiceRoll();
+    showToast('🎲 Rastgele direnişçi oluşturuldu!');
   });
 
   $('btnStartCampaign').addEventListener('click', () => {

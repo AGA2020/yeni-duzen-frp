@@ -131,7 +131,8 @@ function serveStaticFile(res, baseDir, relPath) {
     'Content-Type': mime,
     'Content-Length': stat.size,
     'Cache-Control': ext === '.html' || ext === '.js' || ext === '.css' ? 'no-cache' : 'public, max-age=3600',
-    'Access-Control-Allow-Origin': '*'
+    'Access-Control-Allow-Origin': '*',
+    'Access-Control-Allow-Private-Network': 'true'
   });
   fs.createReadStream(fullPath).pipe(res);
 }
@@ -415,7 +416,8 @@ const server = http.createServer(async (req, res) => {
       'Content-Type': 'text/event-stream; charset=utf-8',
       'Cache-Control': 'no-cache',
       'Connection': 'keep-alive',
-      'Access-Control-Allow-Origin': '*'
+      'Access-Control-Allow-Origin': '*',
+      'Access-Control-Allow-Private-Network': 'true'
     });
     res.write(': connected\n\n');
     sseClients.add(res);
