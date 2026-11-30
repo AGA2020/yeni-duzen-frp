@@ -148,14 +148,22 @@ input:focus, textarea:focus, select:focus {
   overflow: hidden;
 }
 
+.entry-bg-video {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  filter: saturate(0.85) contrast(1.06) brightness(0.72);
+  z-index: 0;
+}
+
 .entry-bg {
   position: fixed;
   inset: 0;
-  background:
-    radial-gradient(circle at 50% 35%, rgba(12, 18, 27, 0.45), rgba(5, 8, 13, 0.94) 80%),
-    url('assets/scene_opening_convoy.jpg') center/cover no-repeat;
-  filter: saturate(0.85) contrast(1.06);
+  background: radial-gradient(circle at 50% 35%, rgba(12, 18, 27, 0.35), rgba(5, 8, 13, 0.92) 82%);
   z-index: 0;
+  pointer-events: none;
 }
 
 .entry-card {

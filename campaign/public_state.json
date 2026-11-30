@@ -13,8 +13,8 @@
   "scene": {
     "title": "Toplanma Noktası — Direniş Konvoyu Beklemede",
     "subtitle": "İşgalin 20. Yılı · Sektör 04 Sınırı",
-    "mediaType": "image",
-    "mediaUrl": "assets/scene_opening_convoy.jpg",
+    "mediaType": "video",
+    "mediaUrl": "assets/scene_opening_convoy.mp4",
     "atmosphere": "rain",
     "summary": "Tüm oyuncular karakterlerini oluşturup kilitlediğinde paslı nakliye minibüsü hareket edecek ve işgal altındaki sokaklardan yeraltı direniş HQ'suna yolculuk başlayacak."
   },
@@ -93,6 +93,7 @@
         "role": "Dünya Valisi (İmparatorluk Atamalı)",
         "status": "Aktif · Merkez Kule",
         "portrait": "assets/npc_chairman_solberg.jpg",
+        "broadcastVideo": "assets/broadcast_solberg.mp4",
         "notes": "64 yaşında. Eski dünyada siyasi skandallarla gözden düşmüş hırslı bir politikacıydı; işgali yeniden güce kavuşmak için fırsat bilip teslimiyet anlaşmasını imzaladı. Dev ekranlardan babacan konuşmalar yapıyor ama perde arkasında tamamen uzaylıların çıkarına hizmet ediyor."
       }
     ],

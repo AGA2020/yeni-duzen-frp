@@ -376,8 +376,8 @@ function defaultOfflineState() {
     scene: {
       title: 'Toplanma Noktası — Direniş Konvoyu Beklemede',
       subtitle: 'İşgalin 20. Yılı · Sektör 04 Sınırı',
-      mediaType: 'image',
-      mediaUrl: 'assets/scene_opening_convoy.jpg',
+      mediaType: 'video',
+      mediaUrl: 'assets/scene_opening_convoy.mp4',
       atmosphere: 'rain',
       summary: 'Karakterler kilitlendiğinde araç hareket edecek.'
     },
@@ -411,6 +411,7 @@ function defaultOfflineState() {
           role: 'Dünya Valisi (İmparatorluk Atamalı)',
           status: 'Aktif · Merkez Kule',
           portrait: 'assets/npc_chairman_solberg.jpg',
+          broadcastVideo: 'assets/broadcast_solberg.mp4',
           notes: 'Eski dünyada gözden düşmüş 64 yaşındaki politikacı. Uzaylıların kuklası olarak yeniden zirveye çıktı.'
         }
       ],
@@ -833,6 +834,7 @@ function applyIncomingState(newState, whispersMap) {
 // ================= SCREEN SWITCHING =================
 function enterRoomUI() {
   $('entryScreen').classList.add('hidden');
+  try { $('entryBgVideo')?.pause(); } catch { /* ignore */ }
   if (app.state && app.state.phase !== 'lobby') {
     showGameScreen();
   } else {
@@ -1069,12 +1071,16 @@ function renderStage() {
   if (isVideo) {
     $('stageImage').classList.add('hidden');
     $('stageVideo').classList.remove('hidden');
+    $('btnStageMute').classList.remove('hidden');
     if (app.lastMediaUrl !== resolved) {
       $('stageVideo').src = resolved;
+      $('stageVideo').play().catch(() => {});
       app.lastMediaUrl = resolved;
     }
   } else {
     $('stageVideo').classList.add('hidden');
+    $('btnStageMute').classList.add('hidden');
+    try { $('stageVideo').pause(); } catch { /* ignore */ }
     $('stageImage').classList.remove('hidden');
     if (app.lastMediaUrl !== resolved) {
       $('stageImage').style.opacity = '0.2';
@@ -1345,6 +1351,7 @@ function renderCodex() {
         <div style="font-weight:700; font-size:0.86rem;">${escapeHtml(n.name)}</div>
         <div class="mono" style="font-size:0.68rem; color:var(--cyan); margin:2px 0 4px;">${escapeHtml(n.role || '')} · ${escapeHtml(n.status || '')}</div>
         <div style="font-size:0.76rem; color:var(--text-dim); line-height:1.4;">${escapeHtml(n.notes || '')}</div>
+        ${n.broadcastVideo ? `<button type="button" class="btn-sm" style="margin-top:6px;" data-play-video="${escapeHtml(n.broadcastVideo)}">📺 Propaganda Yayınını İzle</button>` : ''}
       </div>
     </div>
   `).join('');
@@ -1716,11 +1723,29 @@ function bindEvents() {
     input.focus();
   });
 
-  // Compact / expand stage image
+  // Compact / expand stage image & clip mute
   $('btnToggleStageSize').addEventListener('click', () => {
     const card = $('stageCard');
     const isCompact = card.classList.toggle('compact');
     $('btnToggleStageSize').textContent = isCompact ? '🔼 Genişlet' : '🔽 Küçült';
+  });
+
+  $('btnStageMute').addEventListener('click', () => {
+    const vid = $('stageVideo');
+    vid.muted = !vid.muted;
+    $('btnStageMute').textContent = vid.muted ? '🔇 Klip Sesi' : '🔊 Klip Sesi';
+  });
+
+  $('tabCodex').addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-play-video]');
+    if (!btn) return;
+    const url = resolveMediaUrl(btn.dataset.playVideo);
+    $('lightboxImg').classList.add('hidden');
+    $('lightboxVideo').classList.remove('hidden');
+    $('lightboxVideo').src = url;
+    $('lightboxVideo').muted = false;
+    $('lightboxVideo').play().catch(() => {});
+    $('lightbox').classList.remove('hidden');
   });
 
   // Tabs
