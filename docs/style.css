@@ -155,7 +155,12 @@ input:focus, textarea:focus, select:focus {
   height: 100%;
   object-fit: cover;
   filter: saturate(0.85) contrast(1.06) brightness(0.72);
+  transition: opacity 0.65s ease;
   z-index: 0;
+}
+
+.video-loop-fade {
+  opacity: 0.08 !important;
 }
 
 .entry-bg {

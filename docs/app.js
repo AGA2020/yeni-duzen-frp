@@ -1819,8 +1819,25 @@ function bindEvents() {
 }
 
 // ================= INIT =================
+function attachSmoothLoopFade(videoEl) {
+  if (!videoEl || videoEl.dataset.smoothLoopBound) return;
+  videoEl.dataset.smoothLoopBound = '1';
+  videoEl.addEventListener('timeupdate', () => {
+    const dur = videoEl.duration;
+    if (!dur || !Number.isFinite(dur) || dur < 3) return;
+    const remaining = dur - videoEl.currentTime;
+    if (remaining <= 0.7) {
+      videoEl.classList.add('video-loop-fade');
+    } else if (videoEl.currentTime >= 0.15) {
+      videoEl.classList.remove('video-loop-fade');
+    }
+  });
+}
+
 async function init() {
   bindEvents();
+  attachSmoothLoopFade($('entryBgVideo'));
+  attachSmoothLoopFade($('stageVideo'));
   await detectBridge();
   const params = new URLSearchParams(location.search);
   const urlRoom = params.get('room');
