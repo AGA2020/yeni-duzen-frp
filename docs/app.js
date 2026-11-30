@@ -915,7 +915,7 @@ function renderHudTop() {
   $('hudSectorName').textContent = sec.name || 'Sektör 04';
   $('hudSectorSub').textContent = `${sec.region || ''} · ${sec.timeOfDay || ''}`;
   $('hudTurnBadge').textContent = `TUR #${app.state.turnNumber || 0}`;
-  $('btnHudRoomCopy').textContent = `ODA: ${app.roomCode}`;
+  $('btnHudRoomCopy').textContent = app.roomCode || '---';
 
   const lvl = Math.max(1, Math.min(5, Number(sec.threatLevel || 1)));
   $('threatLabel').textContent = sec.threatLabel || 'GÖZETİM';
@@ -934,7 +934,9 @@ function renderSquadAndSheet() {
 
   $('hudSquadList').innerHTML = players.map((p) => {
     const hpPct = Math.round(((p.hp ?? 10) / (p.maxHp || 12)) * 100);
+    const hpCls = hpPct >= 65 ? 'fill-hp-high' : hpPct >= 35 ? 'fill-hp-mid' : 'fill-hp-low';
     const stPct = Math.round(((p.stress ?? 0) / 10) * 100);
+    const stCls = (p.stress ?? 0) >= 7 ? 'fill-stress-high' : 'fill-stress';
     const effects = (p.statusEffects || []).map((e) => `<span class="badge red">${escapeHtml(e)}</span>`).join(' ');
     const pUrl = resolveMediaUrl(p.portrait || portraitForArchetype(p.archetypeId));
     return `
@@ -952,13 +954,14 @@ function renderSquadAndSheet() {
             <div class="bars-row">
               <div>
                 <div class="mini-bar-label"><span>HP</span><span>${p.hp}/${p.maxHp}</span></div>
-                <div class="mini-bar"><div class="mini-bar-fill fill-hp" style="width:${hpPct}%"></div></div>
+                <div class="mini-bar"><div class="mini-bar-fill ${hpCls}" style="width:${hpPct}%"></div></div>
               </div>
               <div>
                 <div class="mini-bar-label"><span>STRES</span><span>${p.stress ?? 0}/10</span></div>
-                <div class="mini-bar"><div class="mini-bar-fill fill-stress" style="width:${stPct}%"></div></div>
+                <div class="mini-bar"><div class="mini-bar-fill ${stCls}" style="width:${stPct}%"></div></div>
               </div>
             </div>
+            ${p.hp <= 0 ? '<div class="badge red" style="margin-top:4px;">⚠ CAN ÇEKİŞİYOR (2 TUR)</div>' : ''}
             ${effects ? `<div style="display:flex; flex-wrap:wrap; gap:4px; margin-top:4px;">${effects}</div>` : ''}
           </div>
         </div>
@@ -968,7 +971,10 @@ function renderSquadAndSheet() {
 
   const me = app.state.players?.[app.myPlayerId];
   if (!me) return;
-  $('myCoverSelect').value = me.cover || 'open';
+  const myCover = me.cover || 'open';
+  document.querySelectorAll('#coverPills .cover-pill').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.cover === myCover);
+  });
 
   $('myStatsRow').innerHTML = STATS_META.map((s) => {
     const val = me.stats?.[s.key] ?? 0;
@@ -984,7 +990,7 @@ function renderSquadAndSheet() {
       badge = `<span class="badge cyan">${item.uses} KULLANIM</span>`;
     }
     return `
-      <div class="inv-item">
+      <div class="inv-item" data-inv-name="${escapeHtml(item.name)}" data-inv-type="${escapeHtml(item.type || '')}" title="Aksiyona eklemek için tıkla">
         <div class="inv-head">
           <span>${escapeHtml(item.name)}</span>
           ${badge}
@@ -999,7 +1005,8 @@ function renderStage() {
   const sc = app.state.scene || {};
   $('stageTitle').textContent = sc.title || 'Sektör 04';
   $('stageSubtitle').textContent = sc.subtitle || '';
-  $('stageCard').className = `stage-card atmo-${sc.atmosphere || 'rain'}`;
+  const wasCompact = $('stageCard').classList.contains('compact');
+  $('stageCard').className = `stage-card atmo-${sc.atmosphere || 'rain'}${wasCompact ? ' compact' : ''}`;
 
   const resolved = resolveMediaUrl(sc.mediaUrl || 'assets/scene_opening_convoy.jpg');
   const isVideo = sc.mediaType === 'video' || /\.(mp4|webm)(\?|$)/i.test(resolved);
@@ -1123,9 +1130,15 @@ function renderFeed() {
   const container = $('feedList');
   const shouldScroll = container.scrollHeight - container.scrollTop - container.clientHeight < 90;
 
+  let lastTurn = null;
   container.innerHTML = feed.map((e) => {
     const portraitUrl = e.portrait ? resolveMediaUrl(e.portrait) : '';
+    const turnSep = (typeof e.turn === 'number' && e.turn > 0 && e.turn !== lastTurn)
+      ? `<div class="feed-turn-sep">TUR #${e.turn}</div>`
+      : '';
+    if (typeof e.turn === 'number' && e.turn > 0) lastTurn = e.turn;
     return `
+      ${turnSep}
       <div class="feed-entry type-${escapeHtml(e.type || 'narration')}">
         <div class="feed-head">
           ${portraitUrl ? `<img class="feed-portrait" src="${escapeHtml(portraitUrl)}" alt="" />` : ''}
@@ -1179,12 +1192,19 @@ function renderWhispers() {
     `;
     return;
   }
-  $('tabWhispers').innerHTML = [...list].reverse().map((w) => `
-    <div class="whisper-card">
-      <div class="whisper-from">📡 ${escapeHtml(w.from || 'GİZLİ KANAL')} · T#${w.turn ?? 0}</div>
-      <div style="white-space:pre-line;">${escapeHtml(w.text)}</div>
-    </div>
-  `).join('');
+  const maxTurn = list.reduce((m, w) => Math.max(m, Number(w.turn || 0)), 0);
+  $('tabWhispers').innerHTML = [...list].reverse().map((w, idx) => {
+    const isFresh = idx === 0 && (Number(w.turn || 0) >= maxTurn) && maxTurn >= (app.state?.turnNumber || 0) - 1;
+    return `
+      <div class="whisper-card ${isFresh ? 'is-fresh' : 'is-old'}">
+        <div class="whisper-from" style="display:flex; justify-content:space-between; align-items:center; gap:6px;">
+          <span>📡 ${escapeHtml(w.from || 'GİZLİ KANAL')} · T#${w.turn ?? 0}</span>
+          ${isFresh ? '<span class="badge amber">YENİ</span>' : ''}
+        </div>
+        <div style="white-space:pre-line;">${escapeHtml(w.text)}</div>
+      </div>
+    `;
+  }).join('');
 }
 
 function renderMap() {
@@ -1500,8 +1520,10 @@ function bindEvents() {
     hostSubmitTurnToBridge({ eventType: 'player_turn', actions });
   });
 
-  $('myCoverSelect').addEventListener('change', (e) => {
-    const cover = e.target.value;
+  $('coverPills').addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-cover]');
+    if (!btn) return;
+    const cover = btn.dataset.cover;
     const me = app.state.players?.[app.myPlayerId];
     if (!me) return;
     me.cover = cover;
@@ -1512,7 +1534,42 @@ function bindEvents() {
     } else if (app.hostConn?.open) {
       app.hostConn.send({ type: 'player_cover', playerId: app.myPlayerId, cover });
       renderSquadAndSheet();
+    } else {
+      renderSquadAndSheet();
     }
+  });
+
+  // Click inventory item -> insert into action composer
+  $('myInventoryList').addEventListener('click', (e) => {
+    const card = e.target.closest('[data-inv-name]');
+    if (!card) return;
+    const input = $('actionInput');
+    if (input.disabled) return;
+    const name = card.dataset.invName;
+    const type = card.dataset.invType;
+    const snippet = type === 'weapon'
+      ? `${name} ile ateş ediyorum: `
+      : `${name} kullanıyorum: `;
+    input.value = input.value.trim() ? `${input.value.trim()} ${snippet}` : snippet;
+    input.focus();
+  });
+
+  // Quick action tactical chips
+  $('quickActionChips').addEventListener('click', (e) => {
+    const chip = e.target.closest('[data-quick]');
+    if (!chip) return;
+    const input = $('actionInput');
+    if (input.disabled) return;
+    const text = chip.dataset.quick;
+    input.value = input.value.trim() ? `${input.value.trim()} ${text}` : text;
+    input.focus();
+  });
+
+  // Compact / expand stage image
+  $('btnToggleStageSize').addEventListener('click', () => {
+    const card = $('stageCard');
+    const isCompact = card.classList.toggle('compact');
+    $('btnToggleStageSize').textContent = isCompact ? '🔼 Genişlet' : '🔽 Küçült';
   });
 
   // Tabs
@@ -1542,7 +1599,7 @@ function bindEvents() {
   // Audio & TTS
   $('btnAudioToggle').addEventListener('click', () => {
     const on = audio.toggle();
-    $('btnAudioToggle').textContent = on ? '🔊 Ses: Açık' : '🔇 Ses';
+    $('btnAudioToggle').textContent = on ? '🔊' : '🔇';
     if (on && app.state?.sector?.ambientMood) {
       audio.setMood(app.state.sector.ambientMood);
     }
@@ -1551,7 +1608,7 @@ function bindEvents() {
   $('btnTtsToggle').addEventListener('click', () => {
     audio.ttsEnabled = !audio.ttsEnabled;
     if (!audio.ttsEnabled) audio.stopSpeak();
-    $('btnTtsToggle').textContent = audio.ttsEnabled ? '🗣️ TTS: Açık' : '🗣️ TTS: Kapalı';
+    $('btnTtsToggle').textContent = audio.ttsEnabled ? '🗣️ TTS: ON' : '🗣️ TTS';
   });
 
   // Lightbox

@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=1.3" />
+  <link rel="stylesheet" href="style.css?v=1.4" />
   <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 </head>
 <body>
@@ -44,7 +44,7 @@
 
       <div style="display:flex; justify-content:space-between; align-items:center; margin-top:14px; gap:8px;">
         <button id="btnSoloPreview" class="btn-ghost btn-sm">🧪 Tek Başına Önizleme / Karakter Testi</button>
-        <span class="mono" style="font-size:0.7rem; color:var(--text-muted);">v1.3 · P2P WebRTC</span>
+        <span class="mono" style="font-size:0.7rem; color:var(--text-muted);">v1.4 · P2P WebRTC</span>
       </div>
 
       <div id="entryStatus" class="entry-status"></div>
@@ -172,10 +172,10 @@
 
       <div class="topbar-right">
         <span id="hudTurnBadge" class="badge cyan">TUR #0</span>
-        <button id="btnHudRoomCopy" class="btn-sm mono" title="Oda kodunu kopyala">ODA: ---</button>
-        <button id="btnAudioToggle" class="btn-sm" title="Ortam ambiyansı ve efektler">🔇 Ses</button>
-        <input id="audioVolSlider" type="range" min="0" max="1" step="0.05" value="0.35" style="width:64px; padding:0;" title="Ses seviyesi" />
-        <button id="btnTtsToggle" class="btn-sm" title="GM anlatımını sesli oku (TTS)">🗣️ TTS: Kapalı</button>
+        <button id="btnHudRoomCopy" class="btn-sm mono" title="Oda kodunu kopyala">DZN-0000</button>
+        <button id="btnAudioToggle" class="btn-sm" title="Ortam ambiyansı ve efektler">🔇</button>
+        <input id="audioVolSlider" type="range" min="0" max="1" step="0.05" value="0.35" style="width:54px; padding:0;" title="Ses seviyesi" />
+        <button id="btnTtsToggle" class="btn-sm" title="GM anlatımını sesli oku (TTS)">🗣️ TTS</button>
         <button id="btnBackToLobby" class="btn-ghost btn-sm" title="Lobi / Karakter Düzenle">⚙️</button>
       </div>
     </header>
@@ -194,13 +194,14 @@
         <div class="panel" style="flex:1; min-height:0; display:flex; flex-direction:column;">
           <div class="panel-title">
             <span>🎒 KARAKTER & TEÇHİZAT</span>
-            <select id="myCoverSelect" style="padding:2px 6px; font-size:0.72rem; font-family:var(--font-mono);">
-              <option value="open">Siper: Açıkta (0)</option>
-              <option value="half">Siper: Yarım (+2)</option>
-              <option value="full">Siper: Tam (+4)</option>
-            </select>
+            <span class="mono" style="font-size:0.64rem; color:var(--text-muted);">tıkla → kullan</span>
           </div>
           <div id="myStatsRow" class="my-stats-row"></div>
+          <div id="coverPills" class="cover-pills" title="Mevcut siper durumun">
+            <button type="button" class="cover-pill active" data-cover="open">Açıkta (0)</button>
+            <button type="button" class="cover-pill" data-cover="half">Yarım (+2)</button>
+            <button type="button" class="cover-pill" data-cover="full">Tam (+4)</button>
+          </div>
           <div id="myInventoryList" class="scroll-box"></div>
         </div>
       </aside>
@@ -216,7 +217,10 @@
               <h2 id="stageTitle" class="stage-title">Toplanma Noktası</h2>
               <div id="stageSubtitle" class="stage-sub">Sektör 04 · İşgalin 20. Yılı</div>
             </div>
-            <button id="btnExpandMedia" class="btn-sm" title="Görseli büyüt">🔍 Büyüt</button>
+            <div style="display:flex; gap:6px;">
+              <button id="btnToggleStageSize" class="btn-sm" title="Sahne görselini küçült/genişlet">🔽 Küçült</button>
+              <button id="btnExpandMedia" class="btn-sm" title="Görseli tam ekran büyüt">🔍 Büyüt</button>
+            </div>
           </div>
         </div>
 
@@ -236,16 +240,23 @@
         </div>
 
         <div class="action-composer">
+          <div id="quickActionChips" class="quick-chips">
+            <button type="button" class="quick-chip" data-quick="Siper alıp pozisyonumu koruyorum.">🛡️ Siper Al</button>
+            <button type="button" class="quick-chip" data-quick="Pusu (Overwatch) kurup ilk hareket eden hedefi bekliyorum.">🎯 Pusu</button>
+            <button type="button" class="quick-chip" data-quick="Hedefe kısa seri ateş ediyorum.">🔫 Ateş Et</button>
+            <button type="button" class="quick-chip" data-quick="Çevreyi, sesleri ve olası tehditleri dikkatlice tarıyorum.">🔍 İncele</button>
+            <button type="button" class="quick-chip" data-quick="İlk yardım uygulayıp yarayı sarıyorum.">🩹 İlk Yardım</button>
+          </div>
           <div class="composer-row">
-            <textarea id="actionInput" placeholder="Bu tur ne yapıyorsun? (Siper al, pusu kur, blöf yap, çevreyi tara, ateş et...)"></textarea>
-            <div style="display:flex; flex-direction:column; gap:6px;">
-              <button id="btnToggleReady" class="btn-primary" style="min-width:140px;">✓ Hazır / Kilitle</button>
+            <textarea id="actionInput" placeholder="Bu tur ne yapıyorsun? (Kısayol çiplerine veya envanter eşyalarına da tıklayabilirsin)"></textarea>
+            <div style="display:flex; flex-direction:column; gap:5px;">
+              <button id="btnToggleReady" class="btn-primary" style="min-width:136px;">✓ Hazır / Kilitle</button>
               <button id="btnForceSubmitTurn" class="btn-amber btn-sm hidden">📤 Turu Gönder</button>
             </div>
           </div>
           <div class="composer-foot">
-            <span id="composerHint">Tüm oyuncular "Hazır" dediğinde tur otomatik olarak Antigravity GM'e iletilir.</span>
-            <span class="mono" style="font-size:0.7rem;">Ctrl+Enter = Hazır</span>
+            <span id="composerHint">Herkes "Hazır" dediğinde tur otomatik olarak Antigravity GM'e iletilir.</span>
+            <span class="mono" style="font-size:0.68rem;">Ctrl+Enter = Hazır</span>
           </div>
         </div>
       </section>
@@ -286,6 +297,6 @@
 
   <div id="toast" class="toast hidden"></div>
 
-  <script type="module" src="app.js?v=1.3"></script>
+  <script type="module" src="app.js?v=1.4"></script>
 </body>
 </html>
