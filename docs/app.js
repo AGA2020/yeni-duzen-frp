@@ -1072,14 +1072,17 @@ function renderStage() {
     $('stageImage').classList.add('hidden');
     $('stageVideo').classList.remove('hidden');
     $('btnStageMute').classList.remove('hidden');
+    $('btnStagePlayPause').classList.remove('hidden');
     if (app.lastMediaUrl !== resolved) {
       $('stageVideo').src = resolved;
       $('stageVideo').play().catch(() => {});
+      $('btnStagePlayPause').textContent = '⏸️';
       app.lastMediaUrl = resolved;
     }
   } else {
     $('stageVideo').classList.add('hidden');
     $('btnStageMute').classList.add('hidden');
+    $('btnStagePlayPause').classList.add('hidden');
     try { $('stageVideo').pause(); } catch { /* ignore */ }
     $('stageImage').classList.remove('hidden');
     if (app.lastMediaUrl !== resolved) {
@@ -1728,6 +1731,17 @@ function bindEvents() {
     const card = $('stageCard');
     const isCompact = card.classList.toggle('compact');
     $('btnToggleStageSize').textContent = isCompact ? '🔼 Genişlet' : '🔽 Küçült';
+  });
+
+  $('btnStagePlayPause').addEventListener('click', () => {
+    const vid = $('stageVideo');
+    if (vid.paused) {
+      vid.play().catch(() => {});
+      $('btnStagePlayPause').textContent = '⏸️';
+    } else {
+      vid.pause();
+      $('btnStagePlayPause').textContent = '▶️';
+    }
   });
 
   $('btnStageMute').addEventListener('click', () => {

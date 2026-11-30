@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=1.7" />
+  <link rel="stylesheet" href="style.css?v=1.8" />
   <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 </head>
 <body>
@@ -45,7 +45,7 @@
 
       <div style="display:flex; justify-content:space-between; align-items:center; margin-top:14px; gap:8px;">
         <button id="btnSoloPreview" class="btn-ghost btn-sm">🧪 Tek Başına Önizleme / Karakter Testi</button>
-        <span class="mono" style="font-size:0.7rem; color:var(--text-muted);">v1.7 · P2P WebRTC</span>
+        <span class="mono" style="font-size:0.7rem; color:var(--text-muted);">v1.8 · P2P WebRTC</span>
       </div>
 
       <div id="entryStatus" class="entry-status"></div>
@@ -219,6 +219,7 @@
               <div id="stageSubtitle" class="stage-sub">Sektör 04 · İşgalin 20. Yılı</div>
             </div>
             <div style="display:flex; gap:6px;">
+              <button id="btnStagePlayPause" class="btn-sm hidden" title="Klibi duraklat/oynat">⏸️</button>
               <button id="btnStageMute" class="btn-sm hidden" title="Video klibin sesini aç/kapat">🔇 Klip Sesi</button>
               <button id="btnToggleStageSize" class="btn-sm" title="Sahne görselini küçült/genişlet">🔽 Küçült</button>
               <button id="btnExpandMedia" class="btn-sm" title="Görseli tam ekran büyüt">🔍 Büyüt</button>
@@ -319,6 +320,6 @@
 
   <div id="toast" class="toast hidden"></div>
 
-  <script type="module" src="app.js?v=1.7"></script>
+  <script type="module" src="app.js?v=1.8"></script>
 </body>
 </html>
