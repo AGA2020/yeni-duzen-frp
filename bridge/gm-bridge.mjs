@@ -467,6 +467,7 @@ const server = http.createServer(async (req, res) => {
           timestamp: now,
           type: 'roll',
           speaker: `${r.playerName} · ZAR (${r.statLabel})`,
+          portrait: state.players?.[r.playerId]?.portrait || null,
           text: `🎲 d20(${r.natural}) ${r.bonus >= 0 ? '+' : ''}${r.bonus} = ${r.total} (Zorluk ${r.dc}) → ${badge} — "${r.reason}"`
         });
 
@@ -487,6 +488,7 @@ const server = http.createServer(async (req, res) => {
             timestamp: now,
             type: 'action',
             speaker: act.playerName || act.playerId,
+            portrait: state.players?.[act.playerId]?.portrait || null,
             text: act.text.trim()
           });
         }

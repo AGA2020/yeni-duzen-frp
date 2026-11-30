@@ -347,6 +347,80 @@ input:focus, textarea:focus, select:focus {
   margin-bottom: 14px;
 }
 
+.portrait-picker-wrap {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--bg-2);
+  border: 1px solid var(--border);
+  margin-bottom: 14px;
+}
+
+.portrait-preview {
+  width: 68px;
+  height: 68px;
+  border-radius: 10px;
+  object-fit: cover;
+  border: 2px solid var(--amber);
+  flex-shrink: 0;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.5);
+}
+
+.portrait-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.portrait-opt {
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border-radius: 8px;
+  overflow: hidden;
+  border: 2px solid var(--border);
+  background: var(--bg-0);
+  cursor: pointer;
+}
+
+.portrait-opt img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.portrait-opt.selected {
+  border-color: var(--amber);
+  box-shadow: 0 0 10px rgba(245, 158, 11, 0.45);
+  transform: translateY(-1px);
+}
+
+.avatar-sm {
+  width: 38px;
+  height: 38px;
+  border-radius: 8px;
+  object-fit: cover;
+  border: 1px solid var(--border-bright);
+  flex-shrink: 0;
+}
+
+.avatar-squad {
+  width: 40px;
+  height: 40px;
+  border-radius: 8px;
+  object-fit: cover;
+  border: 1px solid var(--border-bright);
+  flex-shrink: 0;
+}
+
+.squad-member.is-dying .avatar-squad {
+  border-color: var(--red);
+  filter: grayscale(0.5) contrast(1.2);
+}
+
 .field label {
   display: block;
   font-size: 0.76rem;

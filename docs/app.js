@@ -111,6 +111,20 @@ const STATS_META = [
   { key: 'wil', label: 'İRADE', title: 'Blöf, sosyal, panik direnci, liderlik' }
 ];
 
+const PORTRAIT_PRESETS = [
+  { id: 'veteran', label: 'Eski Asker', url: 'assets/portrait_veteran.jpg' },
+  { id: 'smuggler', label: 'Kaçakçı', url: 'assets/portrait_smuggler.jpg' },
+  { id: 'medic', label: 'Saha Doktoru', url: 'assets/portrait_medic.jpg' },
+  { id: 'techie', label: 'Teknisyen', url: 'assets/portrait_techie.jpg' },
+  { id: 'defector', label: 'Firari Asayiş', url: 'assets/portrait_defector.jpg' },
+  { id: 'infiltrator', label: 'Yeraltı Casusu', url: 'assets/portrait_infiltrator.jpg' }
+];
+
+function portraitForArchetype(archId) {
+  const found = PORTRAIT_PRESETS.find((p) => p.id === archId);
+  return found ? found.url : PORTRAIT_PRESETS[0].url;
+}
+
 const PEER_PREFIX = 'yeniduzen20-';
 const MAX_FREE_POINTS = 4;
 
@@ -153,6 +167,8 @@ const app = {
     age: 29,
     generation: 'between',
     archetype: 'veteran',
+    portrait: 'assets/portrait_veteran.jpg',
+    portraitManual: false,
     alloc: { aim: 1, agi: 1, end: 1, int: 1, wil: 0 },
     bio: '',
     locked: false
@@ -216,6 +232,7 @@ function buildCharacterObject() {
     generationId: gen.id,
     archetype: arch.label,
     archetypeId: arch.id,
+    portrait: app.draft.portrait || portraitForArchetype(arch.id),
     stats,
     hp: inLobby ? maxHp : (existing ? Math.min(existing.hp, maxHp) : maxHp),
     maxHp,
@@ -281,6 +298,9 @@ async function ensureAndBroadcastDynamicMedia(state) {
   }
   for (const n of state.codex?.npcs || []) {
     if (n.portrait?.startsWith('/media/')) urls.add(n.portrait);
+  }
+  for (const p of Object.values(state.players || {})) {
+    if (p.portrait?.startsWith('/media/')) urls.add(p.portrait);
   }
   for (const url of urls) {
     if (!app.mediaCache.has(url)) {
@@ -711,6 +731,7 @@ function hydrateDraftFromPlayer(p) {
   app.draft.age = p.age || app.draft.age;
   if (p.generationId) app.draft.generation = p.generationId;
   if (p.archetypeId) app.draft.archetype = p.archetypeId;
+  if (p.portrait) app.draft.portrait = p.portrait;
   app.draft.bio = p.bio || '';
   app.draft.locked = Boolean(p.locked);
 }
@@ -811,6 +832,15 @@ function renderLobby() {
   $('charAge').disabled = isLocked;
   $('charBio').disabled = isLocked;
 
+  // Portrait picker
+  const activePortrait = app.draft.portrait || portraitForArchetype(app.draft.archetype);
+  $('charPortraitPreview').src = resolveMediaUrl(activePortrait);
+  $('portraitStrip').innerHTML = PORTRAIT_PRESETS.map((pt) => `
+    <button type="button" class="portrait-opt ${activePortrait === pt.url ? 'selected' : ''}" data-portrait="${pt.url}" title="${escapeHtml(pt.label)}" ${isLocked ? 'disabled' : ''}>
+      <img src="${pt.url}" alt="${escapeHtml(pt.label)}" />
+    </button>
+  `).join('');
+
   // Generation cards
   $('genCards').innerHTML = GENERATIONS.map((g) => `
     <div class="choice-card ${app.draft.generation === g.id ? 'selected' : ''}" data-gen="${g.id}">
@@ -854,19 +884,25 @@ function renderLobby() {
   $('lobbyCountBadge').textContent = `${players.length} OYUNCU`;
   $('lobbyRosterList').innerHTML = players.length === 0
     ? '<div class="mono" style="font-size:0.78rem; color:var(--text-dim);">Henüz bağlı oyuncu yok.</div>'
-    : players.map((p) => `
+    : players.map((p) => {
+      const pUrl = resolveMediaUrl(p.portrait || portraitForArchetype(p.archetypeId));
+      return `
       <div class="roster-card ${p.locked ? 'locked' : ''}">
-        <div>
-          <div style="font-weight:700; font-size:0.88rem;">
-            ${escapeHtml(p.name)} ${p.id === app.myPlayerId ? '<span class="badge cyan">SEN</span>' : ''}
-          </div>
-          <div style="font-size:0.74rem; color:var(--text-dim);">
-            ${escapeHtml(p.archetype)} · ${escapeHtml(p.generation)} (${p.age}) · HP ${p.maxHp}
+        <div style="display:flex; align-items:center; gap:10px; min-width:0;">
+          <img class="avatar-sm" src="${escapeHtml(pUrl)}" alt="" />
+          <div style="min-width:0;">
+            <div style="font-weight:700; font-size:0.88rem;">
+              ${escapeHtml(p.name)} ${p.id === app.myPlayerId ? '<span class="badge cyan">SEN</span>' : ''}
+            </div>
+            <div style="font-size:0.74rem; color:var(--text-dim);">
+              ${escapeHtml(p.archetype)} · ${escapeHtml(p.generation)} (${p.age}) · HP ${p.maxHp}
+            </div>
           </div>
         </div>
         <span class="badge ${p.locked ? 'green' : 'amber'}">${p.locked ? 'HAZIR ✓' : 'SEÇİYOR...'}</span>
       </div>
-    `).join('');
+    `;
+    }).join('');
 
   // Host launch button
   const canStart = app.role === 'host' || app.role === 'solo';
@@ -900,26 +936,32 @@ function renderSquadAndSheet() {
     const hpPct = Math.round(((p.hp ?? 10) / (p.maxHp || 12)) * 100);
     const stPct = Math.round(((p.stress ?? 0) / 10) * 100);
     const effects = (p.statusEffects || []).map((e) => `<span class="badge red">${escapeHtml(e)}</span>`).join(' ');
+    const pUrl = resolveMediaUrl(p.portrait || portraitForArchetype(p.archetypeId));
     return `
       <div class="squad-member ${p.id === app.myPlayerId ? 'is-me' : ''} ${p.hp <= 0 ? 'is-dying' : ''}">
-        <div class="sm-head">
-          <span class="sm-name">${escapeHtml(p.name)}</span>
-          <div style="display:flex; gap:4px;">
-            <span class="badge">${coverMap[p.cover] || 'Açıkta'}</span>
-            ${p.ready ? '<span class="badge green">HAZIR ✓</span>' : ''}
+        <div style="display:flex; gap:9px; align-items:flex-start;">
+          <img class="avatar-squad" src="${escapeHtml(pUrl)}" alt="" />
+          <div style="flex:1; min-width:0;">
+            <div class="sm-head">
+              <span class="sm-name">${escapeHtml(p.name)}</span>
+              <div style="display:flex; gap:4px;">
+                <span class="badge">${coverMap[p.cover] || 'Açıkta'}</span>
+                ${p.ready ? '<span class="badge green">HAZIR ✓</span>' : ''}
+              </div>
+            </div>
+            <div class="bars-row">
+              <div>
+                <div class="mini-bar-label"><span>HP</span><span>${p.hp}/${p.maxHp}</span></div>
+                <div class="mini-bar"><div class="mini-bar-fill fill-hp" style="width:${hpPct}%"></div></div>
+              </div>
+              <div>
+                <div class="mini-bar-label"><span>STRES</span><span>${p.stress ?? 0}/10</span></div>
+                <div class="mini-bar"><div class="mini-bar-fill fill-stress" style="width:${stPct}%"></div></div>
+              </div>
+            </div>
+            ${effects ? `<div style="display:flex; flex-wrap:wrap; gap:4px; margin-top:4px;">${effects}</div>` : ''}
           </div>
         </div>
-        <div class="bars-row">
-          <div>
-            <div class="mini-bar-label"><span>HP</span><span>${p.hp}/${p.maxHp}</span></div>
-            <div class="mini-bar"><div class="mini-bar-fill fill-hp" style="width:${hpPct}%"></div></div>
-          </div>
-          <div>
-            <div class="mini-bar-label"><span>STRES</span><span>${p.stress ?? 0}/10</span></div>
-            <div class="mini-bar"><div class="mini-bar-fill fill-stress" style="width:${stPct}%"></div></div>
-          </div>
-        </div>
-        ${effects ? `<div style="display:flex; flex-wrap:wrap; gap:4px; margin-top:4px;">${effects}</div>` : ''}
       </div>
     `;
   }).join('');
@@ -1314,11 +1356,23 @@ function bindEvents() {
     renderLobby();
   });
 
+  $('portraitStrip').addEventListener('click', (e) => {
+    if (app.draft.locked) return;
+    const btn = e.target.closest('[data-portrait]');
+    if (!btn) return;
+    app.draft.portrait = btn.dataset.portrait;
+    app.draft.portraitManual = true;
+    renderLobby();
+  });
+
   $('archCards').addEventListener('click', (e) => {
     if (app.draft.locked) return;
     const card = e.target.closest('[data-arch]');
     if (!card) return;
     app.draft.archetype = card.dataset.arch;
+    if (!app.draft.portraitManual) {
+      app.draft.portrait = portraitForArchetype(app.draft.archetype);
+    }
     renderLobby();
   });
 
@@ -1400,6 +1454,8 @@ function bindEvents() {
     app.draft.generation = gen.id;
     app.draft.age = age;
     app.draft.archetype = arch.id;
+    app.draft.portrait = portraitForArchetype(arch.id);
+    app.draft.portraitManual = false;
     app.draft.alloc = alloc;
     app.draft.bio = pick(bios);
     renderLobby();
