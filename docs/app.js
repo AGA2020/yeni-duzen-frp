@@ -23,8 +23,8 @@ const GENERATIONS = [
     label: 'İşgal Çocuğu (18–24)',
     ageDefault: 21,
     desc: 'İmparatorluk düzeninde büyüdün. Asayiş protokollerini ve dron sistemlerini içeriden tanırsın.',
-    bonusText: '+1 TEKNOLOJİ, +1 ÇEVİKLİK',
-    bonuses: { tec: 1, agi: 1 }
+    bonusText: '+1 ZEKÂ, +1 ÇEVİKLİK',
+    bonuses: { int: 1, agi: 1 }
   }
 ];
 
@@ -104,11 +104,11 @@ const ARCHETYPES = [
 ];
 
 const STATS_META = [
-  { key: 'aim', label: 'NİŞAN' },
-  { key: 'agi', label: 'ÇEVİKLİK' },
-  { key: 'end', label: 'DAYAN.' },
-  { key: 'tec', label: 'TEKN.' },
-  { key: 'wil', label: 'İRADE' }
+  { key: 'aim', label: 'NİŞAN', title: 'Ateşli silahlar, yakın dövüş, pusu' },
+  { key: 'agi', label: 'ÇEVİKLİK', title: 'Gizlilik, siper, kaçış, refleks' },
+  { key: 'end', label: 'DAYAN.', title: 'Can (HP), kanama/şok direnci' },
+  { key: 'int', label: 'ZEKÂ', title: 'Teknoloji, ilk yardım, hack, araştırma' },
+  { key: 'wil', label: 'İRADE', title: 'Blöf, sosyal, panik direnci, liderlik' }
 ];
 
 const PEER_PREFIX = 'yeniduzen20-';
@@ -153,7 +153,7 @@ const app = {
     age: 29,
     generation: 'between',
     archetype: 'veteran',
-    alloc: { aim: 1, agi: 1, end: 1, tec: 1, wil: 0 },
+    alloc: { aim: 1, agi: 1, end: 1, int: 1, wil: 0 },
     bio: '',
     locked: false
   },
@@ -838,7 +838,7 @@ function renderLobby() {
   $('statsBuilder').innerHTML = STATS_META.map((s) => {
     const val = computed[s.key];
     return `
-      <div class="stat-box">
+      <div class="stat-box" title="${escapeHtml(s.title || '')}">
         <div class="s-label">${s.label}</div>
         <div class="s-val">${val >= 0 ? '+' : ''}${val}</div>
         <div class="stat-btns">
@@ -930,7 +930,7 @@ function renderSquadAndSheet() {
 
   $('myStatsRow').innerHTML = STATS_META.map((s) => {
     const val = me.stats?.[s.key] ?? 0;
-    return `<div class="my-stat-chip"><span class="k">${s.label}</span><span class="v">${val >= 0 ? '+' : ''}${val}</span></div>`;
+    return `<div class="my-stat-chip" title="${escapeHtml(s.title || '')}"><span class="k">${s.label}</span><span class="v">${val >= 0 ? '+' : ''}${val}</span></div>`;
   }).join('');
 
   $('myInventoryList').innerHTML = (me.inventory || []).map((item) => {
@@ -1378,7 +1378,7 @@ function bindEvents() {
     const ageRange = gen.id === 'old_world' ? [36, 56] : gen.id === 'between' ? [25, 34] : [18, 24];
     const age = ageRange[0] + Math.floor(Math.random() * (ageRange[1] - ageRange[0] + 1));
 
-    const alloc = { aim: 0, agi: 0, end: 0, tec: 0, wil: 0 };
+    const alloc = { aim: 0, agi: 0, end: 0, int: 0, wil: 0 };
     const keys = STATS_META.map((s) => s.key);
     let points = MAX_FREE_POINTS;
     // Optionally give one -1 flaw for +1 extra spike
