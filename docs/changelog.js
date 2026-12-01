@@ -3,6 +3,15 @@
 // Yeni sürüm çıkarırken: buraya kayıt ekle + index.html içindeki ?v= değerlerini güncelle.
 export const CHANGELOG = [
   {
+    version: '3.3',
+    date: '2026-12-01',
+    title: 'Odayı Kapat & Tam Türkçe İntro',
+    items: [
+      'Lobi ve oyun üst barına 🚪 Odayı Kapat (Host) / 🚪 Odadan Ayrıl (Oyuncu) butonu eklendi — Host odayı kapatınca tüm bağlantılar temizlenir ve oturum sıfırlanarak giriş ekranına dönülür.',
+      '15 saniyelik açılış konvoyu klibi Türkçe sokak hoparlörü anonsuyla yenilendi — artık hem 1. plan hem 2. plan (Chairman Solberg) %100 Türkçe.'
+    ]
+  },
+  {
     version: '3.2',
     date: '2026-12-01',
     title: 'Bütünleşik Açılış Konvoyu',

@@ -560,7 +560,7 @@ function defaultOfflineState() {
       title: 'Toplanma Noktası — Direniş Konvoyu Beklemede',
       subtitle: 'İşgalin 20. Yılı · Sektör 04 Sınırı',
       mediaType: 'video',
-      mediaUrl: 'assets/scene_opening_convoy.mp4?v=3.2',
+      mediaUrl: 'assets/scene_opening_convoy.mp4?v=3.3',
       atmosphere: 'rain',
       summary: 'Karakterler kilitlendiğinde araç hareket edecek.'
     },
@@ -1349,14 +1349,9 @@ function handleHostMessage(msg) {
   } else if (msg.type === 'host_notice' && msg.text) {
     showToast(String(msg.text));
   } else if (msg.type === 'join_rejected') {
-    app.joinRejected = true;
-    clearInterval(app.netTimer);
-    clearNetSession();
-    setConnBanner(null);
-    $('lobbyScreen').classList.add('hidden');
-    $('gameScreen').classList.add('hidden');
-    $('entryScreen').classList.remove('hidden');
-    $('entryStatus').textContent = `Host bağlantıyı reddetti: ${msg.reason || 'bilinmeyen neden'}`;
+    exitToEntryScreen(`Host bağlantıyı reddetti: ${msg.reason || 'bilinmeyen neden'}`);
+  } else if (msg.type === 'room_closed') {
+    exitToEntryScreen(msg.reason || 'Host odayı kapattı.');
   } else if (msg.type === 'media_chunk') {
     let entry = app.incomingChunks.get(msg.key);
     if (!entry) {
@@ -1373,6 +1368,63 @@ function handleHostMessage(msg) {
     }
   }
   // 'ping' needs no handling: any message refreshes lastHostMsgAt
+}
+
+function exitToEntryScreen(statusMessage = '') {
+  app.joinRejected = true;
+  clearInterval(app.netTimer);
+  app.netTimer = null;
+  clearTimeout(app.reconnectTimer);
+  app.reconnectTimer = null;
+  clearTimeout(app.hostRetryTimer);
+  app.hostRetryTimer = null;
+  try { app.sse?.close(); } catch { /* ignore */ }
+  app.sse = null;
+  try { app.hostConn?.close(); } catch { /* ignore */ }
+  app.hostConn = null;
+  for (const conn of app.clientConns.values()) {
+    try { conn.close(); } catch { /* ignore */ }
+  }
+  app.clientConns.clear();
+  app.playerToPeer.clear();
+  app.peerToPlayer.clear();
+  try { app.peer?.destroy(); } catch { /* ignore */ }
+  app.peer = null;
+  app.role = null;
+  app.hostOnline = false;
+  app.everConnected = false;
+  app.didInitialHydrate = false;
+  app.roomCode = '';
+  clearNetSession();
+  setConnBanner(null);
+  closeIntroSequence();
+  $('lobbyScreen').classList.add('hidden');
+  $('gameScreen').classList.add('hidden');
+  $('entryScreen').classList.remove('hidden');
+  try { $('entryBgVideo')?.play().catch(() => {}); } catch { /* ignore */ }
+  $('entryStatus').textContent = statusMessage;
+}
+
+function leaveOrCloseRoom() {
+  if (app.role === 'host') {
+    const ok = window.confirm('Odayı kapatmak istediğine emin misin? Bağlı tüm oyuncuların bağlantısı kesilecek.');
+    if (!ok) return;
+    for (const conn of app.clientConns.values()) {
+      if (conn.open) {
+        try { conn.send({ type: 'room_closed', reason: 'Host odayı kapattı.' }); } catch { /* ignore */ }
+      }
+    }
+    try { localStorage.removeItem('yd_last_host_code'); } catch { /* ignore */ }
+    setTimeout(() => {
+      exitToEntryScreen('Oda kapatıldı. Yeni oda kurabilir veya başka bir odaya katılabilirsin.');
+      showToast('🚪 Oda kapatıldı.');
+    }, 120);
+  } else if (app.role === 'client') {
+    exitToEntryScreen('Odadan ayrıldın.');
+    showToast('🚪 Odadan ayrıldın.');
+  } else {
+    exitToEntryScreen('');
+  }
 }
 
 function startSoloPreview() {
@@ -1481,6 +1533,12 @@ function renderAll() {
 function renderLobby() {
   $('lobbyRoomBadge').textContent = `ODA: ${app.roomCode}`;
   $('btnEnterGameView').classList.toggle('hidden', app.state.phase === 'lobby' && app.role !== 'solo');
+  if ($('btnLeaveRoomLobby')) {
+    $('btnLeaveRoomLobby').textContent = app.role === 'host' ? '🚪 Odayı Kapat' : app.role === 'client' ? '🚪 Odadan Ayrıl' : '🚪 Çık';
+  }
+  if ($('btnLeaveRoomHud')) {
+    $('btnLeaveRoomHud').title = app.role === 'host' ? 'Odayı Kapat' : 'Odadan Ayrıl';
+  }
 
   // Form inputs
   if (document.activeElement !== $('charName')) $('charName').value = app.draft.name;
@@ -2413,6 +2471,8 @@ function bindEvents() {
 
   $('btnEnterGameView').addEventListener('click', () => showGameScreen());
   $('btnBackToLobby').addEventListener('click', () => showLobbyScreen());
+  $('btnLeaveRoomLobby')?.addEventListener('click', () => leaveOrCloseRoom());
+  $('btnLeaveRoomHud')?.addEventListener('click', () => leaveOrCloseRoom());
 
   // Character builder delegation
   $('charName').addEventListener('input', (e) => { app.draft.name = e.target.value; });
@@ -2809,7 +2869,7 @@ function bindEvents() {
 // ================= 30s CINEMATIC INTRO & LOG EXPORT =================
 const INTRO_PLAYLIST = [
   {
-    src: 'assets/scene_opening_convoy.mp4?v=3.2',
+    src: 'assets/scene_opening_convoy.mp4?v=3.3',
     kicker: 'İŞGALİN 20. YILI · SEKTÖR 04',
     title: 'Direniş Konvoyu — 3. Bulvar İstikameti'
   },
