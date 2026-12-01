@@ -189,7 +189,7 @@
         "role": "Dünya Valisi (İmparatorluk Atamalı)",
         "status": "Aktif · Merkez Kule",
         "portrait": "assets/npc_chairman_solberg.jpg",
-        "broadcastVideo": "assets/broadcast_solberg.mp4",
+        "broadcastVideo": "assets/broadcast_solberg.mp4?v=3.1",
         "notes": "64 yaşında. Eski dünyada siyasi skandallarla gözden düşmüş hırslı bir politikacıydı; işgali yeniden güce kavuşmak için fırsat bilip teslimiyet anlaşmasını imzaladı. Dev ekranlardan babacan konuşmalar yapıyor ama perde arkasında tamamen uzaylıların çıkarına hizmet ediyor."
       }
     ],

@@ -3,6 +3,14 @@
 // Yeni sürüm çıkarırken: buraya kayıt ekle + index.html içindeki ?v= değerlerini güncelle.
 export const CHANGELOG = [
   {
+    version: '3.1',
+    date: '2026-12-01',
+    title: 'Kesintisiz Solberg Yayını',
+    items: [
+      'Chairman Henrik Solberg\'in 15 saniyelik Türkçe propaganda yayını konuşmayı yarıda kesmeden tamamlayacak ve finalde sessiz soğuk bir bakışla kapanacak şekilde yenilendi.'
+    ]
+  },
+  {
     version: '3.0',
     date: '2026-12-01',
     title: 'Sinematik Galaya Hazır',

@@ -613,7 +613,7 @@ function defaultOfflineState() {
           role: 'Dünya Valisi (İmparatorluk Atamalı)',
           status: 'Aktif · Merkez Kule',
           portrait: 'assets/npc_chairman_solberg.jpg',
-          broadcastVideo: 'assets/broadcast_solberg.mp4',
+          broadcastVideo: 'assets/broadcast_solberg.mp4?v=3.1',
           notes: 'Eski dünyada gözden düşmüş 64 yaşındaki politikacı. Uzaylıların kuklası olarak yeniden zirveye çıktı.'
         }
       ],
@@ -2814,7 +2814,7 @@ const INTRO_PLAYLIST = [
     title: 'Direniş Konvoyu — 3. Bulvar İstikameti'
   },
   {
-    src: 'assets/broadcast_solberg.mp4',
+    src: 'assets/broadcast_solberg.mp4?v=3.1',
     kicker: 'ZORUNLU KÜRESEL YAYIN · MERKEZ KULE',
     title: 'Chairman Henrik Solberg'
   }
