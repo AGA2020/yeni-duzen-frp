@@ -544,14 +544,46 @@ const server = http.createServer(async (req, res) => {
 
       if (!Array.isArray(state.feed)) state.feed = [];
 
-      if (body.eventType === 'roll_result' && body.roll) {
-        const r = body.roll;
-        const targetRoll = (state.pendingRolls || []).find((pr) => pr.id === r.id);
-        const isContested = Boolean(r.contested || targetRoll?.contested);
-        if (targetRoll) {
-          targetRoll.resolved = true;
-          targetRoll.result = r;
+      // Dice are rolled ONLY here. Browsers can request a pending roll, never report a result.
+      let rolled = null;
+      if (body.eventType === 'roll_result') {
+        return sendJson(res, 400, { ok: false, error: 'Zar sonucu istemciden kabul edilmez; roll_request kullanın.' });
+      }
+      if (body.eventType === 'roll_request') {
+        const targetRoll = (state.pendingRolls || []).find((pr) => pr.id === body.rollId);
+        if (!targetRoll || targetRoll.resolved || targetRoll.playerId !== body.playerId) {
+          return sendJson(res, 409, { ok: false, error: 'Bu zar bekleyen zarlar arasında yok ya da zaten atıldı.', state });
         }
+        const player = state.players?.[targetRoll.playerId];
+        const bonus = Number(player?.stats?.[targetRoll.stat]) || 0;
+        const natural = crypto.randomInt(1, 21);
+        const total = natural + bonus;
+        const success = targetRoll.contested
+          ? true
+          : natural === 20 ? true : natural === 1 ? false : total >= targetRoll.dc;
+        rolled = {
+          id: targetRoll.id,
+          playerId: targetRoll.playerId,
+          playerName: player?.name || targetRoll.playerName,
+          stat: targetRoll.stat,
+          statLabel: targetRoll.statLabel,
+          dc: targetRoll.dc,
+          contested: Boolean(targetRoll.contested),
+          reason: targetRoll.reason,
+          natural,
+          bonus,
+          total,
+          success,
+          rolledAt: now
+        };
+        targetRoll.resolved = true;
+        targetRoll.result = rolled;
+        body.eventType = 'roll_result';
+      }
+
+      if (body.eventType === 'roll_result' && rolled) {
+        const r = rolled;
+        const isContested = r.contested;
         const badge = r.natural === 20 ? 'KRİTİK BAŞARI!' : r.natural === 1 ? 'KRİTİK HATA!' : r.success ? 'BAŞARILI' : 'BAŞARISIZ';
         const rollLine = isContested
           ? `⚖️ İKNA ÇEKİŞMESİ: d20(${r.natural}) ${r.bonus >= 0 ? '+' : ''}${r.bonus} = ${r.total} — "${r.reason}"`
@@ -571,7 +603,7 @@ const server = http.createServer(async (req, res) => {
         if (!allResolved) {
           writeJsonAtomic(PUBLIC_STATE_PATH, state);
           broadcastSSE('state_update', { state, whispersByPlayer: readJsonSafe(WHISPERS_PATH, {}) });
-          return sendJson(res, 200, { ok: true, waitingMoreRolls: true, state });
+          return sendJson(res, 200, { ok: true, waitingMoreRolls: true, roll: rolled, state });
         }
 
         // Contested persuasion roll auto-resolution & instant tiebreaker
@@ -604,7 +636,7 @@ const server = http.createServer(async (req, res) => {
             state.phase = 'awaiting_roll';
             writeJsonAtomic(PUBLIC_STATE_PATH, state);
             broadcastSSE('state_update', { state, whispersByPlayer: readJsonSafe(WHISPERS_PATH, {}) });
-            return sendJson(res, 200, { ok: true, tiebreaker: true, state });
+            return sendJson(res, 200, { ok: true, tiebreaker: true, roll: rolled, state });
           } else if (leaders.length === 1) {
             state.feed.push({
               id: `win_${Date.now()}_${crypto.randomBytes(2).toString('hex')}`,
@@ -665,7 +697,7 @@ const server = http.createServer(async (req, res) => {
 
       broadcastSSE('state_update', { state, whispersByPlayer: readJsonSafe(WHISPERS_PATH, {}) });
       console.log(`[bridge] Queued ${inboxFile} (${inboxPacket.eventType}) for Antigravity GM`);
-      return sendJson(res, 200, { ok: true, queued: inboxFile, state });
+      return sendJson(res, 200, { ok: true, queued: inboxFile, roll: rolled, state });
     } catch (err) {
       return sendJson(res, 400, { ok: false, error: err.message });
     }

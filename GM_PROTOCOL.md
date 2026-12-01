@@ -15,6 +15,11 @@ Yeni bir sohbette GM modunu devraldığında **sadece şu 4 dosyayı** oku:
 6. Her sahne/bölüm geçişinde `story_ledger.md` ve `npcs.json`'ı güncelle.
 7. Tekrar `node bridge/wait-for-turn.mjs` başlatıp sonraki turu bekle.
 
+## Adil Oyun: Zarlar ve Karakterler Köprüde/Host'ta Belirlenir
+- Zarı **sadece `gm-bridge.mjs` atar** (`crypto.randomInt`). Oyuncu tarayıcısı yalnızca bekleyen bir zarı "at" diye isteyebilir; sonuç (doğal zar, bonus, toplam, başarı) köprüde hesaplanır. `resolvedRolls` içindeki sonuçlara güvenebilirsin.
+- Bonus, köprüdeki `players[id].stats[stat]` değerinden okunur, istemcinin söylediğinden değil.
+- Kampanya başladıktan sonra yaşayan bir karakterin stat, HP, stres, envanter ve durum etkileri **yalnızca senin `playerPatches` yamalarınla** değişir. Oyuncu sadece ad, biyografi ve portresini değiştirebilir. Yeni karakter kurmak yalnızca lobide, oyuna yeni katılan oyuncuda veya KIA sonrası takviyede mümkündür.
+
 ## Özel Kural: Ortak Kararlarda İkna Çekişmesi
 - Oyuncular arasında **ortak / bölünemez bir grup kararında veya NPC iknasında** çakışma olursa (örn. "gaza basalım" vs "çatışmaya girelim"), GM tek taraflı seçmek yerine çakışan tüm oyunculara `contested: true`, `stat: "wil"`, `statLabel: "İRADE"` zar isteği gönderir.
 - En yüksek toplam (`1d20 + İRADE`) ortak kararı kazanır.

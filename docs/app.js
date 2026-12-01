@@ -140,8 +140,36 @@ function getOrCreatePlayerId() {
   return id;
 }
 
+// Private per-browser secret proving ownership of myPlayerId to the host.
+// Never broadcast; only sent once in the 'hello' handshake.
+function getOrCreatePlayerSecret() {
+  let s = localStorage.getItem('yd_player_secret');
+  if (!s) {
+    const bytes = new Uint8Array(16);
+    crypto.getRandomValues(bytes);
+    s = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+    localStorage.setItem('yd_player_secret', s);
+  }
+  return s;
+}
+
+function loadHostPlayerSecrets() {
+  try {
+    return new Map(Object.entries(JSON.parse(localStorage.getItem('yd_host_player_secrets') || '{}')));
+  } catch {
+    return new Map();
+  }
+}
+
+function saveHostPlayerSecrets() {
+  try {
+    localStorage.setItem('yd_host_player_secrets', JSON.stringify(Object.fromEntries(app.playerSecrets)));
+  } catch { /* ignore */ }
+}
+
 const app = {
   myPlayerId: getOrCreatePlayerId(),
+  mySecret: getOrCreatePlayerSecret(),
   role: null, // 'host' | 'client' | 'solo'
   bridgeAvailable: false,
   bridgeBase: '', // '' on localhost:3847, or 'http://127.0.0.1:3847' from GitHub Pages
@@ -150,6 +178,9 @@ const app = {
   hostConn: null, // for clients
   clientConns: new Map(), // peerId -> DataConnection (host only)
   playerToPeer: new Map(), // playerId -> peerId (host only)
+  peerToPlayer: new Map(), // peerId -> verified playerId (host only)
+  playerSecrets: new Map(), // playerId -> secret (host only, persisted locally)
+  rollsInFlight: new Set(), // rollIds currently being resolved (host only)
   sse: null,
   didInitialHydrate: false,
 
@@ -182,6 +213,8 @@ const app = {
   mapMode: 'local', // 'local' | 'world'
   selectedWorldSector: 'sector_04',
   rollingNow: false,
+  diceSpinTimer: null,
+  diceTimeout: null,
   respawning: false
 };
 
@@ -238,6 +271,7 @@ function buildCharacterObject() {
     archetypeId: arch.id,
     portrait: app.draft.portrait || portraitForArchetype(arch.id),
     stats,
+    alloc: { ...app.draft.alloc },
     hp: freshRecruit ? maxHp : (existing ? Math.min(existing.hp, maxHp) : maxHp),
     maxHp,
     stress: app.respawning ? 0 : (existing?.stress ?? 0),
@@ -251,6 +285,104 @@ function buildCharacterObject() {
     alive: app.respawning ? true : (existing?.alive ?? true),
     dyingTurns: app.respawning ? 0 : (existing?.dyingTurns ?? 0),
     isHost: app.role === 'host'
+  };
+}
+
+// ================= CHARACTER RULES (HOST-AUTHORITATIVE) =================
+const VALID_COVERS = ['open', 'half', 'full'];
+
+function validateAlloc(genId, alloc) {
+  if (!alloc || typeof alloc !== 'object') return 'Stat dağılımı eksik.';
+  let spent = 0;
+  for (const s of STATS_META) {
+    const v = alloc[s.key];
+    if (!Number.isInteger(v) || v < -1) return `Geçersiz ${s.label} değeri.`;
+    spent += v;
+  }
+  if (spent > MAX_FREE_POINTS) return `Stat puanı sınırı aşıldı (${spent}/${MAX_FREE_POINTS}).`;
+  const computed = computeStats(genId, alloc);
+  if (STATS_META.some((s) => computed[s.key] > 4)) return 'Bir stat +4 sınırını aşıyor.';
+  return null;
+}
+
+function cleanPortrait(url, fallback) {
+  if (typeof url !== 'string') return fallback;
+  if (PORTRAIT_PRESETS.some((p) => p.url === url)) return url;
+  if (/^\/media\/[\w.-]+\.(png|jpe?g|webp)$/i.test(url)) return url; // GM-generated portrait
+  return fallback;
+}
+
+/**
+ * Applies the game's character rules to an incoming character object.
+ * - Lobby, brand-new players and dead players (KIA replacement) may build a fresh recruit.
+ *   Stats, HP and gear are derived here from generation/archetype/alloc — never trusted from input.
+ * - A living character in an active campaign may only change cosmetic fields (name, bio, portrait).
+ *   HP, stress, stats, inventory, status effects etc. change only through GM patches.
+ * Returns { ok, player, error, recruited }.
+ */
+function applyCharacterRules(playerId, incoming, state) {
+  const existing = state?.players?.[playerId];
+  const inLobby = !state || state.phase === 'lobby';
+  const canRebuild = inLobby || !existing || existing.alive === false;
+  const name = String(incoming?.name ?? '').trim().slice(0, 48) || `Direnişçi-${playerId.slice(-3).toUpperCase()}`;
+  const bio = String(incoming?.bio ?? '').trim().slice(0, 600);
+
+  if (!canRebuild) {
+    return {
+      ok: true,
+      recruited: false,
+      player: {
+        ...existing,
+        name,
+        bio,
+        portrait: cleanPortrait(incoming?.portrait, existing.portrait)
+      }
+    };
+  }
+
+  const gen = GENERATIONS.find((g) => g.id === incoming?.generationId);
+  const arch = ARCHETYPES.find((a) => a.id === incoming?.archetypeId);
+  if (!gen || !arch) return { ok: false, error: 'Geçersiz kuşak veya arketip.' };
+  const allocError = validateAlloc(gen.id, incoming.alloc);
+  if (allocError) return { ok: false, error: allocError };
+
+  const alloc = {};
+  for (const s of STATS_META) alloc[s.key] = incoming.alloc[s.key];
+  const stats = computeStats(gen.id, alloc);
+  const maxHp = 10 + (stats.end || 0) + (arch.hpBonus || 0);
+  const age = Math.max(16, Math.min(90, Math.round(Number(incoming.age) || gen.ageDefault)));
+  const wasDead = existing?.alive === false;
+  const locked = Boolean(incoming.locked);
+
+  return {
+    ok: true,
+    recruited: wasDead && locked,
+    player: {
+      id: playerId,
+      name,
+      age,
+      generation: gen.label,
+      generationId: gen.id,
+      archetype: arch.label,
+      archetypeId: arch.id,
+      portrait: cleanPortrait(incoming.portrait, portraitForArchetype(arch.id)),
+      stats,
+      alloc,
+      hp: maxHp,
+      maxHp,
+      stress: 0,
+      cover: 'open',
+      statusEffects: [],
+      inventory: structuredClone(arch.inventory),
+      bio,
+      // A dead player's slot stays "dead" until the replacement recruit is locked in
+      locked,
+      ready: false,
+      draftAction: '',
+      alive: wasDead && !locked ? false : true,
+      dyingTurns: 0,
+      isHost: playerId === app.myPlayerId && app.role === 'host'
+    }
   };
 }
 
@@ -570,58 +702,144 @@ function checkAllPlayersReadyAndSubmit() {
   }
 }
 
+// Verifies a 'hello' handshake and binds this connection to exactly one playerId.
+function hostBindConnection(conn, msg) {
+  const playerId = typeof msg.playerId === 'string' ? msg.playerId : '';
+  const secret = typeof msg.secret === 'string' ? msg.secret : '';
+  if (!/^p_[a-z0-9]{4,16}$/.test(playerId) || secret.length < 16) {
+    return 'Geçersiz oyuncu kimliği.';
+  }
+  if (playerId === app.myPlayerId) return 'Bu kimlik Host oyuncusuna ait.';
+  const known = app.playerSecrets.get(playerId);
+  if (known && known !== secret) {
+    return 'Bu oyuncu kimliği başka bir cihaza kayıtlı. Kendi tarayıcından bağlan.';
+  }
+  if (!known) {
+    app.playerSecrets.set(playerId, secret);
+    saveHostPlayerSecrets();
+  }
+  // Drop any stale connection previously bound to this player
+  const oldPeer = app.playerToPeer.get(playerId);
+  if (oldPeer && oldPeer !== conn.peer) app.peerToPlayer.delete(oldPeer);
+  app.playerToPeer.set(playerId, conn.peer);
+  app.peerToPlayer.set(conn.peer, playerId);
+  return null;
+}
+
+// Applies a character update from any player (host included) under the game rules.
+function hostApplyCharacter(playerId, incoming) {
+  const result = applyCharacterRules(playerId, incoming, app.state);
+  if (!result.ok) return result;
+  app.state.players[playerId] = result.player;
+  const announcement = result.recruited
+    ? `🪖 TAKVİYE HAZIR: ${result.player.name} yeni direnişçi olarak sıradaki uygun anda ekibe katılacak.`
+    : null;
+  hostPersistPlayers(announcement);
+  return result;
+}
+
 function handleClientMessage(conn, msg) {
   if (!msg || !msg.type) return;
+
   if (msg.type === 'hello') {
-    if (msg.playerId) {
-      app.playerToPeer.set(msg.playerId, conn.peer);
-      if (msg.character) {
-        app.state.players[msg.playerId] = {
-          ...(app.state.players[msg.playerId] || {}),
-          ...msg.character
-        };
-        hostPersistPlayers();
-      }
-      // Send full state + ONLY this player's whispers + cached dynamic media
-      conn.send({ type: 'state_sync', state: app.state });
-      conn.send({ type: 'whispers_sync', whispers: app.whispersByPlayer[msg.playerId] || [] });
-      for (const [key, dataUrl] of app.mediaCache.entries()) {
-        sendChunkedMedia(conn, key, dataUrl);
-      }
-      broadcastStateToPeers();
-      renderAll();
+    const err = hostBindConnection(conn, msg);
+    if (err) {
+      conn.send({ type: 'join_rejected', reason: err });
+      setTimeout(() => conn.close(), 300);
+      return;
     }
-  } else if (msg.type === 'update_character') {
-    if (!msg.playerId || !msg.character) return;
-    app.playerToPeer.set(msg.playerId, conn.peer);
-    app.state.players[msg.playerId] = {
-      ...(app.state.players[msg.playerId] || {}),
-      ...msg.character
-    };
-    hostPersistPlayers(msg.announcement || null);
+    const playerId = msg.playerId;
+    // Only seed a character for a brand-new slot; returning players keep the host's record
+    if (msg.character && !app.state.players[playerId]) {
+      const result = hostApplyCharacter(playerId, msg.character);
+      if (!result.ok) conn.send({ type: 'host_notice', text: `Karakter reddedildi: ${result.error}` });
+    }
+    // Send full state + ONLY this player's whispers + cached dynamic media
+    conn.send({ type: 'state_sync', state: app.state });
+    conn.send({ type: 'whispers_sync', whispers: app.whispersByPlayer[playerId] || [] });
+    for (const [key, dataUrl] of app.mediaCache.entries()) {
+      sendChunkedMedia(conn, key, dataUrl);
+    }
+    broadcastStateToPeers();
+    renderAll();
+    return;
+  }
+
+  // Every other message acts ONLY on the player verified for this connection
+  const playerId = app.peerToPlayer.get(conn.peer);
+  if (!playerId) return;
+  const p = app.state.players?.[playerId];
+
+  if (msg.type === 'update_character') {
+    if (!msg.character) return;
+    const result = hostApplyCharacter(playerId, msg.character);
+    if (!result.ok) {
+      conn.send({ type: 'host_notice', text: `Karakter reddedildi: ${result.error}` });
+      conn.send({ type: 'state_sync', state: app.state });
+      return;
+    }
     broadcastStateToPeers();
     renderAll();
   } else if (msg.type === 'player_whisper') {
-    hostDispatchPlayerWhisper(msg);
+    const target = app.state.players?.[msg.toPlayerId];
+    if (!p || !target || msg.toPlayerId === playerId) return;
+    hostDispatchPlayerWhisper({
+      fromPlayerId: playerId,
+      fromName: p.name,
+      toPlayerId: msg.toPlayerId,
+      toName: target.name,
+      text: String(msg.text || '')
+    });
   } else if (msg.type === 'player_ready') {
-    const p = app.state.players?.[msg.playerId];
-    if (!p) return;
+    if (!p || p.alive === false) return;
     p.ready = Boolean(msg.ready);
-    p.draftAction = msg.draftAction || '';
-    if (msg.cover) p.cover = msg.cover;
+    p.draftAction = String(msg.draftAction || '').slice(0, 1200);
+    if (VALID_COVERS.includes(msg.cover)) p.cover = msg.cover;
     hostPersistPlayers();
     broadcastStateToPeers();
     renderAll();
     checkAllPlayersReadyAndSubmit();
   } else if (msg.type === 'player_cover') {
-    const p = app.state.players?.[msg.playerId];
-    if (!p) return;
-    p.cover = msg.cover || 'open';
+    if (!p || !VALID_COVERS.includes(msg.cover)) return;
+    p.cover = msg.cover;
     hostPersistPlayers();
     broadcastStateToPeers();
     renderAll();
-  } else if (msg.type === 'roll_result') {
-    hostSubmitTurnToBridge({ eventType: 'roll_result', roll: msg.roll });
+  } else if (msg.type === 'roll_request') {
+    hostResolveRoll(playerId, String(msg.rollId || '')).then(({ state, ...outcome }) => {
+      if (conn.open) conn.send({ type: 'roll_outcome', rollId: msg.rollId, ...outcome });
+      if (state) {
+        applyIncomingState(state, app.whispersByPlayer);
+        broadcastStateToPeers();
+      }
+    });
+  }
+}
+
+// Asks the bridge to roll the d20 for a pending roll. The bridge is the only place dice are rolled.
+async function hostResolveRoll(playerId, rollId) {
+  const roll = (app.state.pendingRolls || []).find((r) => r.id === rollId);
+  if (!roll || roll.resolved || roll.playerId !== playerId) {
+    return { ok: false, error: 'Bu zar sana ait değil ya da zaten atıldı.' };
+  }
+  if (app.rollsInFlight.has(rollId)) return { ok: false, error: 'Bu zar zaten atılıyor.' };
+  if (!app.bridgeAvailable) return { ok: false, error: 'Yerel GM köprüsü algılanmadı (Host).' };
+  app.rollsInFlight.add(rollId);
+  try {
+    const res = await fetch(bridgeUrl('/api/turn'), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ eventType: 'roll_request', rollId, playerId, players: app.state.players })
+    });
+    const data = await res.json();
+    if (!res.ok || !data.ok || !data.roll) {
+      return { ok: false, error: data.error || 'Zar köprüde reddedildi.', state: data.state };
+    }
+    return { ok: true, roll: data.roll, state: data.state };
+  } catch (err) {
+    return { ok: false, error: 'GM köprüsüne ulaşılamadı: ' + err.message };
+  } finally {
+    app.rollsInFlight.delete(rollId);
   }
 }
 
@@ -643,6 +861,7 @@ function connectHostSSE() {
 async function startHostMode() {
   $('entryStatus').textContent = 'Oda oluşturuluyor...';
   app.role = 'host';
+  app.playerSecrets = loadHostPlayerSecrets();
   app.roomCode = localStorage.getItem('yd_last_host_code') || generateRoomCode();
   localStorage.setItem('yd_last_host_code', app.roomCode);
 
@@ -696,6 +915,9 @@ async function startHostMode() {
       conn.on('data', (msg) => handleClientMessage(conn, msg));
       conn.on('close', () => {
         app.clientConns.delete(conn.peer);
+        const pid = app.peerToPlayer.get(conn.peer);
+        app.peerToPlayer.delete(conn.peer);
+        if (pid && app.playerToPeer.get(pid) === conn.peer) app.playerToPeer.delete(pid);
       });
     });
 
@@ -743,6 +965,7 @@ function startClientMode(rawCode) {
       conn.send({
         type: 'hello',
         playerId: app.myPlayerId,
+        secret: app.mySecret,
         character: buildCharacterObject()
       });
       enterRoomUI();
@@ -766,6 +989,16 @@ function startClientMode(rawCode) {
           showToast('📡 Yeni gizli fısıltı geldi!');
         }
         renderWhispers();
+      } else if (msg.type === 'roll_outcome') {
+        finishDiceSpin(msg);
+      } else if (msg.type === 'host_notice' && msg.text) {
+        showToast(String(msg.text));
+      } else if (msg.type === 'join_rejected') {
+        app.joinRejected = true;
+        $('lobbyScreen').classList.add('hidden');
+        $('gameScreen').classList.add('hidden');
+        $('entryScreen').classList.remove('hidden');
+        $('entryStatus').textContent = `Host bağlantıyı reddetti: ${msg.reason || 'bilinmeyen neden'}`;
       } else if (msg.type === 'media_chunk') {
         let entry = app.incomingChunks.get(msg.key);
         if (!entry) {
@@ -784,6 +1017,7 @@ function startClientMode(rawCode) {
     });
 
     conn.on('close', () => {
+      if (app.joinRejected) return;
       showToast('Host bağlantısı kesildi — sayfayı yenileyerek tekrar bağlanabilirsin.');
     });
   });
@@ -809,6 +1043,7 @@ function hydrateDraftFromPlayer(p) {
   if (p.generationId) app.draft.generation = p.generationId;
   if (p.archetypeId) app.draft.archetype = p.archetypeId;
   if (p.portrait) app.draft.portrait = p.portrait;
+  if (p.alloc && !validateAlloc(p.generationId, p.alloc)) app.draft.alloc = { ...p.alloc };
   app.draft.bio = p.bio || '';
   app.draft.locked = Boolean(p.locked);
 }
@@ -904,7 +1139,10 @@ function renderLobby() {
   $('charLockBadge').textContent = isLocked ? 'KİLİTLENDİ ✓' : 'DÜZENLENİYOR';
   $('charLockBadge').className = isLocked ? 'badge green' : 'badge amber';
   $('btnLockChar').classList.toggle('hidden', isLocked);
-  $('btnUnlockChar').classList.toggle('hidden', !isLocked);
+  // A living character's build is frozen once the campaign starts (only the GM can change it)
+  const meNow = app.state.players?.[app.myPlayerId];
+  const buildEditable = app.state.phase === 'lobby' || app.respawning || !meNow || meNow.alive === false;
+  $('btnUnlockChar').classList.toggle('hidden', !isLocked || !buildEditable);
   $('btnRandomizeChar').disabled = isLocked;
   $('charName').disabled = isLocked;
   $('charAge').disabled = isLocked;
@@ -1118,6 +1356,7 @@ function renderStage() {
 }
 
 function renderRollBanner() {
+  if (app.rollingNow) return; // keep the live dice animation on screen until it lands
   const pending = (app.state.pendingRolls || []).filter((r) => !r.resolved);
   const banner = $('rollBanner');
   if (pending.length === 0) {
@@ -1145,7 +1384,7 @@ function renderRollBanner() {
       </div>
       <button id="btnRollNow" class="btn-amber" ${app.rollingNow ? 'disabled' : ''}>🎲 ZARI AT (1d20 ${bonus >= 0 ? '+' : ''}${bonus})</button>
     `;
-    $('btnRollNow').onclick = () => executeDiceRoll(myRoll, bonus);
+    $('btnRollNow').onclick = () => requestDiceRoll(myRoll);
   } else {
     const names = pending.map((r) => `${r.playerName} (${r.statLabel})`).join(', ');
     banner.innerHTML = `
@@ -1156,54 +1395,82 @@ function renderRollBanner() {
   }
 }
 
-function executeDiceRoll(rollReq, bonus) {
+// Dice are never rolled in a player's browser: the client asks the host, the host asks the
+// local GM bridge (crypto RNG + stats from the host's state), and the result comes back here
+// only to land the animation.
+function requestDiceRoll(rollReq) {
   if (app.rollingNow) return;
+  startDiceSpin();
+
+  if (app.role === 'host') {
+    hostResolveRoll(app.myPlayerId, rollReq.id).then(({ state, ...outcome }) => {
+      finishDiceSpin(outcome);
+      if (state) {
+        applyIncomingState(state, app.whispersByPlayer);
+        broadcastStateToPeers();
+      }
+    });
+  } else if (app.role === 'client' && app.hostConn?.open) {
+    app.hostConn.send({ type: 'roll_request', rollId: rollReq.id });
+  } else if (app.role === 'solo') {
+    // Offline preview only: nothing is at stake, roll locally
+    const me = app.state.players?.[app.myPlayerId];
+    const natural = 1 + Math.floor(Math.random() * 20);
+    const bonus = me?.stats?.[rollReq.stat] ?? 0;
+    const total = natural + bonus;
+    const success = rollReq.contested ? true : natural === 20 ? true : natural === 1 ? false : total >= rollReq.dc;
+    const target = app.state.pendingRolls.find((r) => r.id === rollReq.id);
+    if (target) { target.resolved = true; target.result = { natural, bonus, total, success }; }
+    setTimeout(() => finishDiceSpin({ ok: true, roll: { natural, bonus, total, success, contested: rollReq.contested, dc: rollReq.dc } }), 500);
+  } else {
+    finishDiceSpin({ ok: false, error: 'Host bağlantısı yok — zar atılamadı.' });
+  }
+}
+
+function startDiceSpin() {
   app.rollingNow = true;
   audio.playDiceRoll();
   const box = $('liveDiceBox');
   if (box) box.classList.add('rolling');
-
-  let ticks = 0;
-  const spin = setInterval(() => {
-    ticks++;
-    if (box) box.textContent = String(1 + Math.floor(Math.random() * 20));
-    if (ticks >= 10) {
-      clearInterval(spin);
-      const natural = 1 + Math.floor(Math.random() * 20);
-      const total = natural + bonus;
-      const success = rollReq.contested ? true : (natural === 20 ? true : natural === 1 ? false : total >= rollReq.dc);
-      if (box) {
-        box.classList.remove('rolling');
-        box.textContent = String(natural);
-      }
-      audio.playRollResult(natural, success);
-
-      const me = app.state.players?.[app.myPlayerId];
-      const resultPayload = {
-        id: rollReq.id,
-        playerId: app.myPlayerId,
-        playerName: me?.name || rollReq.playerName,
-        stat: rollReq.stat,
-        statLabel: rollReq.statLabel,
-        dc: rollReq.dc,
-        contested: Boolean(rollReq.contested),
-        reason: rollReq.reason,
-        natural,
-        bonus,
-        total,
-        success
-      };
-
-      setTimeout(() => {
-        app.rollingNow = false;
-        if (app.role === 'host') {
-          hostSubmitTurnToBridge({ eventType: 'roll_result', roll: resultPayload });
-        } else if (app.hostConn?.open) {
-          app.hostConn.send({ type: 'roll_result', roll: resultPayload });
-        }
-      }, 650);
-    }
+  const btn = $('btnRollNow');
+  if (btn) btn.disabled = true;
+  clearInterval(app.diceSpinTimer);
+  app.diceSpinTimer = setInterval(() => {
+    const b = $('liveDiceBox');
+    if (b) b.textContent = String(1 + Math.floor(Math.random() * 20));
   }, 65);
+  clearTimeout(app.diceTimeout);
+  app.diceTimeout = setTimeout(() => {
+    finishDiceSpin({ ok: false, error: 'Hosttan zar sonucu gelmedi, tekrar dene.' });
+  }, 12000);
+}
+
+function finishDiceSpin(outcome) {
+  if (!app.rollingNow) return;
+  clearInterval(app.diceSpinTimer);
+  clearTimeout(app.diceTimeout);
+  const box = $('liveDiceBox');
+  if (box) box.classList.remove('rolling');
+
+  if (!outcome?.ok || !outcome.roll) {
+    if (box) box.textContent = 'd20';
+    app.rollingNow = false;
+    showToast(outcome?.error || 'Zar atılamadı.');
+    renderRollBanner();
+    return;
+  }
+
+  const r = outcome.roll;
+  if (box) box.textContent = String(r.natural);
+  audio.playRollResult(r.natural, r.success);
+  const sign = r.bonus >= 0 ? '+' : '';
+  showToast(r.contested
+    ? `🎲 ${r.natural} ${sign}${r.bonus} = ${r.total}`
+    : `🎲 ${r.natural} ${sign}${r.bonus} = ${r.total} (Zorluk ${r.dc}) → ${r.success ? 'BAŞARILI' : 'BAŞARISIZ'}`);
+  setTimeout(() => {
+    app.rollingNow = false;
+    renderRollBanner();
+  }, 1200);
 }
 
 function renderFeed() {
@@ -1510,19 +1777,32 @@ function renderCodex() {
 }
 
 // ================= SYNC MY CHARACTER / ACTIONS =================
-function pushMyCharacterUpdate(announcement = null) {
+function pushMyCharacterUpdate() {
   const charObj = buildCharacterObject();
   localStorage.setItem('yd_char_name', charObj.name);
   if (!app.state.players) app.state.players = {};
-  app.state.players[app.myPlayerId] = charObj;
 
   if (app.role === 'host') {
-    hostPersistPlayers(announcement);
+    const result = hostApplyCharacter(app.myPlayerId, charObj);
+    if (!result.ok) {
+      showToast(`Karakter reddedildi: ${result.error}`);
+      return false;
+    }
     broadcastStateToPeers();
-  } else if (app.role === 'client' && app.hostConn?.open) {
-    app.hostConn.send({ type: 'update_character', playerId: app.myPlayerId, character: charObj, announcement });
+  } else {
+    // Same rules the host enforces; the host's next state_sync is authoritative anyway
+    const result = applyCharacterRules(app.myPlayerId, charObj, app.state);
+    if (!result.ok) {
+      showToast(`Karakter reddedildi: ${result.error}`);
+      return false;
+    }
+    app.state.players[app.myPlayerId] = result.player;
+    if (app.role === 'client' && app.hostConn?.open) {
+      app.hostConn.send({ type: 'update_character', character: charObj });
+    }
   }
   renderAll();
+  return true;
 }
 
 function sendPlayerWhisper() {
@@ -1673,10 +1953,11 @@ function bindEvents() {
     }
     app.draft.locked = true;
     const wasRespawn = app.respawning;
-    const announcement = wasRespawn
-      ? `🪖 TAKVİYE HAZIR: ${app.draft.name.trim()} yeni direnişçi olarak sıradaki uygun anda ekibe katılacak.`
-      : null;
-    pushMyCharacterUpdate(announcement);
+    if (!pushMyCharacterUpdate()) {
+      app.draft.locked = false;
+      renderLobby();
+      return;
+    }
     if (wasRespawn) {
       app.respawning = false;
       showGameScreen();
