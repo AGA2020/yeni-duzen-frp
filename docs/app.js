@@ -1701,28 +1701,17 @@ function renderSquadAndSheet() {
 
   const me = app.state.players?.[app.myPlayerId];
   if (!me) return;
-  // Cover: the pills pick a TARGET for this turn; actual cover is set by the bridge/GM
+  // Cover is read-only: updated dynamically by the GM/bridge based on player actions
   const myCover = me.cover || 'open';
-  const maxCover = sceneCoverMax(app.state);
-  const target = me.coverIntent || null;
-  const sceneNote = app.state.scene?.coverNote ? ` · ${escapeHtml(app.state.scene.coverNote)}` : '';
+  const coverBadgeCls = myCover === 'full' ? 'green' : myCover === 'half' ? 'cyan' : '';
+  const sceneNote = app.state.scene?.coverNote ? `<span class="cover-scene">${escapeHtml(app.state.scene.coverNote)}</span>` : '';
   $('coverInfo').innerHTML = `
-    <span>ŞU AN: <strong title="${escapeHtml(COVER_EFFECT[myCover])}">${COVER_LABEL[myCover]}</strong></span>
-    <span class="cover-scene">Sahnede en fazla: ${COVER_LABEL[maxCover]}${sceneNote}</span>
+    <span style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
+      <span>🛡️ SİPER DURUMU</span>
+      <span class="badge ${coverBadgeCls}" title="${escapeHtml(COVER_EFFECT[myCover] || '')}">${COVER_LABEL[myCover]}</span>
+    </span>
+    ${sceneNote}
   `;
-  document.querySelectorAll('#coverPills .cover-pill').forEach((btn) => {
-    const c = btn.dataset.cover;
-    const tooFar = COVER_RANK[c] > COVER_RANK[maxCover];
-    btn.disabled = tooFar || me.alive === false;
-    btn.classList.toggle('current', c === myCover);
-    if (c === 'open') btn.textContent = myCover === 'open' ? 'Açıkta' : 'Siperden çık';
-    btn.classList.toggle('active', c === target);
-    btn.title = tooFar
-      ? 'Bu sahnede bu seviyede siper yok.'
-      : c === myCover
-        ? `Şu anki konumun. ${COVER_EFFECT[c]}`
-        : `Bu tur ${COVER_LABEL[c].toLowerCase()} hedefle (GM onaylar). ${COVER_EFFECT[c]}`;
-  });
 
   $('myStatsRow').innerHTML = STATS_META.map((s) => {
     const val = me.stats?.[s.key] ?? 0;
@@ -2670,26 +2659,6 @@ function bindEvents() {
       text: p.draftAction || '(Pozisyonunu koruyor / bekliyor)'
     }));
     hostSubmitTurnToBridge({ eventType: 'player_turn', actions });
-  });
-
-  $('coverPills').addEventListener('click', (e) => {
-    const btn = e.target.closest('[data-cover]');
-    if (!btn) return;
-    const me = app.state.players?.[app.myPlayerId];
-    if (!me || btn.disabled) return;
-    // Clicking the current position (or the already chosen target) means "stay where I am"
-    const picked = btn.dataset.cover;
-    const intent = picked === me.coverIntent ? null : cleanCoverIntent(me, picked);
-    const prevIntent = me.coverIntent;
-    me.coverIntent = intent;
-    if (app.role === 'host') {
-      hostPersistPlayers();
-      broadcastStateToPeers();
-    } else if (app.role === 'client' && !sendToHost({ type: 'cover_intent', coverIntent: intent })) {
-      me.coverIntent = prevIntent;
-      return;
-    }
-    renderSquadAndSheet();
   });
 
   // Click inventory item -> insert into action composer

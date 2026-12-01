@@ -3,6 +3,14 @@
 // Yeni sürüm çıkarırken: buraya kayıt ekle + index.html içindeki ?v= değerlerini güncelle.
 export const CHANGELOG = [
   {
+    version: '3.5',
+    date: '2026-12-01',
+    title: 'Sade Salt-Okunur Siper',
+    items: [
+      'Sol paneldeki manuel siper seçme butonları kaldırıldı; siper artık yalnızca yaptığın hamlelere ve sahneye göre GM tarafından güncellenen sade bir durum rozeti olarak görünür.'
+    ]
+  },
+  {
     version: '3.4',
     date: '2026-12-01',
     title: 'Doğal Türkçe Eşya Özetleri',
