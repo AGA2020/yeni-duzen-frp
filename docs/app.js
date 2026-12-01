@@ -196,6 +196,7 @@ const app = {
   unreadWhispers: 0,
   mediaCache: new Map(), // '/media/...' -> dataUrl
   incomingChunks: new Map(), // chunkKey -> { total, parts[] }
+  playedAudioIds: new Set(), // feed entry ids already auto-played
 
   // Character builder draft
   draft: {
@@ -441,7 +442,7 @@ async function compressImageToDataUrl(url) {
   const resp = await fetch(fetchTarget);
   if (!resp.ok) throw new Error('Media fetch failed');
   const blob = await resp.blob();
-  if (blob.type.startsWith('video/')) {
+  if (blob.type.startsWith('video/') || blob.type.startsWith('audio/')) {
     return await new Promise((resolve, reject) => {
       const fr = new FileReader();
       fr.onload = () => resolve(fr.result);
@@ -482,6 +483,11 @@ async function ensureAndBroadcastDynamicMedia(state) {
   for (const e of state.feed || []) {
     if (e.portrait?.startsWith('/media/')) urls.add(e.portrait);
   }
+  const recentAudioUrls = (state.feed || [])
+    .filter((e) => e.audioUrl?.startsWith('/media/'))
+    .slice(-3)
+    .map((e) => e.audioUrl);
+  for (const aUrl of recentAudioUrls) urls.add(aUrl);
   for (const n of state.codex?.npcs || []) {
     if (n.portrait?.startsWith('/media/')) urls.add(n.portrait);
   }
@@ -506,7 +512,28 @@ async function ensureAndBroadcastDynamicMedia(state) {
 function resolveMediaUrl(url) {
   if (!url) return '';
   if (app.mediaCache.has(url)) return app.mediaCache.get(url);
+  if (url.startsWith('/media/') && app.role === 'host' && app.bridgeAvailable) {
+    return bridgeUrl(url);
+  }
   return url;
+}
+
+function isAudioPlayable(url) {
+  if (!url) return false;
+  if (!url.startsWith('/media/')) return true;
+  if (app.mediaCache.has(url)) return true;
+  return app.role === 'host' && app.bridgeAvailable;
+}
+
+function tryAutoPlayLatestNarration() {
+  if (!audio.ttsEnabled || !app.state?.feed?.length) return;
+  const introOpen = $('introOverlay') && !$('introOverlay').classList.contains('hidden');
+  if (introOpen) return;
+  const latest = [...app.state.feed].reverse().find((e) => e.audioUrl);
+  if (!latest || app.playedAudioIds.has(latest.id)) return;
+  if (!isAudioPlayable(latest.audioUrl)) return;
+  app.playedAudioIds.add(latest.id);
+  audio.playNarrationAudio(latest.id, resolveMediaUrl(latest.audioUrl));
 }
 
 // ================= BRIDGE / HOST / CLIENT NETWORKING =================
@@ -1365,6 +1392,7 @@ function handleHostMessage(msg) {
       renderStage();
       renderCodex();
       renderFeed();
+      tryAutoPlayLatestNarration();
     }
   }
   // 'ping' needs no handling: any message refreshes lastHostMsgAt
@@ -1397,6 +1425,8 @@ function exitToEntryScreen(statusMessage = '') {
   app.roomCode = '';
   clearNetSession();
   setConnBanner(null);
+  audio.stopNarration();
+  app.playedAudioIds.clear();
   closeIntroSequence();
   $('lobbyScreen').classList.add('hidden');
   $('gameScreen').classList.add('hidden');
@@ -1450,9 +1480,16 @@ function hydrateDraftFromPlayer(p) {
 
 function applyIncomingState(newState, whispersMap) {
   if (!newState) return;
+  const isFirstSnapshot = !app.state;
   const prevPhase = app.state?.phase;
   const prevFeedLen = app.state?.feed?.length || 0;
   app.state = newState;
+
+  if (isFirstSnapshot) {
+    for (const e of newState.feed || []) {
+      if (e.audioUrl) app.playedAudioIds.add(e.id);
+    }
+  }
 
   if (whispersMap && app.role === 'host') {
     app.whispersByPlayer = whispersMap;
@@ -1481,13 +1518,10 @@ function applyIncomingState(newState, whispersMap) {
   const newFeed = newState.feed || [];
   if (newFeed.length > prevFeedLen && prevPhase === 'gm_thinking' && newState.phase !== 'gm_thinking') {
     audio.playTurnNotify();
-    const newestNarrative = [...newFeed].reverse().find((e) => e.type === 'narration' || e.type === 'broadcast' || e.type === 'npc');
-    if (newestNarrative && audio.ttsEnabled) {
-      audio.speak(newestNarrative.text);
-    }
   }
 
   renderAll();
+  tryAutoPlayLatestNarration();
 }
 
 // ================= SCREEN SWITCHING =================
@@ -2065,12 +2099,21 @@ function renderFeed() {
       ? `<div class="feed-turn-sep">TUR #${e.turn}</div>`
       : '';
     if (typeof e.turn === 'number' && e.turn > 0) lastTurn = e.turn;
+    let audioBtnHtml = '';
+    if (e.audioUrl) {
+      const playing = audio.narrationId === e.id;
+      const playable = isAudioPlayable(e.audioUrl);
+      audioBtnHtml = playable
+        ? `<button type="button" class="feed-audio-btn${playing ? ' playing' : ''}" data-play-audio="${escapeHtml(e.id)}" title="Sesli anlatımı oynat / durdur">${playing ? '⏹ Durdur' : '▶ Dinle'}</button>`
+        : `<button type="button" class="feed-audio-btn" disabled title="Ses indiriliyor...">⏳ Ses...</button>`;
+    }
     return `
       ${turnSep}
       <div class="feed-entry type-${escapeHtml(e.type || 'narration')}">
         <div class="feed-head">
           ${portraitUrl ? `<img class="feed-portrait" src="${escapeHtml(portraitUrl)}" alt="" />` : ''}
           <span class="feed-speaker">${escapeHtml(e.speaker || 'GM')}</span>
+          ${audioBtnHtml}
           ${typeof e.turn === 'number' && e.turn > 0 ? `<span class="mono" style="font-size:0.65rem; color:var(--text-muted); margin-left:auto;">T#${e.turn}</span>` : ''}
         </div>
         <div style="white-space:pre-line;">${escapeHtml(e.text)}</div>
@@ -2829,8 +2872,26 @@ function bindEvents() {
   $('audioVolSlider').addEventListener('input', (e) => audio.setVolume(e.target.value));
   $('btnTtsToggle').addEventListener('click', () => {
     audio.ttsEnabled = !audio.ttsEnabled;
-    if (!audio.ttsEnabled) audio.stopSpeak();
-    $('btnTtsToggle').textContent = audio.ttsEnabled ? '🗣️ TTS: ON' : '🗣️ TTS';
+    if (!audio.ttsEnabled) audio.stopNarration();
+    $('btnTtsToggle').textContent = audio.ttsEnabled ? '🎙️ Anlatıcı: ON' : '🔇 Anlatıcı: OFF';
+  });
+  $('btnStopNarration')?.addEventListener('click', () => audio.stopNarration());
+  audio.onNarrationChange = (_entryId, playing) => {
+    $('btnStopNarration')?.classList.toggle('hidden', !playing);
+    if (app.state) renderFeed();
+  };
+  $('feedList').addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-play-audio]');
+    if (!btn) return;
+    const id = btn.dataset.playAudio;
+    if (audio.narrationId === id) {
+      audio.stopNarration();
+      return;
+    }
+    const entry = (app.state?.feed || []).find((it) => it.id === id);
+    if (!entry?.audioUrl || !isAudioPlayable(entry.audioUrl)) return;
+    app.playedAudioIds.add(id);
+    audio.playNarrationAudio(id, resolveMediaUrl(entry.audioUrl));
   });
 
   // Lightbox
@@ -2887,6 +2948,7 @@ function openIntroSequence(autoTriggered = false) {
   const overlay = $('introOverlay');
   const vid = $('introVideo');
   if (!overlay || !vid) return;
+  audio.stopNarration();
   try { sessionStorage.setItem('yd_intro_played', '1'); } catch { /* ignore */ }
   try { $('stageVideo')?.pause(); } catch { /* ignore */ }
   overlay.classList.remove('hidden');
@@ -2928,6 +2990,7 @@ function closeIntroSequence() {
   if (stageVid && !stageVid.classList.contains('hidden')) {
     stageVid.play().catch(() => {});
   }
+  tryAutoPlayLatestNarration();
 }
 
 function exportCampaignLogMarkdown() {

@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 // Shared with the browser so the UI always shows exactly the rules the bridge applies
 import { itemRule, armorOf, rollAdvantage, ROLL_TAGS } from '../docs/items.js';
 import { CURRENT_VERSION } from '../docs/changelog.js';
+import { synthesizeTurnAudio, getTtsConfig } from './tts.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -501,10 +502,11 @@ function applyOutboxReply(reply, fileName) {
     }
   }
 
+  const addedFeedEntries = [];
   if (!Array.isArray(state.feed)) state.feed = [];
   if (Array.isArray(reply.feedEntries)) {
     for (const item of reply.feedEntries) {
-      state.feed.push({
+      const entry = {
         id: item.id || `gm_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`,
         turn: state.turnNumber,
         timestamp: item.timestamp || now,
@@ -512,7 +514,9 @@ function applyOutboxReply(reply, fileName) {
         speaker: item.speaker || 'GM',
         portrait: item.portrait || null,
         text: item.text || ''
-      });
+      };
+      state.feed.push(entry);
+      addedFeedEntries.push(entry);
     }
     if (state.feed.length > 90) {
       state.feed = state.feed.slice(-90);
@@ -839,6 +843,35 @@ function applyOutboxReply(reply, fileName) {
 
   broadcastSSE('state_update', { state, whispersByPlayer: whispersMap, dispatchedWhispers });
   console.log(`[bridge] Applied GM reply (${fileName}) -> Turn #${state.turnNumber} (${state.phase})`);
+
+  // Non-blocking Gemini TTS narration (text appears immediately; BG3 narrator audio streams ~2-4s later)
+  const speakable = addedFeedEntries.filter((e) =>
+    (e.type === 'narration' || e.type === 'npc' || e.type === 'broadcast') && e.text?.trim()
+  );
+  if (speakable.length > 0 && reply.tts !== false && getTtsConfig().enabled) {
+    const anchorId = speakable[0].id;
+    const stem = `tts_t${String(state.turnNumber || 0).padStart(3, '0')}_${Date.now()}`;
+    synthesizeTurnAudio(speakable, MEDIA_DIR, stem)
+      .then((res) => {
+        if (!res) return;
+        const freshState = readJsonSafe(PUBLIC_STATE_PATH, null);
+        if (!freshState || !Array.isArray(freshState.feed)) return;
+        const target = freshState.feed.find((e) => e.id === anchorId);
+        if (!target) return;
+        target.audioUrl = res.url;
+        target.audioFilter = res.filter;
+        writeJsonAtomic(PUBLIC_STATE_PATH, freshState);
+        broadcastSSE('state_update', {
+          state: freshState,
+          whispersByPlayer: readJsonSafe(WHISPERS_PATH, {}),
+          audioReady: { entryId: anchorId, url: res.url, filter: res.filter }
+        });
+        console.log(`[tts] Ready (${res.model}, ${Math.round(res.bytes / 1024)} KB) -> ${res.url}`);
+      })
+      .catch((err) => {
+        console.warn(`[tts] Skipped for Turn #${state.turnNumber}:`, err.message);
+      });
+  }
 }
 
 // Brief + notes go first: wait-for-turn prints this packet to the GM agent every turn

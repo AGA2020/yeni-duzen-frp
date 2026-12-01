@@ -8,7 +8,10 @@ export class AudioEngine {
     this.volume = 0.35;
     this.currentMood = 'rain_dystopia';
     this.activeNodes = [];
-    this.ttsEnabled = false;
+    this.ttsEnabled = true;
+    this.narrationEl = null;
+    this.narrationId = null;
+    this.onNarrationChange = null;
   }
 
   ensureCtx() {
@@ -34,6 +37,9 @@ export class AudioEngine {
     this.volume = Math.max(0, Math.min(1, Number(v)));
     if (this.masterGain && this.ctx) {
       this.masterGain.gain.setTargetAtTime(this.volume, this.ctx.currentTime, 0.08);
+    }
+    if (this.narrationEl) {
+      this.narrationEl.volume = this.volume === 0 ? 0 : Math.min(1, Math.max(0.45, this.volume * 1.45));
     }
   }
 
@@ -185,21 +191,49 @@ export class AudioEngine {
     this.playTone(523.25, 0.18, 'triangle', 0.14, 0.09);
   }
 
-  speak(text) {
-    if (!this.ttsEnabled || !('speechSynthesis' in window) || !text) return;
+  playNarrationAudio(entryId, srcUrl) {
+    if (!srcUrl) return;
+    this.stopNarration();
     try {
-      window.speechSynthesis.cancel();
-      const utter = new SpeechSynthesisUtterance(text);
-      utter.lang = 'tr-TR';
-      utter.rate = 0.98;
-      utter.pitch = 0.92;
-      window.speechSynthesis.speak(utter);
-    } catch { /* ignore */ }
+      const el = new Audio(srcUrl);
+      el.volume = this.volume === 0 ? 0 : Math.min(1, Math.max(0.55, this.volume * 1.45));
+      this.narrationEl = el;
+      this.narrationId = entryId;
+      this.onNarrationChange?.(entryId, true);
+      const finish = () => {
+        if (this.narrationEl === el) {
+          this.narrationEl = null;
+          this.narrationId = null;
+          this.onNarrationChange?.(null, false);
+        }
+      };
+      el.addEventListener('ended', finish);
+      el.addEventListener('error', finish);
+      el.play().catch(finish);
+    } catch {
+      this.stopNarration();
+    }
+  }
+
+  stopNarration() {
+    if (this.narrationEl) {
+      try {
+        this.narrationEl.pause();
+        this.narrationEl.currentTime = 0;
+      } catch { /* ignore */ }
+      this.narrationEl = null;
+    }
+    if (this.narrationId !== null) {
+      this.narrationId = null;
+      this.onNarrationChange?.(null, false);
+    }
+  }
+
+  speak() {
+    // Robotic browser speechSynthesis intentionally disabled; Gemini AI Narrator audio is used instead.
   }
 
   stopSpeak() {
-    if ('speechSynthesis' in window) {
-      try { window.speechSynthesis.cancel(); } catch { /* ignore */ }
-    }
+    this.stopNarration();
   }
 }

@@ -1167,6 +1167,33 @@ input:focus, textarea:focus, select:focus {
 .feed-entry.type-action .feed-speaker { color: #86efac; }
 .feed-entry.type-npc .feed-speaker { color: #ddd6fe; }
 
+.feed-audio-btn {
+  padding: 2px 8px;
+  font-size: 0.68rem;
+  font-family: var(--font-mono);
+  border-radius: 999px;
+  border: 1px solid rgba(56, 189, 248, 0.4);
+  background: rgba(14, 116, 144, 0.22);
+  color: #bae6fd;
+  cursor: pointer;
+  line-height: 1.3;
+  transition: background 0.15s, border-color 0.15s, color 0.15s;
+}
+.feed-audio-btn:hover:not(:disabled) {
+  background: rgba(56, 189, 248, 0.28);
+  border-color: var(--cyan);
+  color: #fff;
+}
+.feed-audio-btn.playing {
+  background: rgba(245, 158, 11, 0.28);
+  border-color: var(--amber);
+  color: #fef3c7;
+}
+.feed-audio-btn:disabled {
+  opacity: 0.55;
+  cursor: wait;
+}
+
 .feed-turn-sep {
   display: flex;
   align-items: center;

@@ -1,4 +1,7 @@
-# GİZLİ GM DOSYALARI ASLA GITHUB'A GİTMEMELİ (Sıfır Spoiler Kuralı)
+# GİZLİ GM DOSYALARI VE API ANAHTARLARI ASLA GITHUB'A GİTMEMELİ
+.env
+.env.*
+!.env.example
 campaign/gm_secret/
 campaign/whispers.json
 campaign/inbox/

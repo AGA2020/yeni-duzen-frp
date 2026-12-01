@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=3.7" />
+  <link rel="stylesheet" href="style.css?v=3.8" />
   <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 </head>
 <body>
@@ -46,7 +46,7 @@
       <div style="display:flex; justify-content:space-between; align-items:center; margin-top:14px; gap:8px;">
         <button id="btnSoloPreview" class="btn-ghost btn-sm">🧪 Tek Başına Önizleme / Karakter Testi</button>
         <button id="btnVersion" type="button" class="version-btn" title="Yama notlarını aç" aria-haspopup="dialog">
-          <span id="versionLabel">v3.7</span> · Yama Notları<span id="versionNewDot" class="version-new hidden">YENİ</span>
+          <span id="versionLabel">v3.8</span> · Yama Notları<span id="versionNewDot" class="version-new hidden">YENİ</span>
         </button>
       </div>
 
@@ -192,7 +192,8 @@
         <button id="btnExportLog" class="btn-sm" title="Kampanya günlüğünü Markdown (.md) olarak indir">📥</button>
         <button id="btnAudioToggle" class="btn-sm" title="Ortam ambiyansı ve efektler">🔇</button>
         <input id="audioVolSlider" type="range" min="0" max="1" step="0.05" value="0.35" style="width:54px; padding:0;" title="Ses seviyesi" />
-        <button id="btnTtsToggle" class="btn-sm" title="GM anlatımını sesli oku (TTS)">🗣️ TTS</button>
+        <button id="btnTtsToggle" class="btn-sm" title="Gemini AI Anlatıcı sesini aç/kapat">🎙️ Anlatıcı: ON</button>
+        <button id="btnStopNarration" class="btn-danger btn-sm hidden" title="Çalan anlatıcı sesini sustur">⏹</button>
         <button id="btnFullscreenHud" class="btn-sm" title="Tam ekran aç / kapat">⛶</button>
         <button id="btnBackToLobby" class="btn-ghost btn-sm" title="Lobi / Karakter Düzenle">⚙️</button>
         <button id="btnLeaveRoomHud" class="btn-danger btn-sm" title="Odayı kapat veya odadan ayrıl">🚪</button>
@@ -391,6 +392,6 @@
   </div>
   <div id="toast" class="toast hidden"></div>
 
-  <script type="module" src="app.js?v=3.7"></script>
+  <script type="module" src="app.js?v=3.8"></script>
 </body>
 </html>

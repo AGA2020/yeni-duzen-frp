@@ -3,6 +3,16 @@
 // Yeni sürüm çıkarırken: buraya kayıt ekle + index.html içindeki ?v= değerlerini güncelle.
 export const CHANGELOG = [
   {
+    version: '3.8',
+    date: '2026-12-01',
+    title: 'Gemini 3.8 Flash Anlatıcı & NPC Sesleri',
+    items: [
+      'Robotik tarayıcı TTS kaldırıldı; yerine Gemini 3.8 Flash TTS tabanlı, Baldur\'s Gate tarzı karanlık anlatıcı (Charon) ve karakterlere özel NPC ses profilleri (Elena, Marek, Solberg, Asayiş) eklendi.',
+      'Metin anında ekrana düşer, ses kaydı arka planda hazırlanıp P2P üzerinden tüm oyunculara otomatik akar.',
+      'Üst bara 🎙️ Anlatıcı aç/kapa ve konuşurken anında susturan ⏹ tuşu, seslendirilen her hikâye kartına da ▶ Dinle / ⏹ Durdur butonu eklendi.'
+    ]
+  },
+  {
     version: '3.7',
     date: '2026-12-01',
     title: 'Lobi Düzeni ve Kısa Kurallar',
