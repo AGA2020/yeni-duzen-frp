@@ -1607,7 +1607,8 @@ function renderLobby() {
 
   // Connected roster
   const players = Object.values(app.state.players || {});
-  $('lobbyCountBadge').textContent = `${players.length} OYUNCU`;
+  const lockedCount = players.filter((p) => p.locked).length;
+  $('lobbyCountBadge').textContent = `${lockedCount}/${players.length} KİLİTLİ`;
   $('lobbyRosterList').innerHTML = players.length === 0
     ? '<div class="mono" style="font-size:0.78rem; color:var(--text-dim);">Henüz bağlı oyuncu yok.</div>'
     : players.map((p) => {
@@ -2487,7 +2488,17 @@ function bindEvents() {
 
   // Character builder delegation
   $('charName').addEventListener('input', (e) => { app.draft.name = e.target.value; });
-  $('charAge').addEventListener('input', (e) => { app.draft.age = Number(e.target.value); });
+  $('charAge').addEventListener('input', (e) => {
+    const age = Number(e.target.value);
+    app.draft.age = age;
+    if (!app.draft.locked && Number.isFinite(age) && age >= 18) {
+      const matchedGen = age >= 35 ? 'old_world' : age >= 25 ? 'between' : 'occupation_child';
+      if (matchedGen !== app.draft.generation) {
+        app.draft.generation = matchedGen;
+        renderLobby();
+      }
+    }
+  });
   $('charBio').addEventListener('input', (e) => { app.draft.bio = e.target.value; });
 
   $('genCards').addEventListener('click', (e) => {

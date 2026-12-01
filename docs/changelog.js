@@ -3,6 +3,16 @@
 // Yeni sürüm çıkarırken: buraya kayıt ekle + index.html içindeki ?v= değerlerini güncelle.
 export const CHANGELOG = [
   {
+    version: '3.7',
+    date: '2026-12-01',
+    title: 'Lobi Düzeni ve Kısa Kurallar',
+    items: [
+      'Lobideki 6 uzmanlık kartı 3 sütun × 2 satır düzenine alındı; karakter dosyası artık çok daha az kaydırmayla tek ekranda görünür.',
+      'Sağ panele Kısa Saha Kuralları özet kartı ve BAĞLI EKİP başlığına X/Y KİLİTLİ sayacı eklendi.',
+      'Yaş girildiğinde ilgili kuşak (Eski Dünya / Ara Kuşak / İşgal Çocuğu) otomatik eşleşir.'
+    ]
+  },
+  {
     version: '3.6',
     date: '2026-12-01',
     title: 'Tam Ekran Modu',
