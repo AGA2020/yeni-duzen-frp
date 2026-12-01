@@ -1016,8 +1016,28 @@ function tryAutoPlayLatestNarration() {
 }
 
 // ================= BRIDGE / HOST / CLIENT NETWORKING =================
+function readHostTokenFromDom() {
+  const meta = typeof document !== 'undefined' ? document.querySelector('meta[name="yd-host-token"]') : null;
+  if (meta?.content?.trim()) return meta.content.trim();
+  try { return sessionStorage.getItem('yd_host_token') || ''; } catch { return ''; }
+}
+
 function bridgeUrl(path) {
   return `${app.bridgeBase}${path}`;
+}
+
+function bridgeHeaders(extra = {}) {
+  const headers = { ...extra };
+  const token = app.hostToken || readHostTokenFromDom();
+  if (token) headers['X-Host-Token'] = token;
+  return headers;
+}
+
+function bridgeFetch(path, opts = {}) {
+  return fetch(bridgeUrl(path), {
+    ...opts,
+    headers: bridgeHeaders(opts.headers || {})
+  });
 }
 
 async function detectBridge() {
@@ -1186,7 +1206,7 @@ function broadcastStateToPeers({ forceState = false } = {}) {
 async function hostPersistPlayers(announcement = null) {
   if (app.role !== 'host' || !app.bridgeAvailable) return;
   try {
-    await fetch(bridgeUrl('/api/sync-players'), {
+    await bridgeFetch('/api/sync-players', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ players: app.state.players, announcement })
@@ -1201,13 +1221,13 @@ async function hostDispatchPlayerWhisper({ fromPlayerId, fromName, toPlayerId, t
   const cleanText = text.trim().slice(0, 400);
   if (app.bridgeAvailable) {
     try {
-      const res = await fetch(bridgeUrl('/api/whisper'), {
+      const res = await bridgeFetch('/api/whisper', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ fromPlayerId, fromName, toPlayerId, toName, text: cleanText })
       });
       const data = await res.json();
-      if (data.whispersByPlayer) {
+      if (res.ok && data.whispersByPlayer) {
         app.whispersByPlayer = data.whispersByPlayer;
         app.myWhispers = app.whispersByPlayer[app.myPlayerId] || [];
         broadcastStateToPeers();
@@ -1253,28 +1273,39 @@ async function hostSubmitTurnToBridge(payload) {
     showToast('Önizleme modunda GM köprüsü bağlı değil (localhost:3847 ile açın).');
     return;
   }
-  // Always transition phase and sync peers immediately so nobody gets stuck in lobby
+  const prevPhase = app.state.phase || 'playing';
+  const rollbackPhase = (errMsg) => {
+    app.state.phase = prevPhase === 'gm_thinking' ? 'playing' : prevPhase;
+    broadcastStateToPeers();
+    renderAll();
+    showToast(errMsg);
+  };
+
+  if (!app.bridgeAvailable) {
+    rollbackPhase('Yerel GM köprüsü algılanmadı! Host bilgisayarda `node bridge/gm-bridge.mjs` çalışmalı.');
+    return;
+  }
+
+  // Optimistically transition phase while bridge queues the turn; rolled back on any failure
   app.state.phase = 'gm_thinking';
   broadcastStateToPeers();
   renderAll();
 
-  if (!app.bridgeAvailable) {
-    showToast('Yerel GM köprüsü algılanmadı! Host bilgisayarda `node bridge/gm-bridge.mjs` çalışmalı.');
-    return;
-  }
   try {
-    const res = await fetch(bridgeUrl('/api/turn'), {
+    const res = await bridgeFetch('/api/turn', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ ...payload, players: app.state.players })
     });
-    const data = await res.json();
-    if (data.state) {
-      applyIncomingState(data.state, app.whispersByPlayer);
-      broadcastStateToPeers();
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data?.ok || !data?.state) {
+      rollbackPhase(data?.error || `Tur GM köprüsüne iletilemedi (HTTP ${res.status}) — tekrar dene.`);
+      return;
     }
+    applyIncomingState(data.state, app.whispersByPlayer);
+    broadcastStateToPeers();
   } catch (err) {
-    showToast('GM köprüsüne iletilemedi: ' + err.message);
+    rollbackPhase('GM köprüsüne iletilemedi: ' + err.message);
   }
 }
 
@@ -1653,13 +1684,18 @@ function sendMapPing(mode, targetId, label) {
     byId: app.myPlayerId,
     byName: me?.name || 'Direnişçi'
   };
+  if (app.role === 'client') {
+    if (!sendToHost({ type: 'map_ping', mode: ping.mode, targetId: ping.targetId, label: ping.label })) {
+      return;
+    }
+    applyMapPing(ping);
+    return;
+  }
   applyMapPing(ping);
   if (app.role === 'host') {
     for (const conn of app.clientConns.values()) {
       if (conn.open) safeSend(conn, { type: 'map_ping', ping });
     }
-  } else if (app.role === 'client') {
-    sendToHost({ type: 'map_ping', mode: ping.mode, targetId: ping.targetId, label: ping.label }, { silent: true });
   }
 }
 
@@ -1667,8 +1703,8 @@ function sendMapPing(mode, targetId, label) {
 function openTeammateModal(playerId) {
   if (!app.state?.players?.[playerId]) return;
   app.inspectedPlayerId = playerId;
-  renderTeammateModal();
   $('teammateModal')?.classList.remove('hidden');
+  renderTeammateModal();
 }
 
 function closeTeammateModal() {
@@ -1788,7 +1824,7 @@ async function hostTransferItem(fromPlayerId, itemId, toPlayerId) {
     return { ok: false, error: 'Yerel GM köprüsü bağlı değil.' };
   }
   try {
-    const res = await fetch(bridgeUrl('/api/transfer-item'), {
+    const res = await bridgeFetch('/api/transfer-item', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ fromPlayerId, toPlayerId, itemId })
@@ -1830,7 +1866,7 @@ async function hostClaimPromotion(playerId, { stat, perkId }) {
     return { ok: false, error: 'Yerel GM köprüsü bağlı değil.' };
   }
   try {
-    const res = await fetch(bridgeUrl('/api/claim-promotion'), {
+    const res = await bridgeFetch('/api/claim-promotion', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ playerId, stat, perkId })
@@ -1968,7 +2004,7 @@ async function hostResolveRoll(playerId, rollId) {
   if (!app.bridgeAvailable) return { ok: false, error: 'Yerel GM köprüsü algılanmadı (Host).' };
   app.rollsInFlight.add(rollId);
   try {
-    const res = await fetch(bridgeUrl('/api/turn'), {
+    const res = await bridgeFetch('/api/turn', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ eventType: 'roll_request', rollId, playerId, players: app.state.players })
@@ -1988,7 +2024,9 @@ async function hostResolveRoll(playerId, rollId) {
 function connectHostSSE() {
   if (!app.bridgeAvailable) return;
   if (app.sse) app.sse.close();
-  app.sse = new EventSource(bridgeUrl('/api/events'));
+  const token = app.hostToken || readHostTokenFromDom();
+  const qs = token ? `?token=${encodeURIComponent(token)}` : '';
+  app.sse = new EventSource(bridgeUrl(`/api/events${qs}`));
   app.sse.addEventListener('state_update', (ev) => {
     try {
       const data = JSON.parse(ev.data);
@@ -2069,9 +2107,22 @@ async function startHostMode() {
   saveNetSession({ role: 'host' });
 
   if (app.bridgeAvailable) {
+    app.hostToken = readHostTokenFromDom();
+    if (!app.hostToken) {
+      const entered = window.prompt('Yerel GM köprüsü için Host Yetki Anahtarını gir (köprü terminalinde yazar; http://localhost:3847 adresinden açarsan otomatik tanınır):');
+      if (entered && entered.trim()) {
+        app.hostToken = entered.trim();
+        try { sessionStorage.setItem('yd_host_token', app.hostToken); } catch { /* ignore */ }
+      }
+    }
     try {
-      const res = await fetch(bridgeUrl('/api/state?relay=1'), { cache: 'no-store' });
+      const res = await bridgeFetch('/api/state?relay=1', { cache: 'no-store' });
       const data = await res.json();
+      if (res.status === 401) {
+        try { sessionStorage.removeItem('yd_host_token'); } catch { /* ignore */ }
+        app.hostToken = '';
+        showToast('Host yetki anahtarı geçersiz — http://localhost:3847 adresinden aç veya anahtarı kontrol et.');
+      }
       app.state = data.state || defaultOfflineState();
       app.whispersByPlayer = data.whispersByPlayer || {};
       app.myWhispers = app.whispersByPlayer[app.myPlayerId] || [];
@@ -5467,7 +5518,7 @@ async function refreshSavesList() {
   if (!listEl) return;
   listEl.innerHTML = '<div class="mono" style="font-size:0.76rem; color:var(--text-muted);">Kayıtlar yükleniyor...</div>';
   try {
-    const res = await fetch(bridgeUrl('/api/saves'), { cache: 'no-store' });
+    const res = await bridgeFetch('/api/saves', { cache: 'no-store' });
     const data = await res.json();
     const saves = data.saves || [];
     if (!saves.length) {
@@ -5500,7 +5551,7 @@ async function createCampaignSave() {
   const input = $('saveLabelInput');
   const label = input?.value?.trim() || '';
   try {
-    const res = await fetch(bridgeUrl('/api/saves/create'), {
+    const res = await bridgeFetch('/api/saves/create', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ label })
@@ -5520,7 +5571,7 @@ async function loadCampaignSave(saveId) {
   const ok = window.confirm('Bu kaydı yüklemek istediğine emin misin? Mevcut durum önce otomatik yedeklenecek ve tüm oyuncular yüklenen kayda geçecek.');
   if (!ok) return;
   try {
-    const res = await fetch(bridgeUrl('/api/saves/load'), {
+    const res = await bridgeFetch('/api/saves/load', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ id: saveId })
@@ -5546,7 +5597,7 @@ async function resetCampaign() {
   const ok = window.confirm('Kampanyayı tertemiz Tur #0 lobisine sıfırlamak istediğine emin misin? (Mevcut durum otomatik yedeklenir.)');
   if (!ok) return;
   try {
-    const res = await fetch(bridgeUrl('/api/saves/reset'), { method: 'POST' });
+    const res = await bridgeFetch('/api/saves/reset', { method: 'POST' });
     const data = await res.json();
     if (!res.ok || !data.ok) throw new Error(data.error || 'Sıfırlanamadı.');
     if (data.state) {

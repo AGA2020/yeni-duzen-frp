@@ -3,6 +3,18 @@
 // Yeni sürüm çıkarırken: buraya kayıt ekle + index.html içindeki ?v= değerlerini güncelle.
 export const CHANGELOG = [
   {
+    version: '3.26',
+    date: '2026-12-02',
+    title: 'Host Köprü Güvenliği, Kilitlenme Düzeltmeleri ve Arayüz Hata Giderimleri',
+    items: [
+      '🔒 Host köprü yetki koruması & sıkı CORS: özel fısıltı (relay=1), SSE akışı, tur gönderimi ve kampanya kayıt/sıfırlama uçları artık oturuma özel X-Host-Token ile korunur (localhost:3847\'de otomatik tanınır) ve yalnızca izinli kaynaklara CORS açılır.',
+      '🛡️ Tur gönderimi geri alma: köprüye gönderim başarısız olursa masa artık GM bekleme ekranında kilitli kalmaz, otomatik önceki faza dönüp yeniden gönderim düğmesini açar.',
+      '💾 GM bekleme anı yedek koruması: gm_thinking sırasında alınan bir yedek yüklendiğinde oturum kilitlenmeden temizce Oyuncu Turu (veya bekleyen zar) fazına döner.',
+      '🎒 Takım arkadaşı teçhizat penceresi ilk tıklamada boş açılma ve başka oyuncuya geçiş hatası giderildi.',
+      '📍 Host bağlantısı kopukken harita pinginin gönderilmiş gibi görünmesi düzeltildi; bağlantı yoksa uyarı gösterilir.'
+    ]
+  },
+  {
     version: '3.25',
     date: '2026-12-02',
     title: 'Canlı Harita Taktik Ping & Takım Arkadaşı 5 Slotluk Teçhizat İnceleme',

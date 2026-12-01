@@ -94,8 +94,9 @@ export async function startBridge({ state = baseState(), dice = [] } = {}) {
   fs.writeFileSync(path.join(dir, 'public_state.json'), JSON.stringify(state, null, 2));
   fs.writeFileSync(path.join(dir, 'whispers.json'), '{}');
   const port = await freePort();
+  const hostToken = `test_${Math.random().toString(36).slice(2, 12)}_${Date.now().toString(36)}`;
   const child = spawn(process.execPath, [BRIDGE], {
-    env: { ...process.env, PORT: String(port), YD_CAMPAIGN_DIR: dir, YD_TEST_DICE: dice.join(',') },
+    env: { ...process.env, PORT: String(port), YD_CAMPAIGN_DIR: dir, YD_TEST_DICE: dice.join(','), YD_HOST_TOKEN: hostToken },
     stdio: ['ignore', 'pipe', 'pipe']
   });
   let output = '';
@@ -106,9 +107,28 @@ export async function startBridge({ state = baseState(), dice = [] } = {}) {
   const b = {
     dir,
     base,
+    hostToken,
     get output() { return output; },
+    async rawGet(p, headers = {}) {
+      const res = await fetch(base + p, { headers });
+      const text = await res.text();
+      let json = null;
+      try { json = JSON.parse(text); } catch { /* static file */ }
+      return { status: res.status, headers: res.headers, json, text };
+    },
+    async rawPost(p, body, headers = {}) {
+      const res = await fetch(base + p, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...headers },
+        body: JSON.stringify(body)
+      });
+      const text = await res.text();
+      let json = null;
+      try { json = JSON.parse(text); } catch { /* ignore */ }
+      return { status: res.status, headers: res.headers, json, text };
+    },
     async get(p) {
-      const res = await fetch(base + p);
+      const res = await fetch(base + p, { headers: { 'X-Host-Token': hostToken } });
       const text = await res.text();
       let json = null;
       try { json = JSON.parse(text); } catch { /* static file */ }
@@ -117,7 +137,7 @@ export async function startBridge({ state = baseState(), dice = [] } = {}) {
     async post(p, body) {
       const res = await fetch(base + p, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', 'X-Host-Token': hostToken },
         body: JSON.stringify(body)
       });
       return { status: res.status, json: await res.json() };

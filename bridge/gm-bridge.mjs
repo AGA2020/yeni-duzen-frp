@@ -14,6 +14,12 @@ const __dirname = path.dirname(__filename);
 const ROOT = path.resolve(__dirname, '..');
 
 const PORT = Number(process.env.PORT || 3847);
+const HOST_TOKEN = (process.env.YD_HOST_TOKEN || '').trim() || crypto.randomBytes(16).toString('hex');
+const ALLOWED_CORS_ORIGINS = new Set([
+  `http://localhost:${PORT}`,
+  `http://127.0.0.1:${PORT}`,
+  'https://aga2020.github.io'
+]);
 const DOCS_DIR = path.join(ROOT, 'docs');
 // YD_CAMPAIGN_DIR lets tests run the bridge against a throwaway copy of the campaign
 const CAMPAIGN_DIR = process.env.YD_CAMPAIGN_DIR ? path.resolve(process.env.YD_CAMPAIGN_DIR) : path.join(ROOT, 'campaign');
@@ -531,19 +537,50 @@ function parseBody(req) {
   });
 }
 
-function sendJson(res, status, data) {
+function getAllowedOrigin(req) {
+  const origin = req?.headers?.origin;
+  if (!origin) return null;
+  return ALLOWED_CORS_ORIGINS.has(origin) ? origin : null;
+}
+
+function isOriginAllowed(req) {
+  const origin = req?.headers?.origin;
+  if (!origin) return true;
+  return ALLOWED_CORS_ORIGINS.has(origin);
+}
+
+function corsHeaders(req) {
+  const headers = {
+    'Vary': 'Origin',
+    'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+    'Access-Control-Allow-Headers': 'Content-Type, X-Host-Token',
+    'Access-Control-Allow-Private-Network': 'true'
+  };
+  const allowed = getAllowedOrigin(req);
+  if (allowed) headers['Access-Control-Allow-Origin'] = allowed;
+  return headers;
+}
+
+function isAuthorizedHost(req, url) {
+  const supplied = String(req?.headers?.['x-host-token'] || url?.searchParams?.get('token') || '').trim();
+  if (!supplied || supplied.length !== HOST_TOKEN.length) return false;
+  try {
+    return crypto.timingSafeEqual(Buffer.from(supplied, 'utf8'), Buffer.from(HOST_TOKEN, 'utf8'));
+  } catch {
+    return false;
+  }
+}
+
+function sendJson(res, status, data, req = res?._req) {
   res.writeHead(status, {
     'Content-Type': 'application/json; charset=utf-8',
     'Cache-Control': 'no-store',
-    'Access-Control-Allow-Origin': '*',
-    'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-    'Access-Control-Allow-Headers': 'Content-Type',
-    'Access-Control-Allow-Private-Network': 'true'
+    ...corsHeaders(req)
   });
   res.end(JSON.stringify(data));
 }
 
-function serveStaticFile(res, baseDir, relPath) {
+function serveStaticFile(res, baseDir, relPath, req = res?._req, { injectHostToken = false } = {}) {
   const safePath = path.normalize(relPath).replace(/^(\.\.(\/|\\|$))+/, '');
   const fullPath = path.resolve(baseDir, safePath);
   if (!fullPath.startsWith(baseDir)) {
@@ -558,13 +595,26 @@ function serveStaticFile(res, baseDir, relPath) {
   }
   const ext = path.extname(fullPath).toLowerCase();
   const mime = MIME_TYPES[ext] || 'application/octet-stream';
+  if (injectHostToken && ext === '.html') {
+    const html = fs.readFileSync(fullPath, 'utf8').replace(
+      '</head>',
+      `  <meta name="yd-host-token" content="${HOST_TOKEN}" />\n</head>`
+    );
+    const buf = Buffer.from(html, 'utf8');
+    res.writeHead(200, {
+      'Content-Type': mime,
+      'Content-Length': buf.length,
+      'Cache-Control': 'no-store'
+    });
+    res.end(buf);
+    return;
+  }
   const stat = fs.statSync(fullPath);
   res.writeHead(200, {
     'Content-Type': mime,
     'Content-Length': stat.size,
     'Cache-Control': ext === '.html' || ext === '.js' || ext === '.css' ? 'no-cache' : 'public, max-age=3600',
-    'Access-Control-Allow-Origin': '*',
-    'Access-Control-Allow-Private-Network': 'true'
+    ...corsHeaders(req)
   });
   fs.createReadStream(fullPath).pipe(res);
 }
@@ -1506,6 +1556,20 @@ function loadSnapshot(id) {
 
   const restoredState = readJsonSafe(savedStatePath, {});
   const restoredWhispers = readJsonSafe(path.join(saveDir, 'whispers.json'), {});
+  // Never leave a restored session deadlocked in gm_thinking after clearing stale inbox files
+  if (restoredState.phase === 'gm_thinking') {
+    const hasUnresolvedRolls = Array.isArray(restoredState.pendingRolls)
+      && restoredState.pendingRolls.some((r) => !r.resolved);
+    if (hasUnresolvedRolls) {
+      restoredState.phase = 'awaiting_roll';
+    } else {
+      restoredState.phase = 'playing';
+      for (const p of Object.values(restoredState.players || {})) {
+        if (p && typeof p === 'object') p.ready = false;
+      }
+      pushSystemFeed(restoredState, 'OTURUM YÜKLENDİ', '↺ Yedek GM bekleme anından yüklendi; hamlelerinizi gözden geçirip tekrar kilitleyebilirsiniz.');
+    }
+  }
   writeJsonAtomic(PUBLIC_STATE_PATH, restoredState);
   writeJsonAtomic(WHISPERS_PATH, restoredWhispers);
 
@@ -1546,19 +1610,30 @@ setInterval(pollOutbox, 250);
 setInterval(() => broadcastSSE('ping', { ts: Date.now() }), 20000);
 
 const server = http.createServer(async (req, res) => {
+  res._req = req;
   const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
   const pathname = decodeURIComponent(url.pathname);
 
   if (req.method === 'OPTIONS') {
-    res.writeHead(204, {
-      'Access-Control-Allow-Origin': '*',
-      'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-      'Access-Control-Allow-Headers': 'Content-Type',
-      'Access-Control-Allow-Private-Network': 'true'
-    });
+    if (!isOriginAllowed(req)) {
+      res.writeHead(403);
+      res.end();
+      return;
+    }
+    res.writeHead(204, corsHeaders(req));
     res.end();
     return;
   }
+
+  if (pathname.startsWith('/api/') && !isOriginAllowed(req)) {
+    return sendJson(res, 403, { ok: false, error: 'İzin verilmeyen kaynak (CORS).' }, req);
+  }
+
+  const requireHostAuth = () => {
+    if (isAuthorizedHost(req, url)) return true;
+    sendJson(res, 401, { ok: false, error: 'Host yetkisi (X-Host-Token) gerekli.' }, req);
+    return false;
+  };
 
   // Health
   if (req.method === 'GET' && pathname === '/api/health') {
@@ -1569,56 +1644,61 @@ const server = http.createServer(async (req, res) => {
       campaignTitle: state.campaignTitle || 'YENİ DÜZEN',
       turnNumber: state.turnNumber || 0,
       phase: state.phase || 'lobby'
-    });
+    }, req);
   }
 
-  // Session Saves: list / create / load / reset (strictly bridge-local; never exposes gm_secret)
+  // Session Saves: list / create / load / reset (strictly Host-authenticated; never exposes gm_secret)
   if (req.method === 'GET' && pathname === '/api/saves') {
-    return sendJson(res, 200, { ok: true, saves: listSnapshots() });
+    if (!requireHostAuth()) return;
+    return sendJson(res, 200, { ok: true, saves: listSnapshots() }, req);
   }
   if (req.method === 'POST' && pathname === '/api/saves/create') {
+    if (!requireHostAuth()) return;
     try {
       const body = await parseBody(req);
       const meta = createSnapshot(body?.label || '', { auto: false });
-      return sendJson(res, 200, { ok: true, save: meta, saves: listSnapshots() });
+      return sendJson(res, 200, { ok: true, save: meta, saves: listSnapshots() }, req);
     } catch (err) {
-      return sendJson(res, 400, { ok: false, error: err.message });
+      return sendJson(res, 400, { ok: false, error: err.message }, req);
     }
   }
   if (req.method === 'POST' && pathname === '/api/saves/load') {
+    if (!requireHostAuth()) return;
     try {
       const body = await parseBody(req);
       const state = loadSnapshot(body?.id);
-      return sendJson(res, 200, { ok: true, state, saves: listSnapshots() });
+      return sendJson(res, 200, { ok: true, state, saves: listSnapshots() }, req);
     } catch (err) {
-      return sendJson(res, 400, { ok: false, error: err.message });
+      return sendJson(res, 400, { ok: false, error: err.message }, req);
     }
   }
   if (req.method === 'POST' && pathname === '/api/saves/reset') {
+    if (!requireHostAuth()) return;
     try {
       const { state, backup } = resetCampaignToTurn0();
-      return sendJson(res, 200, { ok: true, state, backup, saves: listSnapshots() });
+      return sendJson(res, 200, { ok: true, state, backup, saves: listSnapshots() }, req);
     } catch (err) {
-      return sendJson(res, 400, { ok: false, error: err.message });
+      return sendJson(res, 400, { ok: false, error: err.message }, req);
     }
   }
 
-  // Get state (+ relay whispers for Host peer routing)
+  // Get state (+ relay whispers strictly for authorized Host peer routing)
   if (req.method === 'GET' && pathname === '/api/state') {
     const state = readJsonSafe(PUBLIC_STATE_PATH, {});
     const includeWhispers = url.searchParams.get('relay') === '1';
+    if (includeWhispers && !requireHostAuth()) return;
     const whispersByPlayer = includeWhispers ? readJsonSafe(WHISPERS_PATH, {}) : undefined;
-    return sendJson(res, 200, { state, whispersByPlayer });
+    return sendJson(res, 200, { state, whispersByPlayer }, req);
   }
 
-  // SSE stream for Host Relay
+  // SSE stream for authorized Host Relay
   if (req.method === 'GET' && pathname === '/api/events') {
+    if (!requireHostAuth()) return;
     res.writeHead(200, {
       'Content-Type': 'text/event-stream; charset=utf-8',
       'Cache-Control': 'no-cache',
       'Connection': 'keep-alive',
-      'Access-Control-Allow-Origin': '*',
-      'Access-Control-Allow-Private-Network': 'true'
+      ...corsHeaders(req)
     });
     res.write(': connected\n\n');
     sseClients.add(res);
@@ -1628,6 +1708,7 @@ const server = http.createServer(async (req, res) => {
 
   // Sync players (join / character create / lock / cover / ready / replacement recruit)
   if (req.method === 'POST' && pathname === '/api/sync-players') {
+    if (!requireHostAuth()) return;
     try {
       const body = await parseBody(req);
       const state = readJsonSafe(PUBLIC_STATE_PATH, {});
@@ -1657,6 +1738,7 @@ const server = http.createServer(async (req, res) => {
 
   // Player-to-player private whisper (strictly routed to sender & target only)
   if (req.method === 'POST' && pathname === '/api/whisper') {
+    if (!requireHostAuth()) return;
     try {
       const body = await parseBody(req);
       const { fromPlayerId, fromName, toPlayerId, toName, text } = body || {};
@@ -1712,6 +1794,7 @@ const server = http.createServer(async (req, res) => {
 
   // Transfer an inventory item from one living player to another (bridge-authoritative)
   if (req.method === 'POST' && pathname === '/api/transfer-item') {
+    if (!requireHostAuth()) return;
     try {
       const body = await parseBody(req);
       const { fromPlayerId, toPlayerId, itemId } = body || {};
@@ -1766,6 +1849,7 @@ const server = http.createServer(async (req, res) => {
 
   // Claim a GM-granted chapter promotion (+1 stat and/or tactical perk, bridge-authoritative)
   if (req.method === 'POST' && pathname === '/api/claim-promotion') {
+    if (!requireHostAuth()) return;
     try {
       const body = await parseBody(req);
       const { playerId, stat, perkId } = body || {};
@@ -1839,6 +1923,7 @@ const server = http.createServer(async (req, res) => {
 
   // Submit player turn / campaign start / roll result to GM inbox
   if (req.method === 'POST' && pathname === '/api/turn') {
+    if (!requireHostAuth()) return;
     try {
       const body = await parseBody(req);
       const state = readJsonSafe(PUBLIC_STATE_PATH, {});
@@ -2091,13 +2176,13 @@ const server = http.createServer(async (req, res) => {
   // Dynamic media generated mid-session (campaign/media/)
   if (req.method === 'GET' && pathname.startsWith('/media/')) {
     const rel = pathname.slice('/media/'.length);
-    return serveStaticFile(res, MEDIA_DIR, rel);
+    return serveStaticFile(res, MEDIA_DIR, rel, req);
   }
 
   // Static frontend (docs/ ONLY — gm_secret is strictly unreachable)
   if (req.method === 'GET') {
     const rel = pathname === '/' ? 'index.html' : pathname.replace(/^\/+/, '');
-    return serveStaticFile(res, DOCS_DIR, rel);
+    return serveStaticFile(res, DOCS_DIR, rel, req, { injectHostToken: rel === 'index.html' });
   }
 
   res.writeHead(404);
@@ -2108,6 +2193,7 @@ server.listen(PORT, '127.0.0.1', () => {
   console.log(`\n==================================================`);
   console.log(`  YENİ DÜZEN FRP — ANTIGRAVITY GM KÖPRÜSÜ HAZIR`);
   console.log(`  Host + Oyuncu Adresi: http://localhost:${PORT}`);
+  console.log(`  Host Yetki Anahtarı:  ${HOST_TOKEN}`);
   console.log(`  Kural Protokolü: v${CURRENT_VERSION}`);
   console.log(`  Inbox:  ${INBOX_DIR}`);
   console.log(`  Outbox: ${OUTBOX_DIR}`);
