@@ -2534,3 +2534,90 @@ input:focus, textarea:focus, select:focus {
   color: var(--amber);
   opacity: 0.92;
 }
+
+/* ===== v3.19: Progressive NPC Biography Dossiers & Redacted Slots ===== */
+.codex-npc-clickable {
+  cursor: pointer;
+  transition: border-color 0.15s, background 0.15s, transform 0.12s;
+}
+.codex-npc-clickable:hover {
+  border-color: rgba(56, 189, 248, 0.55);
+  background: rgba(15, 23, 38, 0.95);
+  transform: translateY(-1px);
+}
+
+.npc-dossier-section {
+  margin-top: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.npc-dossier-label {
+  font-size: 0.69rem;
+  letter-spacing: 0.08em;
+  color: var(--amber);
+}
+.npc-fact-item {
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: rgba(10, 16, 26, 0.86);
+}
+.npc-fact-item.is-unlocked {
+  border-color: rgba(56, 189, 248, 0.35);
+}
+.npc-fact-item.is-fresh {
+  border-color: rgba(245, 158, 11, 0.65);
+  background: rgba(245, 158, 11, 0.09);
+}
+.npc-fact-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 4px;
+  font-size: 0.8rem;
+  color: var(--text);
+}
+.npc-fact-tag {
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  font-weight: 700;
+  padding: 2px 6px;
+  border-radius: 4px;
+  white-space: nowrap;
+}
+.npc-fact-tag.pub {
+  background: rgba(148, 163, 184, 0.16);
+  color: var(--text-dim);
+}
+.npc-fact-tag.unlocked {
+  background: rgba(56, 189, 248, 0.16);
+  color: #7dd3fc;
+}
+.npc-fact-tag.fresh {
+  background: rgba(245, 158, 11, 0.22);
+  color: #fde68a;
+}
+.npc-fact-text {
+  font-size: 0.78rem;
+  color: var(--text-dim);
+  line-height: 1.48;
+}
+.npc-fact-redacted {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  border-radius: 8px;
+  border: 1px dashed rgba(148, 163, 184, 0.28);
+  background: rgba(5, 9, 15, 0.65);
+  color: var(--text-muted);
+  font-size: 0.72rem;
+  user-select: none;
+}
+.redacted-bar {
+  font-family: var(--font-mono);
+  letter-spacing: 0.04em;
+  color: rgba(148, 163, 184, 0.35);
+}

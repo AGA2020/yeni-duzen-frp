@@ -3,6 +3,16 @@
 // Yeni sürüm çıkarırken: buraya kayıt ekle + index.html içindeki ?v= değerlerini güncelle.
 export const CHANGELOG = [
   {
+    version: '3.19',
+    date: '2026-12-02',
+    title: 'Kademeli NPC Geçmiş Dosyaları & Keşfedilebilir Biyografi Kayıtları',
+    items: [
+      'Önemli NPC\'lerin geçmişleri artık katmanlı dosya kayıtları olarak takip edilir: Chairman Henrik Solberg gibi ünlü figürlerin herkesçe bilinen geçmişi baştan açık gelirken, gizli detaylar oyuncular oyunda öğrendikçe açılır.',
+      'Henüz öğrenilmemiş geçmiş detayları NPC dosyasında kilitli/sansürlü satırlar (🔒 ████████████ Henüz öğrenilmedi) olarak görünür; yeni bir bilgi açıldığında sayaç otomatik düşer ve 📁 Dosya sekmesinde yeni kayıt bildirimi çıkar.',
+      '📁 Dosya sekmesindeki tüm NPC kartları tıklanabilir oldu; tıklayınca genişletilmiş NPC Geçmiş Dosyası penceresi açılır.'
+    ]
+  },
+  {
     version: '3.18',
     date: '2026-12-01',
     title: 'Sivil Örtü Başlangıcı, Yazıyor Göstergesi, Eşya Devri, Prosedürel SFX ve Terfi (Perkler)',

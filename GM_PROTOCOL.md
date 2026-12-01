@@ -1,6 +1,6 @@
 # ANTIGRAVITY GM PROTOKOLÜ (UZUN KAMPANYA & SIFIR SPOILER)
 
-**Protokol sürümü: 3.18** — Her tur paketinin `protocolVersion` alanı bu sayıyla eşleşmeli. Eşleşmiyorsa bu dosya güncellenmiş demektir: cevap yazmadan önce baştan oku.
+**Protokol sürümü: 3.19** — Her tur paketinin `protocolVersion` alanı bu sayıyla eşleşmeli. Eşleşmiyorsa bu dosya güncellenmiş demektir: cevap yazmadan önce baştan oku.
 
 Yeni bir sohbette GM modunu devraldığında önce **bu dosyayı (GM_PROTOCOL.md) baştan sona**, ardından **yalnızca şu 4 kampanya dosyasını** oku:
 1. `campaign/public_state.json`
@@ -236,3 +236,22 @@ Baskıyı ve uzun hedefleri görünür kılmak için sahnenin altında dilimli s
   - `defector`: `m4` (Eski Stok M4 Karabina · 20/30 mermi)
   - `infiltrator`: `silenced22` (Susturuculu .22 Tabanca · 14/20 mermi)
 - Kampanya ilerledikten sonra KIA olan bir oyuncunun çıkardığı yeni takviye karakter doğrudan imza silahıyla gelir.
+
+## Kademeli NPC Geçmişi & Dosya Sistemi (`codexAdd.npcs`)
+- Önemli NPC'lerin ayrıntılı geçmişleri yalnızca `campaign/gm_secret/npcs.json` içinde saklanır; oyunculara **oyunda gerçekten öğrendikleri** kadar açılır.
+- **Ünlü figürler (ör. Chairman Henrik Solberg):** Herkesin bildiği kamuya açık geçmiş maddeleri en baştan `public: true` olarak açık olabilir; ancak gizli katmanlar için `unknownSlots` (ör. `2`) bırakılır.
+- **Yeraltı / direniş NPC'leri:** İlk tanışmada yalnızca kısa ilk izlenim (`notes`) ve `unknownSlots: 2–3` ile eklenir; oyuncular sohbet, sorgu, güven veya belge yoluyla yeni bir geçmiş detayı öğrendiğinde `factsAdd` ile o maddeyi aç:
+  ```json
+  "codexAdd": {
+    "npcs": [
+      {
+        "id": "marek",
+        "factsAdd": [
+          { "id": "marek_past_1", "label": "Eski Dünya", "text": "İşgalden önce belediye bakım hattında çalışıyordu; kuzey tünellerini o yıllardan biliyor." }
+        ]
+      }
+    ]
+  }
+  ```
+- Köprü `factsAdd` / `facts` dizisini mevcut kayıtların üstüne yazmadan `id` bazlı birleştirir, yeni gizli madde eklendikçe `unknownSlots` sayacını otomatik 1 azaltır (istersen açıkça `unknownSlots` de verebilirsin) ve oyunculara `📁 Dosya güncellendi` bildirimi yollar.
+- Ana karakterler için 2–4 anlamlı katman hedeflenir; sıradan yan karakterlerde `unknownSlots` kullanmaya gerek yoktur.

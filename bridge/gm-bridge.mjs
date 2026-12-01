@@ -802,22 +802,93 @@ function applyOutboxReply(reply, fileName) {
     }
   }
 
-  // Codex additions
+  // Codex additions (incremental NPC dossier merging — preserves discovered facts & redacted slots)
   if (reply.codexAdd) {
     if (!state.codex) state.codex = { npcs: [], intel: [] };
+    if (!Array.isArray(state.codex.npcs)) state.codex.npcs = [];
+    if (!Array.isArray(state.codex.intel)) state.codex.intel = [];
+    const unlockedNpcNames = [];
+    let totalNewFacts = 0;
+
     if (Array.isArray(reply.codexAdd.npcs)) {
-      for (const npc of reply.codexAdd.npcs) {
-        const idx = state.codex.npcs.findIndex((n) => n.id === npc.id);
-        if (idx >= 0) state.codex.npcs[idx] = { ...state.codex.npcs[idx], ...npc };
-        else state.codex.npcs.push(npc);
+      for (const rawNpc of reply.codexAdd.npcs) {
+        if (!rawNpc || typeof rawNpc !== 'object' || !rawNpc.id) continue;
+        const idx = state.codex.npcs.findIndex((n) => n.id === rawNpc.id);
+        const existing = idx >= 0 ? state.codex.npcs[idx] : null;
+        const { factsAdd, facts: incomingFacts, unknownSlots: rawSlots, ...rest } = rawNpc;
+
+        const mergedFacts = Array.isArray(existing?.facts) ? existing.facts.map((f) => ({ ...f })) : [];
+        const addList = [
+          ...(Array.isArray(incomingFacts) ? incomingFacts : []),
+          ...(Array.isArray(factsAdd) ? factsAdd : [])
+        ];
+        let newForThisNpc = 0;
+        let newSecretForThisNpc = 0;
+        for (const f of addList) {
+          if (!f || typeof f !== 'object') continue;
+          const text = String(f.text || '').trim();
+          if (!text) continue;
+          const fid = String(f.id || `fact_${mergedFacts.length + 1}`).trim();
+          const isPublic = Boolean(f.public);
+          const cleanFact = {
+            id: fid,
+            label: f.label ? String(f.label).trim().slice(0, 48) : undefined,
+            text: text.slice(0, 420),
+            public: isPublic,
+            turn: Number.isFinite(Number(f.turn)) ? Number(f.turn) : (isPublic ? 0 : (state.turnNumber || 0))
+          };
+          if (!cleanFact.label) delete cleanFact.label;
+          const dupIdx = mergedFacts.findIndex((x) => x.id === fid || x.text === cleanFact.text);
+          if (dupIdx >= 0) {
+            mergedFacts[dupIdx] = { ...mergedFacts[dupIdx], ...cleanFact };
+          } else {
+            mergedFacts.push(cleanFact);
+            newForThisNpc++;
+            if (!isPublic) newSecretForThisNpc++;
+          }
+        }
+
+        let unknownSlots = existing?.unknownSlots;
+        if (rawSlots !== undefined && rawSlots !== null) {
+          unknownSlots = Math.max(0, Math.min(6, Math.round(Number(rawSlots) || 0)));
+        } else if (typeof unknownSlots === 'number' && newSecretForThisNpc > 0) {
+          unknownSlots = Math.max(0, unknownSlots - newSecretForThisNpc);
+        }
+
+        const mergedNpc = {
+          ...(existing || {}),
+          ...rest
+        };
+        if (mergedFacts.length > 0) mergedNpc.facts = mergedFacts;
+        if (typeof unknownSlots === 'number') mergedNpc.unknownSlots = unknownSlots;
+
+        if (idx >= 0) state.codex.npcs[idx] = mergedNpc;
+        else state.codex.npcs.push(mergedNpc);
+
+        if (!existing || newForThisNpc > 0) {
+          unlockedNpcNames.push(mergedNpc.name || mergedNpc.id);
+          totalNewFacts += Math.max(1, newForThisNpc);
+        }
       }
     }
     if (Array.isArray(reply.codexAdd.intel)) {
       for (const entry of reply.codexAdd.intel) {
+        if (!entry || typeof entry !== 'object' || !entry.id) continue;
         const idx = state.codex.intel.findIndex((i) => i.id === entry.id);
         if (idx >= 0) state.codex.intel[idx] = { ...state.codex.intel[idx], ...entry };
-        else state.codex.intel.push(entry);
+        else {
+          state.codex.intel.push(entry);
+          totalNewFacts++;
+        }
       }
+    }
+    if (unlockedNpcNames.length > 0 || totalNewFacts > 0) {
+      state.lastCodexUnlock = {
+        id: `codex_${Date.now()}_${crypto.randomBytes(2).toString('hex')}`,
+        names: [...new Set(unlockedNpcNames)].slice(0, 4),
+        count: totalNewFacts,
+        turn: state.turnNumber || 0
+      };
     }
   }
 
@@ -1170,7 +1241,24 @@ function createFreshTurn0State(prevState = null) {
           status: 'active',
           portrait: 'assets/npc_chairman_solberg.jpg',
           broadcastVideo: 'assets/broadcast_solberg.mp4?v=3.1',
-          notes: 'Eski dünyada gözden düşmüş 64 yaşındaki politikacı. Uzaylıların kuklası olarak yeniden zirveye çıktı.'
+          notes: 'Eski dünyada gözden düşmüş 64 yaşındaki politikacı. Uzaylıların kuklası olarak yeniden zirveye çıktı.',
+          facts: [
+            {
+              id: 'solberg_pub_1',
+              label: 'Eski Dünya Kariyeri',
+              text: 'İşgalden önce yolsuzluk skandallarıyla siyasi hayatı bitmiş eski bir bakan ve diplomat olarak tanınıyordu.',
+              public: true,
+              turn: 0
+            },
+            {
+              id: 'solberg_pub_2',
+              label: 'İşgalin Yüzü',
+              text: 'Yirmi yıldır Merkez Kule\'den yapılan zorunlu yayınların yüzü; insan Asayiş idaresini ve sektör kotalarını yönetiyor.',
+              public: true,
+              turn: 0
+            }
+          ],
+          unknownSlots: 2
         }
       ],
       intel: []

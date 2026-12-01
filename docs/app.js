@@ -256,6 +256,8 @@ const app = {
   myTypingTimer: null,
   myTypingSentAt: 0,
   playedSfxIds: new Set(),
+  seenCodexUnlockIds: new Set(),
+  unreadCodex: false,
   promoSelectedStat: null,
   promoSelectedPerk: null,
   diceSpinTimer: null,
@@ -1033,7 +1035,24 @@ function defaultOfflineState() {
           status: 'Aktif · Merkez Kule',
           portrait: 'assets/npc_chairman_solberg.jpg',
           broadcastVideo: 'assets/broadcast_solberg.mp4?v=3.1',
-          notes: 'Eski dünyada gözden düşmüş 64 yaşındaki politikacı. Uzaylıların kuklası olarak yeniden zirveye çıktı.'
+          notes: 'Eski dünyada gözden düşmüş 64 yaşındaki politikacı. Uzaylıların kuklası olarak yeniden zirveye çıktı.',
+          facts: [
+            {
+              id: 'solberg_pub_1',
+              label: 'Eski Dünya Kariyeri',
+              text: 'İşgalden önce yolsuzluk skandallarıyla siyasi hayatı bitmiş eski bir bakan ve diplomat olarak tanınıyordu.',
+              public: true,
+              turn: 0
+            },
+            {
+              id: 'solberg_pub_2',
+              label: 'İşgalin Yüzü',
+              text: 'Yirmi yıldır Merkez Kule\'den yapılan zorunlu yayınların yüzü; insan Asayiş idaresini ve sektör kotalarını yönetiyor.',
+              public: true,
+              turn: 0
+            }
+          ],
+          unknownSlots: 2
         }
       ],
       intel: []
@@ -2303,6 +2322,8 @@ function exitToEntryScreen(statusMessage = '') {
   audio.stopNarration();
   app.playedAudioIds.clear();
   app.playedSfxIds.clear();
+  app.seenCodexUnlockIds.clear();
+  app.unreadCodex = false;
   for (const t of app.typingPeers.values()) clearTimeout(t);
   app.typingPeers.clear();
   app.typingActiveIds.clear();
@@ -2385,9 +2406,20 @@ function applyIncomingState(newState, whispersMap) {
     if (newState.lastSfx?.id) {
       app.playedSfxIds.add(newState.lastSfx.id);
     }
-  } else if (newState.lastSfx?.id && newState.lastSfx?.cue && !app.playedSfxIds.has(newState.lastSfx.id)) {
-    app.playedSfxIds.add(newState.lastSfx.id);
-    audio.playSceneSfx(newState.lastSfx.cue);
+    if (newState.lastCodexUnlock?.id) {
+      app.seenCodexUnlockIds.add(newState.lastCodexUnlock.id);
+    }
+  } else {
+    if (newState.lastSfx?.id && newState.lastSfx?.cue && !app.playedSfxIds.has(newState.lastSfx.id)) {
+      app.playedSfxIds.add(newState.lastSfx.id);
+      audio.playSceneSfx(newState.lastSfx.cue);
+    }
+    if (newState.lastCodexUnlock?.id && !app.seenCodexUnlockIds.has(newState.lastCodexUnlock.id)) {
+      app.seenCodexUnlockIds.add(newState.lastCodexUnlock.id);
+      if (app.activeTab !== 'codex') app.unreadCodex = true;
+      const names = (newState.lastCodexUnlock.names || []).join(', ');
+      showToast(names ? `📁 Dosya güncellendi: ${names}` : '📁 Dosya (Codex) güncellendi!');
+    }
   }
 
   if (newState.phase !== 'playing' && app.typingActiveIds.size > 0) {
@@ -3108,6 +3140,47 @@ function linkifyNpcNames(rawText) {
   return out;
 }
 
+function renderNpcFactsHtml(npc) {
+  const facts = Array.isArray(npc?.facts) ? npc.facts : [];
+  const unknownSlots = Math.max(0, Math.min(6, Number(npc?.unknownSlots || 0)));
+  if (facts.length === 0 && unknownSlots === 0) return '';
+  const curTurn = app.state?.turnNumber || 0;
+
+  const factsHtml = facts.map((f) => {
+    const isFresh = !f.public && curTurn > 0 && Number(f.turn || 0) === curTurn;
+    const tagHtml = f.public
+      ? '<span class="npc-fact-tag pub">🌐 BİLİNEN</span>'
+      : isFresh
+        ? `<span class="npc-fact-tag fresh">🆕 YENİ · T#${f.turn}</span>`
+        : `<span class="npc-fact-tag unlocked">🔓 KEŞFEDİLDİ${f.turn ? ` · T#${f.turn}` : ''}</span>`;
+    return `
+      <div class="npc-fact-item ${f.public ? 'is-public' : 'is-unlocked'} ${isFresh ? 'is-fresh' : ''}">
+        <div class="npc-fact-head">
+          ${f.label ? `<strong>${escapeHtml(f.label)}</strong>` : '<strong>Geçmiş Kaydı</strong>'}
+          ${tagHtml}
+        </div>
+        <div class="npc-fact-text">${escapeHtml(f.text || '')}</div>
+      </div>
+    `;
+  }).join('');
+
+  const redactedHtml = Array.from({ length: unknownSlots }, () => `
+    <div class="npc-fact-redacted" title="Bu kişi hakkında oyunda henüz öğrenilmemiş geçmiş detayları bulunuyor.">
+      <span>🔒</span>
+      <span class="redacted-bar" aria-hidden="true">████████████</span>
+      <span class="mono">Henüz öğrenilmedi</span>
+    </div>
+  `).join('');
+
+  return `
+    <div class="npc-dossier-section">
+      <div class="mono npc-dossier-label">GEÇMİŞ &amp; İSTİHBARAT KAYITLARI</div>
+      ${factsHtml}
+      ${redactedHtml}
+    </div>
+  `;
+}
+
 function openNpcModal(npcId) {
   const npc = (app.state?.codex?.npcs || []).find((n) => n.id === npcId);
   if (!npc) return;
@@ -3126,6 +3199,7 @@ function openNpcModal(npcId) {
       </div>
     </div>
     <div class="npc-modal-notes">${escapeHtml(npc.notes || 'Bu kişi hakkında henüz ek saha notu yok.')}</div>
+    ${renderNpcFactsHtml(npc)}
     ${npc.broadcastVideo ? `<div style="margin-top:12px;"><button type="button" class="btn-amber btn-sm" data-play-video="${escapeHtml(npc.broadcastVideo)}">📺 Propaganda Yayınını İzle</button></div>` : ''}
   `;
   $('npcModal')?.classList.remove('hidden');
@@ -3732,18 +3806,30 @@ function closeMapModal() {
 }
 
 function renderCodex() {
+  $('codexDot')?.classList.toggle('hidden', !app.unreadCodex || app.activeTab === 'codex');
   const codex = app.state.codex || { npcs: [], intel: [] };
-  const npcsHtml = (codex.npcs || []).map((n) => `
-    <div class="codex-npc">
-      ${n.portrait ? `<img src="${escapeHtml(resolveMediaUrl(n.portrait))}" alt="${escapeHtml(n.name)}" />` : ''}
-      <div>
-        <div style="font-weight:700; font-size:0.86rem;">${escapeHtml(n.name)}</div>
-        <div class="mono" style="font-size:0.68rem; color:var(--cyan); margin:2px 0 4px;">${escapeHtml(n.role || '')} · ${escapeHtml(n.status || '')}</div>
-        <div style="font-size:0.76rem; color:var(--text-dim); line-height:1.4;">${escapeHtml(n.notes || '')}</div>
-        ${n.broadcastVideo ? `<button type="button" class="btn-sm" style="margin-top:6px;" data-play-video="${escapeHtml(n.broadcastVideo)}">📺 Propaganda Yayınını İzle</button>` : ''}
+  const curTurn = app.state.turnNumber || 0;
+  const npcsHtml = (codex.npcs || []).map((n) => {
+    const facts = Array.isArray(n.facts) ? n.facts : [];
+    const unknown = Math.max(0, Math.min(6, Number(n.unknownSlots || 0)));
+    const hasFresh = facts.some((f) => !f.public && curTurn > 0 && Number(f.turn || 0) === curTurn);
+    const metaBadges = [];
+    if (facts.length > 0) metaBadges.push(`<span class="badge cyan">📖 ${facts.length} Kayıt</span>`);
+    if (unknown > 0) metaBadges.push(`<span class="badge">🔒 ${unknown} Gizli</span>`);
+    if (hasFresh) metaBadges.push('<span class="badge amber">🆕 YENİ</span>');
+    return `
+      <div class="codex-npc codex-npc-clickable" data-npc-id="${escapeHtml(n.id)}" title="Tam geçmiş dosyasını aç">
+        ${n.portrait ? `<img src="${escapeHtml(resolveMediaUrl(n.portrait))}" alt="${escapeHtml(n.name)}" />` : ''}
+        <div style="flex:1; min-width:0;">
+          <div style="font-weight:700; font-size:0.86rem;">${escapeHtml(n.name)}</div>
+          <div class="mono" style="font-size:0.68rem; color:var(--cyan); margin:2px 0 4px;">${escapeHtml(n.role || '')}${n.status ? ` · ${escapeHtml(n.status)}` : ''}</div>
+          <div style="font-size:0.76rem; color:var(--text-dim); line-height:1.4;">${escapeHtml(n.notes || '')}</div>
+          ${metaBadges.length ? `<div style="display:flex; flex-wrap:wrap; gap:4px; margin-top:6px;">${metaBadges.join('')}</div>` : ''}
+          ${n.broadcastVideo ? `<button type="button" class="btn-sm" style="margin-top:6px;" data-play-video="${escapeHtml(n.broadcastVideo)}">📺 Propaganda Yayınını İzle</button>` : ''}
+        </div>
       </div>
-    </div>
-  `).join('');
+    `;
+  }).join('');
 
   const intelHtml = (codex.intel || []).map((i) => `
     <div class="codex-intel">
@@ -4413,7 +4499,7 @@ function bindEvents() {
   });
   document.addEventListener('click', (e) => {
     const npcBtn = e.target.closest('[data-npc-id]');
-    if (npcBtn && npcBtn.dataset.npcId) {
+    if (npcBtn && npcBtn.dataset.npcId && !e.target.closest('[data-play-video]')) {
       e.stopPropagation();
       openNpcModal(npcBtn.dataset.npcId);
       return;
@@ -4494,6 +4580,9 @@ function bindEvents() {
       if (app.activeTab === 'whispers') {
         app.unreadWhispers = 0;
         renderWhispers();
+      } else if (app.activeTab === 'codex') {
+        app.unreadCodex = false;
+        renderCodex();
       }
     });
   });
@@ -4926,6 +5015,8 @@ async function loadCampaignSave(saveId) {
     if (data.state) {
       app.playedAudioIds.clear();
       app.playedSfxIds.clear();
+      app.seenCodexUnlockIds.clear();
+      app.unreadCodex = false;
       applyIncomingState(data.state, app.whispersByPlayer);
       broadcastStateToPeers();
     }
@@ -4946,6 +5037,8 @@ async function resetCampaign() {
     if (data.state) {
       app.playedAudioIds.clear();
       app.playedSfxIds.clear();
+      app.seenCodexUnlockIds.clear();
+      app.unreadCodex = false;
       audio.stopNarration();
       data.state.players = { [app.myPlayerId]: buildCharacterObject() };
       applyIncomingState(data.state, {});
