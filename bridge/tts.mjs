@@ -63,8 +63,8 @@ function parseSampleRate(mimeType) {
 
 function pickVoiceForEntry(entry) {
   const type = entry.type || 'narration';
-  const speaker = String(entry.speaker || '').toLowerCase();
-  if (type === 'broadcast' || speaker.includes('solberg') || speaker.includes('chairman')) {
+  const speaker = String(entry.speaker || '').toLocaleLowerCase('tr-TR');
+  if (type === 'broadcast' || /(solberg|chairman|yayın|hoparlör|anons)/i.test(speaker)) {
     return {
       voiceName: 'Orus',
       filter: 'broadcast',
@@ -79,7 +79,7 @@ function pickVoiceForEntry(entry) {
         style: 'Speak in natural Turkish like a stern, battle-hardened female underground resistance commander.'
       };
     }
-    if (/(asayiş|devriye|memur|telsiz|subay)/i.test(speaker)) {
+    if (/(asayiş|devriye|memur|telsiz|subay|komuta|dron)/i.test(speaker)) {
       return {
         voiceName: 'Puck',
         filter: 'radio',
