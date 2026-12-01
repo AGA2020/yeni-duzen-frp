@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -35,8 +36,80 @@ export function getTtsConfig() {
   return { apiKey, model, enabled: Boolean(apiKey) && !disabled };
 }
 
-// Wrap raw 16-bit signed PCM (24kHz mono default) in a standard 44-byte RIFF/WAV header
-function pcmToWav(pcmBuf, sampleRate = 24000, channels = 1, bitsPerSample = 16) {
+// Downsample 16-bit signed mono PCM (e.g. 24kHz -> 16kHz wideband speech) with zero dependencies.
+// Reduces raw WAV size by 33% while keeping Turkish narration crisp over P2P links.
+export function downsamplePcm16(pcmBuf, srcRate = 24000, dstRate = 16000) {
+  if (!Buffer.isBuffer(pcmBuf) || pcmBuf.length < 4 || !srcRate || !dstRate || dstRate >= srcRate) {
+    return pcmBuf;
+  }
+  const srcSamples = Math.floor(pcmBuf.length / 2);
+  const ratio = srcRate / dstRate;
+  const dstSamples = Math.max(1, Math.floor(srcSamples / ratio));
+  const out = Buffer.allocUnsafe(dstSamples * 2);
+  for (let i = 0; i < dstSamples; i++) {
+    const pos = i * ratio;
+    const i0 = Math.min(srcSamples - 1, Math.floor(pos));
+    const i1 = Math.min(srcSamples - 1, i0 + 1);
+    const frac = pos - i0;
+    const s0 = pcmBuf.readInt16LE(i0 * 2);
+    const s1 = pcmBuf.readInt16LE(i1 * 2);
+    const val = Math.max(-32768, Math.min(32767, Math.round(s0 + (s1 - s0) * frac)));
+    out.writeInt16LE(val, i * 2);
+  }
+  return out;
+}
+
+// Lightweight zero-dependency PCM DSP filter for mixed-turn radio/broadcast segments
+export function applyPcmFilter(pcmBuf, sampleRate = 16000, filterMode = 'clean') {
+  if (!Buffer.isBuffer(pcmBuf) || pcmBuf.length < 4 || (filterMode !== 'radio' && filterMode !== 'broadcast')) {
+    return pcmBuf;
+  }
+  const samples = Math.floor(pcmBuf.length / 2);
+  const out = Buffer.allocUnsafe(samples * 2);
+
+  // 1st-order RC high-pass + low-pass coefficients
+  const hpCut = filterMode === 'radio' ? 420 : 280;
+  const lpCut = filterMode === 'radio' ? 2500 : 3200;
+  const dt = 1 / sampleRate;
+  const rcHp = 1 / (2 * Math.PI * hpCut);
+  const aHp = rcHp / (rcHp + dt);
+  const rcLp = 1 / (2 * Math.PI * lpCut);
+  const aLp = dt / (rcLp + dt);
+
+  const drive = filterMode === 'radio' ? 1.85 : 1.35;
+  const delaySamples = filterMode === 'broadcast' ? Math.round(sampleRate * 0.11) : 0;
+  const echoBuf = delaySamples > 0 ? new Float32Array(delaySamples) : null;
+  let echoIdx = 0;
+
+  let prevIn = 0;
+  let prevHp = 0;
+  let prevLp = 0;
+
+  for (let i = 0; i < samples; i++) {
+    const x = pcmBuf.readInt16LE(i * 2) / 32768;
+    const hp = aHp * (prevHp + x - prevIn);
+    prevIn = x;
+    prevHp = hp;
+    const lp = prevLp + aLp * (hp - prevLp);
+    prevLp = lp;
+
+    // Gentle soft-clipping for radio/PA character
+    let y = Math.tanh(lp * drive) * 0.92;
+    if (echoBuf) {
+      const delayed = echoBuf[echoIdx];
+      const mixed = y * 0.88 + delayed * 0.24;
+      echoBuf[echoIdx] = y + delayed * 0.2;
+      echoIdx = (echoIdx + 1) % delaySamples;
+      y = mixed;
+    }
+    const clamped = Math.max(-1, Math.min(1, y));
+    out.writeInt16LE(Math.round(clamped * 32767), i * 2);
+  }
+  return out;
+}
+
+// Wrap raw 16-bit signed PCM (mono default) in a standard 44-byte RIFF/WAV header
+export function pcmToWav(pcmBuf, sampleRate = 24000, channels = 1, bitsPerSample = 16) {
   const byteRate = sampleRate * channels * (bitsPerSample / 8);
   const blockAlign = channels * (bitsPerSample / 8);
   const header = Buffer.alloc(44);
@@ -56,116 +129,213 @@ function pcmToWav(pcmBuf, sampleRate = 24000, channels = 1, bitsPerSample = 16) 
   return Buffer.concat([header, pcmBuf]);
 }
 
+let cachedFfmpegBin = undefined;
+function resolveFfmpegBin() {
+  if (cachedFfmpegBin !== undefined) return cachedFfmpegBin;
+  const probe = spawnSync('ffmpeg', ['-version'], { stdio: 'ignore', timeout: 5000 });
+  if (!probe.error && probe.status === 0) {
+    cachedFfmpegBin = 'ffmpeg';
+    return cachedFfmpegBin;
+  }
+  if (process.platform === 'win32' && process.env.LOCALAPPDATA) {
+    const candidates = [
+      path.join(process.env.LOCALAPPDATA, 'Microsoft', 'WinGet', 'Links', 'ffmpeg.exe')
+    ];
+    const pkgRoot = path.join(process.env.LOCALAPPDATA, 'Microsoft', 'WinGet', 'Packages');
+    try {
+      for (const pkg of fs.readdirSync(pkgRoot)) {
+        if (!/ffmpeg/i.test(pkg)) continue;
+        const pkgDir = path.join(pkgRoot, pkg);
+        for (const sub of fs.readdirSync(pkgDir)) {
+          candidates.push(path.join(pkgDir, sub, 'bin', 'ffmpeg.exe'));
+        }
+        candidates.push(path.join(pkgDir, 'bin', 'ffmpeg.exe'));
+      }
+    } catch { /* ignore */ }
+    for (const c of candidates) {
+      if (fs.existsSync(c)) {
+        cachedFfmpegBin = c;
+        return cachedFfmpegBin;
+      }
+    }
+  }
+  cachedFfmpegBin = null;
+  return null;
+}
+
+export function tryCompressWavToOpus(wavBuf) {
+  const bin = resolveFfmpegBin();
+  if (!bin) return null;
+  try {
+    const res = spawnSync(
+      bin,
+      ['-hide_banner', '-loglevel', 'error', '-f', 'wav', '-i', 'pipe:0', '-ac', '1', '-ar', '16000', '-c:a', 'libopus', '-b:a', '32k', '-f', 'ogg', 'pipe:1'],
+      { input: wavBuf, maxBuffer: 16 * 1024 * 1024, timeout: 15000 }
+    );
+    if (res.status === 0 && Buffer.isBuffer(res.stdout) && res.stdout.length > 64) {
+      return res.stdout;
+    }
+  } catch { /* fallback to WAV */ }
+  return null;
+}
+
 function parseSampleRate(mimeType) {
   const m = String(mimeType || '').match(/rate=(\d+)/i);
   return m ? Number(m[1]) : 24000;
 }
 
-function pickVoiceForEntry(entry) {
-  const type = entry.type || 'narration';
-  const speaker = String(entry.speaker || '').toLowerCase().replace(/\u0307/g, '');
-  if (type === 'broadcast' || /(solberg|chairman|yay[ıi]n|hoparlör|anons)/i.test(speaker)) {
+const NARRATOR_PROFILE = {
+  voiceName: 'Charon',
+  filter: 'clean',
+  style: 'deep resonant dark dramatic narrator, calm measured cinematic pacing with atmospheric tension'
+};
+
+// Fixed per-character voice map: every recurring NPC and narrator keeps the EXACT same voice every scene.
+export function pickVoiceForEntry(entry) {
+  const type = entry?.type || 'narration';
+  if (type === 'narration') return NARRATOR_PROFILE;
+
+  const speaker = String(entry?.speaker || '').toLowerCase().replace(/\u0307/g, '');
+  if (type === 'broadcast' || /(solberg|chairman|yay[ıi]n|hoparlör|megafon|anons)/i.test(speaker)) {
     return {
       voiceName: 'Orus',
       filter: 'broadcast',
       style: 'cold calculating 64-year-old statesman, calm authoritative state broadcast tone'
     };
   }
-  if (type === 'npc') {
-    if (/(elena|varga|kad[ıi]n|zeynep|selin|ece|nehir|defne|doktor)/i.test(speaker)) {
-      return {
-        voiceName: 'Kore',
-        filter: 'clean',
-        style: 'stern battle-hardened female resistance commander, resolute and urgent'
-      };
-    }
-    if (/(asayi[şs]|devriye|memur|telsiz|subay|komuta|dron)/i.test(speaker)) {
-      return {
-        voiceName: 'Puck',
-        filter: 'radio',
-        style: 'tense curt occupation peacekeeper officer speaking over helmet radio'
-      };
-    }
+  if (/(elena|varga)/i.test(speaker)) {
+    return {
+      voiceName: 'Kore',
+      filter: 'clean',
+      style: 'stern battle-hardened 51-year-old female resistance commander, resolute and controlled'
+    };
+  }
+  if (/(maya|kad[ıi]n|zeynep|selin|ece|nehir|defne|doktor)/i.test(speaker)) {
+    return {
+      voiceName: 'Aoede',
+      filter: 'clean',
+      style: 'clear expressive female survivor speaking urgently in a tense underground resistance'
+    };
+  }
+  if (/(marek|sürücü)/i.test(speaker)) {
     return {
       voiceName: 'Fenrir',
       filter: 'clean',
-      style: 'gritty weathered underground survivor speaking urgently in a dark city'
+      style: 'gritty weathered 48-year-old underground driver, rough urgent voice'
     };
   }
-  // Default: Baldur's Gate 3-inspired dark atmospheric narrator
+  if (/(tar[ıi]k|silahç[ıi])/i.test(speaker)) {
+    return {
+      voiceName: 'Orus',
+      filter: 'clean',
+      style: 'grounded calm 31-year-old resistance gunsmith and mechanic, pragmatic tone'
+    };
+  }
+  if (/(lukas)/i.test(speaker)) {
+    return {
+      voiceName: 'Puck',
+      filter: 'clean',
+      style: 'young 21-year-old nervous frightened resistance courier, breathless and anxious'
+    };
+  }
+  if (/(kael|asayi[şs]|devriye|memur|telsiz|subay|komuta|dron)/i.test(speaker)) {
+    return {
+      voiceName: 'Puck',
+      filter: 'radio',
+      style: 'cold curt occupation peacekeeper officer speaking over helmet radio'
+    };
+  }
   return {
-    voiceName: 'Charon',
+    voiceName: 'Fenrir',
     filter: 'clean',
-    style: 'deep resonant dark dramatic narrator, calm measured cinematic pacing with atmospheric tension'
+    style: 'gritty weathered underground survivor speaking urgently in a dark city'
   };
 }
 
 /**
- * Generates a single Gemini 3.8 TTS audio file for the speakable GM entries of a turn.
- * Uses Gemini 3.8 strict-verbatim parts[] + speechMetadata (so style directions are NEVER spoken aloud)
- * and keeps every turn to strictly 1 API request (single-speaker or 2-speaker multi-speaker).
+ * Splits an entry into ordered speech segments.
+ * If an NPC/broadcast entry mixes 3rd-person stage directions outside quotes with quoted dialogue,
+ * the stage directions are automatically routed to the Narrator (Charon) and only the quoted
+ * speech is routed to the NPC's own fixed voice.
  */
-export async function synthesizeTurnAudio(entries, outDir, fileStem) {
-  const cfg = getTtsConfig();
-  if (!cfg.enabled) return null;
+export function splitEntryIntoSegments(entry) {
+  const raw = String(entry?.text || '').replace(/\s+/g, ' ').trim();
+  if (!raw) return [];
+  const profile = pickVoiceForEntry(entry);
 
+  if (entry.type === 'narration') {
+    return [{ text: raw, ...NARRATOR_PROFILE }];
+  }
+
+  // Match quoted dialogue ("...", “...”, «...»)
+  const quoteRe = /["“«]([^"”»]+)["”»]/g;
+  const matches = [...raw.matchAll(quoteRe)];
+  if (matches.length === 0) {
+    return [{ text: raw, ...profile }];
+  }
+
+  const segments = [];
+  let cursor = 0;
+  for (const m of matches) {
+    const before = raw.slice(cursor, m.index).replace(/^[\s:;—–-]+|[\s:;—–-]+$/g, '').trim();
+    if (before.length >= 3) {
+      segments.push({ text: before, ...NARRATOR_PROFILE });
+    }
+    const spoken = String(m[1] || '').trim();
+    if (spoken.length > 0) {
+      segments.push({ text: spoken, ...profile });
+    }
+    cursor = m.index + m[0].length;
+  }
+  const tail = raw.slice(cursor).replace(/^[\s:;—–-]+|[\s:;—–-]+$/g, '').trim();
+  if (tail.length >= 3) {
+    segments.push({ text: tail, ...NARRATOR_PROFILE });
+  }
+  return segments.length > 0 ? segments : [{ text: raw, ...profile }];
+}
+
+// Merge adjacent segments with identical voice+filter+style so consecutive SAHNE paragraphs stay 1 call
+export function buildTurnSegments(entries) {
   const speakable = (entries || []).filter((e) =>
     e && (e.type === 'narration' || e.type === 'npc' || e.type === 'broadcast') && String(e.text || '').trim().length > 0
   );
-  if (speakable.length === 0) return null;
-
-  // Map each entry to its voice profile; Gemini 3.8 treats part.text strictly verbatim
-  // and reads delivery instructions strictly from part.speechMetadata.
-  const firstProfile = pickVoiceForEntry(speakable[0]);
-  const secondDistinct = speakable.map((e) => pickVoiceForEntry(e)).find((p) => p.voiceName !== firstProfile.voiceName);
-
-  let reqParts = [];
-  let speechConfig;
-  let audioFilter = firstProfile.filter;
-
-  if (secondDistinct) {
-    const aliasA = 'SpeakerA';
-    const aliasB = 'SpeakerB';
-    reqParts = speakable.map((e) => {
-      const prof = pickVoiceForEntry(e);
-      const isA = prof.voiceName === firstProfile.voiceName;
-      return {
-        text: String(e.text).replace(/\s+/g, ' ').trim(),
-        speechMetadata: {
-          speaker: isA ? aliasA : aliasB,
-          style: prof.style
-        }
-      };
-    });
-    speechConfig = {
-      multiSpeakerVoiceConfig: {
-        speakerVoiceConfigs: [
-          { speaker: aliasA, voiceConfig: { prebuiltVoiceConfig: { voiceName: firstProfile.voiceName } } },
-          { speaker: aliasB, voiceConfig: { prebuiltVoiceConfig: { voiceName: secondDistinct.voiceName } } }
-        ]
-      }
-    };
-    audioFilter = 'clean';
-  } else {
-    reqParts = speakable.map((e) => ({
-      text: String(e.text).replace(/\s+/g, ' ').trim(),
-      speechMetadata: {
-        style: firstProfile.style
-      }
-    }));
-    speechConfig = {
-      voiceConfig: {
-        prebuiltVoiceConfig: { voiceName: firstProfile.voiceName }
-      }
-    };
+  const rawSegments = speakable.flatMap((e) => splitEntryIntoSegments(e));
+  const merged = [];
+  for (const seg of rawSegments) {
+    const prev = merged[merged.length - 1];
+    if (
+      prev &&
+      prev.voiceName === seg.voiceName &&
+      prev.filter === seg.filter &&
+      prev.style === seg.style &&
+      (prev.text.length + seg.text.length) < 900
+    ) {
+      prev.text = `${prev.text} ${seg.text}`;
+    } else {
+      merged.push({ ...seg });
+    }
   }
+  return merged;
+}
 
+async function synthesizeSingleSegment(cfg, seg) {
   const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(cfg.model)}:generateContent?key=${encodeURIComponent(cfg.apiKey)}`;
   const body = {
-    contents: [{ parts: reqParts }],
+    contents: [{
+      parts: [{
+        text: seg.text,
+        speechMetadata: {
+          style: seg.style
+        }
+      }]
+    }],
     generationConfig: {
       responseModalities: ['AUDIO'],
-      speechConfig
+      speechConfig: {
+        voiceConfig: {
+          prebuiltVoiceConfig: { voiceName: seg.voiceName }
+        }
+      }
     }
   };
 
@@ -189,30 +359,87 @@ export async function synthesizeTurnAudio(entries, outDir, fileStem) {
 
   const mime = String(audioPart.inlineData.mimeType || 'audio/L16;codec=pcm;rate=24000');
   const rawBuf = Buffer.from(audioPart.inlineData.data, 'base64');
+  return { rawBuf, mime, filter: seg.filter };
+}
 
-  let finalBuf = rawBuf;
-  let ext = '.wav';
-  if (/pcm|l16/i.test(mime)) {
-    finalBuf = pcmToWav(rawBuf, parseSampleRate(mime));
-    ext = '.wav';
-  } else if (/mpeg|mp3/i.test(mime)) {
-    ext = '.mp3';
-  } else if (/ogg/i.test(mime)) {
-    ext = '.ogg';
-  } else if (/wav/i.test(mime)) {
-    ext = '.wav';
+async function mapWithConcurrency(items, limit, fn) {
+  const results = new Array(items.length);
+  let nextIdx = 0;
+  async function worker() {
+    while (nextIdx < items.length) {
+      const i = nextIdx++;
+      results[i] = await fn(items[i], i);
+    }
   }
+  const workers = Array.from({ length: Math.min(limit, items.length) }, () => worker());
+  await Promise.all(workers);
+  return results;
+}
+
+/**
+ * Generates a single consistent, stitched audio file for the speakable GM entries of a turn.
+ * Each speaker segment is synthesized in parallel using its own fixed single-speaker voice
+ * (preventing multi-speaker voice bleed/gender swaps and cutting API wait time 2-3x),
+ * stitched at 16kHz with natural pauses + per-segment radio/broadcast DSP, and compressed to Opus if ffmpeg is installed.
+ */
+export async function synthesizeTurnAudio(entries, outDir, fileStem) {
+  const cfg = getTtsConfig();
+  if (!cfg.enabled) return null;
+
+  const segments = buildTurnSegments(entries);
+  if (segments.length === 0) return null;
+
+  const TARGET_RATE = 16000;
+  const rendered = await mapWithConcurrency(segments, 3, (seg) => synthesizeSingleSegment(cfg, seg));
+
+  // If the entire turn is a single non-PCM file (e.g. mp3/ogg), save directly
+  if (rendered.length === 1 && !/pcm|l16/i.test(rendered[0].mime)) {
+    const { rawBuf, mime, filter } = rendered[0];
+    let finalBuf = rawBuf;
+    let ext = /mpeg|mp3/i.test(mime) ? '.mp3' : /ogg/i.test(mime) ? '.ogg' : '.wav';
+    if (ext === '.wav') {
+      const opus = tryCompressWavToOpus(rawBuf);
+      if (opus) { finalBuf = opus; ext = '.ogg'; }
+    }
+    fs.mkdirSync(outDir, { recursive: true });
+    const fileName = `${fileStem}${ext}`;
+    fs.writeFileSync(path.join(outDir, fileName), finalBuf);
+    return { fileName, url: `/media/${fileName}`, bytes: finalBuf.length, filter, model: cfg.model };
+  }
+
+  // Uniformly convert every segment to 16kHz 16-bit mono PCM and stitch with 320ms natural pauses
+  const allSameNonCleanFilter =
+    rendered.length === 1 && (rendered[0].filter === 'radio' || rendered[0].filter === 'broadcast');
+  const pauseBuf = Buffer.alloc(Math.round(TARGET_RATE * 0.32) * 2); // 320ms silence
+  const pcmPieces = [];
+
+  for (let i = 0; i < rendered.length; i++) {
+    const { rawBuf, mime, filter } = rendered[i];
+    const srcRate = parseSampleRate(mime);
+    let pcm = srcRate > TARGET_RATE ? downsamplePcm16(rawBuf, srcRate, TARGET_RATE) : rawBuf;
+    // When a turn mixes clean narration with radio/broadcast lines, bake the DSP directly into that segment
+    if (!allSameNonCleanFilter && (filter === 'radio' || filter === 'broadcast')) {
+      pcm = applyPcmFilter(pcm, TARGET_RATE, filter);
+    }
+    pcmPieces.push(pcm);
+    if (i < rendered.length - 1) pcmPieces.push(pauseBuf);
+  }
+
+  const stitchedPcm = Buffer.concat(pcmPieces);
+  const wavBuf = pcmToWav(stitchedPcm, TARGET_RATE);
+  const opusBuf = tryCompressWavToOpus(wavBuf);
+  const finalBuf = opusBuf || wavBuf;
+  const ext = opusBuf ? '.ogg' : '.wav';
 
   fs.mkdirSync(outDir, { recursive: true });
   const fileName = `${fileStem}${ext}`;
-  const fullPath = path.join(outDir, fileName);
-  fs.writeFileSync(fullPath, finalBuf);
+  fs.writeFileSync(path.join(outDir, fileName), finalBuf);
 
   return {
     fileName,
     url: `/media/${fileName}`,
     bytes: finalBuf.length,
-    filter: audioFilter,
+    filter: allSameNonCleanFilter ? rendered[0].filter : 'clean',
     model: cfg.model
   };
 }

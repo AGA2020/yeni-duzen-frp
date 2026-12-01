@@ -1847,3 +1847,34 @@ input:focus, textarea:focus, select:focus {
   .hud-grid { grid-template-columns: 1fr; overflow: visible; }
   .stage-card { flex: 0 0 220px; }
 }
+
+/* Per-section character randomizer mini buttons */
+.label-with-rand {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.label-with-rand label {
+  margin-bottom: 0;
+}
+.btn-rand-mini {
+  padding: 2px 7px;
+  font-size: 0.72rem;
+  line-height: 1.2;
+  border-radius: 6px;
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  background: rgba(14, 116, 144, 0.16);
+  color: var(--cyan);
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s, transform 0.12s;
+}
+.btn-rand-mini:hover:not(:disabled) {
+  background: rgba(56, 189, 248, 0.28);
+  border-color: var(--cyan);
+  transform: scale(1.06);
+}
+.btn-rand-mini:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}

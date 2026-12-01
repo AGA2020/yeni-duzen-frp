@@ -1,6 +1,6 @@
 # ANTIGRAVITY GM PROTOKOLÜ (UZUN KAMPANYA & SIFIR SPOILER)
 
-**Protokol sürümü: 2.9** — Her tur paketinin `protocolVersion` alanı bu sayıyla eşleşmeli. Eşleşmiyorsa bu dosya güncellenmiş demektir: cevap yazmadan önce baştan oku.
+**Protokol sürümü: 3.15** — Her tur paketinin `protocolVersion` alanı bu sayıyla eşleşmeli. Eşleşmiyorsa bu dosya güncellenmiş demektir: cevap yazmadan önce baştan oku.
 
 Yeni bir sohbette GM modunu devraldığında önce **bu dosyayı (GM_PROTOCOL.md) baştan sona**, ardından **yalnızca şu 4 kampanya dosyasını** oku:
 1. `campaign/public_state.json`
@@ -108,10 +108,15 @@ Baskıyı ve uzun hedefleri görünür kılmak için sahnenin altında dilimli s
 - En yüksek skorda 2+ oyuncu berabere kalırsa `gm-bridge.mjs` otomatik olarak **sadece berabere kalanlara tekrar zar** açar; tek kazanan çıkınca GM'i uyandırır.
 - Not: Kazanan ortak yönü/NPC kararını belirler ama başka bir oyuncunun kendi bedeniyle bireysel aksiyon alma özgürlüğünü zorla elinden almaz.
 
-## Hazır Medya Paketi (`docs/assets/` — Sıfır Bekleme ile Anında Kullanılabilir)
-- **Videolar (5/5 Tam Set):** `assets/scene_opening_convoy.mp4` (15 sn hareketli açılış), `assets/broadcast_solberg.mp4` (15 sn Türkçe sesli Chairman Solberg yayını), `assets/scene_resistance_hq.mp4` (15 sn hareketli yeraltı Direniş HQ döngüsü), `assets/enemy_peacekeepers.mp4` (15 sn Asayiş Devriyesi & Kırmızı Tarama Dronu videosu), `assets/enemy_overseer.mp4` (15 sn Ağır Zırhlı Uzaylı Gözetmen + indirme aracı karşılaşma videosu — karşılaşma sahnelerinde `mediaType: "video"` ile kullan).
-- **Sahneler & Düşmanlar:** `assets/scene_opening_convoy.jpg`, `assets/scene_resistance_hq.jpg`, `assets/enemy_peacekeepers.jpg` (Asayiş Devriyesi + Dron), `assets/enemy_overseer.jpg` (Ağır Zırhlı Uzaylı Gözetmen + İndirme Aracı).
+## Hazır Medya Paketi & Dinamik Görsel Üretimi Kuralı
+- **Videolar (5/5 Tam Set — `docs/assets/`):** `assets/scene_opening_convoy.mp4` (15 sn hareketli açılış), `assets/broadcast_solberg.mp4` (15 sn Türkçe sesli Chairman Solberg yayını), `assets/scene_resistance_hq.mp4` (15 sn hareketli yeraltı Direniş HQ döngüsü), `assets/enemy_peacekeepers.mp4` (15 sn Asayiş Devriyesi & Kırmızı Tarama Dronu videosu), `assets/enemy_overseer.mp4` (15 sn Ağır Zırhlı Uzaylı Gözetmen + indirme aracı karşılaşma videosu).
+- **Sahneler & Düşmanlar:** `assets/scene_opening_convoy.jpg`, `assets/scene_resistance_hq.jpg`, `assets/enemy_peacekeepers.jpg`, `assets/enemy_overseer.jpg`.
 - **NPC Portreleri:** `assets/npc_chairman_solberg.jpg`, `assets/npc_marek.jpg`, `assets/npc_elena.jpg`, `assets/npc_tarik.jpg`.
+- **ÖNEMLİ — Videolara Sıkışıp Kalma (`image-generator`):** Hazır videolar atmosferik açılış, ana üs ve ilk düşman karşılaşması için kullanılır; ancak **anlık olayları tek başına temsil edemez**. Yeni mekânlarda (ör. tünel kovalamacası, viyadük gece pususu, yıkık depo), kritik dönüm noktalarında (alev duvarı, patlama, sorgu sahnesi) ve yeni önemli NPC'lerde mutlaka `image-generator` ile **o anı birebir tasvir eden özel görsel** üretip `campaign/media/` içine kopyala (`mediaType: "image"`, `mediaUrl: "/media/..."`). Yeni P2P medya kanalı sıkıştırılmış görselleri ~50–90 KB olarak yarım saniyede tüm oyunculara iletir.
+
+## Sesli Anlatım & Diyalog Biçimlendirme Kuralı
+- `type: "npc"` ve `type: "broadcast"` kayıtlarının `text` alanına **yalnızca karakterin ağzından çıkan doğrudan repliği** yaz (`"O telsiz Asayiş frekansı! Canlı yakalayın!"`).
+- 3. tekil şahıs hareket/mimik tasvirlerini (`Elena belindeki tabancayı çekiyor; yüzü taş gibi sertleşmiş.`) asla `npc` bloğuna karıştırma — bunları daima üstteki `type: "narration"` (`SAHNE`) bloğuna yaz. Böylece Anlatıcı (`Charon`) tasviri okur, her NPC ise yalnızca kendi sabit sesiyle konuşur.
 
 ## Outbox JSON Şeması (`campaign/outbox/reply_XXX.json`)
 ```json

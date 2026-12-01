@@ -180,12 +180,25 @@ const app = {
   bridgeBase: '', // '' on localhost:3847, or 'http://127.0.0.1:3847' from GitHub Pages
   roomCode: '',
   peer: null,
-  hostConn: null, // for clients
-  clientConns: new Map(), // peerId -> DataConnection (host only)
+  hostConn: null, // for clients (control channel)
+  hostMediaConn: null, // for clients (dedicated media channel)
+  clientConns: new Map(), // peerId -> Control DataConnection (host only)
+  clientMediaConns: new Map(), // peerId -> Media DataConnection (host only)
+  peerMediaState: new Map(), // peerId -> { queue, pumping, sentKeys, audioGen } (host only)
+  peerMediaReady: new Map(), // peerId -> Set<mediaKey> (host only, for synced audio cue)
+  peerPrefs: new Map(), // peerId -> { ttsEnabled } (host only)
+  pendingAudioCue: null, // host only: { url, entryId, filter, expectedPeers, readyPeers, timer }
+  clientCueFallbackTimer: null, // client only: safety timer if audio_cue is missed
+  lateAudioCue: null, // client only: cue that arrived just before our final audio chunk finished
+  profilePortraitDraft: null, // in-game profile edit modal portrait selection
   playerToPeer: new Map(), // playerId -> peerId (host only)
   peerToPlayer: new Map(), // peerId -> verified playerId (host only)
   playerSecrets: new Map(), // playerId -> secret (host only, persisted locally)
   rollsInFlight: new Set(), // rollIds currently being resolved (host only)
+  stateRev: 0, // monotonic revision counter for host state_sync & ping auto-resync
+  lastStateJson: '', // host dedup for identical back-to-back SSE + HTTP broadcasts
+  lastStateRev: 0, // client latest applied stateRev
+  lastSyncRequestAt: 0, // client throttle for sync_request
   sse: null,
   didInitialHydrate: false,
 
@@ -194,8 +207,12 @@ const app = {
   whispersByPlayer: {}, // Host keeps relay copy; UI strictly renders ONLY myPlayerId
   myWhispers: [],
   unreadWhispers: 0,
-  mediaCache: new Map(), // '/media/...' -> dataUrl
-  incomingChunks: new Map(), // chunkKey -> { total, parts[] }
+  mediaCache: new Map(), // '/media/...' -> objectUrl or dataUrl
+  mediaPayloads: new Map(), // host only: '/media/...' -> { bytes: Uint8Array, mime, isAudio }
+  mediaFetching: new Map(), // host only: '/media/...' -> Promise
+  incomingChunks: new Map(), // chunkKey -> { total, mime, parts[], received }
+  requestedMedia: new Set(), // client only: keys requested on-demand from host
+  pendingPlayAudio: null, // client only: { url, id, filter } waiting for download
   playedAudioIds: new Set(), // feed entry ids already auto-played
 
   // Character builder draft
@@ -219,6 +236,7 @@ const app = {
   mapMode: 'local', // 'local' | 'world'
   selectedWorldSector: 'sector_04',
   rollingNow: false,
+  rollingRollId: null,
   usePickerFor: null, // itemId whose target picker is open
   diceSpinTimer: null,
   diceTimeout: null,
@@ -436,78 +454,291 @@ function applyCharacterRules(playerId, incoming, state) {
   };
 }
 
-// ================= MEDIA P2P HELPER (DYNAMIC IMAGEGEN) =================
-async function compressImageToDataUrl(url) {
-  const fetchTarget = url.startsWith('/media/') ? bridgeUrl(url) : url;
-  const resp = await fetch(fetchTarget);
-  if (!resp.ok) throw new Error('Media fetch failed');
-  const blob = await resp.blob();
-  if (blob.type.startsWith('video/') || blob.type.startsWith('audio/')) {
-    return await new Promise((resolve, reject) => {
-      const fr = new FileReader();
-      fr.onload = () => resolve(fr.result);
-      fr.onerror = reject;
-      fr.readAsDataURL(blob);
-    });
-  }
-  const bmp = await createImageBitmap(blob);
-  const maxW = 1280;
-  const scale = bmp.width > maxW ? maxW / bmp.width : 1;
-  const canvas = document.createElement('canvas');
-  canvas.width = Math.round(bmp.width * scale);
-  canvas.height = Math.round(bmp.height * scale);
-  const ctx = canvas.getContext('2d');
-  ctx.drawImage(bmp, 0, 0, canvas.width, canvas.height);
-  bmp.close();
-  return canvas.toDataURL('image/jpeg', 0.82);
-}
+// ================= SAFE P2P SEND & MEDIA P2P ENGINE =================
+const MEDIA_CHUNK_BYTES = 16384; // 16 KB binary chunks — WebRTC SCTP sweet spot
+const MEDIA_MAX_BUFFERED = 131072; // 128 KB backpressure ceiling (Chrome hard limit is ~16 MB)
+const MEDIA_MAX_CACHED_AUDIOS = 2; // Keep only recent audio buffers in host RAM; older ones fetch on-demand
 
-function sendChunkedMedia(conn, key, dataUrl) {
-  const CHUNK_SIZE = 42000;
-  const total = Math.ceil(dataUrl.length / CHUNK_SIZE);
-  for (let idx = 0; idx < total; idx++) {
-    conn.send({
-      type: 'media_chunk',
-      key,
-      idx,
-      total,
-      data: dataUrl.slice(idx * CHUNK_SIZE, (idx + 1) * CHUNK_SIZE)
-    });
+function safeSend(conn, payload) {
+  if (!conn || !conn.open) return false;
+  try {
+    conn.send(payload);
+    return true;
+  } catch (err) {
+    console.warn('P2P send error:', conn.peer, err);
+    return false;
   }
 }
 
-async function ensureAndBroadcastDynamicMedia(state) {
-  if (app.role !== 'host' || !state) return;
+function getDataChannelBufferedAmount(conn) {
+  const dc = conn?.dataChannel || conn?._dc;
+  return typeof dc?.bufferedAmount === 'number' ? dc.bufferedAmount : 0;
+}
+
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function isAudioMediaKey(url) {
+  return /\.(wav|mp3|ogg|m4a|opus)(\?|$)/i.test(String(url || '')) || /\/tts_/i.test(String(url || ''));
+}
+
+async function prepareMediaPayload(url) {
+  if (app.mediaPayloads.has(url)) return app.mediaPayloads.get(url);
+  if (app.mediaFetching.has(url)) return app.mediaFetching.get(url);
+
+  const job = (async () => {
+    const fetchTarget = url.startsWith('/media/') ? bridgeUrl(url) : url;
+    const resp = await fetch(fetchTarget);
+    if (!resp.ok) throw new Error(`Media fetch failed (${resp.status})`);
+    const blob = await resp.blob();
+    const isAudio = blob.type.startsWith('audio/') || isAudioMediaKey(url);
+    const isVideo = blob.type.startsWith('video/');
+
+    let finalBlob = blob;
+    let mime = blob.type || (isAudio ? 'audio/wav' : 'application/octet-stream');
+
+    if (!isAudio && !isVideo && blob.type.startsWith('image/')) {
+      const bmp = await createImageBitmap(blob);
+      const maxW = 1280;
+      const scale = bmp.width > maxW ? maxW / bmp.width : 1;
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.round(bmp.width * scale);
+      canvas.height = Math.round(bmp.height * scale);
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(bmp, 0, 0, canvas.width, canvas.height);
+      bmp.close();
+      finalBlob = await new Promise((resolve, reject) => {
+        canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('Canvas compress failed'))), 'image/jpeg', 0.82);
+      });
+      mime = 'image/jpeg';
+    }
+
+    const bytes = new Uint8Array(await finalBlob.arrayBuffer());
+    const payload = { bytes, mime, isAudio };
+    app.mediaPayloads.set(url, payload);
+    if (!app.mediaCache.has(url)) {
+      app.mediaCache.set(url, URL.createObjectURL(finalBlob));
+    }
+    return payload;
+  })();
+
+  app.mediaFetching.set(url, job);
+  try {
+    return await job;
+  } finally {
+    app.mediaFetching.delete(url);
+  }
+}
+
+function pruneOldAudioPayloads(keepUrls) {
+  const audioKeys = [];
+  for (const [k, v] of app.mediaPayloads.entries()) {
+    if (v?.isAudio) audioKeys.push(k);
+  }
+  while (audioKeys.length > MEDIA_MAX_CACHED_AUDIOS) {
+    const oldest = audioKeys.shift();
+    if (keepUrls.has(oldest)) continue;
+    app.mediaPayloads.delete(oldest);
+    const cachedUrl = app.mediaCache.get(oldest);
+    if (typeof cachedUrl === 'string' && cachedUrl.startsWith('blob:')) {
+      try { URL.revokeObjectURL(cachedUrl); } catch { /* ignore */ }
+    }
+    app.mediaCache.delete(oldest);
+  }
+}
+
+function getPeerMediaState(peerId) {
+  let st = app.peerMediaState.get(peerId);
+  if (!st) {
+    st = { queue: [], pumping: false, sentKeys: new Set(), audioGen: 0 };
+    app.peerMediaState.set(peerId, st);
+  }
+  return st;
+}
+
+function getPreferredMediaConn(peerId) {
+  const mediaConn = app.clientMediaConns.get(peerId);
+  if (mediaConn && mediaConn.open) return { conn: mediaConn, dedicated: true };
+  const ctrlConn = app.clientConns.get(peerId);
+  if (ctrlConn && ctrlConn.open) return { conn: ctrlConn, dedicated: false };
+  return { conn: null, dedicated: false };
+}
+
+function enqueueMediaForPeer(peerId, key, payload, { onDemand = false } = {}) {
+  if (!peerId || !key || !payload?.bytes) return;
+  const { conn } = getPreferredMediaConn(peerId);
+  if (!conn) return;
+  const st = getPeerMediaState(peerId);
+  if (!onDemand && st.sentKeys.has(key)) return;
+  if (st.queue.some((q) => q.key === key)) return;
+
+  let audioGen = st.audioGen;
+  if (payload.isAudio && !onDemand) {
+    // Supersede any stale auto-pushed audio from earlier turns so upload stays fresh
+    st.audioGen += 1;
+    audioGen = st.audioGen;
+    st.queue = st.queue.filter((q) => !q.isAudio || q.onDemand);
+  }
+
+  const job = { key, payload, isAudio: Boolean(payload.isAudio), onDemand, audioGen };
+  // Visual assets and user-clicked audio jump ahead of background auto-audio
+  if (!job.isAudio || job.onDemand) st.queue.unshift(job);
+  else st.queue.push(job);
+
+  if (!st.pumping) pumpPeerMedia(peerId);
+}
+
+async function pumpPeerMedia(peerId) {
+  const st = getPeerMediaState(peerId);
+  if (st.pumping) return;
+  st.pumping = true;
+  try {
+    while (st.queue.length > 0) {
+      const job = st.queue.shift();
+      if (!job) break;
+      if (job.isAudio && !job.onDemand && job.audioGen < st.audioGen) continue;
+
+      const bytes = job.payload.bytes;
+      const total = Math.max(1, Math.ceil(bytes.byteLength / MEDIA_CHUNK_BYTES));
+      let completed = true;
+
+      for (let idx = 0; idx < total; idx++) {
+        // Cancel stale background audio mid-transfer if a newer turn arrived
+        if (job.isAudio && !job.onDemand && job.audioGen < st.audioGen) {
+          completed = false;
+          break;
+        }
+        const { conn, dedicated } = getPreferredMediaConn(peerId);
+        if (!conn || !conn.open) {
+          completed = false;
+          break;
+        }
+
+        // Strict backpressure: never let RTCDataChannel buffer climb near Chrome's 16 MB limit
+        let waitedMs = 0;
+        while (conn.open && getDataChannelBufferedAmount(conn) > MEDIA_MAX_BUFFERED) {
+          await sleep(40);
+          waitedMs += 40;
+          if (waitedMs > 30000) {
+            completed = false;
+            break;
+          }
+        }
+        if (!completed || !conn.open) {
+          completed = false;
+          break;
+        }
+
+        const start = idx * MEDIA_CHUNK_BYTES;
+        const slice = bytes.slice(start, start + MEDIA_CHUNK_BYTES);
+        const ok = safeSend(conn, {
+          type: 'media_chunk',
+          key: job.key,
+          mime: job.payload.mime,
+          idx,
+          total,
+          data: slice
+        });
+        if (!ok) {
+          completed = false;
+          break;
+        }
+
+        // Gentle pacing so control messages (state_sync, roll_outcome, ping) always win weak uplinks
+        const isBusyControl = app.state?.phase === 'awaiting_roll' || !dedicated;
+        await sleep(isBusyControl ? 30 : 8);
+      }
+
+      if (completed) {
+        st.sentKeys.add(job.key);
+      } else if (!app.clientConns.get(peerId)?.open) {
+        st.queue.length = 0;
+        break;
+      }
+    }
+  } finally {
+    st.pumping = false;
+  }
+}
+
+function collectActiveVisualUrls(state) {
   const urls = new Set();
+  if (!state) return urls;
   if (state.scene?.mediaUrl?.startsWith('/media/')) urls.add(state.scene.mediaUrl);
-  for (const e of state.feed || []) {
+  for (const e of (state.feed || []).slice(-12)) {
     if (e.portrait?.startsWith('/media/')) urls.add(e.portrait);
   }
-  const recentAudioUrls = (state.feed || [])
-    .filter((e) => e.audioUrl?.startsWith('/media/'))
-    .slice(-3)
-    .map((e) => e.audioUrl);
-  for (const aUrl of recentAudioUrls) urls.add(aUrl);
-  if (state.recap?.audioUrl?.startsWith('/media/')) urls.add(state.recap.audioUrl);
   for (const n of state.codex?.npcs || []) {
     if (n.portrait?.startsWith('/media/')) urls.add(n.portrait);
   }
   for (const p of Object.values(state.players || {})) {
     if (p.portrait?.startsWith('/media/')) urls.add(p.portrait);
   }
-  for (const url of urls) {
-    if (!app.mediaCache.has(url)) {
-      try {
-        const dataUrl = await compressImageToDataUrl(url);
-        app.mediaCache.set(url, dataUrl);
-        for (const conn of app.clientConns.values()) {
-          if (conn.open) sendChunkedMedia(conn, url, dataUrl);
-        }
-      } catch (err) {
-        console.warn('Media compress error:', err);
-      }
+  return urls;
+}
+
+async function sendActiveVisualMediaToPeer(peerId) {
+  if (app.role !== 'host' || !app.state) return;
+  const visualUrls = collectActiveVisualUrls(app.state);
+  for (const url of visualUrls) {
+    try {
+      const payload = await prepareMediaPayload(url);
+      enqueueMediaForPeer(peerId, url, payload, { onDemand: false });
+    } catch (err) {
+      console.warn('Visual media prep error:', url, err);
     }
   }
+}
+
+async function handleMediaRequest(conn, key) {
+  if (app.role !== 'host' || typeof key !== 'string' || !key.startsWith('/media/')) return;
+  if (!/^\/media\/[\w.-]+$/.test(key)) return;
+  try {
+    const payload = await prepareMediaPayload(key);
+    enqueueMediaForPeer(conn.peer, key, payload, { onDemand: true });
+  } catch (err) {
+    console.warn('On-demand media request failed:', key, err);
+    safeSend(conn, { type: 'media_error', key });
+  }
+}
+
+async function ensureAndBroadcastDynamicMedia(state) {
+  if (app.role !== 'host' || !state) return;
+  const visualUrls = collectActiveVisualUrls(state);
+  // Auto-broadcast ONLY the single latest turn's narration audio (never 3 giant WAVs at once!)
+  const latestAudioUrl = [...(state.feed || [])]
+    .reverse()
+    .find((e) => e.audioUrl?.startsWith('/media/'))?.audioUrl || null;
+
+  const keepAudio = new Set();
+  if (latestAudioUrl) keepAudio.add(latestAudioUrl);
+
+  for (const url of visualUrls) {
+    try {
+      const payload = await prepareMediaPayload(url);
+      for (const peerId of app.clientConns.keys()) {
+        enqueueMediaForPeer(peerId, url, payload, { onDemand: false });
+      }
+    } catch (err) {
+      console.warn('Media compress error:', err);
+    }
+  }
+
+  if (latestAudioUrl) {
+    try {
+      const payload = await prepareMediaPayload(latestAudioUrl);
+      for (const peerId of app.clientConns.keys()) {
+        const prefs = app.peerPrefs.get(peerId);
+        if (prefs && prefs.ttsEnabled === false) continue; // skip muted clients
+        enqueueMediaForPeer(peerId, latestAudioUrl, payload, { onDemand: false });
+      }
+    } catch (err) {
+      console.warn('Audio media prep error:', err);
+    }
+  }
+
+  pruneOldAudioPayloads(keepAudio);
 }
 
 function resolveMediaUrl(url) {
@@ -526,6 +757,115 @@ function isAudioPlayable(url) {
   return app.role === 'host' && app.bridgeAvailable;
 }
 
+function requestMediaFromHost(url, playInfo = null) {
+  if (!url || !url.startsWith('/media/') || app.role !== 'client') return;
+  if (playInfo) app.pendingPlayAudio = { url, ...playInfo };
+  if (app.mediaCache.has(url)) {
+    if (playInfo) {
+      app.pendingPlayAudio = null;
+      app.playedAudioIds.add(playInfo.id);
+      audio.playNarrationAudio(playInfo.id, resolveMediaUrl(url), playInfo.filter || 'clean');
+    }
+    return;
+  }
+  if (!app.requestedMedia.has(url)) {
+    if (!sendToHost({ type: 'media_request', key: url })) {
+      app.pendingPlayAudio = null;
+      return;
+    }
+    app.requestedMedia.add(url);
+    renderFeed();
+    if ($('recapModal') && !$('recapModal').classList.contains('hidden')) renderRecapModal();
+  }
+}
+
+function hostFireAudioCue(entryId) {
+  const cue = app.pendingAudioCue;
+  if (!cue || cue.entryId !== entryId) return;
+  clearTimeout(cue.timer);
+  app.pendingAudioCue = null;
+
+  for (const conn of app.clientConns.values()) {
+    safeSend(conn, { type: 'audio_cue', entryId: cue.entryId, url: cue.url, filter: cue.filter });
+  }
+  const introOpen = $('introOverlay') && !$('introOverlay').classList.contains('hidden');
+  if (audio.ttsEnabled && !introOpen && !app.playedAudioIds.has(cue.entryId) && isAudioPlayable(cue.url)) {
+    app.playedAudioIds.add(cue.entryId);
+    audio.playNarrationAudio(cue.entryId, resolveMediaUrl(cue.url), cue.filter || 'clean');
+  }
+}
+
+function hostMaybeCompleteAudioCue() {
+  const cue = app.pendingAudioCue;
+  if (!cue) return;
+  let allReady = true;
+  for (const peerId of cue.expectedPeers) {
+    const conn = app.clientConns.get(peerId);
+    if (!conn || !conn.open) continue;
+    if (!cue.readyPeers.has(peerId)) {
+      allReady = false;
+      break;
+    }
+  }
+  if (allReady) hostFireAudioCue(cue.entryId);
+}
+
+function hostScheduleSyncedAudioCue(entry) {
+  if (!entry?.audioUrl) return;
+  if (app.pendingAudioCue?.entryId === entry.id) return;
+  if (app.pendingAudioCue) {
+    clearTimeout(app.pendingAudioCue.timer);
+    app.pendingAudioCue = null;
+  }
+
+  const expectedPeers = new Set();
+  const readyPeers = new Set();
+  for (const [peerId, conn] of app.clientConns.entries()) {
+    if (!conn.open) continue;
+    if (app.peerPrefs.get(peerId)?.ttsEnabled === false) continue;
+    expectedPeers.add(peerId);
+    if (app.peerMediaReady.get(peerId)?.has(entry.audioUrl)) {
+      readyPeers.add(peerId);
+    }
+  }
+
+  if (expectedPeers.size === 0 || readyPeers.size >= expectedPeers.size) {
+    app.pendingAudioCue = {
+      url: entry.audioUrl,
+      entryId: entry.id,
+      filter: entry.audioFilter || 'clean',
+      expectedPeers,
+      readyPeers,
+      timer: null
+    };
+    hostFireAudioCue(entry.id);
+    return;
+  }
+
+  // Wait up to 4.5s for connected clients to finish downloading the compact Opus clip, then play together
+  app.pendingAudioCue = {
+    url: entry.audioUrl,
+    entryId: entry.id,
+    filter: entry.audioFilter || 'clean',
+    expectedPeers,
+    readyPeers,
+    timer: setTimeout(() => hostFireAudioCue(entry.id), 4500)
+  };
+}
+
+function scheduleClientCueFallback(entry) {
+  if (!entry?.audioUrl || app.playedAudioIds.has(entry.id)) return;
+  clearTimeout(app.clientCueFallbackTimer);
+  app.clientCueFallbackTimer = setTimeout(() => {
+    app.clientCueFallbackTimer = null;
+    const introOpen = $('introOverlay') && !$('introOverlay').classList.contains('hidden');
+    if (!audio.ttsEnabled || introOpen || app.playedAudioIds.has(entry.id)) return;
+    if (!isAudioPlayable(entry.audioUrl)) return;
+    app.playedAudioIds.add(entry.id);
+    audio.playNarrationAudio(entry.id, resolveMediaUrl(entry.audioUrl), entry.audioFilter || 'clean');
+  }, 5000);
+}
+
 function tryAutoPlayLatestNarration() {
   if (!audio.ttsEnabled || !app.state?.feed?.length) return;
   const introOpen = $('introOverlay') && !$('introOverlay').classList.contains('hidden');
@@ -533,6 +873,25 @@ function tryAutoPlayLatestNarration() {
   const latest = [...app.state.feed].reverse().find((e) => e.audioUrl);
   if (!latest || app.playedAudioIds.has(latest.id)) return;
   if (!isAudioPlayable(latest.audioUrl)) return;
+
+  if (app.role === 'host') {
+    hostScheduleSyncedAudioCue(latest);
+    return;
+  }
+  if (app.role === 'client') {
+    // Wait briefly for the host's synchronized audio_cue (with a 5s safety fallback)
+    if (app.lateAudioCue?.entryId === latest.id) {
+      const cue = app.lateAudioCue;
+      app.lateAudioCue = null;
+      clearTimeout(app.clientCueFallbackTimer);
+      app.playedAudioIds.add(latest.id);
+      audio.playNarrationAudio(latest.id, resolveMediaUrl(latest.audioUrl), cue.filter || latest.audioFilter || 'clean');
+      return;
+    }
+    scheduleClientCueFallback(latest);
+    return;
+  }
+
   app.playedAudioIds.add(latest.id);
   audio.playNarrationAudio(latest.id, resolveMediaUrl(latest.audioUrl), latest.audioFilter || 'clean');
 }
@@ -650,18 +1009,39 @@ function defaultOfflineState() {
   };
 }
 
-function broadcastStateToPeers() {
+function bumpHostStateRev() {
+  if (app.role !== 'host' || !app.state) return false;
+  const serialized = JSON.stringify(app.state);
+  if (serialized === app.lastStateJson) return false;
+  app.lastStateJson = serialized;
+  app.stateRev += 1;
+  return true;
+}
+
+function sendStateToPeer(conn, playerId = null) {
+  if (!conn || !conn.open || !app.state) return;
+  safeSend(conn, { type: 'state_sync', rev: app.stateRev, state: app.state });
+  const pid = playerId || app.peerToPlayer.get(conn.peer);
+  if (pid) {
+    safeSend(conn, { type: 'whispers_sync', whispers: app.whispersByPlayer[pid] || [] });
+  }
+}
+
+function broadcastStateToPeers({ forceState = false } = {}) {
   if (app.role !== 'host' || !app.state) return;
-  for (const [peerId, conn] of app.clientConns.entries()) {
-    if (!conn.open) continue;
-    conn.send({ type: 'state_sync', state: app.state });
+  const stateChanged = bumpHostStateRev();
+  if (stateChanged || forceState) {
+    for (const conn of app.clientConns.values()) {
+      if (!conn.open) continue;
+      safeSend(conn, { type: 'state_sync', rev: app.stateRev, state: app.state });
+    }
   }
   // Strictly route private whispers ONLY to each target player's peer connection
   for (const [playerId, peerId] of app.playerToPeer.entries()) {
     const conn = app.clientConns.get(peerId);
     if (conn && conn.open) {
       const list = app.whispersByPlayer[playerId] || [];
-      conn.send({ type: 'whispers_sync', whispers: list });
+      safeSend(conn, { type: 'whispers_sync', whispers: list });
     }
   }
   ensureAndBroadcastDynamicMedia(app.state);
@@ -806,7 +1186,12 @@ function hostBindConnection(conn, msg) {
     app.peerToPlayer.delete(oldPeer);
     const stale = app.clientConns.get(oldPeer);
     app.clientConns.delete(oldPeer);
+    const staleMedia = app.clientMediaConns.get(oldPeer);
+    app.clientMediaConns.delete(oldPeer);
+    app.peerMediaState.delete(oldPeer);
+    app.peerPrefs.delete(oldPeer);
     try { stale?.close(); } catch { /* ignore */ }
+    try { staleMedia?.close(); } catch { /* ignore */ }
   }
   app.playerToPeer.set(playerId, conn.peer);
   app.peerToPlayer.set(conn.peer, playerId);
@@ -831,24 +1216,30 @@ function handleClientMessage(conn, msg) {
   if (msg.type === 'hello') {
     const err = hostBindConnection(conn, msg);
     if (err) {
-      conn.send({ type: 'join_rejected', reason: err });
-      setTimeout(() => conn.close(), 300);
+      safeSend(conn, { type: 'join_rejected', reason: err });
+      setTimeout(() => { try { conn.close(); } catch { /* ignore */ } }, 300);
       return;
     }
     const playerId = msg.playerId;
+    app.peerPrefs.set(conn.peer, { ttsEnabled: msg.ttsEnabled !== false });
     // Only seed a character for a brand-new slot; returning players keep the host's record
     if (msg.character && !app.state.players[playerId]) {
       const result = hostApplyCharacter(playerId, msg.character);
-      if (!result.ok) conn.send({ type: 'host_notice', text: `Karakter reddedildi: ${result.error}` });
+      if (!result.ok) safeSend(conn, { type: 'host_notice', text: `Karakter reddedildi: ${result.error}` });
     }
-    // Send full state + ONLY this player's whispers + cached dynamic media
-    conn.send({ type: 'state_sync', state: app.state });
-    conn.send({ type: 'whispers_sync', whispers: app.whispersByPlayer[playerId] || [] });
-    for (const [key, dataUrl] of app.mediaCache.entries()) {
-      sendChunkedMedia(conn, key, dataUrl);
-    }
+    bumpHostStateRev();
+    // Send fresh state + ONLY this player's whispers immediately; NEVER dump old WAVs on refresh!
+    sendStateToPeer(conn, playerId);
+    // Queue only active scene/portrait visuals over the paced media pump
+    sendActiveVisualMediaToPeer(conn.peer);
     broadcastStateToPeers();
     renderAll();
+    return;
+  }
+
+  if (msg.type === 'sync_request') {
+    bumpHostStateRev();
+    sendStateToPeer(conn);
     return;
   }
 
@@ -857,12 +1248,31 @@ function handleClientMessage(conn, msg) {
   if (!playerId) return;
   const p = app.state.players?.[playerId];
 
-  if (msg.type === 'update_character') {
+  if (msg.type === 'client_prefs') {
+    app.peerPrefs.set(conn.peer, { ttsEnabled: msg.ttsEnabled !== false });
+    if (msg.ttsEnabled === false && app.pendingAudioCue) {
+      app.pendingAudioCue.expectedPeers.delete(conn.peer);
+      hostMaybeCompleteAudioCue();
+    }
+  } else if (msg.type === 'media_ready' && typeof msg.key === 'string') {
+    let set = app.peerMediaReady.get(conn.peer);
+    if (!set) {
+      set = new Set();
+      app.peerMediaReady.set(conn.peer, set);
+    }
+    set.add(msg.key);
+    if (app.pendingAudioCue && app.pendingAudioCue.url === msg.key) {
+      app.pendingAudioCue.readyPeers.add(conn.peer);
+      hostMaybeCompleteAudioCue();
+    }
+  } else if (msg.type === 'media_request') {
+    handleMediaRequest(conn, msg.key);
+  } else if (msg.type === 'update_character') {
     if (!msg.character) return;
     const result = hostApplyCharacter(playerId, msg.character);
     if (!result.ok) {
-      conn.send({ type: 'host_notice', text: `Karakter reddedildi: ${result.error}` });
-      conn.send({ type: 'state_sync', state: app.state });
+      safeSend(conn, { type: 'host_notice', text: `Karakter reddedildi: ${result.error}` });
+      sendStateToPeer(conn, playerId);
       return;
     }
     broadcastStateToPeers();
@@ -901,7 +1311,7 @@ function handleClientMessage(conn, msg) {
     renderAll();
   } else if (msg.type === 'roll_request') {
     hostResolveRoll(playerId, String(msg.rollId || '')).then(({ state, ...outcome }) => {
-      if (conn.open) conn.send({ type: 'roll_outcome', rollId: msg.rollId, ...outcome });
+      safeSend(conn, { type: 'roll_outcome', rollId: msg.rollId, ...outcome });
       if (state) {
         applyIncomingState(state, app.whispersByPlayer);
         broadcastStateToPeers();
@@ -1038,13 +1448,20 @@ function setConnBanner(kind, text = '', action = null) {
 }
 
 // Clients: send to the host, or say plainly that it did not go through.
-function sendToHost(msg) {
-  if (app.hostConn?.open) {
-    app.hostConn.send(msg);
+function sendToHost(msg, { silent = false } = {}) {
+  if (safeSend(app.hostConn, msg)) {
     return true;
   }
-  if (app.role === 'client') showToast('Host bağlantısı yok — yeniden bağlanınca tekrar dene.');
+  if (!silent && app.role === 'client') showToast('Host bağlantısı yok — yeniden bağlanınca tekrar dene.');
   return false;
+}
+
+function requestStateSync(force = false) {
+  if (app.role !== 'client' || !app.hostConn?.open) return;
+  const now = Date.now();
+  if (!force && now - (app.lastSyncRequestAt || 0) < 2000) return;
+  app.lastSyncRequestAt = now;
+  sendToHost({ type: 'sync_request' }, { silent: true });
 }
 
 const HOST_PING_MS = 5000;
@@ -1127,17 +1544,46 @@ function hostStartPeer(code) {
   });
 
   peer.on('connection', (conn) => {
+    const isMediaChannel = conn.label === 'yd-media' || conn.metadata?.kind === 'media';
+    if (isMediaChannel) {
+      conn.on('open', () => {
+        const prev = app.clientMediaConns.get(conn.peer);
+        if (prev && prev !== conn) {
+          try { prev.close(); } catch { /* ignore */ }
+        }
+        app.clientMediaConns.set(conn.peer, conn);
+      });
+      const cleanupMedia = () => {
+        if (app.clientMediaConns.get(conn.peer) === conn) app.clientMediaConns.delete(conn.peer);
+      };
+      conn.on('close', cleanupMedia);
+      conn.on('error', cleanupMedia);
+      return;
+    }
+
     conn.on('open', () => {
       app.clientConns.set(conn.peer, conn);
-      conn.send({ type: 'state_sync', state: app.state });
+      bumpHostStateRev();
+      safeSend(conn, { type: 'state_sync', rev: app.stateRev, state: app.state });
     });
     conn.on('data', (msg) => handleClientMessage(conn, msg));
-    conn.on('close', () => {
+    const cleanupCtrl = () => {
       if (app.clientConns.get(conn.peer) === conn) app.clientConns.delete(conn.peer);
       const pid = app.peerToPlayer.get(conn.peer);
       app.peerToPlayer.delete(conn.peer);
       if (pid && app.playerToPeer.get(pid) === conn.peer) app.playerToPeer.delete(pid);
-    });
+      app.peerMediaState.delete(conn.peer);
+      app.peerMediaReady.delete(conn.peer);
+      app.peerPrefs.delete(conn.peer);
+      hostMaybeCompleteAudioCue();
+      const mediaConn = app.clientMediaConns.get(conn.peer);
+      if (mediaConn) {
+        app.clientMediaConns.delete(conn.peer);
+        try { mediaConn.close(); } catch { /* ignore */ }
+      }
+    };
+    conn.on('close', cleanupCtrl);
+    conn.on('error', cleanupCtrl);
   });
 
   peer.on('disconnected', () => {
@@ -1189,10 +1635,14 @@ function hostSwitchToFreshCode() {
 
 function hostNetTick() {
   if (app.role !== 'host') return;
+  const pingMsg = {
+    type: 'ping',
+    rev: app.stateRev,
+    phase: app.state?.phase || 'lobby',
+    turn: app.state?.turnNumber ?? 0
+  };
   for (const conn of app.clientConns.values()) {
-    if (conn.open) {
-      try { conn.send({ type: 'ping' }); } catch { /* ignore */ }
-    }
+    if (conn.open) safeSend(conn, pingMsg);
   }
   const peer = app.peer;
   if (!peer || app.hostRetryTimer) return;
@@ -1255,9 +1705,30 @@ function clientConnect() {
   });
 }
 
+function clientOpenMediaChannel(peer) {
+  if (!peer || peer.destroyed || app.role !== 'client' || app.joinRejected) return;
+  try { app.hostMediaConn?.close(); } catch { /* ignore */ }
+  const mConn = peer.connect(PEER_PREFIX + app.roomCode, {
+    label: 'yd-media',
+    reliable: true,
+    metadata: { kind: 'media', playerId: app.myPlayerId }
+  });
+  app.hostMediaConn = mConn;
+  mConn.on('data', (msg) => {
+    if (app.hostMediaConn !== mConn) return;
+    app.lastHostMsgAt = Date.now();
+    handleHostMessage(msg);
+  });
+  const onMediaClose = () => {
+    if (app.hostMediaConn === mConn) app.hostMediaConn = null;
+  };
+  mConn.on('close', onMediaClose);
+  mConn.on('error', onMediaClose);
+}
+
 function clientDialHost(peer) {
   if (app.hostConn) return;
-  const conn = peer.connect(PEER_PREFIX + app.roomCode, { reliable: true });
+  const conn = peer.connect(PEER_PREFIX + app.roomCode, { label: 'yd-control', reliable: true });
   app.hostConn = conn;
   const dialTimer = setTimeout(() => {
     if (app.hostConn === conn && !conn.open) {
@@ -1273,15 +1744,21 @@ function clientDialHost(peer) {
     const isReconnect = app.everConnected;
     app.everConnected = true;
     app.reconnectAttempt = 0;
+    app.lastStateRev = 0;
     app.lastHostMsgAt = Date.now();
+    app.requestedMedia.clear();
+    app.incomingChunks.clear();
     saveNetSession({ role: 'client', code: app.roomCode });
     $('entryStatus').textContent = '';
-    conn.send({
+    safeSend(conn, {
       type: 'hello',
       playerId: app.myPlayerId,
       secret: app.mySecret,
+      ttsEnabled: audio.ttsEnabled,
       character: buildCharacterObject()
     });
+    // Open a dedicated media channel so large audio/image chunks NEVER block control packets
+    clientOpenMediaChannel(peer);
     if (isReconnect) {
       setConnBanner('ok', '🔌 Host\'a yeniden bağlandın.');
     } else {
@@ -1301,6 +1778,10 @@ function clientDialHost(peer) {
     clearTimeout(dialTimer);
     if (app.hostConn !== conn) return;
     app.hostConn = null;
+    try { app.hostMediaConn?.close(); } catch { /* ignore */ }
+    app.hostMediaConn = null;
+    app.requestedMedia.clear();
+    app.incomingChunks.clear();
     if (app.joinRejected) return;
     if (app.rollingNow) {
       finishDiceSpin({ ok: false, error: 'Bağlantı koptu. Zar atıldıysa sonucu bağlanınca görürsün; atılmadıysa tekrar dene.' });
@@ -1361,11 +1842,22 @@ function clientNetTick() {
 function handleHostMessage(msg) {
   if (!msg || !msg.type) return;
   if (msg.type === 'state_sync' && msg.state) {
+    if (typeof msg.rev === 'number') {
+      app.lastStateRev = Math.max(app.lastStateRev || 0, msg.rev);
+    }
     if (!app.didInitialHydrate && msg.state.players?.[app.myPlayerId]?.locked) {
       hydrateDraftFromPlayer(msg.state.players[app.myPlayerId]);
     }
     app.didInitialHydrate = true;
     applyIncomingState(msg.state, null);
+  } else if (msg.type === 'ping') {
+    // Auto-heal: if host is ahead of our state revision/phase/turn, request a fresh snapshot immediately
+    const revBehind = typeof msg.rev === 'number' && msg.rev > (app.lastStateRev || 0);
+    const phaseMismatch = msg.phase && app.state && msg.phase !== app.state.phase;
+    const turnMismatch = typeof msg.turn === 'number' && app.state && msg.turn !== (app.state.turnNumber ?? 0);
+    if (revBehind || phaseMismatch || turnMismatch) {
+      requestStateSync();
+    }
   } else if (msg.type === 'whispers_sync' && Array.isArray(msg.whispers)) {
     const prevLen = app.myWhispers.length;
     app.myWhispers = msg.whispers;
@@ -1383,23 +1875,69 @@ function handleHostMessage(msg) {
     exitToEntryScreen(`Host bağlantıyı reddetti: ${msg.reason || 'bilinmeyen neden'}`);
   } else if (msg.type === 'room_closed') {
     exitToEntryScreen(msg.reason || 'Host odayı kapattı.');
-  } else if (msg.type === 'media_chunk') {
+  } else if (msg.type === 'audio_cue' && msg.entryId && msg.url) {
+    clearTimeout(app.clientCueFallbackTimer);
+    app.clientCueFallbackTimer = null;
+    const introOpen = $('introOverlay') && !$('introOverlay').classList.contains('hidden');
+    if (!audio.ttsEnabled || introOpen || app.playedAudioIds.has(msg.entryId)) return;
+    if (isAudioPlayable(msg.url)) {
+      app.lateAudioCue = null;
+      app.playedAudioIds.add(msg.entryId);
+      audio.playNarrationAudio(msg.entryId, resolveMediaUrl(msg.url), msg.filter || 'clean');
+    } else {
+      // Our last chunk is still landing: play immediately as soon as it completes
+      app.lateAudioCue = { entryId: msg.entryId, url: msg.url, filter: msg.filter || 'clean' };
+    }
+  } else if (msg.type === 'media_error' && msg.key) {
+    app.requestedMedia.delete(msg.key);
+    app.incomingChunks.delete(msg.key);
+    if (app.pendingPlayAudio?.url === msg.key) app.pendingPlayAudio = null;
+    renderFeed();
+    if ($('recapModal') && !$('recapModal').classList.contains('hidden')) renderRecapModal();
+    showToast('Ses dosyası Hosttan alınamadı.');
+  } else if (msg.type === 'media_chunk' && msg.key && Number.isInteger(msg.idx) && msg.total > 0) {
     let entry = app.incomingChunks.get(msg.key);
-    if (!entry) {
-      entry = { total: msg.total, parts: new Array(msg.total) };
+    if (!entry || entry.total !== msg.total) {
+      entry = { total: msg.total, mime: msg.mime || '', parts: new Array(msg.total), received: 0 };
       app.incomingChunks.set(msg.key, entry);
     }
-    entry.parts[msg.idx] = msg.data;
-    if (entry.parts.filter(Boolean).length === entry.total) {
-      app.mediaCache.set(msg.key, entry.parts.join(''));
+    if (entry.parts[msg.idx] === undefined) {
+      entry.parts[msg.idx] = msg.data;
+      entry.received += 1;
+    }
+    if (entry.received === entry.total) {
+      let resolvedSrc = '';
+      if (typeof entry.parts[0] === 'string') {
+        resolvedSrc = entry.parts.join('');
+      } else {
+        const mime = entry.mime || (isAudioMediaKey(msg.key) ? 'audio/wav' : 'application/octet-stream');
+        const blob = new Blob(entry.parts, { type: mime });
+        resolvedSrc = URL.createObjectURL(blob);
+      }
+      const prevSrc = app.mediaCache.get(msg.key);
+      if (typeof prevSrc === 'string' && prevSrc.startsWith('blob:') && prevSrc !== resolvedSrc) {
+        try { URL.revokeObjectURL(prevSrc); } catch { /* ignore */ }
+      }
+      app.mediaCache.set(msg.key, resolvedSrc);
       app.incomingChunks.delete(msg.key);
+      app.requestedMedia.delete(msg.key);
       renderStage();
       renderCodex();
       renderFeed();
-      tryAutoPlayLatestNarration();
+      if ($('recapModal') && !$('recapModal').classList.contains('hidden')) renderRecapModal();
+      if (app.pendingPlayAudio?.url === msg.key) {
+        const pending = app.pendingPlayAudio;
+        app.pendingPlayAudio = null;
+        app.playedAudioIds.add(pending.id);
+        audio.playNarrationAudio(pending.id, resolvedSrc, pending.filter || 'clean');
+      } else {
+        if (isAudioMediaKey(msg.key)) {
+          sendToHost({ type: 'media_ready', key: msg.key }, { silent: true });
+        }
+        tryAutoPlayLatestNarration();
+      }
     }
   }
-  // 'ping' needs no handling: any message refreshes lastHostMsgAt
 }
 
 function exitToEntryScreen(statusMessage = '') {
@@ -1414,12 +1952,32 @@ function exitToEntryScreen(statusMessage = '') {
   app.sse = null;
   try { app.hostConn?.close(); } catch { /* ignore */ }
   app.hostConn = null;
+  try { app.hostMediaConn?.close(); } catch { /* ignore */ }
+  app.hostMediaConn = null;
   for (const conn of app.clientConns.values()) {
     try { conn.close(); } catch { /* ignore */ }
   }
+  for (const conn of app.clientMediaConns.values()) {
+    try { conn.close(); } catch { /* ignore */ }
+  }
   app.clientConns.clear();
+  app.clientMediaConns.clear();
+  app.peerMediaState.clear();
+  app.peerMediaReady.clear();
+  app.peerPrefs.clear();
+  if (app.pendingAudioCue) {
+    clearTimeout(app.pendingAudioCue.timer);
+    app.pendingAudioCue = null;
+  }
+  clearTimeout(app.clientCueFallbackTimer);
+  app.clientCueFallbackTimer = null;
+  app.lateAudioCue = null;
   app.playerToPeer.clear();
   app.peerToPlayer.clear();
+  app.requestedMedia.clear();
+  app.incomingChunks.clear();
+  app.pendingPlayAudio = null;
+  app.lastStateRev = 0;
   try { app.peer?.destroy(); } catch { /* ignore */ }
   app.peer = null;
   app.role = null;
@@ -1444,9 +2002,7 @@ function leaveOrCloseRoom() {
     const ok = window.confirm('Odayı kapatmak istediğine emin misin? Bağlı tüm oyuncuların bağlantısı kesilecek.');
     if (!ok) return;
     for (const conn of app.clientConns.values()) {
-      if (conn.open) {
-        try { conn.send({ type: 'room_closed', reason: 'Host odayı kapattı.' }); } catch { /* ignore */ }
-      }
+      safeSend(conn, { type: 'room_closed', reason: 'Host odayı kapattı.' });
     }
     try { localStorage.removeItem('yd_last_host_code'); } catch { /* ignore */ }
     setTimeout(() => {
@@ -1526,6 +2082,19 @@ function applyIncomingState(newState, whispersMap) {
     audio.playTurnNotify();
   }
 
+  // Never let a client stay stuck spinning on a roll that the host already resolved or moved past
+  if (app.rollingNow) {
+    const myPending = (newState.pendingRolls || []).find((r) => r.id === app.rollingRollId);
+    if (myPending?.resolved && myPending.result) {
+      finishDiceSpin({ ok: true, roll: myPending.result });
+    } else if (newState.phase !== 'awaiting_roll' || !myPending) {
+      clearInterval(app.diceSpinTimer);
+      clearTimeout(app.diceTimeout);
+      app.rollingNow = false;
+      app.rollingRollId = null;
+    }
+  }
+
   renderAll();
   tryAutoPlayLatestNarration();
 }
@@ -1594,6 +2163,7 @@ function renderLobby() {
   const buildEditable = app.state.phase === 'lobby' || app.respawning || !meNow || meNow.alive === false;
   $('btnUnlockChar').classList.toggle('hidden', !isLocked || !buildEditable);
   $('btnRandomizeChar').disabled = isLocked;
+  $('lobbyScreen')?.querySelectorAll('.btn-rand-mini').forEach((b) => { b.disabled = isLocked; });
   $('charName').disabled = isLocked;
   $('charAge').disabled = isLocked;
   $('charBio').disabled = isLocked;
@@ -1830,6 +2400,7 @@ function renderStage() {
     $('btnStagePlayPause').classList.remove('hidden');
     if (app.lastMediaUrl !== resolved) {
       $('stageVideo').src = resolved;
+      audio.applyVideoVolumes();
       $('stageVideo').play().catch(() => {});
       $('btnStagePlayPause').textContent = '⏸️';
       app.lastMediaUrl = resolved;
@@ -2004,6 +2575,7 @@ async function hostRollFor(playerId, rollId, btn) {
 // only to land the animation.
 function requestDiceRoll(rollReq) {
   if (app.rollingNow) return;
+  app.rollingRollId = rollReq.id;
   startDiceSpin();
 
   if (app.role === 'host') {
@@ -2051,7 +2623,8 @@ function startDiceSpin() {
   }, 65);
   clearTimeout(app.diceTimeout);
   app.diceTimeout = setTimeout(() => {
-    finishDiceSpin({ ok: false, error: 'Hosttan zar sonucu gelmedi, tekrar dene.' });
+    requestStateSync(true);
+    finishDiceSpin({ ok: false, error: 'Hosttan zar sonucu gelmedi, durum yenileniyor…' });
   }, 12000);
 }
 
@@ -2065,6 +2638,7 @@ function finishDiceSpin(outcome) {
   if (!outcome?.ok || !outcome.roll) {
     if (box) box.textContent = 'd20';
     app.rollingNow = false;
+    app.rollingRollId = null;
     showToast(outcome?.error || 'Zar atılamadı.');
     renderRollBanner();
     return;
@@ -2090,6 +2664,7 @@ function finishDiceSpin(outcome) {
   }
   setTimeout(() => {
     app.rollingNow = false;
+    app.rollingRollId = null;
     renderRollBanner();
   }, 1200);
 }
@@ -2118,10 +2693,13 @@ function renderFeed() {
     if (e.audioUrl) {
       const playing = audio.narrationId === e.id;
       const playable = isAudioPlayable(e.audioUrl);
+      const loading = !playable && (app.requestedMedia.has(e.audioUrl) || app.incomingChunks.has(e.audioUrl));
       const idleLabel = e.audioFilter === 'radio' ? '📻 Telsiz' : e.audioFilter === 'broadcast' ? '📢 Yayın' : '▶ Dinle';
       audioBtnHtml = playable
         ? `<button type="button" class="feed-audio-btn${playing ? ' playing' : ''}" data-play-audio="${escapeHtml(e.id)}" title="Sesli anlatımı oynat / durdur">${playing ? '⏹ Durdur' : idleLabel}</button>`
-        : `<button type="button" class="feed-audio-btn" disabled title="Ses indiriliyor...">⏳ Ses...</button>`;
+        : loading
+          ? `<button type="button" class="feed-audio-btn" disabled title="Ses indiriliyor...">⏳ İndiriliyor...</button>`
+          : `<button type="button" class="feed-audio-btn" data-play-audio="${escapeHtml(e.id)}" title="Hosttan sesi indir ve dinle">📥 Dinle</button>`;
     }
     return `
       ${turnSep}
@@ -2661,54 +3239,86 @@ function bindEvents() {
     pushMyCharacterUpdate();
   });
 
-  $('btnRandomizeChar').addEventListener('click', () => {
-    if (app.draft.locked) return;
-    const firstNames = ['Kaan', 'Ece', 'Mert', 'Selin', 'Bora', 'Deniz', 'Arda', 'Zeynep', 'Emre', 'Defne', 'Tuna', 'Irmak', 'Volkan', 'Nehir', 'Ozan'];
-    const callsigns = ['Pas', 'Kıvılcım', 'Gölge', 'Çekiç', 'Frekans', 'Kuzgun', 'Barut', 'Sinyal', 'Kırık', 'Vardiya', 'Kül', 'Şimşek', 'Pusu'];
-    const surnames = ['Demir', 'Kaya', 'Aksoy', 'Yılmaz', 'Arslan', 'Çelik', 'Kurt', 'Şahin', 'Koç', 'Aydın', 'Öztürk', 'Karaca'];
-    const bios = [
-      'Kardeşim yörünge sevkiyat listesine alındı; onu bulmadan durmayacağım.',
-      'Eski belediye bakım ekibindeydim, Sektör 04 tünellerini avucumun içi gibi bilirim.',
-      'Asayiş akademisinde iki yıl okudum, kliniklerin arkasında gördüğüm şeyden sonra kaçtım.',
-      'Eski dünyadan kalan tek şey babamın garajındaki paslı silah ve bitmeyen öfkem.',
-      'Karaborsada yedek parça satarken direnişle tanıştım; artık saklanmak yetmiyor.',
-      'Başkan Solberg\'in dev ekranlardaki yalanlarını dinlemekten midem bulanıyor.'
-    ];
-    const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
-    const gen = pick(GENERATIONS);
-    const arch = pick(ARCHETYPES);
-    const ageRange = gen.id === 'old_world' ? [36, 56] : gen.id === 'between' ? [25, 34] : [18, 24];
-    const age = ageRange[0] + Math.floor(Math.random() * (ageRange[1] - ageRange[0] + 1));
+  const RAND_FIRST_NAMES = ['Kaan', 'Ece', 'Mert', 'Selin', 'Bora', 'Deniz', 'Arda', 'Zeynep', 'Emre', 'Defne', 'Tuna', 'Irmak', 'Volkan', 'Nehir', 'Ozan'];
+  const RAND_CALLSIGNS = ['Pas', 'Kıvılcım', 'Gölge', 'Çekiç', 'Frekans', 'Kuzgun', 'Barut', 'Sinyal', 'Kırık', 'Vardiya', 'Kül', 'Şimşek', 'Pusu'];
+  const RAND_SURNAMES = ['Demir', 'Kaya', 'Aksoy', 'Yılmaz', 'Arslan', 'Çelik', 'Kurt', 'Şahin', 'Koç', 'Aydın', 'Öztürk', 'Karaca'];
+  const RAND_BIOS = [
+    'Kardeşim yörünge sevkiyat listesine alındı; onu bulmadan durmayacağım.',
+    'Eski belediye bakım ekibindeydim, Sektör 04 tünellerini avucumun içi gibi bilirim.',
+    'Asayiş akademisinde iki yıl okudum, kliniklerin arkasında gördüğüm şeyden sonra kaçtım.',
+    'Eski dünyadan kalan tek şey babamın garajındaki paslı silah ve bitmeyen öfkem.',
+    'Karaborsada yedek parça satarken direnişle tanıştım; artık saklanmak yetmiyor.',
+    'Başkan Solberg\'in dev ekranlardaki yalanlarını dinlemekten midem bulanıyor.'
+  ];
+  const pickRand = (arr) => arr[Math.floor(Math.random() * arr.length)];
+  const makeRandomCharName = () => `${pickRand(RAND_FIRST_NAMES)} "${pickRand(RAND_CALLSIGNS)}" ${pickRand(RAND_SURNAMES)}`;
 
+  function randomizeStatsForGen(genId) {
     const alloc = { aim: 0, agi: 0, end: 0, int: 0, wil: 0 };
     const keys = STATS_META.map((s) => s.key);
     let points = MAX_FREE_POINTS;
-    // Optionally give one -1 flaw for +1 extra spike
     if (Math.random() < 0.45) {
-      const flaw = pick(keys);
+      const flaw = pickRand(keys);
       alloc[flaw] = -1;
       points++;
     }
     while (points > 0) {
-      const k = pick(keys);
-      const comp = computeStats(gen.id, alloc);
+      const k = pickRand(keys);
+      const comp = computeStats(genId, alloc);
       if (comp[k] < 4) {
         alloc[k]++;
         points--;
       }
     }
+    return alloc;
+  }
 
-    app.draft.name = `${pick(firstNames)} "${pick(callsigns)}" ${pick(surnames)}`;
-    app.draft.generation = gen.id;
-    app.draft.age = age;
-    app.draft.archetype = arch.id;
-    app.draft.portrait = portraitForArchetype(arch.id);
-    app.draft.portraitManual = false;
-    app.draft.alloc = alloc;
-    app.draft.bio = pick(bios);
+  function randomizeCharPart(part) {
+    if (app.draft.locked) return;
+    if (part === 'all' || part === 'name') {
+      app.draft.name = makeRandomCharName();
+    }
+    if (part === 'all' || part === 'gen') {
+      const gen = pickRand(GENERATIONS);
+      const ageRange = gen.id === 'old_world' ? [36, 56] : gen.id === 'between' ? [25, 34] : [18, 24];
+      app.draft.generation = gen.id;
+      app.draft.age = ageRange[0] + Math.floor(Math.random() * (ageRange[1] - ageRange[0] + 1));
+      // Keep stats valid if new generation pushed any stat over +4
+      if (validateAlloc(app.draft.generation, app.draft.alloc)) {
+        app.draft.alloc = randomizeStatsForGen(app.draft.generation);
+      }
+    }
+    if (part === 'all' || part === 'arch') {
+      const arch = pickRand(ARCHETYPES);
+      app.draft.archetype = arch.id;
+      if (part === 'all' || !app.draft.portraitManual) {
+        app.draft.portrait = portraitForArchetype(arch.id);
+        app.draft.portraitManual = false;
+      }
+    }
+    if (part === 'portrait') {
+      const others = PORTRAIT_PRESETS.filter((p) => p.url !== app.draft.portrait);
+      const chosen = pickRand(others.length ? others : PORTRAIT_PRESETS);
+      app.draft.portrait = chosen.url;
+      app.draft.portraitManual = true;
+    }
+    if (part === 'all' || part === 'stats') {
+      app.draft.alloc = randomizeStatsForGen(app.draft.generation);
+    }
+    if (part === 'all' || part === 'bio') {
+      const others = RAND_BIOS.filter((b) => b !== app.draft.bio);
+      app.draft.bio = pickRand(others.length ? others : RAND_BIOS);
+    }
     renderLobby();
     audio.playDiceRoll();
-    showToast('🎲 Rastgele direnişçi oluşturuldu!');
+    if (part === 'all') showToast('🎲 Rastgele direnişçi oluşturuldu!');
+  }
+
+  $('btnRandomizeChar').addEventListener('click', () => randomizeCharPart('all'));
+  $('lobbyScreen')?.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-rand-part]');
+    if (!btn || btn.disabled) return;
+    randomizeCharPart(btn.dataset.randPart);
   });
 
   $('btnStartCampaign').addEventListener('click', () => {
@@ -2789,15 +3399,73 @@ function bindEvents() {
     input.focus();
   });
 
-  // Quick action tactical chips
-  $('quickActionChips').addEventListener('click', (e) => {
-    const chip = e.target.closest('[data-quick]');
-    if (!chip) return;
-    const input = $('actionInput');
-    if (input.disabled) return;
-    const text = chip.dataset.quick;
-    input.value = input.value.trim() ? `${input.value.trim()} ${text}` : text;
-    input.focus();
+  // In-game Profile Editor Modal (Name, Bio, Portrait)
+  function renderProfilePortraitStrip() {
+    const strip = $('profilePortraitStrip');
+    if (!strip) return;
+    const active = app.profilePortraitDraft || PORTRAIT_PRESETS[0].url;
+    strip.innerHTML = PORTRAIT_PRESETS.map((pt) => `
+      <button type="button" class="portrait-opt ${active === pt.url ? 'selected' : ''}" data-profile-portrait="${pt.url}" title="${escapeHtml(pt.label)}">
+        <img src="${pt.url}" alt="${escapeHtml(pt.label)}" />
+      </button>
+    `).join('');
+  }
+
+  function openProfileModal() {
+    const me = app.state?.players?.[app.myPlayerId];
+    if (!me) return;
+    $('profileNameInput').value = me.name || app.draft.name || '';
+    $('profileBioInput').value = me.bio || app.draft.bio || '';
+    app.profilePortraitDraft = me.portrait || portraitForArchetype(me.archetypeId);
+    renderProfilePortraitStrip();
+    $('profileModal')?.classList.remove('hidden');
+    $('profileNameInput')?.focus();
+  }
+
+  function closeProfileModal() {
+    $('profileModal')?.classList.add('hidden');
+  }
+
+  function saveProfileModal() {
+    const name = ($('profileNameInput')?.value || '').trim().slice(0, 48);
+    if (!name) {
+      showToast('Karakterine bir ad/kod adı yaz!');
+      $('profileNameInput')?.focus();
+      return;
+    }
+    const bio = ($('profileBioInput')?.value || '').trim().slice(0, 600);
+    app.draft.name = name;
+    app.draft.bio = bio;
+    if (app.profilePortraitDraft) {
+      app.draft.portrait = app.profilePortraitDraft;
+      app.draft.portraitManual = true;
+    }
+    try { localStorage.setItem('yd_char_name', name); } catch { /* ignore */ }
+    if (pushMyCharacterUpdate()) {
+      closeProfileModal();
+      showToast('✓ Karakter profili güncellendi!');
+    }
+  }
+
+  $('btnEditProfile')?.addEventListener('click', openProfileModal);
+  $('btnCloseProfile')?.addEventListener('click', closeProfileModal);
+  $('btnCancelProfile')?.addEventListener('click', closeProfileModal);
+  $('btnSaveProfile')?.addEventListener('click', saveProfileModal);
+  $('btnRandProfileName')?.addEventListener('click', () => {
+    $('profileNameInput').value = makeRandomCharName();
+    audio.playDiceRoll();
+  });
+  $('profilePortraitStrip')?.addEventListener('click', (e) => {
+    const opt = e.target.closest('[data-profile-portrait]');
+    if (!opt) return;
+    app.profilePortraitDraft = opt.dataset.profilePortrait;
+    renderProfilePortraitStrip();
+  });
+  $('profileModal')?.addEventListener('click', (e) => {
+    if (e.target === $('profileModal')) closeProfileModal();
+  });
+  $('profileNameInput')?.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') saveProfileModal();
   });
 
   // Compact / expand stage image & clip mute
@@ -2821,6 +3489,7 @@ function bindEvents() {
   $('btnStageMute').addEventListener('click', () => {
     const vid = $('stageVideo');
     vid.muted = !vid.muted;
+    audio.applyVideoVolumes();
     $('btnStageMute').textContent = vid.muted ? '🔇 Klip Sesi' : '🔊 Klip Sesi';
   });
 
@@ -2877,14 +3546,18 @@ function bindEvents() {
     });
   });
 
-  // Audio & Split Mixer & TTS
+  // Audio & 3-Channel Split Mixer & TTS
   const syncMixerUI = () => {
     const aSlider = $('audioVolSlider');
     const nSlider = $('narrationVolSlider');
+    const vSlider = $('videoVolSlider');
     if (aSlider) aSlider.value = String(audio.ambientVolume);
     if (nSlider) nSlider.value = String(audio.narrationVolume);
+    if (vSlider) vSlider.value = String(audio.videoVolume);
     if ($('ambientVolPct')) $('ambientVolPct').textContent = `${Math.round(audio.ambientVolume * 100)}%`;
     if ($('narrationVolPct')) $('narrationVolPct').textContent = `${Math.round(audio.narrationVolume * 100)}%`;
+    if ($('videoVolPct')) $('videoVolPct').textContent = `${Math.round(audio.videoVolume * 100)}%`;
+    audio.applyVideoVolumes();
   };
   syncMixerUI();
   $('btnAudioToggle').addEventListener('click', () => {
@@ -2908,10 +3581,17 @@ function bindEvents() {
     audio.setNarrationVolume(e.target.value);
     syncMixerUI();
   });
+  $('videoVolSlider')?.addEventListener('input', (e) => {
+    audio.setVideoVolume(e.target.value);
+    syncMixerUI();
+  });
   $('btnTtsToggle').addEventListener('click', () => {
     audio.ttsEnabled = !audio.ttsEnabled;
     if (!audio.ttsEnabled) audio.stopNarration();
     $('btnTtsToggle').textContent = audio.ttsEnabled ? '🎙️ Anlatıcı: ON' : '🔇 Anlatıcı: OFF';
+    if (app.role === 'client') {
+      sendToHost({ type: 'client_prefs', ttsEnabled: audio.ttsEnabled }, { silent: true });
+    }
   });
   $('btnStopNarration')?.addEventListener('click', () => audio.stopNarration());
   audio.onNarrationChange = (_entryId, playing) => {
@@ -2928,7 +3608,11 @@ function bindEvents() {
       return;
     }
     const entry = (app.state?.feed || []).find((it) => it.id === id);
-    if (!entry?.audioUrl || !isAudioPlayable(entry.audioUrl)) return;
+    if (!entry?.audioUrl) return;
+    if (!isAudioPlayable(entry.audioUrl)) {
+      requestMediaFromHost(entry.audioUrl, { id, filter: entry.audioFilter || 'clean' });
+      return;
+    }
     app.playedAudioIds.add(id);
     audio.playNarrationAudio(id, resolveMediaUrl(entry.audioUrl), entry.audioFilter || 'clean');
   });
@@ -2950,12 +3634,16 @@ function bindEvents() {
     const btn = e.target.closest('[data-play-recap-audio]');
     if (!btn) return;
     const recapUrl = app.state?.recap?.audioUrl;
-    if (!recapUrl || !isAudioPlayable(recapUrl)) return;
+    if (!recapUrl) return;
     if (audio.narrationId === '__recap__') {
       audio.stopNarration();
-    } else {
-      audio.playNarrationAudio('__recap__', resolveMediaUrl(recapUrl), 'clean');
+      return;
     }
+    if (!isAudioPlayable(recapUrl)) {
+      requestMediaFromHost(recapUrl, { id: '__recap__', filter: 'clean' });
+      return;
+    }
+    audio.playNarrationAudio('__recap__', resolveMediaUrl(recapUrl), 'clean');
   });
 
   // Saves / Reset Modal (Host only)
@@ -2977,6 +3665,7 @@ function bindEvents() {
       $('audioMixerPop')?.classList.add('hidden');
       if ($('recapModal') && !$('recapModal').classList.contains('hidden')) closeRecapModal();
       if ($('savesModal') && !$('savesModal').classList.contains('hidden')) closeSavesModal();
+      if ($('profileModal') && !$('profileModal').classList.contains('hidden')) closeProfileModal();
     }
   });
 
@@ -3112,8 +3801,9 @@ function renderRecapModal() {
     const playing = audio.narrationId === '__recap__';
     const hasAudio = Boolean(recap.audioUrl);
     const playable = hasAudio && isAudioPlayable(recap.audioUrl);
+    const loading = hasAudio && !playable && (app.requestedMedia.has(recap.audioUrl) || app.incomingChunks.has(recap.audioUrl));
     const audioBtn = hasAudio
-      ? `<button type="button" class="btn-amber btn-sm" data-play-recap-audio="1" ${playable ? '' : 'disabled'}>${playing ? '⏹ Özeti Durdur' : (playable ? '🎙️ Sesli Özeti Dinle' : '⏳ Ses İndiriliyor...')}</button>`
+      ? `<button type="button" class="btn-amber btn-sm" data-play-recap-audio="1" ${loading ? 'disabled' : ''}>${playing ? '⏹ Özeti Durdur' : (playable ? '🎙️ Sesli Özeti Dinle' : loading ? '⏳ Ses İndiriliyor...' : '📥 Sesli Özeti İndir & Dinle')}</button>`
       : '';
     body.innerHTML = `
       <div class="recap-hero">

@@ -3,6 +3,30 @@
 // Yeni sürüm çıkarırken: buraya kayıt ekle + index.html içindeki ?v= değerlerini güncelle.
 export const CHANGELOG = [
   {
+    version: '3.15',
+    date: '2026-12-01',
+    title: 'Sabit & Senkron Sesler, 3 Kanallı Mikser, Oyun İçi Profil ve Bölüm Bazlı Rastgele',
+    items: [
+      'Sabit Anlatıcı & NPC ses motoru: her karakter (SAHNE, Elena, Marek, Tarik, Lukas, Solberg, Asayiş) artık kendi sabit tek-konuşmacı sesiyle paralel olarak üretilir; 3+ karakterli sahnelerde ses/cinsiyet kayması bitti, API bekleme süresi 2–3 kat kısaldı ve karışık turlarda telsiz/megafon filtresi yalnızca ilgili repliğe uygulanır.',
+      'Otomatik tasvir/replik ayrımı: NPC bloğunda tırnak dışı 3. şahıs tasvir varsa otomatik Anlatıcı sesiyle, tırnak içi diyalog ise NPC\'nin kendi sesiyle okunur.',
+      'Herkeste aynı anda başlayan senkron ses: Host, Anlatıcı açık oyuncuların sesi indirmesini bekleyip (en fazla 4,5 sn zaman aşımıyla) tüm masada aynı anda audio_cue ile oynatır.',
+      'Oyun içi ✏️ Profil düzenleme eklendi: oyuncular kampanya başladıktan sonra da ad, biyografi ve portrelerini değiştirebilir.',
+      'Karakter oluşturucuda her bölüm (Ad, Portre, Kuşak/Yaş, Arketip, Stat, Biyografi) için ayrı 🎲 rastgele düğmeleri eklendi; yaratıcılığı sınırlayan hazır hızlı-hamle çipleri kaldırıldı.',
+      'Üst bardaki mikser 🎛️ Ses etiketiyle belirginleştirildi ve kişisel 🎬 Sahne Klibi ses kaydırıcısı (+ anlatıcı konuşurken klip sesini otomatik kısma) eklendi.'
+    ]
+  },
+  {
+    version: '3.14',
+    date: '2026-12-01',
+    title: 'Kaya Gibi P2P Senkronizasyon & Ayrı Medya Kanalı (F5 Kilitlenmesi Düzeltildi)',
+    items: [
+      'Ayrı WebRTC Medya Kanalı (yd-media) + 16 KB binary parçalama + 128 KB tampon (bufferedAmount) akış kontrolü eklendi: büyük TTS ses dosyaları artık zar sonuçlarını, "GM işleniyor" ve "Oyuncu Turu" geçişlerini asla kilitleyemez.',
+      'Sayfa yenilemede (F5) eski tüm turların birikmiş ses dosyalarının (~90+ MB) tek seferde gönderilmesi kaldırıldı; yalnızca aktif görseller aktarılır, eski sesler "📥 Dinle" tıklanınca isteğe bağlı indirilir ve Anlatıcı kapalı oyunculara ses gönderilmez.',
+      'Tüm P2P gönderimleri try/catch korumasına alındı (tek bozuk bağlantı diğer oyuncuları kesmez); 5 saniyelik ping paketlerine stateRev eklendi, tek bir güncelleme bile kaçsa F5 atmadan otomatik resync yapılır ve çözülen zarların animasyonu anında kapanır.',
+      'Gemini TTS sesleri 16 kHz geniş bant konuşmaya indirgenerek (~%33 daha küçük) ve sistemde ffmpeg varsa 32 kbps Opus OGG (~%95 daha küçük) olarak paketlenir.'
+    ]
+  },
+  {
     version: '3.13',
     date: '2026-12-01',
     title: 'Asayiş Devriyesi & Tarama Dronu Videosu (5/5 Sinematik Set Tamam)',

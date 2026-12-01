@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=3.13" />
+  <link rel="stylesheet" href="style.css?v=3.15" />
   <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 </head>
 <body>
@@ -46,7 +46,7 @@
       <div style="display:flex; justify-content:space-between; align-items:center; margin-top:14px; gap:8px;">
         <button id="btnSoloPreview" class="btn-ghost btn-sm">🧪 Tek Başına Önizleme / Karakter Testi</button>
         <button id="btnVersion" type="button" class="version-btn" title="Yama notlarını aç" aria-haspopup="dialog">
-          <span id="versionLabel">v3.13</span> · Yama Notları<span id="versionNewDot" class="version-new hidden">YENİ</span>
+          <span id="versionLabel">v3.15</span> · Yama Notları<span id="versionNewDot" class="version-new hidden">YENİ</span>
         </button>
       </div>
 
@@ -78,7 +78,7 @@
         <div class="panel-title">
           <span>👤 KARAKTER DOSYASI</span>
           <div style="display:flex; align-items:center; gap:8px;">
-            <button id="btnRandomizeChar" class="btn-sm" title="İsim, kuşak, sınıf, stat ve geçmişi rastgele doldur">🎲 Rastgele Doldur</button>
+            <button id="btnRandomizeChar" class="btn-sm" title="İsim, portre, kuşak, sınıf, stat ve geçmişi rastgele doldur">🎲 Tümünü Rastgele</button>
             <span id="charLockBadge" class="badge amber">DÜZENLENİYOR</span>
           </div>
         </div>
@@ -87,7 +87,10 @@
           <img id="charPortraitPreview" class="portrait-preview" src="assets/portrait_veteran.jpg" alt="Portre" />
           <div style="flex:1; min-width:0;">
             <div class="field" style="margin-bottom:6px;">
-              <label>Karakter Portresi (Sınıfla Otomatik Değişir veya Kendin Seç)</label>
+              <div class="label-with-rand">
+                <label>Karakter Portresi (Sınıfla Otomatik Değişir veya Kendin Seç)</label>
+                <button type="button" class="btn-rand-mini" data-rand-part="portrait" title="Rastgele portre seç">🎲</button>
+              </div>
             </div>
             <div id="portraitStrip" class="portrait-strip"></div>
           </div>
@@ -95,7 +98,10 @@
 
         <div class="form-row">
           <div class="field">
-            <label for="charName">Ad / Kod Adı</label>
+            <div class="label-with-rand">
+              <label for="charName">Ad / Kod Adı</label>
+              <button type="button" class="btn-rand-mini" data-rand-part="name" title="Rastgele ad/kod adı üret">🎲</button>
+            </div>
             <input id="charName" type="text" placeholder="Örn: Kaan 'Pas' Demir" maxlength="32" />
           </div>
           <div class="field">
@@ -105,23 +111,35 @@
         </div>
 
         <div class="field" style="margin-bottom:6px;">
-          <label>Kuşak (İşgalin 20. Yılı)</label>
+          <div class="label-with-rand">
+            <label>Kuşak (İşgalin 20. Yılı)</label>
+            <button type="button" class="btn-rand-mini" data-rand-part="gen" title="Rastgele kuşak ve yaş seç">🎲</button>
+          </div>
         </div>
         <div id="genCards" class="card-grid-3"></div>
 
         <div class="field" style="margin-bottom:6px;">
-          <label>Uzmanlık / Başlangıç Teçhizatı (Eski Dünya Silahları)</label>
+          <div class="label-with-rand">
+            <label>Uzmanlık / Başlangıç Teçhizatı (Eski Dünya Silahları)</label>
+            <button type="button" class="btn-rand-mini" data-rand-part="arch" title="Rastgele uzmanlık/sınıf seç">🎲</button>
+          </div>
         </div>
         <div id="archCards" class="card-grid-3"></div>
 
         <div class="panel-title" style="margin-top:6px;">
           <span>📊 STAT DAĞILIMI (1d20 + STAT)</span>
-          <span id="statPointsLeft" class="badge cyan">KALAN PUAN: 4</span>
+          <div style="display:flex; align-items:center; gap:6px;">
+            <button type="button" class="btn-rand-mini" data-rand-part="stats" title="Stat puanlarını rastgele dağıt">🎲</button>
+            <span id="statPointsLeft" class="badge cyan">KALAN PUAN: 4</span>
+          </div>
         </div>
         <div id="statsBuilder" class="stats-builder"></div>
 
         <div class="field" style="margin-bottom:14px;">
-          <label for="charBio">Kısa Geçmiş & Direnişe Katılma Sebebin (1–2 cümle)</label>
+          <div class="label-with-rand">
+            <label for="charBio">Kısa Geçmiş & Direnişe Katılma Sebebin (1–2 cümle)</label>
+            <button type="button" class="btn-rand-mini" data-rand-part="bio" title="Rastgele kısa geçmiş üret">🎲</button>
+          </div>
           <textarea id="charBio" rows="2" placeholder="Örn: Eski belediye elektrikçisiyim. Kardeşimi yörünge sevkiyat listesine aldılar..."></textarea>
         </div>
 
@@ -195,15 +213,19 @@
         <button id="btnExportLog" class="btn-sm" title="Kampanya günlüğünü Markdown (.md) olarak indir">📥</button>
         <button id="btnAudioToggle" class="btn-sm" title="Ortam ambiyansı ve efektler">🔇</button>
         <div class="mixer-wrap">
-          <button id="btnMixerToggle" class="btn-sm" title="Ortam & Anlatıcı Ses Mikseri">🎛️</button>
+          <button id="btnMixerToggle" class="btn-sm" title="Kişisel Ses Mikseri (Ortam, Anlatıcı ve Sahne Klip Sesi)">🎛️ Ses</button>
           <div id="audioMixerPop" class="mixer-pop hidden">
             <div class="mixer-row">
               <div class="mixer-label"><span>🌧️ Ortam / SFX</span><span id="ambientVolPct" class="mono">35%</span></div>
               <input id="audioVolSlider" type="range" min="0" max="1" step="0.05" value="0.35" />
             </div>
             <div class="mixer-row">
-              <div class="mixer-label"><span>🎙️ Anlatıcı / NPC</span><span id="narrationVolPct" class="mono">90%</span></div>
-              <input id="narrationVolSlider" type="range" min="0" max="1" step="0.05" value="0.9" />
+              <div class="mixer-label"><span>🎙️ Anlatıcı / NPC</span><span id="narrationVolPct" class="mono">75%</span></div>
+              <input id="narrationVolSlider" type="range" min="0" max="1" step="0.05" value="0.75" />
+            </div>
+            <div class="mixer-row">
+              <div class="mixer-label"><span>🎬 Sahne Klibi</span><span id="videoVolPct" class="mono">45%</span></div>
+              <input id="videoVolSlider" type="range" min="0" max="1" step="0.05" value="0.45" />
             </div>
           </div>
         </div>
@@ -229,7 +251,7 @@
         <div class="panel" style="flex:1; min-height:0; display:flex; flex-direction:column;">
           <div class="panel-title">
             <span>🎒 KARAKTER & TEÇHİZAT</span>
-            <span class="mono" style="font-size:0.64rem; color:var(--text-muted);">tıkla → kullan</span>
+            <button id="btnEditProfile" type="button" class="btn-sm" title="Oyun içinde karakter adını, biyografini ve portreni düzenle">✏️ Profil</button>
           </div>
           <div id="myStatsRow" class="my-stats-row"></div>
           <div id="coverInfo" class="cover-info"></div>
@@ -283,15 +305,8 @@
             <button id="btnCreateReplacement" class="btn-amber">➕ Yeni Direnişçi Oluştur</button>
           </div>
           <div id="aliveComposerWrap">
-            <div id="quickActionChips" class="quick-chips">
-              <button type="button" class="quick-chip" data-quick="Siper alıp pozisyonumu koruyorum.">🛡️ Siper Al</button>
-              <button type="button" class="quick-chip" data-quick="Pusu (Overwatch) kurup ilk hareket eden hedefi bekliyorum.">🎯 Pusu</button>
-              <button type="button" class="quick-chip" data-quick="Hedefe kısa seri ateş ediyorum.">🔫 Ateş Et</button>
-              <button type="button" class="quick-chip" data-quick="Çevreyi, sesleri ve olası tehditleri dikkatlice tarıyorum.">🔍 İncele</button>
-              <button type="button" class="quick-chip" data-quick="İlk yardım uygulayıp yarayı sarıyorum.">🩹 İlk Yardım</button>
-            </div>
             <div class="composer-row">
-              <textarea id="actionInput" placeholder="Bu tur ne yapıyorsun? (Kısayol çiplerine veya envanter eşyalarına da tıklayabilirsin)"></textarea>
+              <textarea id="actionInput" placeholder="Bu tur tam olarak ne yapıyorsun? (Kendi cümlelerinle anlat — envanter eşyalarını soldan da kullanabilirsin)"></textarea>
               <div style="display:flex; flex-direction:column; gap:5px;">
                 <button id="btnToggleReady" class="btn-primary" style="min-width:136px;">✓ Hazır / Kilitle</button>
                 <button id="btnForceSubmitTurn" class="btn-amber btn-sm hidden">📤 Turu Gönder</button>
@@ -421,6 +436,39 @@
     </div>
   </div>
 
+  <div id="profileModal" class="patch-notes hidden" role="dialog" aria-modal="true" aria-labelledby="profileModalTitle">
+    <div class="patch-notes-card" style="max-width:520px;">
+      <div class="patch-notes-head">
+        <h2 id="profileModalTitle">✏️ KARAKTER PROFİLİ DÜZENLE</h2>
+        <button id="btnCloseProfile" type="button" class="btn-ghost btn-sm" aria-label="Kapat">✕</button>
+      </div>
+      <div class="patch-notes-body">
+        <div class="mono" style="font-size:0.7rem; color:var(--text-muted); margin-bottom:10px;">
+          Oyun sırasında adını, biyografini ve portreni dilediğin an güncelleyebilirsin (stat, HP ve teçhizat kurallar gereği değişmez).
+        </div>
+        <div class="field">
+          <div class="label-with-rand">
+            <label for="profileNameInput">Ad / Kod Adı</label>
+            <button type="button" id="btnRandProfileName" class="btn-rand-mini" title="Rastgele ad/kod adı öner">🎲</button>
+          </div>
+          <input id="profileNameInput" type="text" maxlength="48" placeholder="Örn: Bora 'Barut' Karaca" />
+        </div>
+        <div class="field">
+          <label>Portre</label>
+          <div id="profilePortraitStrip" class="portrait-strip"></div>
+        </div>
+        <div class="field">
+          <label for="profileBioInput">Kısa Geçmiş / Biyografi</label>
+          <textarea id="profileBioInput" rows="3" maxlength="600" placeholder="Karakterinin geçmişi..."></textarea>
+        </div>
+        <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:12px;">
+          <button id="btnCancelProfile" type="button" class="btn-ghost btn-sm">Vazgeç</button>
+          <button id="btnSaveProfile" type="button" class="btn-primary btn-sm">💾 Kaydet</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <div id="patchNotes" class="patch-notes hidden" role="dialog" aria-modal="true" aria-labelledby="patchNotesTitle">
     <div class="patch-notes-card">
       <div class="patch-notes-head">
@@ -443,6 +491,6 @@
   </div>
   <div id="toast" class="toast hidden"></div>
 
-  <script type="module" src="app.js?v=3.13"></script>
+  <script type="module" src="app.js?v=3.15"></script>
 </body>
 </html>

@@ -6,7 +6,9 @@ export class AudioEngine {
     this.ambientGain = null;
     this.enabled = false;
     this.ambientVolume = this._readSavedVol('yd_vol_ambient', 0.35);
-    this.narrationVolume = this._readSavedVol('yd_vol_narration', 0.9);
+    this.narrationVolume = this._readSavedVol('yd_vol_narration', 0.75);
+    this.videoVolume = this._readSavedVol('yd_vol_video', 0.45);
+    this.videoDucked = false;
     this.volume = this.ambientVolume;
     this.currentMood = 'rain_dystopia';
     this.activeNodes = [];
@@ -69,11 +71,29 @@ export class AudioEngine {
     }
   }
 
+  setVideoVolume(v) {
+    this.videoVolume = Math.max(0, Math.min(1, Number(v)));
+    try { localStorage.setItem('yd_vol_video', String(this.videoVolume)); } catch { /* ignore */ }
+    this.applyVideoVolumes();
+  }
+
+  applyVideoVolumes() {
+    const scale = this.videoDucked ? 0.25 : 1;
+    const effective = Math.max(0, Math.min(1, this.videoVolume * scale));
+    if (typeof document === 'undefined') return;
+    for (const id of ['stageVideo', 'introVideo', 'lightboxVideo']) {
+      const el = document.getElementById(id);
+      if (el) el.volume = id === 'stageVideo' ? effective : this.videoVolume;
+    }
+  }
+
   setVolume(v) {
     this.setAmbientVolume(v);
   }
 
   duckAmbient(ducked) {
+    this.videoDucked = Boolean(ducked);
+    this.applyVideoVolumes();
     if (!this.ambientGain || !this.ctx) return;
     this.ambientGain.gain.setTargetAtTime(ducked ? 0.13 : 0.4, this.ctx.currentTime, 0.18);
   }
