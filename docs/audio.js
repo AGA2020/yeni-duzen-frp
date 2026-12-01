@@ -10,7 +10,10 @@ export class AudioEngine {
     this.activeNodes = [];
     this.ttsEnabled = true;
     this.narrationEl = null;
+    this.narrationNodes = [];
+    this.narrationGain = null;
     this.narrationId = null;
+    this.narrationToken = 0;
     this.onNarrationChange = null;
   }
 
@@ -38,9 +41,18 @@ export class AudioEngine {
     if (this.masterGain && this.ctx) {
       this.masterGain.gain.setTargetAtTime(this.volume, this.ctx.currentTime, 0.08);
     }
+    const narVol = this.volume === 0 ? 0 : Math.min(1, Math.max(0.55, this.volume * 1.45));
     if (this.narrationEl) {
-      this.narrationEl.volume = this.volume === 0 ? 0 : Math.min(1, Math.max(0.45, this.volume * 1.45));
+      this.narrationEl.volume = narVol;
     }
+    if (this.narrationGain && this.ctx) {
+      this.narrationGain.gain.setTargetAtTime(narVol, this.ctx.currentTime, 0.05);
+    }
+  }
+
+  duckAmbient(ducked) {
+    if (!this.ambientGain || !this.ctx) return;
+    this.ambientGain.gain.setTargetAtTime(ducked ? 0.13 : 0.4, this.ctx.currentTime, 0.18);
   }
 
   toggle() {
@@ -158,9 +170,42 @@ export class AudioEngine {
     osc.stop(now + duration + 0.02);
   }
 
+  makeDistortionCurve(amount = 16) {
+    const samples = 256;
+    const curve = new Float32Array(samples);
+    for (let i = 0; i < samples; i++) {
+      const x = (i * 2) / samples - 1;
+      curve[i] = ((3 + amount) * x * 20 * (Math.PI / 180)) / (Math.PI + amount * Math.abs(x));
+    }
+    return curve;
+  }
+
+  playNoiseClick(duration = 0.035, freq = 1400, gainVal = 0.14, delay = 0, dest = null) {
+    if (!this.ensureCtx()) return;
+    const now = this.ctx.currentTime + delay;
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.createNoiseBuffer(0.25);
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.value = freq;
+    filter.Q.value = 1.6;
+    const gain = this.ctx.createGain();
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.exponentialRampToValueAtTime(Math.max(0.0005, gainVal), now + 0.006);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+    src.connect(filter);
+    filter.connect(gain);
+    gain.connect(dest || this.masterGain);
+    src.start(now);
+    src.stop(now + duration + 0.02);
+  }
+
   playDiceRoll() {
+    if (!this.enabled || !this.ensureCtx()) return;
     for (let i = 0; i < 6; i++) {
-      this.playTone(260 + Math.random() * 420, 0.05, 'triangle', 0.12, i * 0.075);
+      const d = i * 0.072;
+      this.playNoiseClick(0.032, 950 + Math.random() * 1400, 0.14, d);
+      this.playTone(240 + Math.random() * 380, 0.042, 'triangle', 0.09, d);
     }
   }
 
@@ -182,8 +227,10 @@ export class AudioEngine {
   }
 
   playWhisperPing() {
-    this.playTone(880, 0.11, 'sine', 0.16, 0);
-    this.playTone(1174.66, 0.22, 'sine', 0.14, 0.09);
+    if (!this.enabled || !this.ensureCtx()) return;
+    this.playNoiseClick(0.04, 2100, 0.07, 0);
+    this.playTone(880, 0.1, 'sine', 0.15, 0.02);
+    this.playTone(1174.66, 0.2, 'sine', 0.13, 0.1);
   }
 
   playTurnNotify() {
@@ -191,21 +238,59 @@ export class AudioEngine {
     this.playTone(523.25, 0.18, 'triangle', 0.14, 0.09);
   }
 
-  playNarrationAudio(entryId, srcUrl) {
-    if (!srcUrl) return;
-    this.stopNarration();
+  playRadioSquelch(opening = true, dest = null) {
+    if (!this.ensureCtx()) return;
+    const target = dest || this.ctx.destination;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(opening ? 1480 : 1120, now);
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.exponentialRampToValueAtTime(0.08, now + 0.008);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.048);
+    osc.connect(gain);
+    gain.connect(target);
+    osc.start(now);
+    osc.stop(now + 0.06);
+    this.playNoiseClick(opening ? 0.075 : 0.065, 1750, 0.11, opening ? 0.02 : 0, target);
+  }
+
+  playPaChime(dest = null) {
+    if (!this.ensureCtx()) return;
+    const target = dest || this.ctx.destination;
+    const notes = [
+      { freq: 659.25, delay: 0, dur: 0.22 },
+      { freq: 493.88, delay: 0.17, dur: 0.32 }
+    ];
+    for (const n of notes) {
+      const now = this.ctx.currentTime + n.delay;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(n.freq, now);
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.exponentialRampToValueAtTime(0.11, now + 0.015);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + n.dur);
+      osc.connect(gain);
+      gain.connect(target);
+      osc.start(now);
+      osc.stop(now + n.dur + 0.03);
+    }
+  }
+
+  _playDirectNarration(entryId, srcUrl, token) {
     try {
       const el = new Audio(srcUrl);
       el.volume = this.volume === 0 ? 0 : Math.min(1, Math.max(0.55, this.volume * 1.45));
       this.narrationEl = el;
-      this.narrationId = entryId;
-      this.onNarrationChange?.(entryId, true);
+      this.duckAmbient(true);
       const finish = () => {
-        if (this.narrationEl === el) {
-          this.narrationEl = null;
-          this.narrationId = null;
-          this.onNarrationChange?.(null, false);
-        }
+        if (this.narrationToken !== token) return;
+        this.narrationEl = null;
+        this.narrationId = null;
+        this.duckAmbient(false);
+        this.onNarrationChange?.(null, false);
       };
       el.addEventListener('ended', finish);
       el.addEventListener('error', finish);
@@ -215,7 +300,182 @@ export class AudioEngine {
     }
   }
 
+  async _playFilteredNarration(entryId, srcUrl, filterMode, token) {
+    try {
+      if (!this.ensureCtx()) {
+        this._playDirectNarration(entryId, srcUrl, token);
+        return;
+      }
+      if (this.ctx.state === 'suspended') {
+        await this.ctx.resume().catch(() => {});
+      }
+      const res = await fetch(srcUrl);
+      if (!res.ok) throw new Error('Audio fetch failed');
+      const arrBuf = await res.arrayBuffer();
+      if (this.narrationToken !== token) return;
+      const decoded = await this.ctx.decodeAudioData(arrBuf.slice(0));
+      if (this.narrationToken !== token) return;
+
+      const ctx = this.ctx;
+      const outGain = ctx.createGain();
+      const narVol = this.volume === 0 ? 0 : Math.min(1, Math.max(0.55, this.volume * 1.45));
+      outGain.gain.value = narVol;
+      outGain.connect(ctx.destination);
+      this.narrationGain = outGain;
+      this.duckAmbient(true);
+
+      const src = ctx.createBufferSource();
+      src.buffer = decoded;
+      const createdNodes = [src, outGain];
+
+      let leadSec = 0;
+      if (filterMode === 'radio') {
+        leadSec = 0.13;
+        this.playRadioSquelch(true, outGain);
+
+        const hp = ctx.createBiquadFilter();
+        hp.type = 'highpass';
+        hp.frequency.value = 420;
+
+        const lp = ctx.createBiquadFilter();
+        lp.type = 'lowpass';
+        lp.frequency.value = 2650;
+
+        const peak = ctx.createBiquadFilter();
+        peak.type = 'peaking';
+        peak.frequency.value = 1450;
+        peak.Q.value = 1.4;
+        peak.gain.value = 5.5;
+
+        const shaper = ctx.createWaveShaper();
+        shaper.curve = this.makeDistortionCurve(16);
+        shaper.oversample = '2x';
+
+        const boost = ctx.createGain();
+        boost.gain.value = 1.12;
+
+        src.connect(hp);
+        hp.connect(lp);
+        lp.connect(peak);
+        peak.connect(shaper);
+        shaper.connect(boost);
+        boost.connect(outGain);
+        createdNodes.push(hp, lp, peak, shaper, boost);
+
+        // Subtle underlying comms static bed while talking
+        const staticSrc = ctx.createBufferSource();
+        staticSrc.buffer = this.createNoiseBuffer(2);
+        staticSrc.loop = true;
+        const staticFilter = ctx.createBiquadFilter();
+        staticFilter.type = 'bandpass';
+        staticFilter.frequency.value = 1650;
+        staticFilter.Q.value = 1.1;
+        const staticGain = ctx.createGain();
+        staticGain.gain.value = 0.022;
+        staticSrc.connect(staticFilter);
+        staticFilter.connect(staticGain);
+        staticGain.connect(outGain);
+        staticSrc.start(ctx.currentTime + leadSec);
+        staticSrc.stop(ctx.currentTime + leadSec + decoded.duration + 0.08);
+        createdNodes.push(staticSrc, staticFilter, staticGain);
+      } else {
+        // 'broadcast' — City 17 street megaphone / PA tower
+        leadSec = 0.38;
+        this.playPaChime(outGain);
+
+        const hp = ctx.createBiquadFilter();
+        hp.type = 'highpass';
+        hp.frequency.value = 260;
+
+        const lp = ctx.createBiquadFilter();
+        lp.type = 'lowpass';
+        lp.frequency.value = 3350;
+
+        const peak = ctx.createBiquadFilter();
+        peak.type = 'peaking';
+        peak.frequency.value = 1220;
+        peak.Q.value = 1.1;
+        peak.gain.value = 4.2;
+
+        const dry = ctx.createGain();
+        dry.gain.value = 0.92;
+
+        const delay = ctx.createDelay(0.5);
+        delay.delayTime.value = 0.115;
+        const fb = ctx.createGain();
+        fb.gain.value = 0.2;
+        const echoLp = ctx.createBiquadFilter();
+        echoLp.type = 'lowpass';
+        echoLp.frequency.value = 1800;
+        const wet = ctx.createGain();
+        wet.gain.value = 0.25;
+
+        src.connect(hp);
+        hp.connect(lp);
+        lp.connect(peak);
+        peak.connect(dry);
+        dry.connect(outGain);
+
+        peak.connect(delay);
+        delay.connect(echoLp);
+        echoLp.connect(fb);
+        fb.connect(delay);
+        echoLp.connect(wet);
+        wet.connect(outGain);
+        createdNodes.push(hp, lp, peak, dry, delay, fb, echoLp, wet);
+      }
+
+      this.narrationNodes = createdNodes;
+      src.onended = () => {
+        if (this.narrationToken !== token) return;
+        if (filterMode === 'radio') {
+          this.playRadioSquelch(false, outGain);
+        }
+        const cleanupDelay = filterMode === 'radio' ? 140 : 280;
+        setTimeout(() => {
+          if (this.narrationToken !== token) return;
+          this._clearNarrationNodes();
+          this.narrationId = null;
+          this.duckAmbient(false);
+          this.onNarrationChange?.(null, false);
+        }, cleanupDelay);
+      };
+      src.start(ctx.currentTime + leadSec);
+    } catch {
+      if (this.narrationToken === token) {
+        this._clearNarrationNodes();
+        this._playDirectNarration(entryId, srcUrl, token);
+      }
+    }
+  }
+
+  _clearNarrationNodes() {
+    for (const node of this.narrationNodes) {
+      try {
+        if (typeof node.stop === 'function') node.stop();
+        if (typeof node.disconnect === 'function') node.disconnect();
+      } catch { /* ignore */ }
+    }
+    this.narrationNodes = [];
+    this.narrationGain = null;
+  }
+
+  playNarrationAudio(entryId, srcUrl, filterMode = 'clean') {
+    if (!srcUrl) return;
+    this.stopNarration();
+    const token = ++this.narrationToken;
+    this.narrationId = entryId;
+    this.onNarrationChange?.(entryId, true);
+
+    if (filterMode === 'radio' || filterMode === 'broadcast') {
+      this._playFilteredNarration(entryId, srcUrl, filterMode, token);
+    } else {
+      this._playDirectNarration(entryId, srcUrl, token);
+    }
+  }
+
   stopNarration() {
+    this.narrationToken++;
     if (this.narrationEl) {
       try {
         this.narrationEl.pause();
@@ -223,6 +483,8 @@ export class AudioEngine {
       } catch { /* ignore */ }
       this.narrationEl = null;
     }
+    this._clearNarrationNodes();
+    this.duckAmbient(false);
     if (this.narrationId !== null) {
       this.narrationId = null;
       this.onNarrationChange?.(null, false);

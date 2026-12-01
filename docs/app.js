@@ -533,7 +533,7 @@ function tryAutoPlayLatestNarration() {
   if (!latest || app.playedAudioIds.has(latest.id)) return;
   if (!isAudioPlayable(latest.audioUrl)) return;
   app.playedAudioIds.add(latest.id);
-  audio.playNarrationAudio(latest.id, resolveMediaUrl(latest.audioUrl));
+  audio.playNarrationAudio(latest.id, resolveMediaUrl(latest.audioUrl), latest.audioFilter || 'clean');
 }
 
 // ================= BRIDGE / HOST / CLIENT NETWORKING =================
@@ -2103,8 +2103,9 @@ function renderFeed() {
     if (e.audioUrl) {
       const playing = audio.narrationId === e.id;
       const playable = isAudioPlayable(e.audioUrl);
+      const idleLabel = e.audioFilter === 'radio' ? '📻 Telsiz' : e.audioFilter === 'broadcast' ? '📢 Yayın' : '▶ Dinle';
       audioBtnHtml = playable
-        ? `<button type="button" class="feed-audio-btn${playing ? ' playing' : ''}" data-play-audio="${escapeHtml(e.id)}" title="Sesli anlatımı oynat / durdur">${playing ? '⏹ Durdur' : '▶ Dinle'}</button>`
+        ? `<button type="button" class="feed-audio-btn${playing ? ' playing' : ''}" data-play-audio="${escapeHtml(e.id)}" title="Sesli anlatımı oynat / durdur">${playing ? '⏹ Durdur' : idleLabel}</button>`
         : `<button type="button" class="feed-audio-btn" disabled title="Ses indiriliyor...">⏳ Ses...</button>`;
     }
     return `
@@ -2891,7 +2892,7 @@ function bindEvents() {
     const entry = (app.state?.feed || []).find((it) => it.id === id);
     if (!entry?.audioUrl || !isAudioPlayable(entry.audioUrl)) return;
     app.playedAudioIds.add(id);
-    audio.playNarrationAudio(id, resolveMediaUrl(entry.audioUrl));
+    audio.playNarrationAudio(id, resolveMediaUrl(entry.audioUrl), entry.audioFilter || 'clean');
   });
 
   // Lightbox

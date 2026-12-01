@@ -3,6 +3,16 @@
 // Yeni sürüm çıkarırken: buraya kayıt ekle + index.html içindeki ?v= değerlerini güncelle.
 export const CHANGELOG = [
   {
+    version: '3.9',
+    date: '2026-12-01',
+    title: 'Telsiz & Megafon DSP Filtresi ve Tok SFX',
+    items: [
+      'Asayiş telsiz konuşmalarına gerçek Web Audio telsiz filtresi (bandpass + hafif cızırtı + giriş/çıkış telsiz tıkırtısı), Chairman Solberg ve sokak yayınlarına ise City 17 tarzı megafon yankısı ve anons zili eklendi.',
+      'Anlatıcı veya NPC konuşurken arka plan yağmur/şehir uğultusu otomatik kısılır, konuşma bitince yumuşakça geri açılır.',
+      'Zar atışı ve gizli fısıltı ses efektleri daha tok perküsif dokunuşla güçlendirildi.'
+    ]
+  },
+  {
     version: '3.8',
     date: '2026-12-01',
     title: 'Gemini 3.8 Flash Anlatıcı & NPC Sesleri',
