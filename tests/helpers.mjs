@@ -87,14 +87,17 @@ export const GEAR = {
 
 /**
  * Starts a bridge on a free port with its own temp campaign folder.
- * @param {{ state?: object, dice?: number[] }} opts  dice: queued d20/d4 results (YD_TEST_DICE)
+ * @param {{ state?: object, dice?: number[], hostToken?: string }} opts  dice: queued d20/d4 results (YD_TEST_DICE)
  */
-export async function startBridge({ state = baseState(), dice = [] } = {}) {
+export async function startBridge({
+  state = baseState(),
+  dice = [],
+  hostToken = `test_${Math.random().toString(36).slice(2, 12)}_${Date.now().toString(36)}`
+} = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'yd-bridge-test-'));
   fs.writeFileSync(path.join(dir, 'public_state.json'), JSON.stringify(state, null, 2));
   fs.writeFileSync(path.join(dir, 'whispers.json'), '{}');
   const port = await freePort();
-  const hostToken = `test_${Math.random().toString(36).slice(2, 12)}_${Date.now().toString(36)}`;
   const child = spawn(process.execPath, [BRIDGE], {
     env: { ...process.env, PORT: String(port), YD_CAMPAIGN_DIR: dir, YD_TEST_DICE: dice.join(','), YD_HOST_TOKEN: hostToken },
     stdio: ['ignore', 'pipe', 'pipe']

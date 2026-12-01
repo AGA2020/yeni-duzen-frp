@@ -251,6 +251,7 @@ const app = {
   peerToPlayer: new Map(), // peerId -> verified playerId (host only)
   playerSecrets: new Map(), // playerId -> secret (host only, persisted locally)
   rollsInFlight: new Set(), // rollIds currently being resolved (host only)
+  turnSubmission: null,
   stateRev: 0, // monotonic revision counter for host state_sync & ping auto-resync
   lastStateJson: '', // host dedup for identical back-to-back SSE + HTTP broadcasts
   lastStateRev: 0, // client latest applied stateRev
@@ -1289,21 +1290,31 @@ async function hostSubmitTurnToBridge(payload) {
     showToast('Önizleme modunda GM köprüsü bağlı değil (localhost:3847 ile açın).');
     return;
   }
-  const prevPhase = app.state.phase || 'playing';
-  const rollbackPhase = (errMsg) => {
-    app.state.phase = prevPhase === 'gm_thinking' ? 'playing' : prevPhase;
-    broadcastStateToPeers();
-    renderAll();
-    showToast(errMsg);
-  };
-
+  const submittedState = app.state;
+  const phase = submittedState.phase || 'playing';
+  if (phase === 'gm_thinking') return;
   if (!app.bridgeAvailable) {
-    rollbackPhase('Yerel GM köprüsü algılanmadı! Host bilgisayarda `node bridge/gm-bridge.mjs` çalışmalı.');
+    showToast('Yerel GM köprüsü algılanmadı! Host bilgisayarda `node bridge/gm-bridge.mjs` çalışmalı.');
     return;
   }
 
-  // Optimistically transition phase while bridge queues the turn; rolled back on any failure
-  app.state.phase = 'gm_thinking';
+  const submission = app.turnSubmission ??= {
+    id: crypto.randomUUID(),
+    turnNumber: submittedState.turnNumber || 0,
+    epoch: submittedState.turnSubmissionEpoch ?? null,
+    phase
+  };
+  const rollbackPhase = (errMsg) => {
+    if (app.turnSubmission !== submission) return;
+    if (app.state === submittedState) {
+      app.state.phase = phase;
+      broadcastStateToPeers();
+      renderAll();
+    }
+    showToast(errMsg);
+  };
+
+  submittedState.phase = 'gm_thinking';
   broadcastStateToPeers();
   renderAll();
 
@@ -1311,13 +1322,22 @@ async function hostSubmitTurnToBridge(payload) {
     const res = await bridgeFetch('/api/turn', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ ...payload, players: app.state.players })
+      body: JSON.stringify({ ...payload, players: submittedState.players, submission })
     });
     const data = await res.json().catch(() => ({}));
+    if (app.turnSubmission !== submission) return;
+    if (res.status === 409 && data.state) {
+      app.turnSubmission = null;
+      applyIncomingState(data.state, app.whispersByPlayer);
+      broadcastStateToPeers();
+      showToast(data.error);
+      return;
+    }
     if (!res.ok || !data?.ok || !data?.state) {
       rollbackPhase(data?.error || `Tur GM köprüsüne iletilemedi (HTTP ${res.status}) — tekrar dene.`);
       return;
     }
+    app.turnSubmission = null;
     applyIncomingState(data.state, app.whispersByPlayer);
     broadcastStateToPeers();
   } catch (err) {
@@ -2654,6 +2674,7 @@ function exitToEntryScreen(statusMessage = '') {
   try { app.peer?.destroy(); } catch { /* ignore */ }
   app.peer = null;
   app.role = null;
+  app.turnSubmission = null;
   app.hostOnline = false;
   app.everConnected = false;
   app.didInitialHydrate = false;
@@ -2734,6 +2755,12 @@ function hydrateDraftFromPlayer(p) {
 
 function applyIncomingState(newState, whispersMap) {
   if (!newState) return;
+  const submission = app.turnSubmission;
+  if (submission && (newState.turnSubmissions?.[submission.id] || newState.phase !== submission.phase
+    || (newState.turnNumber || 0) !== submission.turnNumber
+    || (newState.turnSubmissionEpoch ?? null) !== submission.epoch)) {
+    app.turnSubmission = null;
+  }
   const isFirstSnapshot = !app.state;
   const prevPhase = app.state?.phase;
   const prevFeedLen = app.state?.feed?.length || 0;

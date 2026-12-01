@@ -25,6 +25,7 @@ const DOCS_DIR = path.join(ROOT, 'docs');
 const CAMPAIGN_DIR = process.env.YD_CAMPAIGN_DIR ? path.resolve(process.env.YD_CAMPAIGN_DIR) : path.join(ROOT, 'campaign');
 const MEDIA_DIR = path.join(CAMPAIGN_DIR, 'media');
 const INBOX_DIR = path.join(CAMPAIGN_DIR, 'inbox');
+const STAGED_TURN_PATH = path.join(INBOX_DIR, '.turn-submission.pending');
 const OUTBOX_DIR = path.join(CAMPAIGN_DIR, 'outbox');
 const LOGS_DIR = path.join(CAMPAIGN_DIR, 'logs');
 const PROCESSED_DIR = path.join(LOGS_DIR, 'processed');
@@ -1287,16 +1288,48 @@ function buildInboxPacket(state, { eventType, actions = [], resolvedRolls = [], 
   };
 }
 
-function writeInboxPacket(state, inboxPacket) {
-  const inboxFile = `turn_${Date.now()}_${String(state.turnNumber || 0).padStart(3, '0')}.json`;
+function inboxFileName(state, suffix = '') {
+  return `turn_${Date.now()}_${String(state.turnNumber || 0).padStart(3, '0')}${suffix}.json`;
+}
+
+function writeInboxPacket(state, inboxPacket, inboxFile = inboxFileName(state)) {
   writeJsonAtomic(path.join(INBOX_DIR, inboxFile), inboxPacket);
   appendLog({ kind: 'player_inbox', fileName: inboxFile, packet: inboxPacket });
   return inboxFile;
 }
 
-function queueInboxPacket(state, opts) {
+function publishStagedTurn(state) {
+  if (!fs.existsSync(STAGED_TURN_PATH)) return;
+  const staged = JSON.parse(fs.readFileSync(STAGED_TURN_PATH, 'utf8'));
+  const current = state ?? (fs.existsSync(PUBLIC_STATE_PATH)
+    ? JSON.parse(fs.readFileSync(PUBLIC_STATE_PATH, 'utf8'))
+    : {});
+  if (typeof staged?.inboxFile === 'string' && current.turnSubmissions?.[staged.id] === staged.inboxFile
+    && (current.turnSubmissionEpoch ?? null) === staged.epoch) {
+    if (!fs.existsSync(path.join(INBOX_DIR, staged.inboxFile))) {
+      writeInboxPacket(current, staged.packet, staged.inboxFile);
+    }
+  }
+  fs.unlinkSync(STAGED_TURN_PATH);
+}
+
+function queueInboxPacket(state, opts, submissionId) {
   const inboxPacket = buildInboxPacket(state, opts);
-  return { inboxFile: writeInboxPacket(state, inboxPacket), inboxPacket };
+  const inboxFile = inboxFileName(state, submissionId ? `_${submissionId}` : '');
+  if (submissionId) {
+    // Stage the packet before committing effects and the receipt. The GM sees it only after commit.
+    writeJsonAtomic(STAGED_TURN_PATH, {
+      id: submissionId,
+      epoch: state.turnSubmissionEpoch ?? null,
+      inboxFile,
+      packet: inboxPacket
+    });
+    state.turnSubmissions = { ...state.turnSubmissions, [submissionId]: inboxFile };
+  }
+  writeJsonAtomic(PUBLIC_STATE_PATH, state);
+  if (submissionId) publishStagedTurn(state);
+  else writeInboxPacket(state, inboxPacket, inboxFile);
+  return { inboxFile, inboxPacket };
 }
 
 // A reply the bridge can't apply is rejected as a whole (state is only written at the very end of
@@ -1331,6 +1364,7 @@ function rejectOutboxReply(file, err) {
 
 function pollOutbox() {
   try {
+    publishStagedTurn();
     const files = fs.readdirSync(OUTBOX_DIR).filter((f) => f.endsWith('.json')).sort();
     for (const file of files) {
       const fullPath = path.join(OUTBOX_DIR, file);
@@ -1542,6 +1576,7 @@ function loadSnapshot(id) {
 
   const restoredState = readJsonSafe(savedStatePath, {});
   const restoredWhispers = readJsonSafe(path.join(saveDir, 'whispers.json'), {});
+  restoredState.turnSubmissionEpoch = crypto.randomUUID();
   // Never leave a restored session deadlocked in gm_thinking after clearing stale inbox files
   if (restoredState.phase === 'gm_thinking') {
     const hasUnresolvedRolls = Array.isArray(restoredState.pendingRolls)
@@ -1580,6 +1615,7 @@ function resetCampaignToTurn0() {
     backup = createSnapshot(`Sıfırlama Öncesi Yedek (Tur #${cur.turnNumber || 0})`, { auto: true });
   }
   const fresh = createFreshTurn0State(cur);
+  fresh.turnSubmissionEpoch = crypto.randomUUID();
   writeJsonAtomic(PUBLIC_STATE_PATH, fresh);
   writeJsonAtomic(WHISPERS_PATH, {});
   clearJsonDir(INBOX_DIR);
@@ -1914,6 +1950,23 @@ const server = http.createServer(async (req, res) => {
       const body = await parseBody(req);
       const state = readJsonSafe(PUBLIC_STATE_PATH, {});
       const now = new Date().toISOString();
+      const submission = body.submission;
+      const submissionId = submission?.id;
+
+      if (submission !== undefined) {
+        const expectedPhase = body.eventType === 'start_campaign' ? 'lobby' : 'playing';
+        if ((body.eventType !== 'start_campaign' && body.eventType !== 'player_turn')
+          || typeof submissionId !== 'string' || !/^[a-z0-9-]{16,64}$/i.test(submissionId)) {
+          return sendJson(res, 400, { ok: false, error: 'Geçersiz tur gönderim kimliği.' });
+        }
+        publishStagedTurn(state);
+        const queued = state.turnSubmissions?.[submissionId];
+        if (queued) return sendJson(res, 200, { ok: true, queued, state });
+        if (state.phase !== expectedPhase || (state.turnNumber || 0) !== submission.turnNumber
+          || (state.turnSubmissionEpoch ?? null) !== submission.epoch) {
+          return sendJson(res, 409, { ok: false, error: 'Oturum veya tur değişti. Güncel turu kontrol et.', state });
+        }
+      }
 
       if (body.players && typeof body.players === 'object') {
         state.players = mergeHostRoster(state, body.players);
@@ -2143,13 +2196,12 @@ const server = http.createServer(async (req, res) => {
       }
 
       state.phase = 'gm_thinking';
-      writeJsonAtomic(PUBLIC_STATE_PATH, state);
 
       const { inboxFile, inboxPacket } = queueInboxPacket(state, {
         eventType: body.eventType || 'player_turn',
         actions: body.actions || [],
         resolvedRolls: body.eventType === 'roll_result' ? state.pendingRolls : []
-      });
+      }, submissionId);
 
       broadcastSSE('state_update', { state, whispersByPlayer: readJsonSafe(WHISPERS_PATH, {}) });
       console.log(`[bridge] Queued ${inboxFile} (${inboxPacket.eventType}) for Antigravity GM`);
@@ -2178,7 +2230,7 @@ const server = http.createServer(async (req, res) => {
 server.listen(PORT, '127.0.0.1', () => {
   console.log(`\n==================================================`);
   console.log(`  YENİ DÜZEN FRP — ANTIGRAVITY GM KÖPRÜSÜ HAZIR`);
-  console.log(`  Host Yetkili Adres:   http://localhost:${PORT}/#host_token=${HOST_TOKEN}`);
+  console.log(`  Host Yetkili Adres:   http://localhost:${PORT}/#host_token=${encodeURIComponent(HOST_TOKEN)}`);
   console.log(`  Host Yetki Anahtarı:  ${HOST_TOKEN}`);
   console.log(`  Kural Protokolü: v${CURRENT_VERSION}`);
   console.log(`  Inbox:  ${INBOX_DIR}`);

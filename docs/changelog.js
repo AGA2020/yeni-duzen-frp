@@ -3,6 +3,14 @@
 // Yeni sürüm çıkarırken: buraya kayıt ekle + index.html içindeki ?v= değerlerini güncelle.
 export const CHANGELOG = [
   {
+    version: '3.28',
+    date: '2026-12-02',
+    title: 'Güvenli Tur Yeniden Gönderimi',
+    items: [
+      'Bağlantı kesilirse aynı Host turu yeniden denenebilir. Köprü kabul edilmiş turu ikinci kez kuyruğa almaz ve eşya kullanımı tekrarlanmaz.'
+    ]
+  },
+  {
     version: '3.27',
     date: '2026-12-02',
     title: 'Host Anahtarı HTML Enjeksiyonunun Kaldırılması (Sıkı Host Doğrulama)',

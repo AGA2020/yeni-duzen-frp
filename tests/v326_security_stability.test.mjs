@@ -1,6 +1,6 @@
 import test, { describe } from 'node:test';
 import assert from 'node:assert/strict';
-import { startBridge, baseState, makePlayer } from './helpers.mjs';
+import { startBridge, baseState, makePlayer, waitFor } from './helpers.mjs';
 
 describe('v3.26 güvenlik, yetki kontrolü ve yedek kilitlenme koruması', () => {
   test('yetkisiz istemciler fısıltıları okuyamaz, kampanyayı sıfırlayamaz ve yabancı Origin CORS 403 alır', async () => {
@@ -47,7 +47,23 @@ describe('v3.26 güvenlik, yetki kontrolü ve yedek kilitlenme koruması', () =>
     }
   });
 
-  test('gm_thinking fazında alınan yedek yüklendiğinde oturum kilitlenmeden temizce playing/awaiting_roll fazına döner', async () => {
+  test('terminaldeki Host bağlantısı özel karakterli anahtarı eksiksiz taşır', async () => {
+    const hostToken = 'test&host#%+ key';
+    const b = await startBridge({ hostToken });
+    try {
+      const match = await waitFor(() => b.output.match(/^  Host Yetkili Adres: +([^\r\n]+)\r?\n/m), {
+        what: 'Host Yetkili Adres'
+      });
+      const url = new URL(match[1]);
+      const tokenFromLink = new URLSearchParams(url.hash.slice(1)).get('host_token');
+      assert.equal(tokenFromLink, hostToken);
+      assert.equal((await b.rawGet('/api/saves', { 'X-Host-Token': tokenFromLink })).status, 200);
+    } finally {
+      await b.stop();
+    }
+  });
+
+  test('bekleyen zar yoksa GM bekleme yedeği Oyuncu Turu aşamasına döner', async () => {
     const pAli = makePlayer('p_ali', 'Ali', { ready: true, draftAction: 'Kapıyı dinliyorum.' });
     const b = await startBridge({
       state: baseState({
@@ -66,17 +82,37 @@ describe('v3.26 güvenlik, yetki kontrolü ve yedek kilitlenme koruması', () =>
       assert.equal(loaded.status, 200);
       assert.equal(loaded.json.state.phase, 'playing');
       assert.equal(loaded.json.state.players.p_ali.ready, false);
+    } finally {
+      await b.stop();
+    }
+  });
 
-      // Now test snapshot taken during gm_thinking WITH an unresolved pending roll -> recovers to awaiting_roll
-      await b.gmReply({
+  test('GM bekleme yedeğinden dönen bekleyen zar atılır ve GM kuyruğuna iletilir', async () => {
+    const player = makePlayer('p_ali', 'Ali');
+    const roll = { id: 'r_wait', playerId: player.id, stat: 'agi', statLabel: 'ÇEVİKLİK', dc: 12, reason: 'Atla' };
+    const b = await startBridge({
+      dice: [15],
+      state: baseState({
         turnNumber: 4,
-        phase: 'awaiting_roll',
-        pendingRolls: [{ id: 'r_wait', playerId: 'p_ali', stat: 'agi', statLabel: 'ÇEVİKLİK', dc: 12, reason: 'Atla' }],
-        feedEntries: [{ type: 'narration', text: 'Zar bekleniyor.' }]
-      });
-      // Force phase gm_thinking in a second snapshot? Instead simulate state already having unresolved roll:
-      const st4 = await b.state();
-      assert.equal(st4.phase, 'awaiting_roll');
+        phase: 'gm_thinking',
+        players: { [player.id]: player },
+        pendingRolls: [{ ...roll, resolved: false, result: null }]
+      })
+    });
+    try {
+      const snap = await b.post('/api/saves/create', { label: 'Bekleyen Zarla Yedek' });
+      assert.equal(snap.status, 200);
+      await b.gmReply({ phase: 'playing', clearPendingRolls: true });
+      const loaded = await b.post('/api/saves/load', { id: snap.json.save.id });
+      assert.equal(loaded.status, 200);
+      assert.equal(loaded.json.state.phase, 'awaiting_roll');
+      assert.equal(loaded.json.state.pendingRolls[0].resolved, false);
+
+      const rolled = await b.roll(roll.id, player.id);
+      assert.equal(rolled.status, 200);
+      assert.equal(rolled.json.roll.natural, 15);
+      assert.equal(rolled.json.state.phase, 'gm_thinking');
+      assert.equal(b.latestInbox().resolvedRolls[0].result.natural, 15);
     } finally {
       await b.stop();
     }
