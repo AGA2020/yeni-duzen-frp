@@ -3,6 +3,14 @@
 // Yeni sürüm çıkarırken: buraya kayıt ekle + index.html içindeki ?v= değerlerini güncelle.
 export const CHANGELOG = [
   {
+    version: '3.2',
+    date: '2026-12-01',
+    title: 'Bütünleşik Açılış Konvoyu',
+    items: [
+      'Açılış konvoyu sahnesindeki dev mavi sokak panosuna Chairman Henrik Solberg yerleştirildi ve 15 sn\'lik Omni 1.2 Flash klibi yeniden üretildi — artık sokak ekranındaki Vali doğrudan tam ekran Türkçe yayına bağlanıyor.'
+    ]
+  },
+  {
     version: '3.1',
     date: '2026-12-01',
     title: 'Kesintisiz Solberg Yayını',

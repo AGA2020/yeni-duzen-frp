@@ -560,7 +560,7 @@ function defaultOfflineState() {
       title: 'Toplanma Noktası — Direniş Konvoyu Beklemede',
       subtitle: 'İşgalin 20. Yılı · Sektör 04 Sınırı',
       mediaType: 'video',
-      mediaUrl: 'assets/scene_opening_convoy.mp4',
+      mediaUrl: 'assets/scene_opening_convoy.mp4?v=3.2',
       atmosphere: 'rain',
       summary: 'Karakterler kilitlendiğinde araç hareket edecek.'
     },
@@ -2809,7 +2809,7 @@ function bindEvents() {
 // ================= 30s CINEMATIC INTRO & LOG EXPORT =================
 const INTRO_PLAYLIST = [
   {
-    src: 'assets/scene_opening_convoy.mp4?v=2.0',
+    src: 'assets/scene_opening_convoy.mp4?v=3.2',
     kicker: 'İŞGALİN 20. YILI · SEKTÖR 04',
     title: 'Direniş Konvoyu — 3. Bulvar İstikameti'
   },
