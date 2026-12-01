@@ -13,7 +13,8 @@ const ROOT = path.resolve(__dirname, '..');
 
 const PORT = Number(process.env.PORT || 3847);
 const DOCS_DIR = path.join(ROOT, 'docs');
-const CAMPAIGN_DIR = path.join(ROOT, 'campaign');
+// YD_CAMPAIGN_DIR lets tests run the bridge against a throwaway copy of the campaign
+const CAMPAIGN_DIR = process.env.YD_CAMPAIGN_DIR ? path.resolve(process.env.YD_CAMPAIGN_DIR) : path.join(ROOT, 'campaign');
 const MEDIA_DIR = path.join(CAMPAIGN_DIR, 'media');
 const INBOX_DIR = path.join(CAMPAIGN_DIR, 'inbox');
 const OUTBOX_DIR = path.join(CAMPAIGN_DIR, 'outbox');
@@ -91,6 +92,19 @@ const MIME_TYPES = {
 
 const sseClients = new Set();
 
+// ================= DICE =================
+// Every random number in the game comes from here. YD_TEST_DICE ("20,1,7") makes the next rolls
+// deterministic for the test suite; once the list runs out, real crypto dice take over.
+const testDice = (process.env.YD_TEST_DICE || '')
+  .split(',')
+  .map((s) => Number(s.trim()))
+  .filter((n) => Number.isInteger(n) && n > 0);
+
+function rollDie(sides) {
+  if (testDice.length) return Math.min(sides, testDice.shift());
+  return crypto.randomInt(1, sides + 1);
+}
+
 // ================= STRESS RULES =================
 // 0–4 Sakin · 5–7 Gergin (−1, İRADE hariç) · 8–9 Panik eşiği (−2) · 10 Kırılma zarı
 const STRESS_MAX = 10;
@@ -167,7 +181,7 @@ function resolveBreakingRoll(state, player, rolled) {
     pushSystemFeed(state, 'STRES · KIRILMA ANI', `🧠 ${player.name} dişlerini sıkıp kendini toparladı (stres 8/10).`);
     return;
   }
-  const effect = BREAK_EFFECTS[crypto.randomInt(0, BREAK_EFFECTS.length)];
+  const effect = BREAK_EFFECTS[rollDie(BREAK_EFFECTS.length) - 1];
   if (!Array.isArray(player.statusEffects)) player.statusEffects = [];
   if (!player.statusEffects.includes(effect.name)) player.statusEffects.push(effect.name);
   player.stress = 6;
@@ -332,6 +346,36 @@ function applyClockPatch(state, patch) {
   if (Array.isArray(patch.remove)) {
     state.clocks = state.clocks.filter((c) => !patch.remove.includes(c.id));
   }
+}
+
+// ================= ROSTER OWNERSHIP =================
+// Once the campaign runs, a living character's mechanics (HP, stress, ammo, cover…) change only on the
+// bridge: through GM patches, rolls and item use. The host browser sends its whole roster with every
+// sync/turn/roll, and that copy can be a step behind (two players roll at once, the host hasn't seen the
+// first result yet). So from the host we only take what the host really owns; the rest stays ours.
+// Mirrors applyCharacterRules in docs/app.js: lobby, brand-new players and KIA slots are rebuilt by the host.
+// A rebuilt character carries a new charId; a stale copy of a fallen one still has the old id and must
+// not bring the dead back.
+const HOST_OWNED_FIELDS = ['name', 'bio', 'portrait', 'ready', 'draftAction', 'coverIntent', 'pendingUse', 'isHost', 'locked'];
+
+function mergeHostRoster(state, incoming) {
+  const current = state.players || {};
+  if (!state.phase || state.phase === 'lobby') return incoming;
+  const merged = {};
+  for (const [pid, hostCopy] of Object.entries(incoming)) {
+    const ours = current[pid];
+    const isRecruit = ours?.alive === false && hostCopy?.charId !== ours.charId;
+    if (!ours || isRecruit || !hostCopy || typeof hostCopy !== 'object') {
+      merged[pid] = hostCopy;
+      continue;
+    }
+    const next = { ...ours };
+    for (const key of HOST_OWNED_FIELDS) {
+      if (Object.prototype.hasOwnProperty.call(hostCopy, key)) next[key] = hostCopy[key];
+    }
+    merged[pid] = next;
+  }
+  return merged;
 }
 
 function readJsonSafe(filePath, fallback) {
@@ -797,6 +841,84 @@ function applyOutboxReply(reply, fileName) {
   console.log(`[bridge] Applied GM reply (${fileName}) -> Turn #${state.turnNumber} (${state.phase})`);
 }
 
+// Brief + notes go first: wait-for-turn prints this packet to the GM agent every turn
+function buildInboxPacket(state, { eventType, actions = [], resolvedRolls = [], extra = {} }) {
+  return {
+    protocolVersion: CURRENT_VERSION,
+    gmNotes: takeGmNotes(),
+    gmBrief: GM_BRIEF,
+    eventType,
+    ...extra,
+    turnNumber: state.turnNumber || 0,
+    submittedAt: new Date().toISOString(),
+    actions,
+    resolvedRolls,
+    clocks: state.clocks || [],
+    coverAvailable: sceneCoverMax(state),
+    squadEffects: state.squadEffects || [],
+    rosterSnapshot: Object.values(state.players || {}).map((p) => ({
+      id: p.id,
+      name: p.name,
+      age: p.age,
+      generation: p.generation,
+      archetype: p.archetype,
+      hp: p.hp,
+      maxHp: p.maxHp,
+      stress: p.stress,
+      stressTier: stressTier(p.stress),
+      cover: p.cover,
+      coverIntent: validCover(p.coverIntent),
+      stats: p.stats,
+      statusEffects: p.statusEffects || [],
+      inventory: p.inventory || [],
+      bio: p.bio || '',
+      loadout: loadoutOf(p)
+    }))
+  };
+}
+
+function writeInboxPacket(state, inboxPacket) {
+  const inboxFile = `turn_${Date.now()}_${String(state.turnNumber || 0).padStart(3, '0')}.json`;
+  writeJsonAtomic(path.join(INBOX_DIR, inboxFile), inboxPacket);
+  appendLog({ kind: 'player_inbox', fileName: inboxFile, packet: inboxPacket });
+  return inboxFile;
+}
+
+function queueInboxPacket(state, opts) {
+  const inboxPacket = buildInboxPacket(state, opts);
+  return { inboxFile: writeInboxPacket(state, inboxPacket), inboxPacket };
+}
+
+// A reply the bridge can't apply is rejected as a whole (state is only written at the very end of
+// applyOutboxReply, so nothing half-applies). Retrying it would loop forever, so it is archived and
+// the GM gets the same turn again with an error note — otherwise the table would sit in gm_thinking.
+function rejectOutboxReply(file, err) {
+  const fullPath = path.join(OUTBOX_DIR, file);
+  try {
+    fs.renameSync(fullPath, path.join(PROCESSED_DIR, `${Date.now()}_rejected_${file}`));
+  } catch {
+    try { fs.unlinkSync(fullPath); } catch { /* already gone */ }
+  }
+  noteGm('hata', `${file} uygulanamadı (${err.message}). Bu cevaptaki HİÇBİR değişiklik işlenmedi; şemaya uygun düzeltip yeni bir dosya adıyla tekrar yaz.`);
+
+  // Re-issue the turn the GM was answering (newest waiting packet), or a bare one if there was none
+  let original = null;
+  for (const inFile of fs.readdirSync(INBOX_DIR).filter((f) => f.endsWith('.json')).sort()) {
+    original = readJsonSafe(path.join(INBOX_DIR, inFile), original);
+    try {
+      fs.renameSync(path.join(INBOX_DIR, inFile), path.join(PROCESSED_DIR, inFile));
+    } catch { /* ignore */ }
+  }
+  const state = readJsonSafe(PUBLIC_STATE_PATH, {});
+  const extra = { rejectedReply: file };
+  const packet = original
+    ? { ...original, gmNotes: takeGmNotes(), ...extra, reissuedAt: new Date().toISOString() }
+    : buildInboxPacket(state, { eventType: 'gm_reply_rejected', extra });
+  writeInboxPacket(state, packet);
+  appendLog({ kind: 'gm_reply_rejected', fileName: file, error: err.message });
+  console.error(`[bridge] Rejected GM reply ${file}: ${err.message} — turn re-issued to the GM`);
+}
+
 function pollOutbox() {
   try {
     const files = fs.readdirSync(OUTBOX_DIR).filter((f) => f.endsWith('.json')).sort();
@@ -817,10 +939,13 @@ function pollOutbox() {
         continue;
       }
       try {
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+          throw new Error('cevap bir JSON nesnesi olmalı');
+        }
         applyOutboxReply(parsed, file);
         fs.renameSync(fullPath, path.join(PROCESSED_DIR, `${Date.now()}_${file}`));
       } catch (err) {
-        console.error(`[bridge] Error applying outbox ${file}:`, err);
+        rejectOutboxReply(file, err);
       }
     }
   } catch (err) {
@@ -887,7 +1012,7 @@ const server = http.createServer(async (req, res) => {
       const body = await parseBody(req);
       const state = readJsonSafe(PUBLIC_STATE_PATH, {});
       if (body.players && typeof body.players === 'object') {
-        state.players = body.players;
+        state.players = mergeHostRoster(state, body.players);
       }
       if (body.announcement && typeof body.announcement === 'string') {
         if (!Array.isArray(state.feed)) state.feed = [];
@@ -962,7 +1087,7 @@ const server = http.createServer(async (req, res) => {
       const now = new Date().toISOString();
 
       if (body.players && typeof body.players === 'object') {
-        state.players = body.players;
+        state.players = mergeHostRoster(state, body.players);
       }
 
       if (!Array.isArray(state.feed)) state.feed = [];
@@ -1006,10 +1131,10 @@ const server = http.createServer(async (req, res) => {
         let dice = [];
         if (!outOfAmmo) {
           if (adv.mode) {
-            dice = [crypto.randomInt(1, 21), crypto.randomInt(1, 21)];
+            dice = [rollDie(20), rollDie(20)];
             natural = adv.mode === 'advantage' ? Math.max(...dice) : Math.min(...dice);
           } else {
-            natural = crypto.randomInt(1, 21);
+            natural = rollDie(20);
             dice = [natural];
           }
         }
@@ -1189,42 +1314,11 @@ const server = http.createServer(async (req, res) => {
       state.phase = 'gm_thinking';
       writeJsonAtomic(PUBLIC_STATE_PATH, state);
 
-      // Brief + notes go first: wait-for-turn prints this packet to the GM agent every turn
-      const inboxPacket = {
-        protocolVersion: CURRENT_VERSION,
-        gmNotes: takeGmNotes(),
-        gmBrief: GM_BRIEF,
+      const { inboxFile, inboxPacket } = queueInboxPacket(state, {
         eventType: body.eventType || 'player_turn',
-        turnNumber: state.turnNumber || 0,
-        submittedAt: now,
         actions: body.actions || [],
-        resolvedRolls: body.eventType === 'roll_result' ? state.pendingRolls : [],
-        clocks: state.clocks || [],
-        coverAvailable: sceneCoverMax(state),
-        squadEffects: state.squadEffects || [],
-        rosterSnapshot: Object.values(state.players || {}).map((p) => ({
-          id: p.id,
-          name: p.name,
-          age: p.age,
-          generation: p.generation,
-          archetype: p.archetype,
-          hp: p.hp,
-          maxHp: p.maxHp,
-          stress: p.stress,
-          stressTier: stressTier(p.stress),
-          cover: p.cover,
-          coverIntent: validCover(p.coverIntent),
-          stats: p.stats,
-          statusEffects: p.statusEffects || [],
-          inventory: p.inventory || [],
-          bio: p.bio || '',
-          loadout: loadoutOf(p)
-        }))
-      };
-
-      const inboxFile = `turn_${Date.now()}_${String(state.turnNumber || 0).padStart(3, '0')}.json`;
-      writeJsonAtomic(path.join(INBOX_DIR, inboxFile), inboxPacket);
-      appendLog({ kind: 'player_inbox', fileName: inboxFile, packet: inboxPacket });
+        resolvedRolls: body.eventType === 'roll_result' ? state.pendingRolls : []
+      });
 
       broadcastSSE('state_update', { state, whispersByPlayer: readJsonSafe(WHISPERS_PATH, {}) });
       console.log(`[bridge] Queued ${inboxFile} (${inboxPacket.eventType}) for Antigravity GM`);

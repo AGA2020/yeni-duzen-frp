@@ -3,6 +3,17 @@
 // Yeni sürüm çıkarırken: buraya kayıt ekle + index.html içindeki ?v= değerlerini güncelle.
 export const CHANGELOG = [
   {
+    version: '2.9',
+    date: '2026-12-01',
+    title: 'Sağlam Köprü',
+    items: [
+      'İki oyuncu aynı anda zar atınca harcanan mermi ya da kazanılan stres artık geri gelmiyor.',
+      'Ölen bir karakter, host\'un geç kalan bir güncellemesiyle yanlışlıkla dirilmiyor; takviye karakter yine sorunsuz katılıyor.',
+      'GM\'in bozuk bir cevabı masayı kilitlemiyor: cevap reddediliyor ve GM aynı turu bir hata notuyla yeniden alıyor.',
+      'Köprünün tüm kuralları artık otomatik testlerle deneniyor (npm test).'
+    ]
+  },
+  {
     version: '2.8',
     date: '2026-12-01',
     title: 'Kopunca Geri Gel',

@@ -404,6 +404,8 @@ function applyCharacterRules(playerId, incoming, state) {
     recruited: wasDead && locked,
     player: {
       id: playerId,
+      // New on every rebuild: lets the bridge tell a fresh recruit from a stale copy of the fallen character
+      charId: `c_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`,
       name,
       age,
       generation: gen.label,

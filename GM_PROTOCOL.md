@@ -1,6 +1,6 @@
 # ANTIGRAVITY GM PROTOKOLÜ (UZUN KAMPANYA & SIFIR SPOILER)
 
-**Protokol sürümü: 2.8** — Her tur paketinin `protocolVersion` alanı bu sayıyla eşleşmeli. Eşleşmiyorsa bu dosya güncellenmiş demektir: cevap yazmadan önce baştan oku.
+**Protokol sürümü: 2.9** — Her tur paketinin `protocolVersion` alanı bu sayıyla eşleşmeli. Eşleşmiyorsa bu dosya güncellenmiş demektir: cevap yazmadan önce baştan oku.
 
 Yeni bir sohbette GM modunu devraldığında önce **bu dosyayı (GM_PROTOCOL.md) baştan sona**, ardından **yalnızca şu 4 kampanya dosyasını** oku:
 1. `campaign/public_state.json`
@@ -21,6 +21,7 @@ Yeni bir sohbette GM modunu devraldığında önce **bu dosyayı (GM_PROTOCOL.md
 Her tur paketinin en üstünde şu alanlar bulunur:
 - `protocolVersion`: Bu dosyanın sürümüyle eşleşmiyorsa protokolü yeniden oku.
 - `gmNotes`: Köprünün bir önceki cevabında yakaladığı sorunlar.
+  - `"hata"`: Cevabın **hiç uygulanamadı** (bozuk alan, JSON nesnesi değil…) ve **bütünüyle reddedildi**; masaya hiçbir şey yansımadı. Aynı tur paketi sana `rejectedReply` alanıyla yeniden gönderilir. Cevabı düzeltip **yeni bir dosya adıyla** tekrar yaz.
   - `"uyarı"`: Yanlış ya da eksik bir şey var ve köprü onu atladı veya varsayılan değerle doldurdu. Örnekler: bilinmeyen oyuncu id'si, ölü oyuncuya zar, eksik `dc`, bilinmeyen etiket, envanterde olmayan silah, olmayan sayaç, yeni sahnede `coverAvailable` yazılmaması. **Bu cevapta düzelt.**
   - `"bilgi"`: Köprü bir şeyi senin yerine tamamladı. Örnekler: tek silahlı oyuncunun NİŞAN zarına silahı otomatik bağlaması, oyuncunun siper hedefini sahne sınırına indirmesi.
 - `gmBrief`: Kuralların birkaç satırlık özeti. Her turda aynıdır; ayrıntı için bu dosyaya bak.

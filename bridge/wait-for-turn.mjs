@@ -4,7 +4,8 @@ import { fileURLToPath } from 'node:url';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
-const INBOX_DIR = path.resolve(__dirname, '..', 'campaign', 'inbox');
+const CAMPAIGN_DIR = process.env.YD_CAMPAIGN_DIR ? path.resolve(process.env.YD_CAMPAIGN_DIR) : path.resolve(__dirname, '..', 'campaign');
+const INBOX_DIR = path.join(CAMPAIGN_DIR, 'inbox');
 
 fs.mkdirSync(INBOX_DIR, { recursive: true });
 

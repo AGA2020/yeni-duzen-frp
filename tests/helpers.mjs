@@ -1,0 +1,187 @@
+// Test harness: runs the real GM bridge as a child process against a throwaway campaign folder,
+// plays the host (HTTP) and the AI GM (outbox JSON files) around it.
+import { spawn } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import net from 'node:net';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+export const BRIDGE = path.join(ROOT, 'bridge', 'gm-bridge.mjs');
+export const WAIT_FOR_TURN = path.join(ROOT, 'bridge', 'wait-for-turn.mjs');
+
+function freePort() {
+  return new Promise((resolve, reject) => {
+    const srv = net.createServer();
+    srv.unref();
+    srv.on('error', reject);
+    srv.listen(0, '127.0.0.1', () => {
+      const { port } = srv.address();
+      srv.close(() => resolve(port));
+    });
+  });
+}
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+export async function waitFor(fn, { timeout = 5000, interval = 40, what = 'condition' } = {}) {
+  const deadline = Date.now() + timeout;
+  let last;
+  while (Date.now() < deadline) {
+    last = await fn();
+    if (last) return last;
+    await sleep(interval);
+  }
+  throw new Error(`Timed out waiting for ${what}`);
+}
+
+// Minimal lobby state: same shape as campaign/public_state.json, no story content needed
+export function baseState(overrides = {}) {
+  return {
+    campaignTitle: 'TEST',
+    turnNumber: 0,
+    phase: 'lobby',
+    sector: { name: 'Test Sektörü', threatLevel: 1 },
+    scene: { title: 'Toplanma Noktası', summary: 'Test sahnesi' },
+    players: {},
+    pendingRolls: [],
+    feed: [],
+    map: { title: 'Test Haritası', nodes: [{ id: 'a', label: 'A', status: 'current' }], edges: [] },
+    codex: { npcs: [], intel: [], fallen: [] },
+    ...overrides
+  };
+}
+
+export function makePlayer(id, name, extra = {}) {
+  return {
+    id,
+    name,
+    archetype: 'veteran',
+    hp: 12,
+    maxHp: 12,
+    stress: 0,
+    cover: 'open',
+    coverIntent: null,
+    pendingUse: null,
+    alive: true,
+    ready: false,
+    stats: { aim: 2, agi: 1, end: 1, int: 0, wil: 1 },
+    statusEffects: [],
+    inventory: [],
+    ...extra
+  };
+}
+
+export const GEAR = {
+  ak47: () => ({ id: 'ak47', name: 'Yıpranmış AK-47', type: 'weapon', ammo: 24, maxAmmo: 30 }),
+  m4: () => ({ id: 'm4', name: 'Eski Stok M4 Karabina', type: 'weapon', ammo: 20, maxAmmo: 30 }),
+  makarov: () => ({ id: 'makarov', name: 'Makarov Tabanca', type: 'weapon', ammo: 12, maxAmmo: 16 }),
+  vest: () => ({ id: 'vest', name: 'Çatlak Asayiş Yeleği', type: 'armor' }),
+  fakeId: () => ({ id: 'fake_id', name: 'Sahte Asayiş Geçiş Kartı', type: 'tool' }),
+  medkit: () => ({ id: 'medkit', name: 'Travma Çantası', type: 'med', uses: 2 }),
+  bandage: () => ({ id: 'bandage_1', name: 'Saha Sargı Bezi', type: 'med', uses: 1 }),
+  stim: () => ({ id: 'stim', name: 'Acil Ağrı Kesici', type: 'med', uses: 1 }),
+  smoke: () => ({ id: 'smoke', name: 'El Yapımı Duman Bombası', type: 'tool', uses: 1 })
+};
+
+/**
+ * Starts a bridge on a free port with its own temp campaign folder.
+ * @param {{ state?: object, dice?: number[] }} opts  dice: queued d20/d4 results (YD_TEST_DICE)
+ */
+export async function startBridge({ state = baseState(), dice = [] } = {}) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'yd-bridge-test-'));
+  fs.writeFileSync(path.join(dir, 'public_state.json'), JSON.stringify(state, null, 2));
+  fs.writeFileSync(path.join(dir, 'whispers.json'), '{}');
+  const port = await freePort();
+  const child = spawn(process.execPath, [BRIDGE], {
+    env: { ...process.env, PORT: String(port), YD_CAMPAIGN_DIR: dir, YD_TEST_DICE: dice.join(',') },
+    stdio: ['ignore', 'pipe', 'pipe']
+  });
+  let output = '';
+  child.stdout.on('data', (d) => { output += d; });
+  child.stderr.on('data', (d) => { output += d; });
+  const base = `http://127.0.0.1:${port}`;
+
+  const b = {
+    dir,
+    base,
+    get output() { return output; },
+    async get(p) {
+      const res = await fetch(base + p);
+      const text = await res.text();
+      let json = null;
+      try { json = JSON.parse(text); } catch { /* static file */ }
+      return { status: res.status, json, text };
+    },
+    async post(p, body) {
+      const res = await fetch(base + p, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body)
+      });
+      return { status: res.status, json: await res.json() };
+    },
+    async state() {
+      return (await b.get('/api/state')).json.state;
+    },
+    files(sub) {
+      const d = path.join(dir, sub);
+      return fs.existsSync(d) ? fs.readdirSync(d).filter((f) => f.endsWith('.json')).sort() : [];
+    },
+    // The packet the GM agent would read next
+    latestInbox() {
+      const files = b.files('inbox');
+      if (!files.length) return null;
+      return JSON.parse(fs.readFileSync(path.join(dir, 'inbox', files.at(-1)), 'utf8'));
+    },
+    /** Plays the GM: drops a reply into outbox/ and waits until the bridge has consumed it. */
+    async gmReply(reply) {
+      const name = `reply_${Date.now()}_${Math.random().toString(36).slice(2, 7)}.json`;
+      const outbox = path.join(dir, 'outbox');
+      await waitFor(() => fs.existsSync(outbox), { what: 'outbox dir' });
+      const tmp = path.join(outbox, `${name}.writing`);
+      fs.writeFileSync(tmp, typeof reply === 'string' ? reply : JSON.stringify(reply));
+      fs.renameSync(tmp, path.join(outbox, name));
+      await waitFor(() => !fs.existsSync(path.join(outbox, name)), { what: `bridge to consume ${name}` });
+      return b.state();
+    },
+    /** Host asks the bridge to roll pendingRoll `rollId` (sends the host's current roster like app.js does). */
+    async roll(rollId, playerId, players) {
+      const roster = players ?? (await b.state()).players;
+      return b.post('/api/turn', { eventType: 'roll_request', rollId, playerId, players: roster });
+    },
+    async stop() {
+      child.kill();
+      await new Promise((r) => (child.exitCode !== null ? r() : child.once('exit', r)));
+      fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+    }
+  };
+
+  child.once('exit', (code) => {
+    if (code && code !== 0 && !child.killed) output += `\n[bridge exited with ${code}]`;
+  });
+  await waitFor(async () => {
+    try {
+      return (await fetch(`${base}/api/health`)).ok;
+    } catch {
+      return false;
+    }
+  }, { what: `bridge on ${base}\n${output}` });
+  return b;
+}
+
+/** Starts a bridge with these players already in a running scene (phase "playing"). */
+export async function startTable(players, { dice = [], scene = {}, extra = {} } = {}) {
+  const roster = Object.fromEntries(players.map((p) => [p.id, p]));
+  return startBridge({
+    dice,
+    state: baseState({
+      phase: 'playing',
+      turnNumber: 1,
+      players: roster,
+      scene: { title: 'Çatışma', coverAvailable: 'full', ...scene },
+      ...extra
+    })
+  });
+}

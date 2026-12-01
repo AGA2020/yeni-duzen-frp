@@ -23,3 +23,9 @@
 ### 3. Uzun Kampanyada Sıfır Hafıza Şişmesi
 - Her oturumda veya yeni bir Antigravity sohbetinde sadece *"GM modunu başlat, `campaign/` klasöründen devam et"* demen yeterli.
 - Tüm hafıza sohbet penceresinde değil, diskteki `public_state.json`, `gm_secret/world_bible.md`, `gm_secret/npcs.json` ve `gm_secret/story_ledger.md` dosyalarında yaşar.
+
+## Testler
+```bash
+npm test
+```
+Köprüyü geçici bir kampanya klasöründe (`YD_CAMPAIGN_DIR`) ve sabit zarlarla (`YD_TEST_DICE`) çalıştırıp turları, zarları, siper/zırh/stres/mermi/eşya/sayaç kurallarını ve gizli dosyaların sızmadığını uçtan uca dener. Gerçek `campaign/` klasörüne dokunmaz. Kural değiştirdikten sonra çalıştır.
