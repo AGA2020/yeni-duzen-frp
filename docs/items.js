@@ -51,12 +51,12 @@ export function describeRule(item) {
   const parts = [];
   const u = rule.use;
   if (u?.heal) parts.push(`+${u.heal} HP`);
-  if (u?.stress) parts.push(`stres ${u.stress > 0 ? '+' : ''}${u.stress}`);
-  if (u?.removeStatus?.length) parts.push(`${u.removeStatus.join('/')} siler`);
-  if (u?.squadAdvantage?.length) parts.push(`ekibe bu tur avantaj: ${u.squadAdvantage.map((t) => ROLL_TAGS[t] || t).join(', ')}`);
-  if (u && rule.target === 'any') parts.push(rule.revive ? 'arkadaşa / can çekişene' : 'arkadaşa da');
-  if (rule.armor) parts.push(`zırh: her isabette −${rule.armor} hasar`);
-  if (rule.advantageTags?.length) parts.push(`avantaj: ${rule.advantageTags.map((t) => ROLL_TAGS[t] || t).join(', ')}`);
+  if (u?.stress) parts.push(`Stres ${u.stress > 0 ? '+' : ''}${u.stress}`);
+  if (u?.removeStatus?.length) parts.push(`${u.removeStatus.join('/')} giderir`);
+  if (u?.squadAdvantage?.length) parts.push(`Bu tur ekibe avantaj: ${u.squadAdvantage.map((t) => ROLL_TAGS[t] || t).join(', ')}`);
+  if (u && rule.target === 'any') parts.push(rule.revive ? 'Can çekişene ve arkadaşa uygulanır' : 'Kendine veya arkadaşa');
+  if (rule.armor) parts.push(`Zırh: her isabette −${rule.armor} hasar`);
+  if (rule.advantageTags?.length) parts.push(`Avantaj: ${rule.advantageTags.map((t) => ROLL_TAGS[t] || t).join(', ')}`);
   return parts.join(' · ');
 }
 

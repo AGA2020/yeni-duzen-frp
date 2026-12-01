@@ -3,6 +3,14 @@
 // Yeni sürüm çıkarırken: buraya kayıt ekle + index.html içindeki ?v= değerlerini güncelle.
 export const CHANGELOG = [
   {
+    version: '3.4',
+    date: '2026-12-01',
+    title: 'Doğal Türkçe Eşya Özetleri',
+    items: [
+      'Envanter eşya kartlarındaki mekanik özetler doğal Türkçeye düzeltildi ("Kanama giderir · Kendine veya arkadaşa" vb.) ve Kullan butonlarındaki ikonlar eşya türüne göre (🩹 / ⚡) güncellendi.'
+    ]
+  },
+  {
     version: '3.3',
     date: '2026-12-01',
     title: 'Odayı Kapat & Tam Türkçe İntro',

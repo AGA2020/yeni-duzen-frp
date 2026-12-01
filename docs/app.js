@@ -67,7 +67,7 @@ const ARCHETYPES = [
     inventory: [
       { id: 'pistol9', name: 'Eski 9mm Tabanca', type: 'weapon', ammo: 10, maxAmmo: 15, desc: 'Öz savunma için hafif tabanca.' },
       { id: 'medkit', name: 'Travma Çantası', type: 'med', uses: 2, desc: 'Can çekişen arkadaşı kurtarır, +4 HP ve kanama tedavisi.' },
-      { id: 'stim', name: 'Acil Ağrı Kesici', type: 'med', uses: 1, desc: 'Stresi -2 azaltır, şok etkisini siler.' }
+      { id: 'stim', name: 'Acil Ağrı Kesici', type: 'med', uses: 1, desc: 'Stresi 2 azaltır, şok etkisini giderir.' }
     ]
   },
   {
@@ -1756,7 +1756,8 @@ function renderSquadAndSheet() {
           ${targets.map((p) => `<button type="button" class="inv-use-btn target" data-use-item="${id}" data-use-target="${escapeHtml(p.id)}">${escapeHtml(nameOf(p.id))}${(p.hp ?? 1) <= 0 ? ' ⚠' : ''}</button>`).join('')}
           <button type="button" class="inv-use-btn ghost" data-use-close="1">Vazgeç</button></div>`;
       } else {
-        useRow = `<div class="inv-use"><button type="button" class="inv-use-btn" data-use-open="${id}">🎒 Kullan</button></div>`;
+        const useIcon = item.type === 'med' ? '🩹' : '⚡';
+        useRow = `<div class="inv-use"><button type="button" class="inv-use-btn" data-use-open="${id}">${useIcon} Kullan</button></div>`;
       }
     }
     return `

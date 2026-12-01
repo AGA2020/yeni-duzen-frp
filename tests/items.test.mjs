@@ -32,9 +32,9 @@ test('katalogdaki tüm etiketler tanımlı', () => {
 });
 
 test('describeRule: kartta görünen mekanik özet', () => {
-  assert.equal(describeRule({ id: 'medkit' }), '+4 HP · Kanama siler · arkadaşa / can çekişene');
-  assert.equal(describeRule({ id: 'vest' }), 'zırh: her isabette −1 hasar');
-  assert.equal(describeRule({ id: 'smoke' }), 'ekibe bu tur avantaj: Gizlilik, Kaçış');
+  assert.equal(describeRule({ id: 'medkit' }), '+4 HP · Kanama giderir · Can çekişene ve arkadaşa uygulanır');
+  assert.equal(describeRule({ id: 'vest' }), 'Zırh: her isabette −1 hasar');
+  assert.equal(describeRule({ id: 'smoke' }), 'Bu tur ekibe avantaj: Gizlilik, Kaçış');
   assert.equal(describeRule({ id: 'crowbar' }), '');
 });
 
