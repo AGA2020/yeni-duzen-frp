@@ -276,6 +276,12 @@ export class AudioEngine {
     this.playTone(1174.66, 0.2, 'sine', 0.13, 0.1);
   }
 
+  playMapPing() {
+    if (!this.enabled || !this.ensureCtx()) return;
+    this.playTone(1046.5, 0.09, 'sine', 0.13, 0);
+    this.playTone(1567.98, 0.22, 'sine', 0.11, 0.075);
+  }
+
   playTurnNotify() {
     this.playTone(392, 0.12, 'triangle', 0.12, 0);
     this.playTone(523.25, 0.18, 'triangle', 0.14, 0.09);

@@ -5,7 +5,7 @@ const APP_VERSION_QS = new URL(import.meta.url).searchParams.get('v') || '';
 const withV = (p) => (APP_VERSION_QS ? `${p}?v=${APP_VERSION_QS}` : p);
 const {
   ROLL_TAGS, PERKS, PERKS_BY_ID, WEAPON_PROFICIENCIES, ARCHETYPE_PROFICIENCIES,
-  hasPerk, weaponTierOf, isProficientWithWeapon, assignLoadoutSlots, maxStressOf, bleedOutTurnsOf,
+  hasPerk, weaponTierOf, isProficientWithWeapon, playerProficiencies, assignLoadoutSlots, maxStressOf, bleedOutTurnsOf,
   itemRule, isUsable, describeRule, rollAdvantage
 } = await import(withV('./items.js'));
 
@@ -316,6 +316,9 @@ const app = {
   playedSfxIds: new Set(),
   seenCodexUnlockIds: new Set(),
   unreadCodex: false,
+  activeMapPing: null,
+  unreadMapPing: false,
+  inspectedPlayerId: null,
   promoSelectedStat: null,
   promoSelectedPerk: null,
   diceSpinTimer: null,
@@ -1445,6 +1448,26 @@ function handleClientMessage(conn, msg) {
   } else if (msg.type === 'typing_state') {
     if (!p || p.alive === false || p.ready) return;
     hostSetTyping(playerId, Boolean(msg.typing));
+  } else if (msg.type === 'map_ping') {
+    if (!p) return;
+    const mode = msg.mode === 'world' ? 'world' : 'local';
+    const targetId = String(msg.targetId || '').slice(0, 64);
+    const label = String(msg.label || targetId).slice(0, 80);
+    if (!targetId) return;
+    const ping = {
+      id: `mp_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      mode,
+      targetId,
+      label,
+      byId: playerId,
+      byName: p.name || playerId
+    };
+    applyMapPing(ping);
+    for (const [peerId, otherConn] of app.clientConns.entries()) {
+      if (peerId !== conn.peer && otherConn.open) {
+        safeSend(otherConn, { type: 'map_ping', ping });
+      }
+    }
   } else if (msg.type === 'transfer_item') {
     hostTransferItem(playerId, String(msg.itemId || ''), String(msg.toPlayerId || '')).then((res) => {
       if (!res?.ok) {
@@ -1593,6 +1616,169 @@ function notifyMyTyping(active) {
       sendToHost({ type: 'typing_state', typing: false }, { silent: true });
     }
   }
+}
+
+// ================= EPHEMERAL MAP TACTICAL PING =================
+function applyMapPing(ping) {
+  if (!ping?.targetId) return;
+  if (app.activeMapPing?.timer) clearTimeout(app.activeMapPing.timer);
+  const timer = setTimeout(() => {
+    if (app.activeMapPing?.id === ping.id) {
+      app.activeMapPing = null;
+      if (app.state) renderMap();
+    }
+  }, 6500);
+  app.activeMapPing = { ...ping, timer };
+  audio.playMapPing();
+  const modalOpen = $('mapModal') && !$('mapModal').classList.contains('hidden');
+  if (app.activeTab !== 'map' && !modalOpen) {
+    app.unreadMapPing = true;
+    $('mapDot')?.classList.remove('hidden');
+  }
+  const byMe = ping.byId === app.myPlayerId;
+  showToast(byMe
+    ? `📍 Ekibe işaretlendi: ${ping.label}`
+    : `📍 ${ping.byName} haritada işaretledi: ${ping.label}`);
+  if (app.state) renderMap();
+}
+
+function sendMapPing(mode, targetId, label) {
+  if (!targetId) return;
+  const me = app.state?.players?.[app.myPlayerId];
+  const ping = {
+    id: `mp_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+    mode: mode === 'world' ? 'world' : 'local',
+    targetId: String(targetId),
+    label: String(label || targetId).slice(0, 80),
+    byId: app.myPlayerId,
+    byName: me?.name || 'Direnişçi'
+  };
+  applyMapPing(ping);
+  if (app.role === 'host') {
+    for (const conn of app.clientConns.values()) {
+      if (conn.open) safeSend(conn, { type: 'map_ping', ping });
+    }
+  } else if (app.role === 'client') {
+    sendToHost({ type: 'map_ping', mode: ping.mode, targetId: ping.targetId, label: ping.label }, { silent: true });
+  }
+}
+
+// ================= TEAMMATE LOADOUT INSPECTOR =================
+function openTeammateModal(playerId) {
+  if (!app.state?.players?.[playerId]) return;
+  app.inspectedPlayerId = playerId;
+  renderTeammateModal();
+  $('teammateModal')?.classList.remove('hidden');
+}
+
+function closeTeammateModal() {
+  app.inspectedPlayerId = null;
+  $('teammateModal')?.classList.add('hidden');
+}
+
+function renderTeammateModal() {
+  const modal = $('teammateModal');
+  if (!modal || modal.classList.contains('hidden') || !app.inspectedPlayerId) return;
+  const p = app.state?.players?.[app.inspectedPlayerId];
+  const body = $('teammateModalBody');
+  const titleEl = $('teammateModalTitle');
+  if (!p || !body) {
+    closeTeammateModal();
+    return;
+  }
+  const isMe = p.id === app.myPlayerId;
+  if (titleEl) titleEl.textContent = `🎒 ${p.name}${isMe ? ' (SEN)' : ''}`;
+
+  const pUrl = resolveMediaUrl(p.portrait || portraitForArchetype(p.archetypeId));
+  const maxS = maxStressOf(p);
+  const myPerks = (p.perks || []).map((id) => PERKS_BY_ID[id]).filter(Boolean);
+  const profKeys = playerProficiencies(p);
+  const profText = profKeys.length
+    ? `Basit + ${profKeys.map((k) => WEAPON_PROFICIENCIES[k] || k).join(', ')}`
+    : 'Yalnızca Basit Silahlar';
+
+  const renderSlotReadOnly = (item, slotTag, emptyHint) => {
+    if (!item) {
+      return `<div class="inv-slot-empty"><span class="inv-slot-tag">${slotTag}</span><span class="inv-slot-hint">${escapeHtml(emptyHint)}</span></div>`;
+    }
+    const wTier = weaponTierOf(item);
+    const tierBadge = wTier === 'expert'
+      ? (isProficientWithWeapon(p, item) ? '<span class="badge cyan">★ UZMAN ✓</span>' : '<span class="badge red">⚠ YETERSİZ</span>')
+      : wTier === 'simple' ? '<span class="badge">BASİT</span>' : '';
+    const qtyBadge = typeof item.ammo === 'number'
+      ? `<span class="badge ${item.ammo <= 4 ? 'red' : 'amber'}">${item.ammo}${item.maxAmmo ? '/' + item.maxAmmo : ''} MERMİ</span>`
+      : typeof item.uses === 'number'
+        ? `<span class="badge cyan">${item.uses} KULLANIM</span>`
+        : '';
+    const ruleText = describeRule(item);
+    return `
+      <div class="inv-item" style="cursor:default;">
+        ${slotTag ? `<div class="inv-slot-tag">${slotTag}</div>` : ''}
+        <div class="inv-head">
+          <span>${escapeHtml(item.name)}</span>
+          <div style="display:flex; gap:4px; align-items:center; flex-wrap:wrap;">${[tierBadge, qtyBadge].filter(Boolean).join(' ')}</div>
+        </div>
+        ${item.desc ? `<div class="inv-desc">${escapeHtml(item.desc)}</div>` : ''}
+        ${ruleText ? `<div class="inv-rule">⚙ ${escapeHtml(ruleText)}</div>` : ''}
+      </div>
+    `;
+  };
+
+  const slots = assignLoadoutSlots(p.inventory || []);
+  const freeLabels = [];
+  if (!slots.primary) freeLabels.push('Ana Silah');
+  if (!slots.sidearm) freeLabels.push('Yan Silah');
+  const eqFree = slots.equipment.filter((x) => !x).length;
+  if (eqFree > 0) freeLabels.push(`${eqFree} Ekipman`);
+
+  const extraSections = [];
+  if (slots.armor.length) {
+    extraSections.push('<div class="inv-subhead">🛡️ GİYİLEN ZIRH</div>', ...slots.armor.map((it) => renderSlotReadOnly(it, '', '')));
+  }
+  if (slots.intel.length) {
+    extraSections.push('<div class="inv-subhead">📄 BELGELER &amp; İSTİHBARAT</div>', ...slots.intel.map((it) => renderSlotReadOnly(it, '', '')));
+  }
+  if (slots.overflow.length) {
+    extraSections.push('<div class="inv-subhead warn">⚠ FAZLA YÜK</div>', ...slots.overflow.map((it) => renderSlotReadOnly(it, '', '')));
+  }
+
+  body.innerHTML = `
+    <div class="tm-hero">
+      <img class="tm-portrait" src="${escapeHtml(pUrl)}" alt="${escapeHtml(p.name)}" />
+      <div style="flex:1; min-width:0;">
+        <div style="font-size:1.02rem; font-weight:700; color:var(--text);">${escapeHtml(p.name)}</div>
+        <div class="mono tm-meta-line">${escapeHtml(p.archetype || '')} · ${escapeHtml(p.generation || '')}${p.age ? ` (${p.age})` : ''}</div>
+        <div style="display:flex; flex-wrap:wrap; gap:5px;">
+          <span class="badge ${p.hp <= 0 ? 'red' : 'green'}">HP ${p.hp}/${p.maxHp}</span>
+          <span class="badge ${(p.stress ?? 0) >= 8 ? 'red' : 'amber'}">STRES ${p.stress ?? 0}/${maxS}</span>
+          <span class="badge">🛡️ ${COVER_LABEL[p.cover] || 'Açıkta'}</span>
+          ${p.temperament ? `<span class="badge cyan">${escapeHtml(p.temperament)}</span>` : ''}
+        </div>
+      </div>
+    </div>
+    ${(p.bio || p.motive) ? `<div class="tm-bio">
+      ${p.bio ? `<div>${escapeHtml(p.bio)}</div>` : ''}
+      ${p.motive ? `<div style="margin-top:4px; color:var(--amber);"><strong>Amaç:</strong> ${escapeHtml(p.motive)}</div>` : ''}
+    </div>` : ''}
+    <div class="my-stats-row" style="margin-bottom:8px;">
+      ${STATS_META.map((s) => {
+        const val = p.stats?.[s.key] ?? 0;
+        return `<div class="my-stat-chip"><span class="k">${s.label}</span><span class="v">${val >= 0 ? '+' : ''}${val}</span></div>`;
+      }).join('')}
+    </div>
+    <div class="mono" style="font-size:0.68rem; color:var(--cyan); margin-bottom:8px;">🎖️ Silah Yeterliliği: ${escapeHtml(profText)}</div>
+    ${myPerks.length ? `<div class="my-perks-row">${myPerks.map((pk) => `<span class="perk-chip" title="${escapeHtml(pk.desc)}">${pk.icon} ${escapeHtml(pk.name)}</span>`).join('')}</div>` : ''}
+    <div class="mono" style="font-size:0.7rem; color:var(--amber); margin:8px 0 6px;">5 SLOTLU TAKTİK TEÇHİZAT</div>
+    ${renderSlotReadOnly(slots.primary, '1 · ANA SİLAH', 'Boş')}
+    ${renderSlotReadOnly(slots.sidearm, '2 · YAN SİLAH', 'Boş')}
+    ${slots.equipment.map((eq, i) => renderSlotReadOnly(eq, `${i + 3} · EKİPMAN`, 'Boş')).join('')}
+    ${extraSections.join('')}
+    ${!isMe && p.alive !== false ? `<div class="mono tm-slot-summary">
+      ${freeLabels.length
+        ? `🤝 Boş slotlar: <strong>${escapeHtml(freeLabels.join(', '))}</strong> — kendi envanterinden "🤝 Ver" ile paylaşabilirsin.`
+        : '⚠ Tüm 5 taktik slotu dolu (yalnızca mevcut sarf eşyalarının üstüne eklenebilir).'}
+    </div>` : ''}
+  `;
 }
 
 // ================= SQUAD ITEM TRANSFER =================
@@ -2277,6 +2463,8 @@ function handleHostMessage(msg) {
   } else if (msg.type === 'typing_sync' && Array.isArray(msg.typingIds)) {
     app.typingActiveIds = new Set(msg.typingIds.filter((id) => typeof id === 'string'));
     if (app.state) renderSquadAndSheet();
+  } else if (msg.type === 'map_ping' && msg.ping?.targetId) {
+    if (msg.ping.byId !== app.myPlayerId) applyMapPing(msg.ping);
   } else if (msg.type === 'host_notice' && msg.text) {
     showToast(String(msg.text));
   } else if (msg.type === 'join_rejected') {
@@ -2406,6 +2594,11 @@ function exitToEntryScreen(statusMessage = '') {
   app.playedSfxIds.clear();
   app.seenCodexUnlockIds.clear();
   app.unreadCodex = false;
+  if (app.activeMapPing?.timer) clearTimeout(app.activeMapPing.timer);
+  app.activeMapPing = null;
+  app.unreadMapPing = false;
+  app.inspectedPlayerId = null;
+  closeTeammateModal();
   for (const t of app.typingPeers.values()) clearTimeout(t);
   app.typingPeers.clear();
   app.typingActiveIds.clear();
@@ -2603,6 +2796,7 @@ function renderAll() {
   renderWhispers();
   renderMap();
   renderCodex();
+  renderTeammateModal();
 }
 
 function renderLobby() {
@@ -2784,6 +2978,7 @@ function renderSquadAndSheet() {
     const afkBtn = (app.role === 'host' && p.alive !== false)
       ? `<button type="button" class="btn-afk-mini" data-toggle-afk="${escapeHtml(p.id)}" title="${p.afk ? 'Oyuncuyu tekrar aktif yap' : 'Masadan kalkan oyuncuyu AFK işaretle (hazır kilidini bekletmez)'}">${p.afk ? '▶ Dön' : '⏸ AFK'}</button>`
       : '';
+    const inspectBtn = `<button type="button" class="btn-inspect-mini" data-inspect-player="${escapeHtml(p.id)}" title="Karakter detayını ve 5 slotluk teçhizatını incele">🎒</button>`;
     return `
       <div class="squad-member ${p.id === app.myPlayerId ? 'is-me' : ''} ${p.hp <= 0 ? 'is-dying' : ''} ${p.afk ? 'is-afk' : ''}">
         <div style="display:flex; gap:9px; align-items:flex-start;">
@@ -2797,6 +2992,7 @@ function renderSquadAndSheet() {
                 ${p.pendingPromotion ? '<span class="badge amber" title="Bölüm sonu terfisi hazır!">🎖️</span>' : ''}
                 ${(app.state.phase === 'playing' && !p.ready && !p.afk && p.alive !== false && app.typingActiveIds.has(p.id)) ? '<span class="badge typing-badge">✍️ Yazıyor...</span>' : ''}
                 ${p.afk ? '<span class="badge amber">⏸ AFK</span>' : (p.ready ? '<span class="badge green">HAZIR ✓</span>' : '')}
+                ${inspectBtn}
                 ${afkBtn}
               </div>
             </div>
@@ -3767,22 +3963,29 @@ function buildLocalMapSvgContent(m, selectedId, large = false) {
 
   const fontSize = large ? 2.45 : 2.9;
   const rMain = large ? 2.1 : 2.5;
+  const activePing = app.activeMapPing?.mode === 'local' ? app.activeMapPing : null;
   const nodesSvg = nodes.map((n) => {
     const col = colorFor(n);
     const p = localNodePos(n);
     const isSel = n.id === selectedId;
     const isCur = n.status === 'current';
+    const isPinged = activePing?.targetId === n.id;
     const label = String(n.label || n.id);
     const pillW = Math.min(44, Math.max(14, label.length * (fontSize * 0.62) + 3.2));
     const pillH = fontSize + 2.0;
     const lx = Math.max(pillW / 2 + 1.5, Math.min(100 - pillW / 2 - 1.5, p.x));
     const ly = p.y > 54 ? p.y - rMain - pillH - 1.2 : p.y + rMain + 1.4;
+    const pingTag = isPinged ? `📍 ${String(activePing.byName || '').split(/\s+/)[0].slice(0, 12)}` : '';
+    const pingW = Math.min(34, Math.max(14, pingTag.length * (fontSize * 0.58) + 3.5));
+    const pingY = Math.max(2, p.y - rMain - (fontSize + 3.2));
     return `
-      <g class="map-node" data-node="${escapeHtml(n.id)}" style="cursor:pointer;">
+      <g class="map-node" data-node="${escapeHtml(n.id)}" data-node-label="${escapeHtml(label)}" style="cursor:pointer;">
         ${isCur ? `<circle class="map-pulse-ring" cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="${(rMain + 2.4).toFixed(1)}" fill="none" stroke="${col}" stroke-width="0.65" />` : ''}
+        ${isPinged ? `<circle class="map-ping-ring" cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="${(rMain + 3.4).toFixed(1)}" fill="rgba(56,189,248,0.18)" stroke="#38bdf8" stroke-width="0.95" />` : ''}
         ${n.type === 'danger' ? `<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="${(rMain + 3.8).toFixed(1)}" fill="rgba(239,68,68,0.14)" stroke="rgba(239,68,68,0.4)" stroke-width="0.35" stroke-dasharray="1.4 1.2" />` : ''}
         ${isSel ? `<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="${(rMain + 1.4).toFixed(1)}" fill="none" stroke="#ffffff" stroke-width="0.55" />` : ''}
         <circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="${rMain}" fill="${col}" stroke="#04080e" stroke-width="0.7" />
+        ${isPinged ? `<rect x="${(lx - pingW / 2).toFixed(1)}" y="${pingY.toFixed(1)}" width="${pingW.toFixed(1)}" height="${(fontSize + 1.6).toFixed(1)}" rx="1.1" fill="rgba(14,116,144,0.95)" stroke="#7dd3fc" stroke-width="0.35" /><text x="${lx.toFixed(1)}" y="${(pingY + fontSize + 0.55).toFixed(1)}" text-anchor="middle" fill="#f0f9ff" font-size="${(fontSize * 0.88).toFixed(2)}" font-weight="700" font-family="JetBrains Mono, monospace">${escapeHtml(pingTag)}</text>` : ''}
         <rect x="${(lx - pillW / 2).toFixed(1)}" y="${ly.toFixed(1)}" width="${pillW.toFixed(1)}" height="${pillH.toFixed(1)}" rx="1.2" fill="rgba(5,10,18,0.88)" stroke="${isSel ? 'rgba(255,255,255,0.65)' : 'rgba(56,189,248,0.32)'}" stroke-width="0.32" />
         <text x="${lx.toFixed(1)}" y="${(ly + pillH - 1.15).toFixed(1)}" text-anchor="middle" fill="${isCur ? '#fde68a' : '#e2ecf5'}" font-size="${fontSize}" font-weight="${isCur || isSel ? '700' : '500'}" font-family="JetBrains Mono, monospace">${escapeHtml(label)}</text>
       </g>
@@ -3816,6 +4019,7 @@ function formatLocalNodeDetailHtml(node) {
       </div>
     </div>
     <div style="font-size:0.79rem; line-height:1.48; color:var(--text-dim);">${escapeHtml(node.desc || 'Henüz saha raporu yok.')}</div>
+    <button type="button" class="btn-sm map-ping-btn" data-ping-mode="local" data-ping-target="${escapeHtml(node.id)}" data-ping-label="${escapeHtml(node.label)}" title="Bu noktayı tüm ekibin haritasında yanıp sönen radar piniyle işaretle (haritada sağ tıkla da yapabilirsin)">📍 Ekibe İşaretle (Ping)</button>
   `;
 }
 
@@ -3854,18 +4058,25 @@ function buildWorldMapSvgContent(wm, selectedId, large = false) {
   };
 
   const fs = large ? 2.2 : 2.6;
+  const activePing = app.activeMapPing?.mode === 'world' ? app.activeMapPing : null;
   const nodesSvg = sectors.map((s) => {
     const col = colorFor(s);
     const isSel = s.id === selectedId;
     const isCur = s.status === 'current';
+    const isPinged = activePing?.targetId === s.id;
     const shortTxt = String(s.short || s.id);
     const pw = Math.max(9.5, shortTxt.length * (fs * 0.65) + 2.6);
     const ph = fs + 1.5;
+    const pingTag = isPinged ? `📍 ${String(activePing.byName || '').split(/\s+/)[0].slice(0, 10)}` : '';
+    const pingW = Math.min(30, Math.max(12, pingTag.length * (fs * 0.58) + 3.2));
+    const pingY = Math.max(1.5, s.y - 3.6 - (fs + 1.4));
     return `
-      <g data-world-sector="${escapeHtml(s.id)}" style="cursor:pointer;">
+      <g data-world-sector="${escapeHtml(s.id)}" data-sector-label="${escapeHtml(s.name || shortTxt)}" style="cursor:pointer;">
         ${isCur ? `<circle class="map-pulse-ring" cx="${s.x}" cy="${s.y}" r="3.8" fill="none" stroke="${col}" stroke-width="0.6" />` : ''}
+        ${isPinged ? `<circle class="map-ping-ring" cx="${s.x}" cy="${s.y}" r="4.6" fill="rgba(56,189,248,0.2)" stroke="#38bdf8" stroke-width="0.85" />` : ''}
         ${isSel ? `<circle cx="${s.x}" cy="${s.y}" r="2.7" fill="none" stroke="#ffffff" stroke-width="0.55" />` : ''}
         <circle cx="${s.x}" cy="${s.y}" r="1.75" fill="${col}" stroke="#04080e" stroke-width="0.5" />
+        ${isPinged ? `<rect x="${(s.x - pingW / 2).toFixed(1)}" y="${pingY.toFixed(1)}" width="${pingW.toFixed(1)}" height="${(fs + 1.4).toFixed(1)}" rx="0.9" fill="rgba(14,116,144,0.95)" stroke="#7dd3fc" stroke-width="0.3" /><text x="${s.x}" y="${(pingY + fs + 0.45).toFixed(1)}" text-anchor="middle" fill="#f0f9ff" font-size="${(fs * 0.85).toFixed(2)}" font-weight="700" font-family="JetBrains Mono, monospace">${escapeHtml(pingTag)}</text>` : ''}
         <rect x="${(s.x - pw / 2).toFixed(1)}" y="${(s.y + 2.3).toFixed(1)}" width="${pw.toFixed(1)}" height="${ph.toFixed(1)}" rx="0.9" fill="rgba(4,9,16,0.85)" stroke="${isSel ? 'rgba(255,255,255,0.65)' : 'rgba(56,189,248,0.25)'}" stroke-width="0.25" />
         <text x="${s.x}" y="${(s.y + 2.3 + ph - 0.9).toFixed(1)}" text-anchor="middle" fill="${s.status === 'locked' ? '#94a3b8' : '#f1f5f9'}" font-size="${fs}" font-weight="${isCur || isSel ? '700' : '500'}" font-family="JetBrains Mono, monospace">${escapeHtml(shortTxt)}</text>
       </g>
@@ -3901,10 +4112,12 @@ function formatWorldSectorDetailHtml(sel) {
       <div class="mini-bar"><div class="mini-bar-fill ${ctrlCls}" style="width:${ctrl}%"></div></div>
     </div>
     <div style="font-size:0.78rem; line-height:1.45; margin-top:6px; color:var(--text-dim);">${escapeHtml(sel.desc || '')}</div>
+    <button type="button" class="btn-sm map-ping-btn" data-ping-mode="world" data-ping-target="${escapeHtml(sel.id)}" data-ping-label="${escapeHtml(sel.name)}" title="Bu sektörü ekibin haritasında işaretle">📍 Ekibe İşaretle (Ping)</button>
   `;
 }
 
 function renderMap() {
+  $('mapDot')?.classList.toggle('hidden', !app.unreadMapPing || app.activeTab === 'map');
   const m = app.state.map;
   if (!m) return;
   $('mapTitle').textContent = m.title || 'Sektör Haritası';
@@ -3978,6 +4191,8 @@ function renderMapModal() {
 }
 
 function openMapModal() {
+  app.unreadMapPing = false;
+  $('mapDot')?.classList.add('hidden');
   $('mapModal')?.classList.remove('hidden');
   renderMapModal();
 }
@@ -4727,6 +4942,22 @@ function bindEvents() {
     if (e.target === $('npcModal')) closeNpcModal();
   });
 
+  // Teammate Loadout Inspector Modal
+  $('btnCloseTeammate')?.addEventListener('click', closeTeammateModal);
+  $('teammateModal')?.addEventListener('click', (e) => {
+    if (e.target === $('teammateModal')) closeTeammateModal();
+  });
+
+  // Map Tactical Ping button delegation
+  document.addEventListener('click', (e) => {
+    const pingBtn = e.target.closest('[data-ping-mode]');
+    if (pingBtn) {
+      e.stopPropagation();
+      sendMapPing(pingBtn.dataset.pingMode, pingBtn.dataset.pingTarget, pingBtn.dataset.pingLabel);
+      return;
+    }
+  });
+
   // Promotion Modal
   $('promoAlertWrap')?.addEventListener('click', (e) => {
     if (e.target.closest('#btnOpenPromotion')) openPromotionModal();
@@ -4780,7 +5011,7 @@ function bindEvents() {
     const tag = document.activeElement?.tagName;
     if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
     if ($('gameScreen')?.classList.contains('hidden')) return;
-    const anyModalOpen = ['logModal', 'npcModal', 'promotionModal', 'mapModal', 'profileModal', 'recapModal', 'savesModal', 'patchNotes', 'lightbox', 'introOverlay']
+    const anyModalOpen = ['logModal', 'npcModal', 'promotionModal', 'teammateModal', 'mapModal', 'profileModal', 'recapModal', 'savesModal', 'patchNotes', 'lightbox', 'introOverlay']
       .some((id) => $(id) && !$(id).classList.contains('hidden'));
     if (anyModalOpen) return;
     if (e.key === 'ArrowRight' || e.key === ' ') {
@@ -4839,6 +5070,9 @@ function bindEvents() {
       if (app.activeTab === 'whispers') {
         app.unreadWhispers = 0;
         renderWhispers();
+      } else if (app.activeTab === 'map') {
+        app.unreadMapPing = false;
+        renderMap();
       } else if (app.activeTab === 'codex') {
         app.unreadCodex = false;
         renderCodex();
@@ -4872,6 +5106,22 @@ function bindEvents() {
     handleLocalNodePick(e);
     handleWorldSectorPick(e);
   });
+  const handleMapRightClickPing = (e) => {
+    const localEl = e.target.closest('[data-node]');
+    if (localEl) {
+      e.preventDefault();
+      sendMapPing('local', localEl.dataset.node, localEl.dataset.nodeLabel || localEl.dataset.node);
+      return;
+    }
+    const worldEl = e.target.closest('[data-world-sector]');
+    if (worldEl) {
+      e.preventDefault();
+      sendMapPing('world', worldEl.dataset.worldSector, worldEl.dataset.sectorLabel || worldEl.dataset.worldSector);
+    }
+  };
+  $('mapSvg').addEventListener('contextmenu', handleMapRightClickPing);
+  $('worldMapSvg').addEventListener('contextmenu', handleMapRightClickPing);
+  $('mapModalSvg')?.addEventListener('contextmenu', handleMapRightClickPing);
   $('mapModalNodeList')?.addEventListener('click', (e) => {
     handleLocalNodePick(e);
     handleWorldSectorPick(e);
@@ -4962,8 +5212,13 @@ function bindEvents() {
   $('feedList')?.addEventListener('click', handleAudioPlayBtn);
   $('vnDialogueBox')?.addEventListener('click', handleAudioPlayBtn);
 
-  // Host AFK toggle on squad cards
+  // Host AFK toggle & Teammate Loadout Inspector on squad cards
   $('hudSquadList')?.addEventListener('click', (e) => {
+    const inspectBtn = e.target.closest('[data-inspect-player]');
+    if (inspectBtn) {
+      openTeammateModal(inspectBtn.dataset.inspectPlayer);
+      return;
+    }
     const btn = e.target.closest('[data-toggle-afk]');
     if (!btn) return;
     togglePlayerAfk(btn.dataset.toggleAfk);
@@ -5014,6 +5269,7 @@ function bindEvents() {
       if ($('logModal') && !$('logModal').classList.contains('hidden')) closeLogModal();
       if ($('npcModal') && !$('npcModal').classList.contains('hidden')) closeNpcModal();
       if ($('promotionModal') && !$('promotionModal').classList.contains('hidden')) closePromotionModal();
+      if ($('teammateModal') && !$('teammateModal').classList.contains('hidden')) closeTeammateModal();
       if ($('mapModal') && !$('mapModal').classList.contains('hidden')) closeMapModal();
     }
   });

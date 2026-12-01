@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=3.24" />
+  <link rel="stylesheet" href="style.css?v=3.25" />
   <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 </head>
 <body>
@@ -46,7 +46,7 @@
       <div style="display:flex; justify-content:space-between; align-items:center; margin-top:14px; gap:8px;">
         <button id="btnSoloPreview" class="btn-ghost btn-sm">🧪 Tek Başına Önizleme / Karakter Testi</button>
         <button id="btnVersion" type="button" class="version-btn" title="Yama notlarını aç" aria-haspopup="dialog">
-          <span id="versionLabel">v3.24</span> · Yama Notları<span id="versionNewDot" class="version-new hidden">YENİ</span>
+          <span id="versionLabel">v3.25</span> · Yama Notları<span id="versionNewDot" class="version-new hidden">YENİ</span>
         </button>
       </div>
 
@@ -377,7 +377,10 @@
               📡 FISILTI
               <span id="whisperDot" class="tab-dot hidden"></span>
             </button>
-            <button class="tab-btn" data-tab="map">🗺️ HARİTA</button>
+            <button class="tab-btn" data-tab="map">
+              🗺️ HARİTA
+              <span id="mapDot" class="tab-dot hidden"></span>
+            </button>
             <button class="tab-btn" data-tab="codex">
               📁 DOSYA
               <span id="codexDot" class="tab-dot hidden"></span>
@@ -608,6 +611,16 @@
     </div>
   </div>
 
+  <div id="teammateModal" class="patch-notes hidden" role="dialog" aria-modal="true" aria-labelledby="teammateModalTitle">
+    <div class="patch-notes-card" style="max-width:560px;">
+      <div class="patch-notes-head">
+        <h2 id="teammateModalTitle">🎒 TAKIM ARKADAŞI TEÇHİZATI</h2>
+        <button id="btnCloseTeammate" type="button" class="btn-ghost btn-sm" aria-label="Kapat">✕</button>
+      </div>
+      <div id="teammateModalBody" class="patch-notes-body"></div>
+    </div>
+  </div>
+
   <div id="patchNotes" class="patch-notes hidden" role="dialog" aria-modal="true" aria-labelledby="patchNotesTitle">
     <div class="patch-notes-card">
       <div class="patch-notes-head">
@@ -630,6 +643,6 @@
   </div>
   <div id="toast" class="toast hidden"></div>
 
-  <script type="module" src="app.js?v=3.24"></script>
+  <script type="module" src="app.js?v=3.25"></script>
 </body>
 </html>

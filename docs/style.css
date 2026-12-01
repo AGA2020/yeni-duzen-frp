@@ -2786,3 +2786,76 @@ input:focus, textarea:focus, select:focus {
   font-weight: 700;
   color: var(--amber);
 }
+
+/* ===== v3.25: Map Tactical Ping & Teammate Loadout Inspector ===== */
+.map-ping-ring {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: mapPingRadar 1.15s ease-out infinite;
+}
+@keyframes mapPingRadar {
+  0% { opacity: 1; transform: scale(0.65); }
+  80% { opacity: 0.2; transform: scale(1.9); }
+  100% { opacity: 0; transform: scale(2.1); }
+}
+.map-ping-btn {
+  margin-top: 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.btn-inspect-mini {
+  padding: 1px 6px;
+  border-radius: 5px;
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  background: rgba(56, 189, 248, 0.1);
+  color: #bae6fd;
+  font-family: var(--font-mono);
+  font-size: 0.64rem;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s;
+}
+.btn-inspect-mini:hover {
+  background: rgba(56, 189, 248, 0.24);
+  border-color: var(--cyan);
+}
+
+.tm-hero {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  margin-bottom: 10px;
+}
+.tm-portrait {
+  width: 68px;
+  height: 68px;
+  border-radius: 10px;
+  object-fit: cover;
+  border: 1px solid var(--border-bright);
+  flex-shrink: 0;
+}
+.tm-meta-line {
+  font-size: 0.72rem;
+  color: var(--cyan);
+  margin: 3px 0 6px;
+}
+.tm-bio {
+  font-size: 0.78rem;
+  color: var(--text-dim);
+  line-height: 1.45;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--bg-2);
+  border: 1px solid var(--border);
+  margin-bottom: 10px;
+}
+.tm-slot-summary {
+  margin-top: 10px;
+  padding: 7px 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(245, 158, 11, 0.35);
+  background: rgba(245, 158, 11, 0.08);
+  font-size: 0.72rem;
+  color: #fde68a;
+}

@@ -3,6 +3,15 @@
 // Yeni sürüm çıkarırken: buraya kayıt ekle + index.html içindeki ?v= değerlerini güncelle.
 export const CHANGELOG = [
   {
+    version: '3.25',
+    date: '2026-12-02',
+    title: 'Canlı Harita Taktik Ping & Takım Arkadaşı 5 Slotluk Teçhizat İnceleme',
+    items: [
+      '📍 Haritada Canlı Taktik Ping: hem bölge hem dünya haritasında seçilen noktadaki "📍 Ekibe İşaretle (Ping)" düğmesine tıklayarak veya harita noktasına sağ tıklayarak tüm ekibin ekranında 6,5 saniye yanıp sönen radar halkası, isim etiketi ve hafif sonar sesi yollayabilirsin.',
+      '🎒 Takım Arkadaşı Teçhizat İnceleme: sol Tim Durumu kartlarındaki 🎒 düğmesine tıklayarak takım arkadaşlarının portre, stat, perk, silah yeterliliği, biyografi/amaç ve 5 slotluk taktik envanterini (kaç mermisi ve hangi boş slotları olduğunu) anlık inceleyebilirsin.'
+    ]
+  },
+  {
     version: '3.24',
     date: '2026-12-02',
     title: 'Dayanıklılık Hayatta Kalma Ödülü & Mizaç Çelişkisi Stres Kuralı',
