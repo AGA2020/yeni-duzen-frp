@@ -3,6 +3,17 @@
 // Yeni sürüm çıkarırken: buraya kayıt ekle + index.html içindeki ?v= değerlerini güncelle.
 export const CHANGELOG = [
   {
+    version: '3.11',
+    date: '2026-12-01',
+    title: 'Oturum Kayıtları, "Önceki Bölümde..." Özeti, Ses Mikseri ve AFK',
+    items: [
+      'Host için 💾 Oturum Kayıtları & Kampanya Sıfırlama paneli eklendi: tek tıkla adlandırılmış yedek alabilir, eski kayda dönebilir veya mevcut durumu otomatik yedekleyerek tertemiz Tur #0 lobisine sıfırlayabilirsin (gizli GM dosyaları yerel köprüde güvenle yedeklenir, tarayıcıya sızmaz).',
+      'Üst bara 📜 "Önceki Bölümde..." (Oturum Özeti) penceresi eklendi; çok oturumlu kampanyalarda son gelişmeleri ve varsa GM\'in sesli özetini tek tıkla açar.',
+      '🎛️ Ayrı Ses Mikseri eklendi: Ortam yağmuru/SFX seviyesi ile Gemini Anlatıcı/NPC sesi bağımsız ayarlanır ve tarayıcıda hatırlanır.',
+      'Host artık masadan kısa süreli kalkan oyuncuyu ⏸ AFK işaretleyebilir; AFK oyuncular "Herkes Hazır" kilidini bekletmez.'
+    ]
+  },
+  {
     version: '3.10',
     date: '2026-12-01',
     title: 'Hareketli Direniş HQ Videosu & Temiz Gemini 3.8 TTS',

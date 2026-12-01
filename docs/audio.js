@@ -5,7 +5,9 @@ export class AudioEngine {
     this.masterGain = null;
     this.ambientGain = null;
     this.enabled = false;
-    this.volume = 0.35;
+    this.ambientVolume = this._readSavedVol('yd_vol_ambient', 0.35);
+    this.narrationVolume = this._readSavedVol('yd_vol_narration', 0.9);
+    this.volume = this.ambientVolume;
     this.currentMood = 'rain_dystopia';
     this.activeNodes = [];
     this.ttsEnabled = true;
@@ -36,18 +38,39 @@ export class AudioEngine {
     return true;
   }
 
-  setVolume(v) {
-    this.volume = Math.max(0, Math.min(1, Number(v)));
-    if (this.masterGain && this.ctx) {
-      this.masterGain.gain.setTargetAtTime(this.volume, this.ctx.currentTime, 0.08);
+  _readSavedVol(key, fallback) {
+    try {
+      const raw = localStorage.getItem(key);
+      if (raw === null) return fallback;
+      const n = Number(raw);
+      return Number.isFinite(n) ? Math.max(0, Math.min(1, n)) : fallback;
+    } catch {
+      return fallback;
     }
-    const narVol = this.volume === 0 ? 0 : Math.min(1, Math.max(0.55, this.volume * 1.45));
+  }
+
+  setAmbientVolume(v) {
+    this.ambientVolume = Math.max(0, Math.min(1, Number(v)));
+    this.volume = this.ambientVolume;
+    try { localStorage.setItem('yd_vol_ambient', String(this.ambientVolume)); } catch { /* ignore */ }
+    if (this.masterGain && this.ctx) {
+      this.masterGain.gain.setTargetAtTime(this.ambientVolume, this.ctx.currentTime, 0.08);
+    }
+  }
+
+  setNarrationVolume(v) {
+    this.narrationVolume = Math.max(0, Math.min(1, Number(v)));
+    try { localStorage.setItem('yd_vol_narration', String(this.narrationVolume)); } catch { /* ignore */ }
     if (this.narrationEl) {
-      this.narrationEl.volume = narVol;
+      this.narrationEl.volume = this.narrationVolume;
     }
     if (this.narrationGain && this.ctx) {
-      this.narrationGain.gain.setTargetAtTime(narVol, this.ctx.currentTime, 0.05);
+      this.narrationGain.gain.setTargetAtTime(this.narrationVolume, this.ctx.currentTime, 0.05);
     }
+  }
+
+  setVolume(v) {
+    this.setAmbientVolume(v);
   }
 
   duckAmbient(ducked) {
@@ -282,7 +305,7 @@ export class AudioEngine {
   _playDirectNarration(entryId, srcUrl, token) {
     try {
       const el = new Audio(srcUrl);
-      el.volume = this.volume === 0 ? 0 : Math.min(1, Math.max(0.55, this.volume * 1.45));
+      el.volume = this.narrationVolume;
       this.narrationEl = el;
       this.duckAmbient(true);
       const finish = () => {
@@ -318,8 +341,7 @@ export class AudioEngine {
 
       const ctx = this.ctx;
       const outGain = ctx.createGain();
-      const narVol = this.volume === 0 ? 0 : Math.min(1, Math.max(0.55, this.volume * 1.45));
-      outGain.gain.value = narVol;
+      outGain.gain.value = this.narrationVolume;
       outGain.connect(ctx.destination);
       this.narrationGain = outGain;
       this.duckAmbient(true);

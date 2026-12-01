@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=3.10" />
+  <link rel="stylesheet" href="style.css?v=3.11" />
   <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 </head>
 <body>
@@ -46,7 +46,7 @@
       <div style="display:flex; justify-content:space-between; align-items:center; margin-top:14px; gap:8px;">
         <button id="btnSoloPreview" class="btn-ghost btn-sm">🧪 Tek Başına Önizleme / Karakter Testi</button>
         <button id="btnVersion" type="button" class="version-btn" title="Yama notlarını aç" aria-haspopup="dialog">
-          <span id="versionLabel">v3.10</span> · Yama Notları<span id="versionNewDot" class="version-new hidden">YENİ</span>
+          <span id="versionLabel">v3.11</span> · Yama Notları<span id="versionNewDot" class="version-new hidden">YENİ</span>
         </button>
       </div>
 
@@ -67,6 +67,7 @@
         <button id="btnCopyInviteLink" class="btn-sm">🔗 Davet Linki</button>
         <button id="btnEnterGameView" class="btn-primary btn-sm hidden">▶ Oyun Ekranına Geç</button>
         <button id="btnFullscreenLobby" class="btn-sm" title="Tam ekran aç / kapat">⛶</button>
+        <button id="btnSavesLobby" class="btn-sm hidden" title="Oturum Yedekleri & Kampanya Sıfırlama">💾 Kayıtlar</button>
         <button id="btnLeaveRoomLobby" class="btn-danger btn-sm" title="Odayı kapat veya odadan ayrıl">🚪 Odayı Kapat</button>
       </div>
     </header>
@@ -188,10 +189,24 @@
       <div class="topbar-right">
         <span id="hudTurnBadge" class="badge cyan">TUR #0</span>
         <button id="btnHudRoomCopy" class="btn-sm mono" title="Oda kodunu kopyala">DZN-0000</button>
+        <button id="btnRecap" class="btn-sm" title="Önceki Bölümde... (Oturum Özeti)">📜</button>
+        <button id="btnSavesHud" class="btn-sm hidden" title="Oturum Yedekleri & Kampanya Sıfırlama">💾</button>
         <button id="btnPlayIntro" class="btn-sm" title="30 sn Bölüm 1 Sinematik İntrosunu İzle">🎬</button>
         <button id="btnExportLog" class="btn-sm" title="Kampanya günlüğünü Markdown (.md) olarak indir">📥</button>
         <button id="btnAudioToggle" class="btn-sm" title="Ortam ambiyansı ve efektler">🔇</button>
-        <input id="audioVolSlider" type="range" min="0" max="1" step="0.05" value="0.35" style="width:54px; padding:0;" title="Ses seviyesi" />
+        <div class="mixer-wrap">
+          <button id="btnMixerToggle" class="btn-sm" title="Ortam & Anlatıcı Ses Mikseri">🎛️</button>
+          <div id="audioMixerPop" class="mixer-pop hidden">
+            <div class="mixer-row">
+              <div class="mixer-label"><span>🌧️ Ortam / SFX</span><span id="ambientVolPct" class="mono">35%</span></div>
+              <input id="audioVolSlider" type="range" min="0" max="1" step="0.05" value="0.35" />
+            </div>
+            <div class="mixer-row">
+              <div class="mixer-label"><span>🎙️ Anlatıcı / NPC</span><span id="narrationVolPct" class="mono">90%</span></div>
+              <input id="narrationVolSlider" type="range" min="0" max="1" step="0.05" value="0.9" />
+            </div>
+          </div>
+        </div>
         <button id="btnTtsToggle" class="btn-sm" title="Gemini AI Anlatıcı sesini aç/kapat">🎙️ Anlatıcı: ON</button>
         <button id="btnStopNarration" class="btn-danger btn-sm hidden" title="Çalan anlatıcı sesini sustur">⏹</button>
         <button id="btnFullscreenHud" class="btn-sm" title="Tam ekran aç / kapat">⛶</button>
@@ -370,6 +385,42 @@
   </div>
 
   <!-- Lightbox Modal -->
+  <div id="recapModal" class="patch-notes hidden" role="dialog" aria-modal="true" aria-labelledby="recapModalTitle">
+    <div class="patch-notes-card">
+      <div class="patch-notes-head">
+        <h2 id="recapModalTitle">📺 ÖNCEKİ BÖLÜMDE...</h2>
+        <button id="btnCloseRecap" type="button" class="btn-ghost btn-sm" aria-label="Kapat">✕</button>
+      </div>
+      <div id="recapModalBody" class="patch-notes-body"></div>
+    </div>
+  </div>
+
+  <div id="savesModal" class="patch-notes hidden" role="dialog" aria-modal="true" aria-labelledby="savesModalTitle">
+    <div class="patch-notes-card">
+      <div class="patch-notes-head">
+        <h2 id="savesModalTitle">💾 OTURUM KAYITLARI &amp; KAMPANYA</h2>
+        <button id="btnCloseSaves" type="button" class="btn-ghost btn-sm" aria-label="Kapat">✕</button>
+      </div>
+      <div class="patch-notes-body">
+        <div class="saves-create-row">
+          <input id="saveLabelInput" type="text" maxlength="80" placeholder="Kayıt adı (ör: Oturum 1 Sonu — HQ'ya Varış)" />
+          <button id="btnCreateSave" type="button" class="btn-primary btn-sm">💾 Yedek Al</button>
+        </div>
+        <div class="mono" style="font-size:0.7rem; color:var(--text-muted); margin-bottom:10px;">
+          Yedekler yalnızca yerel köprüde (<code>campaign/saves/</code>) saklanır; gizli GM dosyaları tarayıcıya asla açılmaz. Yükleme/sıfırlama öncesi otomatik güvenlik yedeği alınır.
+        </div>
+        <div id="savesList" class="saves-list"></div>
+        <div class="saves-danger-zone">
+          <div>
+            <strong style="font-size:0.82rem; color:#fca5a5;">Yeni Kampanya Başlat</strong>
+            <div class="mono" style="font-size:0.7rem; color:var(--text-muted);">Mevcut durumu otomatik yedekleyip oyunu tertemiz Tur #0 lobisine sıfırlar.</div>
+          </div>
+          <button id="btnResetCampaign" type="button" class="btn-danger btn-sm">🔄 Tur #0'a Sıfırla</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <div id="patchNotes" class="patch-notes hidden" role="dialog" aria-modal="true" aria-labelledby="patchNotesTitle">
     <div class="patch-notes-card">
       <div class="patch-notes-head">
@@ -392,6 +443,6 @@
   </div>
   <div id="toast" class="toast hidden"></div>
 
-  <script type="module" src="app.js?v=3.10"></script>
+  <script type="module" src="app.js?v=3.11"></script>
 </body>
 </html>

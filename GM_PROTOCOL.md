@@ -195,6 +195,11 @@ Baskıyı ve uzun hedefleri görünür kılmak için sahnenin altında dilimli s
   "codexAdd": {
     "npcs": [],
     "intel": []
+  },
+  "recapPatch": {
+    "title": "Bölüm 1 Özeti — 3. Bulvar'dan Kaçış",
+    "summary": "Oturum sonunda ekibin bir sonraki hafta kaldığı yeri hatırlaması için kısa özet...",
+    "speak": false
   }
 }
 ```

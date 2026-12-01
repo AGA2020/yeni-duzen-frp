@@ -488,6 +488,7 @@ async function ensureAndBroadcastDynamicMedia(state) {
     .slice(-3)
     .map((e) => e.audioUrl);
   for (const aUrl of recentAudioUrls) urls.add(aUrl);
+  if (state.recap?.audioUrl?.startsWith('/media/')) urls.add(state.recap.audioUrl);
   for (const n of state.codex?.npcs || []) {
     if (n.portrait?.startsWith('/media/')) urls.add(n.portrait);
   }
@@ -764,16 +765,19 @@ async function hostSubmitTurnToBridge(payload) {
 function checkAllPlayersReadyAndSubmit() {
   if (app.role !== 'host' || !app.state) return;
   if (app.state.phase !== 'playing') return;
-  const players = Object.values(app.state.players || {}).filter((p) => p.alive !== false);
-  if (players.length === 0) return;
-  const allReady = players.every((p) => p.ready);
+  const alivePlayers = Object.values(app.state.players || {}).filter((p) => p.alive !== false);
+  const activePlayers = alivePlayers.filter((p) => !p.afk);
+  if (activePlayers.length === 0) return;
+  const allReady = activePlayers.every((p) => p.ready);
   if (allReady) {
-    const actions = players.map((p) => ({
+    const actions = alivePlayers.map((p) => ({
       playerId: p.id,
       playerName: p.name,
       cover: p.cover,
-      coverIntent: p.coverIntent ?? null,
-      text: p.draftAction || '(Pozisyonunu koruyor / bekliyor)'
+      coverIntent: p.afk ? null : (p.coverIntent ?? null),
+      text: p.afk
+        ? '(AFK — geçici olarak pasif, grubu takip ediyor)'
+        : (p.draftAction || '(Pozisyonunu koruyor / bekliyor)')
     }));
     hostSubmitTurnToBridge({ eventType: 'player_turn', actions });
   }
@@ -1502,12 +1506,14 @@ function applyIncomingState(newState, whispersMap) {
     app.myWhispers = mine;
   }
 
-  // Auto-transition from lobby to game when campaign begins
+  // Auto-transition between lobby and game when campaign starts or resets
   if (newState.phase !== 'lobby' && !$('lobbyScreen').classList.contains('hidden')) {
     showGameScreen();
     if ((newState.turnNumber || 0) <= 1 && !sessionStorage.getItem('yd_intro_played')) {
       openIntroSequence(true);
     }
+  } else if (newState.phase === 'lobby' && !$('gameScreen').classList.contains('hidden')) {
+    showLobbyScreen();
   }
 
   // Audio mood & notifications
@@ -1669,6 +1675,7 @@ function renderLobby() {
   const canStart = app.role === 'host' || app.role === 'solo';
   $('btnStartCampaign').classList.toggle('hidden', !canStart);
   $('waitingHostNote').classList.toggle('hidden', canStart);
+  $('btnSavesLobby')?.classList.toggle('hidden', !(app.role === 'host' && app.bridgeAvailable));
 }
 
 function renderHudTop() {
@@ -1677,6 +1684,7 @@ function renderHudTop() {
   $('hudSectorSub').textContent = `${sec.region || ''} · ${sec.timeOfDay || ''}`;
   $('hudTurnBadge').textContent = `TUR #${app.state.turnNumber || 0}`;
   $('btnHudRoomCopy').textContent = app.roomCode || '---';
+  $('btnSavesHud')?.classList.toggle('hidden', !(app.role === 'host' && app.bridgeAvailable));
 
   const lvl = Math.max(1, Math.min(5, Number(sec.threatLevel || 1)));
   $('threatLabel').textContent = sec.threatLabel || 'GÖZETİM';
@@ -1688,8 +1696,11 @@ function renderHudTop() {
 
 function renderSquadAndSheet() {
   const players = Object.values(app.state.players || {});
-  const readyCount = players.filter((p) => p.ready).length;
-  $('readyCounterBadge').textContent = `${readyCount}/${players.length} HAZIR`;
+  const alivePlayers = players.filter((p) => p.alive !== false);
+  const activePlayers = alivePlayers.filter((p) => !p.afk);
+  const afkCount = alivePlayers.length - activePlayers.length;
+  const readyCount = activePlayers.filter((p) => p.ready).length;
+  $('readyCounterBadge').textContent = `${readyCount}/${activePlayers.length} HAZIR${afkCount ? ` · ${afkCount} AFK` : ''}`;
 
   const coverMap = { open: 'Açıkta', half: 'Yarım siper', full: 'Tam siper' };
   const coverShort = { open: 'Açık', half: 'Yarım', full: 'Tam' };
@@ -1703,17 +1714,21 @@ function renderSquadAndSheet() {
     const tierBadge = tier ? ` <span class="stress-tier ${tier.cls}" title="${escapeHtml(tier.tip)}">${tier.label}</span>` : '';
     const effects = (p.statusEffects || []).map((e) => `<span class="badge red">${escapeHtml(e)}</span>`).join(' ');
     const pUrl = resolveMediaUrl(p.portrait || portraitForArchetype(p.archetypeId));
+    const afkBtn = (app.role === 'host' && p.alive !== false)
+      ? `<button type="button" class="btn-afk-mini" data-toggle-afk="${escapeHtml(p.id)}" title="${p.afk ? 'Oyuncuyu tekrar aktif yap' : 'Masadan kalkan oyuncuyu AFK işaretle (hazır kilidini bekletmez)'}">${p.afk ? '▶ Dön' : '⏸ AFK'}</button>`
+      : '';
     return `
-      <div class="squad-member ${p.id === app.myPlayerId ? 'is-me' : ''} ${p.hp <= 0 ? 'is-dying' : ''}">
+      <div class="squad-member ${p.id === app.myPlayerId ? 'is-me' : ''} ${p.hp <= 0 ? 'is-dying' : ''} ${p.afk ? 'is-afk' : ''}">
         <div style="display:flex; gap:9px; align-items:flex-start;">
           <img class="avatar-squad" src="${escapeHtml(pUrl)}" alt="" />
           <div style="flex:1; min-width:0;">
             <div class="sm-head">
               <span class="sm-name">${escapeHtml(p.name)}</span>
-              <div style="display:flex; gap:4px;">
+              <div style="display:flex; gap:4px; align-items:center; flex-wrap:wrap; justify-content:flex-end;">
                 <span class="badge" title="${escapeHtml(COVER_EFFECT[p.cover] || COVER_EFFECT.open)}">🛡️ ${coverMap[p.cover] || 'Açıkta'}${p.coverIntent ? ` → ${coverShort[p.coverIntent]}` : ''}</span>
                 ${p.pendingUse ? '<span class="badge cyan" title="Bu tur bir eşya kullanacak">🎒</span>' : ''}
-                ${p.ready ? '<span class="badge green">HAZIR ✓</span>' : ''}
+                ${p.afk ? '<span class="badge amber">⏸ AFK</span>' : (p.ready ? '<span class="badge green">HAZIR ✓</span>' : '')}
+                ${afkBtn}
               </div>
             </div>
             <div class="bars-row">
@@ -2862,7 +2877,16 @@ function bindEvents() {
     });
   });
 
-  // Audio & TTS
+  // Audio & Split Mixer & TTS
+  const syncMixerUI = () => {
+    const aSlider = $('audioVolSlider');
+    const nSlider = $('narrationVolSlider');
+    if (aSlider) aSlider.value = String(audio.ambientVolume);
+    if (nSlider) nSlider.value = String(audio.narrationVolume);
+    if ($('ambientVolPct')) $('ambientVolPct').textContent = `${Math.round(audio.ambientVolume * 100)}%`;
+    if ($('narrationVolPct')) $('narrationVolPct').textContent = `${Math.round(audio.narrationVolume * 100)}%`;
+  };
+  syncMixerUI();
   $('btnAudioToggle').addEventListener('click', () => {
     const on = audio.toggle();
     $('btnAudioToggle').textContent = on ? '🔊' : '🔇';
@@ -2870,7 +2894,20 @@ function bindEvents() {
       audio.setMood(app.state.sector.ambientMood);
     }
   });
-  $('audioVolSlider').addEventListener('input', (e) => audio.setVolume(e.target.value));
+  $('btnMixerToggle')?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    $('audioMixerPop')?.classList.toggle('hidden');
+  });
+  $('audioMixerPop')?.addEventListener('click', (e) => e.stopPropagation());
+  document.addEventListener('click', () => $('audioMixerPop')?.classList.add('hidden'));
+  $('audioVolSlider').addEventListener('input', (e) => {
+    audio.setAmbientVolume(e.target.value);
+    syncMixerUI();
+  });
+  $('narrationVolSlider')?.addEventListener('input', (e) => {
+    audio.setNarrationVolume(e.target.value);
+    syncMixerUI();
+  });
   $('btnTtsToggle').addEventListener('click', () => {
     audio.ttsEnabled = !audio.ttsEnabled;
     if (!audio.ttsEnabled) audio.stopNarration();
@@ -2880,6 +2917,7 @@ function bindEvents() {
   audio.onNarrationChange = (_entryId, playing) => {
     $('btnStopNarration')?.classList.toggle('hidden', !playing);
     if (app.state) renderFeed();
+    if ($('recapModal') && !$('recapModal').classList.contains('hidden')) renderRecapModal();
   };
   $('feedList').addEventListener('click', (e) => {
     const btn = e.target.closest('[data-play-audio]');
@@ -2893,6 +2931,53 @@ function bindEvents() {
     if (!entry?.audioUrl || !isAudioPlayable(entry.audioUrl)) return;
     app.playedAudioIds.add(id);
     audio.playNarrationAudio(id, resolveMediaUrl(entry.audioUrl), entry.audioFilter || 'clean');
+  });
+
+  // Host AFK toggle on squad cards
+  $('hudSquadList')?.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-toggle-afk]');
+    if (!btn) return;
+    togglePlayerAfk(btn.dataset.toggleAfk);
+  });
+
+  // Recap ("Önceki Bölümde...") Modal
+  $('btnRecap')?.addEventListener('click', () => openRecapModal());
+  $('btnCloseRecap')?.addEventListener('click', () => closeRecapModal());
+  $('recapModal')?.addEventListener('click', (e) => {
+    if (e.target === $('recapModal')) closeRecapModal();
+  });
+  $('recapModalBody')?.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-play-recap-audio]');
+    if (!btn) return;
+    const recapUrl = app.state?.recap?.audioUrl;
+    if (!recapUrl || !isAudioPlayable(recapUrl)) return;
+    if (audio.narrationId === '__recap__') {
+      audio.stopNarration();
+    } else {
+      audio.playNarrationAudio('__recap__', resolveMediaUrl(recapUrl), 'clean');
+    }
+  });
+
+  // Saves / Reset Modal (Host only)
+  $('btnSavesLobby')?.addEventListener('click', () => openSavesModal());
+  $('btnSavesHud')?.addEventListener('click', () => openSavesModal());
+  $('btnCloseSaves')?.addEventListener('click', () => closeSavesModal());
+  $('savesModal')?.addEventListener('click', (e) => {
+    if (e.target === $('savesModal')) closeSavesModal();
+  });
+  $('btnCreateSave')?.addEventListener('click', () => createCampaignSave());
+  $('btnResetCampaign')?.addEventListener('click', () => resetCampaign());
+  $('savesList')?.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-load-save]');
+    if (!btn) return;
+    loadCampaignSave(btn.dataset.loadSave);
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      $('audioMixerPop')?.classList.add('hidden');
+      if ($('recapModal') && !$('recapModal').classList.contains('hidden')) closeRecapModal();
+      if ($('savesModal') && !$('savesModal').classList.contains('hidden')) closeSavesModal();
+    }
   });
 
   // Lightbox
@@ -2992,6 +3077,194 @@ function closeIntroSequence() {
     stageVid.play().catch(() => {});
   }
   tryAutoPlayLatestNarration();
+}
+
+function togglePlayerAfk(playerId) {
+  if (app.role !== 'host' || !app.state?.players?.[playerId]) return;
+  const p = app.state.players[playerId];
+  if (p.alive === false) return;
+  p.afk = !p.afk;
+  if (p.afk) p.ready = false;
+  hostPersistPlayers(p.afk ? `⏸ ${p.name} geçici olarak AFK işaretlendi.` : `▶ ${p.name} tekrar masaya döndü.`);
+  broadcastStateToPeers();
+  renderAll();
+  checkAllPlayersReadyAndSubmit();
+}
+
+function openRecapModal() {
+  renderRecapModal();
+  $('recapModal')?.classList.remove('hidden');
+}
+
+function closeRecapModal() {
+  $('recapModal')?.classList.add('hidden');
+}
+
+function renderRecapModal() {
+  const body = $('recapModalBody');
+  if (!body || !app.state) return;
+  const st = app.state;
+  const recap = st.recap;
+  const sec = st.sector || {};
+  const clocks = (st.clocks || []).map((c) => `<span class="badge ${c.kind === 'danger' ? 'red' : 'cyan'}">${escapeHtml(c.label)} ${c.filled}/${c.segments}</span>`).join(' ');
+
+  if (recap?.summary) {
+    const playing = audio.narrationId === '__recap__';
+    const hasAudio = Boolean(recap.audioUrl);
+    const playable = hasAudio && isAudioPlayable(recap.audioUrl);
+    const audioBtn = hasAudio
+      ? `<button type="button" class="btn-amber btn-sm" data-play-recap-audio="1" ${playable ? '' : 'disabled'}>${playing ? '⏹ Özeti Durdur' : (playable ? '🎙️ Sesli Özeti Dinle' : '⏳ Ses İndiriliyor...')}</button>`
+      : '';
+    body.innerHTML = `
+      <div class="recap-hero">
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap;">
+          <div class="recap-headline">${escapeHtml(recap.title || 'Önceki Bölümde...')}</div>
+          ${audioBtn}
+        </div>
+        <div class="mono" style="font-size:0.72rem; color:var(--text-dim);">
+          ${escapeHtml(sec.name || 'Sektör 04')} · TUR #${st.turnNumber || 0} · ${escapeHtml(sec.threatLabel || '')}
+        </div>
+        <div class="recap-text">${escapeHtml(recap.summary)}</div>
+        ${clocks ? `<div style="display:flex; flex-wrap:wrap; gap:6px;">${clocks}</div>` : ''}
+      </div>
+    `;
+    return;
+  }
+
+  // Fallback auto-recap from the latest story turns
+  const recentNarratives = (st.feed || [])
+    .filter((e) => (e.type === 'narration' || e.type === 'npc' || e.type === 'broadcast') && e.text)
+    .slice(-5);
+  body.innerHTML = `
+    <div class="recap-hero">
+      <div class="recap-headline">Son Gelişmeler · Tur #${st.turnNumber || 0}</div>
+      <div class="mono" style="font-size:0.72rem; color:var(--text-dim);">
+        ${escapeHtml(sec.name || 'Sektör 04')} (${escapeHtml(sec.timeOfDay || '')}) · ${escapeHtml(st.scene?.title || '')}
+      </div>
+      ${clocks ? `<div style="display:flex; flex-wrap:wrap; gap:6px;">${clocks}</div>` : ''}
+      ${recentNarratives.length
+        ? `<div class="recap-auto-list">${recentNarratives.map((e) => `
+            <div class="recap-auto-item">
+              <div class="mono" style="font-size:0.68rem; color:var(--amber); margin-bottom:3px;">${escapeHtml(e.speaker || 'GM')}${e.turn ? ` · T#${e.turn}` : ''}</div>
+              <div>${escapeHtml(e.text)}</div>
+            </div>
+          `).join('')}</div>`
+        : '<div class="mono" style="color:var(--text-muted); font-size:0.8rem;">Henüz kaydedilmiş bir hikâye özeti yok. Oturum ilerledikçe GM veya sistem burayı güncelleyecek.</div>'}
+    </div>
+  `;
+}
+
+async function openSavesModal() {
+  if (app.role !== 'host' || !app.bridgeAvailable) {
+    showToast('Kayıt yönetimi yalnızca yerel köprüye bağlı Host tarafından kullanılabilir.');
+    return;
+  }
+  $('savesModal')?.classList.remove('hidden');
+  await refreshSavesList();
+}
+
+function closeSavesModal() {
+  $('savesModal')?.classList.add('hidden');
+}
+
+async function refreshSavesList() {
+  const listEl = $('savesList');
+  if (!listEl) return;
+  listEl.innerHTML = '<div class="mono" style="font-size:0.76rem; color:var(--text-muted);">Kayıtlar yükleniyor...</div>';
+  try {
+    const res = await fetch(bridgeUrl('/api/saves'), { cache: 'no-store' });
+    const data = await res.json();
+    const saves = data.saves || [];
+    if (!saves.length) {
+      listEl.innerHTML = '<div class="mono" style="font-size:0.76rem; color:var(--text-muted); padding:10px 0;">Henüz alınmış bir oturum yedeği yok. Yukarıdan ilk yedeğini alabilirsin.</div>';
+      return;
+    }
+    listEl.innerHTML = saves.map((s) => {
+      const dt = s.createdAt ? new Date(s.createdAt).toLocaleString('tr-TR', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
+      const playersStr = (s.playerNames || []).length ? ` · ${s.playerNames.join(', ')}` : '';
+      return `
+        <div class="save-item">
+          <div class="save-item-meta">
+            <div class="save-item-title">
+              <span>${escapeHtml(s.label || s.id)}</span>
+              ${s.auto ? '<span class="badge">OTO</span>' : '<span class="badge cyan">KAYIT</span>'}
+              <span class="badge amber">TUR #${s.turnNumber ?? 0}</span>
+            </div>
+            <div class="save-item-sub">${escapeHtml(dt)} · ${escapeHtml(s.sectorName || '')}${escapeHtml(playersStr)}</div>
+          </div>
+          <button type="button" class="btn-sm" data-load-save="${escapeHtml(s.id)}">↺ Yükle</button>
+        </div>
+      `;
+    }).join('');
+  } catch (err) {
+    listEl.innerHTML = `<div class="mono" style="font-size:0.76rem; color:#fca5a5;">Kayıtlar okunamadı: ${escapeHtml(err.message)}</div>`;
+  }
+}
+
+async function createCampaignSave() {
+  const input = $('saveLabelInput');
+  const label = input?.value?.trim() || '';
+  try {
+    const res = await fetch(bridgeUrl('/api/saves/create'), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ label })
+    });
+    const data = await res.json();
+    if (!res.ok || !data.ok) throw new Error(data.error || 'Kayıt alınamadı.');
+    if (input) input.value = '';
+    showToast(`💾 Yedek alındı: ${data.save?.label || 'OK'}`);
+    await refreshSavesList();
+  } catch (err) {
+    showToast('Yedek hatası: ' + err.message);
+  }
+}
+
+async function loadCampaignSave(saveId) {
+  if (!saveId) return;
+  const ok = window.confirm('Bu kaydı yüklemek istediğine emin misin? Mevcut durum önce otomatik yedeklenecek ve tüm oyuncular yüklenen kayda geçecek.');
+  if (!ok) return;
+  try {
+    const res = await fetch(bridgeUrl('/api/saves/load'), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: saveId })
+    });
+    const data = await res.json();
+    if (!res.ok || !data.ok) throw new Error(data.error || 'Kayıt yüklenemedi.');
+    if (data.state) {
+      app.playedAudioIds.clear();
+      applyIncomingState(data.state, app.whispersByPlayer);
+      broadcastStateToPeers();
+    }
+    closeSavesModal();
+    showToast(`↺ Kayıt yüklendi (Tur #${data.state?.turnNumber ?? 0}).`);
+  } catch (err) {
+    showToast('Yükleme hatası: ' + err.message);
+  }
+}
+
+async function resetCampaign() {
+  const ok = window.confirm('Kampanyayı tertemiz Tur #0 lobisine sıfırlamak istediğine emin misin? (Mevcut durum otomatik yedeklenir.)');
+  if (!ok) return;
+  try {
+    const res = await fetch(bridgeUrl('/api/saves/reset'), { method: 'POST' });
+    const data = await res.json();
+    if (!res.ok || !data.ok) throw new Error(data.error || 'Sıfırlanamadı.');
+    if (data.state) {
+      app.playedAudioIds.clear();
+      audio.stopNarration();
+      data.state.players = { [app.myPlayerId]: buildCharacterObject() };
+      applyIncomingState(data.state, {});
+      hostPersistPlayers();
+      broadcastStateToPeers();
+      showLobbyScreen();
+    }
+    closeSavesModal();
+    showToast('🔄 Yeni kampanya (Tur #0) başlatıldı; eski durum otomatik yedeklendi.');
+  } catch (err) {
+    showToast('Sıfırlama hatası: ' + err.message);
+  }
 }
 
 function exportCampaignLogMarkdown() {

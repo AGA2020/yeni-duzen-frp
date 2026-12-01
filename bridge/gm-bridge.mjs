@@ -21,11 +21,13 @@ const INBOX_DIR = path.join(CAMPAIGN_DIR, 'inbox');
 const OUTBOX_DIR = path.join(CAMPAIGN_DIR, 'outbox');
 const LOGS_DIR = path.join(CAMPAIGN_DIR, 'logs');
 const PROCESSED_DIR = path.join(LOGS_DIR, 'processed');
+const SAVES_DIR = path.join(CAMPAIGN_DIR, 'saves');
+const GM_SECRET_DIR = path.join(CAMPAIGN_DIR, 'gm_secret');
 const PUBLIC_STATE_PATH = path.join(CAMPAIGN_DIR, 'public_state.json');
 const WHISPERS_PATH = path.join(CAMPAIGN_DIR, 'whispers.json');
 const SESSION_LOG_PATH = path.join(LOGS_DIR, 'session_01.jsonl');
 
-for (const dir of [DOCS_DIR, MEDIA_DIR, INBOX_DIR, OUTBOX_DIR, LOGS_DIR, PROCESSED_DIR]) {
+for (const dir of [DOCS_DIR, MEDIA_DIR, INBOX_DIR, OUTBOX_DIR, LOGS_DIR, PROCESSED_DIR, SAVES_DIR]) {
   fs.mkdirSync(dir, { recursive: true });
 }
 
@@ -357,7 +359,7 @@ function applyClockPatch(state, patch) {
 // Mirrors applyCharacterRules in docs/app.js: lobby, brand-new players and KIA slots are rebuilt by the host.
 // A rebuilt character carries a new charId; a stale copy of a fallen one still has the old id and must
 // not bring the dead back.
-const HOST_OWNED_FIELDS = ['name', 'bio', 'portrait', 'ready', 'draftAction', 'coverIntent', 'pendingUse', 'isHost', 'locked'];
+const HOST_OWNED_FIELDS = ['name', 'bio', 'portrait', 'ready', 'draftAction', 'coverIntent', 'pendingUse', 'isHost', 'locked', 'afk'];
 
 function mergeHostRoster(state, incoming) {
   const current = state.players || {};
@@ -812,6 +814,18 @@ function applyOutboxReply(reply, fileName) {
     }
   }
 
+  // Session Recap ("Önceki Bölümde...") patch
+  if (reply.recapPatch && typeof reply.recapPatch === 'object') {
+    state.recap = {
+      ...(state.recap || {}),
+      title: reply.recapPatch.title || state.recap?.title || `Önceki Bölümde (Tur #${state.turnNumber})`,
+      summary: typeof reply.recapPatch.summary === 'string' ? reply.recapPatch.summary : (state.recap?.summary || ''),
+      audioUrl: reply.recapPatch.audioUrl ?? state.recap?.audioUrl ?? null,
+      turnNumber: state.turnNumber,
+      updatedAt: now
+    };
+  }
+
   // Private whispers (strictly keyed per playerId)
   const dispatchedWhispers = [];
   if (Array.isArray(reply.whispers)) {
@@ -872,6 +886,32 @@ function applyOutboxReply(reply, fileName) {
         console.warn(`[tts] Skipped for Turn #${state.turnNumber}:`, err.message);
       });
   }
+
+  // Optional Gemini TTS for "Önceki Bölümde..." recap when GM sets recapPatch.speak = true
+  if (reply.recapPatch?.speak && reply.recapPatch?.summary?.trim() && getTtsConfig().enabled) {
+    const recapStem = `tts_recap_t${String(state.turnNumber || 0).padStart(3, '0')}_${Date.now()}`;
+    synthesizeTurnAudio(
+      [{ type: 'narration', speaker: 'ANLATICI', text: reply.recapPatch.summary.trim() }],
+      MEDIA_DIR,
+      recapStem
+    )
+      .then((res) => {
+        if (!res) return;
+        const freshState = readJsonSafe(PUBLIC_STATE_PATH, null);
+        if (!freshState?.recap) return;
+        freshState.recap.audioUrl = res.url;
+        writeJsonAtomic(PUBLIC_STATE_PATH, freshState);
+        broadcastSSE('state_update', {
+          state: freshState,
+          whispersByPlayer: readJsonSafe(WHISPERS_PATH, {}),
+          recapAudioReady: { url: res.url }
+        });
+        console.log(`[tts] Recap ready (${Math.round(res.bytes / 1024)} KB) -> ${res.url}`);
+      })
+      .catch((err) => {
+        console.warn('[tts] Recap skipped:', err.message);
+      });
+  }
 }
 
 // Brief + notes go first: wait-for-turn prints this packet to the GM agent every turn
@@ -901,6 +941,7 @@ function buildInboxPacket(state, { eventType, actions = [], resolvedRolls = [], 
       stressTier: stressTier(p.stress),
       cover: p.cover,
       coverIntent: validCover(p.coverIntent),
+      afk: Boolean(p.afk),
       stats: p.stats,
       statusEffects: p.statusEffects || [],
       inventory: p.inventory || [],
@@ -986,6 +1027,203 @@ function pollOutbox() {
   }
 }
 
+// ================= SESSION SNAPSHOTS (SAVE / LOAD / RESET) =================
+// Snapshots live strictly in campaign/saves/ (git-ignored & 404-blocked to browser static serving).
+// Only safe public metadata is ever returned to the Host UI; gm_secret/ & whispers stay bridge-local.
+function copyDirSafe(src, dst) {
+  if (!fs.existsSync(src)) return;
+  fs.mkdirSync(dst, { recursive: true });
+  for (const entry of fs.readdirSync(src, { withFileTypes: true })) {
+    const s = path.join(src, entry.name);
+    const d = path.join(dst, entry.name);
+    if (entry.isDirectory()) copyDirSafe(s, d);
+    else fs.copyFileSync(s, d);
+  }
+}
+
+function clearJsonDir(dir) {
+  if (!fs.existsSync(dir)) return;
+  for (const f of fs.readdirSync(dir).filter((name) => name.endsWith('.json'))) {
+    try { fs.unlinkSync(path.join(dir, f)); } catch { /* ignore */ }
+  }
+}
+
+function createFreshTurn0State(prevState = null) {
+  return {
+    campaignTitle: 'YENİ DÜZEN: İŞGALİN 20. YILI',
+    turnNumber: 0,
+    phase: 'lobby',
+    sector: {
+      name: 'Sektör 04 — Eski Sanayi Çevre Yolu',
+      region: 'Kuzeybatı Megapolis Çeperi',
+      threatLevel: 2,
+      threatLabel: 'GÖZETİM ALTINDA',
+      timeOfDay: 'Akşamüstü · Şiddetli Yağmur',
+      ambientMood: 'rain_dystopia'
+    },
+    scene: {
+      title: 'Toplanma Noktası — Direniş Konvoyu Beklemede',
+      subtitle: 'İşgalin 20. Yılı · Sektör 04 Sınırı',
+      mediaType: 'video',
+      mediaUrl: 'assets/scene_opening_convoy.mp4?v=3.3',
+      atmosphere: 'rain',
+      coverAvailable: 'half',
+      coverNote: 'Yarım: paslı nakliye minibüsü ve beton dubalar',
+      summary: 'Tüm oyuncular karakterlerini oluşturup kilitlediğinde paslı nakliye minibüsü hareket edecek ve işgal altındaki sokaklardan yeraltı direniş HQ\'suna yolculuk başlayacak.'
+    },
+    players: {},
+    pendingRolls: [],
+    clocks: [],
+    squadEffects: [],
+    memorial: [],
+    recap: null,
+    feed: [
+      {
+        id: 'init_1',
+        turn: 0,
+        timestamp: '2046-11-30T19:40:00Z',
+        type: 'broadcast',
+        speaker: 'CHAIRMAN HENRIK SOLBERG (YAYIN)',
+        portrait: 'assets/npc_chairman_solberg.jpg',
+        text: '"Yirmi yıl önce harabeler içindeydik. Bugün düzenimiz, güvencemiz ve yıldızlara uzanan bir geleceğimiz var. Asayiş devriyelerine yardımcı olun; karanlıkta saklanan eski dünya kalıntılarına değil, yarının ışığına inanın."'
+      },
+      {
+        id: 'init_2',
+        turn: 0,
+        timestamp: '2046-11-30T19:41:00Z',
+        type: 'system',
+        speaker: 'DİRENİŞ TERMİNALİ',
+        text: 'Şifreli kanal açıldı. Karakterinizi oluşturup kilitleyin; tüm ekip hazır olduğunda Sektör 04\'ten HQ\'ya intikal başlayacak.'
+      }
+    ],
+    map: prevState?.map || {
+      title: 'Sektör 04 — Transit Güzergâhı',
+      nodes: [
+        { id: 'depot', label: 'Terk Edilmiş Hangar', x: 14, y: 74, status: 'visited', type: 'safe', desc: 'Direniş sürücüsüyle buluşup kamyonete bindiğiniz eski sanayi deposu.' },
+        { id: 'avenue', label: '3. Bulvar Kontrol Noktası', x: 44, y: 54, status: 'current', type: 'danger', desc: 'Asayiş barikatları, projektörlü dronlar ve yağmur altında biriken öfkeli kalabalık.' },
+        { id: 'viaduct', label: 'Kuzey Viyadüğü', x: 68, y: 38, status: 'unknown', type: 'unknown', desc: 'Henüz keşfedilmedi.' },
+        { id: 'hq_metro', label: 'Eski Metro Deposu (HQ)', x: 86, y: 22, status: 'rumor', type: 'objective', desc: 'Sektör 04 direniş hücresinin gizli yeraltı karargâhı.' }
+      ],
+      edges: [
+        { from: 'depot', to: 'avenue' },
+        { from: 'avenue', to: 'viaduct' },
+        { from: 'viaduct', to: 'hq_metro' }
+      ]
+    },
+    worldMap: prevState?.worldMap || undefined,
+    codex: {
+      npcs: [
+        {
+          id: 'solberg',
+          name: 'Chairman Henrik Solberg',
+          role: 'Atanmış İnsan Yönetimi Başkanı',
+          status: 'active',
+          portrait: 'assets/npc_chairman_solberg.jpg',
+          broadcastVideo: 'assets/broadcast_solberg.mp4?v=3.1',
+          notes: 'Eski dünyada gözden düşmüş 64 yaşındaki politikacı. Uzaylıların kuklası olarak yeniden zirveye çıktı.'
+        }
+      ],
+      intel: []
+    }
+  };
+}
+
+function createSnapshot(rawLabel = '', { auto = false } = {}) {
+  const state = readJsonSafe(PUBLIC_STATE_PATH, {});
+  const whispers = readJsonSafe(WHISPERS_PATH, {});
+  const now = new Date();
+  const stamp = now.toISOString().replace(/[-:T.Z]/g, '').slice(0, 14);
+  const rand = crypto.randomBytes(2).toString('hex');
+  const id = `${auto ? 'auto' : 'save'}_${stamp}_${rand}`;
+  const cleanLabel = String(rawLabel || '').trim().slice(0, 80) ||
+    (auto ? `Otomatik Yedek (Tur #${state.turnNumber || 0})` : `Oturum Kaydı (Tur #${state.turnNumber || 0})`);
+
+  const saveDir = path.join(SAVES_DIR, id);
+  fs.mkdirSync(saveDir, { recursive: true });
+  writeJsonAtomic(path.join(saveDir, 'public_state.json'), state);
+  writeJsonAtomic(path.join(saveDir, 'whispers.json'), whispers);
+  copyDirSafe(GM_SECRET_DIR, path.join(saveDir, 'gm_secret'));
+
+  const meta = {
+    id,
+    label: cleanLabel,
+    auto: Boolean(auto),
+    createdAt: now.toISOString(),
+    turnNumber: Number(state.turnNumber) || 0,
+    phase: state.phase || 'lobby',
+    sectorName: state.sector?.name || 'Sektör 04',
+    playerCount: Object.keys(state.players || {}).length,
+    playerNames: Object.values(state.players || {}).map((p) => p.name).filter(Boolean).slice(0, 8)
+  };
+  writeJsonAtomic(path.join(saveDir, 'meta.json'), meta);
+  return meta;
+}
+
+function listSnapshots() {
+  if (!fs.existsSync(SAVES_DIR)) return [];
+  const items = [];
+  for (const entry of fs.readdirSync(SAVES_DIR, { withFileTypes: true })) {
+    if (!entry.isDirectory()) continue;
+    const meta = readJsonSafe(path.join(SAVES_DIR, entry.name, 'meta.json'), null);
+    if (meta && meta.id) items.push(meta);
+  }
+  items.sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
+  return items;
+}
+
+function loadSnapshot(id) {
+  if (typeof id !== 'string' || !/^[a-zA-Z0-9_-]{4,64}$/.test(id)) {
+    throw new Error('Geçersiz kayıt kimliği.');
+  }
+  const saveDir = path.join(SAVES_DIR, id);
+  const savedStatePath = path.join(saveDir, 'public_state.json');
+  if (!fs.existsSync(savedStatePath)) {
+    throw new Error('Kayıt bulunamadı.');
+  }
+  // Always take a safety auto-backup before overwriting an active session
+  const cur = readJsonSafe(PUBLIC_STATE_PATH, {});
+  if ((cur.turnNumber || 0) > 0 || Object.keys(cur.players || {}).length > 0) {
+    createSnapshot(`Yükleme Öncesi Yedek (Tur #${cur.turnNumber || 0})`, { auto: true });
+  }
+
+  const restoredState = readJsonSafe(savedStatePath, {});
+  const restoredWhispers = readJsonSafe(path.join(saveDir, 'whispers.json'), {});
+  writeJsonAtomic(PUBLIC_STATE_PATH, restoredState);
+  writeJsonAtomic(WHISPERS_PATH, restoredWhispers);
+
+  const savedSecretDir = path.join(saveDir, 'gm_secret');
+  if (fs.existsSync(savedSecretDir)) {
+    copyDirSafe(savedSecretDir, GM_SECRET_DIR);
+  }
+  clearJsonDir(INBOX_DIR);
+  clearJsonDir(OUTBOX_DIR);
+  gmNotes = [];
+  writeJsonAtomic(GM_NOTES_PATH, gmNotes);
+
+  broadcastSSE('state_update', { state: restoredState, whispersByPlayer: restoredWhispers });
+  console.log(`[bridge] Restored snapshot "${id}" -> Turn #${restoredState.turnNumber || 0}`);
+  return restoredState;
+}
+
+function resetCampaignToTurn0() {
+  const cur = readJsonSafe(PUBLIC_STATE_PATH, {});
+  let backup = null;
+  if ((cur.turnNumber || 0) > 0 || Object.keys(cur.players || {}).length > 0) {
+    backup = createSnapshot(`Sıfırlama Öncesi Yedek (Tur #${cur.turnNumber || 0})`, { auto: true });
+  }
+  const fresh = createFreshTurn0State(cur);
+  writeJsonAtomic(PUBLIC_STATE_PATH, fresh);
+  writeJsonAtomic(WHISPERS_PATH, {});
+  clearJsonDir(INBOX_DIR);
+  clearJsonDir(OUTBOX_DIR);
+  gmNotes = [];
+  writeJsonAtomic(GM_NOTES_PATH, gmNotes);
+
+  broadcastSSE('state_update', { state: fresh, whispersByPlayer: {} });
+  console.log('[bridge] Campaign reset cleanly to Turn #0 (lobby).');
+  return { state: fresh, backup };
+}
+
 setInterval(pollOutbox, 250);
 setInterval(() => broadcastSSE('ping', { ts: Date.now() }), 20000);
 
@@ -1014,6 +1252,37 @@ const server = http.createServer(async (req, res) => {
       turnNumber: state.turnNumber || 0,
       phase: state.phase || 'lobby'
     });
+  }
+
+  // Session Saves: list / create / load / reset (strictly bridge-local; never exposes gm_secret)
+  if (req.method === 'GET' && pathname === '/api/saves') {
+    return sendJson(res, 200, { ok: true, saves: listSnapshots() });
+  }
+  if (req.method === 'POST' && pathname === '/api/saves/create') {
+    try {
+      const body = await parseBody(req);
+      const meta = createSnapshot(body?.label || '', { auto: false });
+      return sendJson(res, 200, { ok: true, save: meta, saves: listSnapshots() });
+    } catch (err) {
+      return sendJson(res, 400, { ok: false, error: err.message });
+    }
+  }
+  if (req.method === 'POST' && pathname === '/api/saves/load') {
+    try {
+      const body = await parseBody(req);
+      const state = loadSnapshot(body?.id);
+      return sendJson(res, 200, { ok: true, state, saves: listSnapshots() });
+    } catch (err) {
+      return sendJson(res, 400, { ok: false, error: err.message });
+    }
+  }
+  if (req.method === 'POST' && pathname === '/api/saves/reset') {
+    try {
+      const { state, backup } = resetCampaignToTurn0();
+      return sendJson(res, 200, { ok: true, state, backup, saves: listSnapshots() });
+    } catch (err) {
+      return sendJson(res, 400, { ok: false, error: err.message });
+    }
   }
 
   // Get state (+ relay whispers for Host peer routing)
