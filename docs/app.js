@@ -2464,6 +2464,27 @@ function bindEvents() {
   $('btnLeaveRoomLobby')?.addEventListener('click', () => leaveOrCloseRoom());
   $('btnLeaveRoomHud')?.addEventListener('click', () => leaveOrCloseRoom());
 
+  const toggleFullscreen = () => {
+    if (!document.fullscreenElement) {
+      document.documentElement.requestFullscreen?.().catch(() => {});
+    } else {
+      document.exitFullscreen?.().catch(() => {});
+    }
+  };
+  $('btnFullscreenLobby')?.addEventListener('click', toggleFullscreen);
+  $('btnFullscreenHud')?.addEventListener('click', toggleFullscreen);
+  document.addEventListener('fullscreenchange', () => {
+    const isFs = Boolean(document.fullscreenElement);
+    const label = isFs ? '🗗' : '⛶';
+    const title = isFs ? 'Tam ekrandan çık' : 'Tam ekran aç';
+    for (const id of ['btnFullscreenLobby', 'btnFullscreenHud']) {
+      if ($(id)) {
+        $(id).textContent = label;
+        $(id).title = title;
+      }
+    }
+  });
+
   // Character builder delegation
   $('charName').addEventListener('input', (e) => { app.draft.name = e.target.value; });
   $('charAge').addEventListener('input', (e) => { app.draft.age = Number(e.target.value); });

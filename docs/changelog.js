@@ -3,6 +3,14 @@
 // Yeni sürüm çıkarırken: buraya kayıt ekle + index.html içindeki ?v= değerlerini güncelle.
 export const CHANGELOG = [
   {
+    version: '3.6',
+    date: '2026-12-01',
+    title: 'Tam Ekran Modu',
+    items: [
+      'Lobi ve oyun üst barına tek tıkla tam ekran açıp kapatan ⛶ (Tam Ekran) butonu eklendi.'
+    ]
+  },
+  {
     version: '3.5',
     date: '2026-12-01',
     title: 'Sade Salt-Okunur Siper',
