@@ -19,7 +19,7 @@ Bu dosya OpenAI Codex ve repoda çalışan diğer kodlama ajanları için proje 
   - `docs/audio.js` — Web Audio API ortam ambiyansı, perküsif SFX, ayrı Ortam/Anlatıcı ses mikseri, otomatik ortam kısma (auto-ducking) ve Telsiz (`radio`) / Megafon (`broadcast`) DSP filtreleri.
   - `docs/changelog.js` — Yama notları listesi (`CURRENT_VERSION` en üstteki kayıttan okunur).
   - `docs/style.css` — Karanlık CRT / askeri-distopya HUD stilleri.
-  - `docs/assets/` — Karakter/NPC portreleri, sahne görselleri ve Omni 1.2 Flash MP4 klipleri (`scene_opening_convoy.mp4`, `broadcast_solberg.mp4`, `scene_resistance_hq.mp4`).
+  - `docs/assets/` — Karakter/NPC portreleri, sahne görselleri ve Omni 1.2 Flash MP4 klipleri (`scene_opening_convoy.mp4`, `broadcast_solberg.mp4`, `scene_resistance_hq.mp4`, `enemy_overseer.mp4`).
 - **`bridge/`** — Harici npm paketi gerektirmeyen Node.js (v24) yerel GM köprüsü:
   - `bridge/gm-bridge.mjs` — `http://localhost:3847` üzerinde `docs/` ve `/media/` statik sunumu; `/api/health`, `/api/state`, `/api/events` (SSE), `/api/sync-players`, `/api/turn`, `/api/whisper`, `/api/saves*` uçları; sunucu-yetkili zarlar (`crypto.randomInt`), siper/zırh/stres/kırılma/sayaç/eşya kuralları ve `campaign/outbox/` izleyici.
   - `bridge/tts.mjs` — Gemini 3.8 Flash TTS (`speechMetadata` ile saf metin, sıfır prompt kaçağı, 24 kHz PCM → WAV) motoru. `YD_CAMPAIGN_DIR` veya `YD_DISABLE_TTS=1` ayarlıysa otomatik kapanır (testler çevrimdışı çalışır).

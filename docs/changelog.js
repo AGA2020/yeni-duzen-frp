@@ -3,6 +3,14 @@
 // Yeni sürüm çıkarırken: buraya kayıt ekle + index.html içindeki ?v= değerlerini güncelle.
 export const CHANGELOG = [
   {
+    version: '3.12',
+    date: '2026-12-01',
+    title: 'Uzaylı Gözetmen Sinematik Karşılaşma Videosu',
+    items: [
+      'Ağır Zırhlı Uzaylı Gözetmen ve indirme aracı için 15 saniyelik hareketli karşılaşma videosu (enemy_overseer.mp4) eklendi; ekip ilk kez Gözetmenle yüzleştiğinde sahnede canlı olarak oynar.'
+    ]
+  },
+  {
     version: '3.11',
     date: '2026-12-01',
     title: 'Oturum Kayıtları, "Önceki Bölümde..." Özeti, Ses Mikseri ve AFK',
