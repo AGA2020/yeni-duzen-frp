@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=2.0" />
+  <link rel="stylesheet" href="style.css?v=2.1" />
   <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 </head>
 <body>
@@ -45,7 +45,7 @@
 
       <div style="display:flex; justify-content:space-between; align-items:center; margin-top:14px; gap:8px;">
         <button id="btnSoloPreview" class="btn-ghost btn-sm">🧪 Tek Başına Önizleme / Karakter Testi</button>
-        <span class="mono" style="font-size:0.7rem; color:var(--text-muted);">v2.0 · P2P WebRTC</span>
+        <span class="mono" style="font-size:0.7rem; color:var(--text-muted);">v2.1 · P2P WebRTC</span>
       </div>
 
       <div id="entryStatus" class="entry-status"></div>
@@ -299,11 +299,29 @@
           </div>
 
           <div id="tabMap" class="scroll-box hidden">
-            <div class="mono" id="mapTitle" style="font-size:0.75rem; color:var(--amber); margin-bottom:6px;">Sektör Haritası</div>
-            <div class="map-svg-wrap">
-              <svg id="mapSvg" class="map-svg" viewBox="0 0 100 100" preserveAspectRatio="xMidYMid meet"></svg>
+            <div class="map-subtabs">
+              <button type="button" class="map-subtab active" data-map-mode="local">📍 Aktif Bölge</button>
+              <button type="button" class="map-subtab" data-map-mode="world">🌍 Dünya Ağı</button>
             </div>
-            <div id="mapNodeInfo" class="map-node-info">Detay görmek için haritadaki bir noktaya tıkla.</div>
+
+            <div id="localMapView">
+              <div class="mono" id="mapTitle" style="font-size:0.74rem; color:var(--amber); margin-bottom:6px;">Sektör Haritası</div>
+              <div class="map-svg-wrap">
+                <svg id="mapSvg" class="map-svg" viewBox="0 0 100 100" preserveAspectRatio="xMidYMid meet"></svg>
+              </div>
+              <div id="mapNodeInfo" class="map-node-info">Detay görmek için haritadaki bir noktaya tıkla.</div>
+            </div>
+
+            <div id="worldMapView" class="hidden">
+              <div class="mono" style="display:flex; justify-content:space-between; font-size:0.72rem; color:var(--cyan); margin-bottom:6px;">
+                <span>KÜRESEL DİRENİŞ AĞI · YIL 20</span>
+                <span id="worldOpenCount" style="color:var(--amber);">1/7 AKTİF</span>
+              </div>
+              <div class="world-svg-wrap">
+                <svg id="worldMapSvg" class="world-svg" viewBox="0 0 100 62" preserveAspectRatio="xMidYMid meet"></svg>
+              </div>
+              <div id="worldSectorInfo" class="map-node-info">Detay görmek için bir küresel sektöre tıkla.</div>
+            </div>
           </div>
 
           <div id="tabCodex" class="scroll-box hidden"></div>
@@ -320,6 +338,6 @@
 
   <div id="toast" class="toast hidden"></div>
 
-  <script type="module" src="app.js?v=2.0"></script>
+  <script type="module" src="app.js?v=2.1"></script>
 </body>
 </html>

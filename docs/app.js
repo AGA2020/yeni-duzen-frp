@@ -179,6 +179,8 @@ const app = {
   lastFeedId: null,
   lastMediaUrl: null,
   selectedMapNode: null,
+  mapMode: 'local', // 'local' | 'world'
+  selectedWorldSector: 'sector_04',
   rollingNow: false,
   respawning: false
 };
@@ -402,6 +404,25 @@ function defaultOfflineState() {
         { id: 'hq_metro', label: 'Eski Metro Deposu (HQ)', x: 86, y: 22, status: 'rumor', type: 'objective', desc: 'Gizli direniş karargâhı.' }
       ],
       edges: [['depot', 'avenue'], ['avenue', 'viaduct'], ['viaduct', 'hq_metro']]
+    },
+    worldMap: {
+      sectors: [
+        { id: 'sector_04', name: 'Sektör 04 — Avrasya Çeperi', short: 'S-04', x: 56, y: 29, status: 'current', kind: 'MEGAPOLİS ÇEPERİ', control: 78, resistance: 'İstasyon 9 (Aktif)', desc: 'Ekibin bulunduğu başlangıç sektörü. 3. Bulvar kontrol noktası ve yeraltı metro deposu HQ burada.' },
+        { id: 'citadel_prime', name: 'Merkez Kule — Kuzey Megapolisi', short: 'KULE', x: 49, y: 21, status: 'hostile', kind: 'YÖNETİM MERKEZİ', control: 98, resistance: 'Karartma', desc: 'Chairman Henrik Solberg\'in dev ekranlardan yayın yaptığı ana İmparatorluk Kulesi.' },
+        { id: 'anatolia_rural', name: 'Anadolu & Karadeniz Kırsalı', short: 'KIRSAL', x: 60, y: 33, status: 'rumor', kind: 'KIRSAL BÖLGE', control: 36, resistance: 'Zayıf Radyo Sinyali', desc: 'Nüfusu boşaltılmış dağlık kırsal hat; eski dünya silah depoları söylentisi var.' },
+        { id: 'siberia_deadzone', name: 'Kuzey Bozkırları (Maden Hattı)', short: 'S-06', x: 72, y: 17, status: 'locked', kind: 'KIRSAL / ÖLÜ BÖLGE', control: 28, resistance: 'Sinyal Yok', desc: '20 yıldır kaynak çekimi yapılan soğuk maden bölgesi.' },
+        { id: 'east_asia_mega', name: 'Doğu Pasifik Megapolisi (Sektör 09)', short: 'S-09', x: 83, y: 32, status: 'locked', kind: 'MEGAPOLİS', control: 93, resistance: 'Şifreli Yankı', desc: 'Devasa yörünge üretim tersaneleri ve uzay cephesi lojistik merkezi.' },
+        { id: 'americas_rust', name: 'Kuzey Amerika Pas Kuşağı (Sektör 02)', short: 'S-02', x: 22, y: 28, status: 'locked', kind: 'MEGAPOLİS & KIRSAL', control: 84, resistance: 'Bağlantı Kopuk', desc: 'İşgalin ilk günlerinde en uzun direnen kıta; bağlantı yıllardır kesik.' },
+        { id: 'sahara_array', name: 'Güney Çöl Aktarma Hattı (Sektör 07)', short: 'S-07', x: 51, y: 43, status: 'locked', kind: 'ENERJİ TESİSİ', control: 67, resistance: 'Bilinmiyor', desc: 'Gökyüzüne enerji ileten dev İmparatorluk aktarma kuleleri.' }
+      ],
+      links: [
+        ['sector_04', 'citadel_prime'],
+        ['sector_04', 'anatolia_rural'],
+        ['anatolia_rural', 'siberia_deadzone'],
+        ['anatolia_rural', 'sahara_array'],
+        ['siberia_deadzone', 'east_asia_mega'],
+        ['citadel_prime', 'americas_rust']
+      ]
     },
     codex: {
       npcs: [
@@ -1343,6 +1364,105 @@ function renderMap() {
       <div>${escapeHtml(activeNode.desc || '')}</div>
     `;
   }
+
+  renderWorldMap();
+}
+
+function renderWorldMap() {
+  const wm = app.state?.worldMap || defaultOfflineState().worldMap;
+  const sectors = wm?.sectors || [];
+  const links = wm?.links || [];
+  const byId = Object.fromEntries(sectors.map((s) => [s.id, s]));
+
+  const unlockedCount = sectors.filter((s) => s.status === 'current' || s.status === 'unlocked' || s.status === 'liberated').length;
+  $('worldOpenCount').textContent = `${unlockedCount}/${sectors.length} AKTİF`;
+
+  // Stylized low-poly tactical world continents (100x62 viewBox)
+  const gridSvg = `
+    <g stroke="rgba(56,189,248,0.08)" stroke-width="0.25">
+      <line x1="0" y1="15" x2="100" y2="15" />
+      <line x1="0" y1="31" x2="100" y2="31" />
+      <line x1="0" y1="47" x2="100" y2="47" />
+      <line x1="25" y1="0" x2="25" y2="62" />
+      <line x1="50" y1="0" x2="50" y2="62" />
+      <line x1="75" y1="0" x2="75" y2="62" />
+    </g>
+    <g fill="rgba(30, 58, 86, 0.45)" stroke="rgba(56, 189, 248, 0.28)" stroke-width="0.35">
+      <!-- North America -->
+      <path d="M8,16 L24,13 L33,19 L30,27 L24,33 L21,36 L17,32 L13,26 Z" />
+      <!-- Greenland -->
+      <path d="M35,8 L42,9 L40,15 L34,14 Z" />
+      <!-- South America -->
+      <path d="M24,38 L31,40 L34,47 L29,57 L26,56 L24,46 Z" />
+      <!-- Europe + Asia -->
+      <path d="M44,24 L47,16 L58,12 L78,13 L91,18 L87,28 L83,35 L76,37 L71,41 L66,35 L60,34 L55,31 L46,29 Z" />
+      <!-- Africa -->
+      <path d="M45,32 L55,33 L60,40 L57,51 L51,55 L46,45 L43,38 Z" />
+      <!-- Australia -->
+      <path d="M79,45 L89,46 L91,53 L83,55 L78,51 Z" />
+    </g>
+  `;
+
+  const linksSvg = links.map(([a, b]) => {
+    const sa = byId[a];
+    const sb = byId[b];
+    if (!sa || !sb) return '';
+    const active = sa.status !== 'locked' && sb.status !== 'locked';
+    return `<line x1="${sa.x}" y1="${sa.y}" x2="${sb.x}" y2="${sb.y}" stroke="${active ? 'rgba(56,189,248,0.55)' : 'rgba(140,160,181,0.18)'}" stroke-width="${active ? '0.6' : '0.4'}" ${active ? '' : 'stroke-dasharray="1.4 1.4"'} />`;
+  }).join('');
+
+  const colorFor = (s) => {
+    if (s.status === 'current') return '#f59e0b';
+    if (s.status === 'liberated') return '#22c55e';
+    if (s.status === 'hostile') return '#ef4444';
+    if (s.status === 'rumor' || s.status === 'unlocked') return '#38bdf8';
+    return '#64748b';
+  };
+
+  const nodesSvg = sectors.map((s) => {
+    const col = colorFor(s);
+    const isSel = s.id === app.selectedWorldSector;
+    return `
+      <g data-world-sector="${escapeHtml(s.id)}" style="cursor:pointer;">
+        ${s.status === 'current' ? `<circle cx="${s.x}" cy="${s.y}" r="3.6" fill="none" stroke="${col}" stroke-width="0.6" opacity="0.75" />` : ''}
+        ${isSel ? `<circle cx="${s.x}" cy="${s.y}" r="2.7" fill="none" stroke="#ffffff" stroke-width="0.5" />` : ''}
+        <circle cx="${s.x}" cy="${s.y}" r="1.7" fill="${col}" stroke="#04080e" stroke-width="0.45" />
+        <text x="${s.x}" y="${s.y + 4.8}" text-anchor="middle" fill="${s.status === 'locked' ? '#64748b' : '#e2ecf5'}" font-size="2.6" font-family="JetBrains Mono, monospace">${escapeHtml(s.short || s.id)}</text>
+      </g>
+    `;
+  }).join('');
+
+  $('worldMapSvg').innerHTML = gridSvg + linksSvg + nodesSvg;
+
+  const sel = byId[app.selectedWorldSector] || sectors.find((s) => s.status === 'current') || sectors[0];
+  if (sel) {
+    const statusMap = {
+      current: { text: 'AKTİF KONUM', cls: 'amber' },
+      hostile: { text: 'AĞIR İŞGAL', cls: 'red' },
+      rumor: { text: 'SİNYAL / KEŞİF', cls: 'cyan' },
+      unlocked: { text: 'OPERASYONA AÇIK', cls: 'cyan' },
+      liberated: { text: 'KURTARILDI', cls: 'green' },
+      locked: { text: 'BAĞLANTI YOK', cls: '' }
+    };
+    const st = statusMap[sel.status] || statusMap.locked;
+    const ctrl = Math.max(0, Math.min(100, Number(sel.control ?? 50)));
+    const ctrlCls = ctrl >= 75 ? 'fill-hp-low' : ctrl >= 45 ? 'fill-hp-mid' : 'fill-hp-high';
+
+    $('worldSectorInfo').innerHTML = `
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; margin-bottom:4px;">
+        <strong style="color:var(--text); font-size:0.84rem;">${escapeHtml(sel.name)}</strong>
+        <span class="badge ${st.cls}">${st.text}</span>
+      </div>
+      <div class="mono" style="font-size:0.68rem; color:var(--cyan); margin-bottom:6px;">
+        ${escapeHtml(sel.kind || '')} · Direniş: ${escapeHtml(sel.resistance || 'Bilinmiyor')}
+      </div>
+      <div class="control-bar-wrap">
+        <div class="mini-bar-label"><span>İMPARATORLUK KONTROLÜ</span><span>%${ctrl}</span></div>
+        <div class="mini-bar"><div class="mini-bar-fill ${ctrlCls}" style="width:${ctrl}%"></div></div>
+      </div>
+      <div style="font-size:0.77rem; line-height:1.45; margin-top:6px;">${escapeHtml(sel.desc || '')}</div>
+    `;
+  }
 }
 
 function renderCodex() {
@@ -1778,12 +1898,29 @@ function bindEvents() {
     });
   });
 
-  // Map click
+  // Map click & local/world subtab toggle
   $('mapSvg').addEventListener('click', (e) => {
     const nodeEl = e.target.closest('[data-node]');
     if (!nodeEl) return;
     app.selectedMapNode = nodeEl.dataset.node;
     renderMap();
+  });
+
+  $('worldMapSvg').addEventListener('click', (e) => {
+    const secEl = e.target.closest('[data-world-sector]');
+    if (!secEl) return;
+    app.selectedWorldSector = secEl.dataset.worldSector;
+    renderWorldMap();
+  });
+
+  document.querySelectorAll('.map-subtab').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.map-subtab').forEach((b) => b.classList.remove('active'));
+      btn.classList.add('active');
+      app.mapMode = btn.dataset.mapMode;
+      $('localMapView').classList.toggle('hidden', app.mapMode !== 'local');
+      $('worldMapView').classList.toggle('hidden', app.mapMode !== 'world');
+    });
   });
 
   // Audio & TTS

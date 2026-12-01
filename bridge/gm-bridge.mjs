@@ -304,6 +304,24 @@ function applyOutboxReply(reply, fileName) {
     }
   }
 
+  // Global World Map patch
+  if (reply.worldMapPatch) {
+    if (!state.worldMap) state.worldMap = { sectors: [], links: [] };
+    if (Array.isArray(reply.worldMapPatch.sectors)) {
+      state.worldMap.sectors = reply.worldMapPatch.sectors;
+    }
+    if (Array.isArray(reply.worldMapPatch.links)) {
+      state.worldMap.links = reply.worldMapPatch.links;
+    }
+    if (Array.isArray(reply.worldMapPatch.sectorUpdates)) {
+      for (const upd of reply.worldMapPatch.sectorUpdates) {
+        const existing = (state.worldMap.sectors || []).find((s) => s.id === upd.id);
+        if (existing) Object.assign(existing, upd);
+        else state.worldMap.sectors.push(upd);
+      }
+    }
+  }
+
   // Codex additions
   if (reply.codexAdd) {
     if (!state.codex) state.codex = { npcs: [], intel: [] };

@@ -85,6 +85,102 @@
       ["viaduct", "hq_metro"]
     ]
   },
+  "worldMap": {
+    "sectors": [
+      {
+        "id": "sector_04",
+        "name": "Sektör 04 — Avrasya Çeperi",
+        "short": "S-04",
+        "x": 56,
+        "y": 29,
+        "status": "current",
+        "kind": "MEGAPOLİS ÇEPERİ",
+        "control": 78,
+        "resistance": "İstasyon 9 (Aktif)",
+        "desc": "Ekibin bulunduğu başlangıç sektörü. 3. Bulvar kontrol noktası, Kuzey Viyadüğü ve yeraltı metro deposu HQ burada."
+      },
+      {
+        "id": "citadel_prime",
+        "name": "Merkez Kule — Kuzey Megapolisi",
+        "short": "KULE",
+        "x": 49,
+        "y": 21,
+        "status": "hostile",
+        "kind": "YÖNETİM MERKEZİ",
+        "control": 98,
+        "resistance": "Karartma",
+        "desc": "Chairman Henrik Solberg'in dev ekranlardan yayın yaptığı ana İmparatorluk Kulesi ve yörünge asansörü."
+      },
+      {
+        "id": "anatolia_rural",
+        "name": "Anadolu & Karadeniz Kırsalı",
+        "short": "KIRSAL",
+        "x": 60,
+        "y": 33,
+        "status": "rumor",
+        "kind": "KIRSAL BÖLGE",
+        "control": 36,
+        "resistance": "Zayıf Radyo Sinyali",
+        "desc": "Nüfusu büyük ölçüde boşaltılmış dağlık kırsal hat. İmparatorluk devriyeleri seyrek; eski dünya silah depoları söylentisi var."
+      },
+      {
+        "id": "siberia_deadzone",
+        "name": "Kuzey Bozkırları (Maden Hattı)",
+        "short": "S-06",
+        "x": 72,
+        "y": 17,
+        "status": "locked",
+        "kind": "KIRSAL / ÖLÜ BÖLGE",
+        "control": 28,
+        "resistance": "Sinyal Yok",
+        "desc": "20 yıldır ağır kaynak sömürüsü yapılan soğuk sanayi ve maden şeridi. Dış dünya ile bağlantı kopuk."
+      },
+      {
+        "id": "east_asia_mega",
+        "name": "Doğu Pasifik Megapolisi (Sektör 09)",
+        "short": "S-09",
+        "x": 83,
+        "y": 32,
+        "status": "locked",
+        "kind": "MEGAPOLİS",
+        "control": 93,
+        "resistance": "Şifreli Yankı",
+        "desc": "İmparatorluğun en büyük yörünge üretim tersaneleri ve uzay cephesi lojistik merkezlerinden biri."
+      },
+      {
+        "id": "americas_rust",
+        "name": "Kuzey Amerika Pas Kuşağı (Sektör 02)",
+        "short": "S-02",
+        "x": 22,
+        "y": 28,
+        "status": "locked",
+        "kind": "MEGAPOLİS & KIRSAL",
+        "control": 84,
+        "resistance": "Bağlantı Kopuk",
+        "desc": "İşgalin ilk haftasında en sert direnişin yaşandığı kıta; kıtalararası direniş ağı yıllardır sessiz."
+      },
+      {
+        "id": "sahara_array",
+        "name": "Güney Çöl Aktarma Hattı (Sektör 07)",
+        "short": "S-07",
+        "x": 51,
+        "y": 43,
+        "status": "locked",
+        "kind": "ENERJİ TESİSİ",
+        "control": 67,
+        "resistance": "Bilinmiyor",
+        "desc": "Gökyüzüne enerji ileten dev İmparatorluk aktarma kulelerinin kurulu olduğu sıcak çöl bölgesi."
+      }
+    ],
+    "links": [
+      ["sector_04", "citadel_prime"],
+      ["sector_04", "anatolia_rural"],
+      ["anatolia_rural", "siberia_deadzone"],
+      ["anatolia_rural", "sahara_array"],
+      ["siberia_deadzone", "east_asia_mega"],
+      ["citadel_prime", "americas_rust"]
+    ]
+  },
   "codex": {
     "npcs": [
       {
