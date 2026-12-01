@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=2.2" />
+  <link rel="stylesheet" href="style.css?v=2.3" />
   <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 </head>
 <body>
@@ -45,7 +45,7 @@
 
       <div style="display:flex; justify-content:space-between; align-items:center; margin-top:14px; gap:8px;">
         <button id="btnSoloPreview" class="btn-ghost btn-sm">🧪 Tek Başına Önizleme / Karakter Testi</button>
-        <span class="mono" style="font-size:0.7rem; color:var(--text-muted);">v2.2 · P2P WebRTC</span>
+        <span class="mono" style="font-size:0.7rem; color:var(--text-muted);">v2.3 · P2P WebRTC</span>
       </div>
 
       <div id="entryStatus" class="entry-status"></div>
@@ -227,6 +227,8 @@
           </div>
         </div>
 
+        <div id="clockStrip" class="clock-strip hidden" aria-label="Sayaçlar"></div>
+
         <div id="gmThinkingBar" class="gm-thinking-bar hidden">
           <span>📡</span>
           <span>ANTIGRAVITY GM TURU İŞLİYOR — SAHNE VE SONUÇLAR HAZIRLANIYOR...</span>
@@ -338,6 +340,6 @@
 
   <div id="toast" class="toast hidden"></div>
 
-  <script type="module" src="app.js?v=2.2"></script>
+  <script type="module" src="app.js?v=2.3"></script>
 </body>
 </html>

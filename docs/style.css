@@ -922,6 +922,55 @@ input:focus, textarea:focus, select:focus {
   50% { box-shadow: 0 0 18px rgba(56, 189, 248, 0.32); }
 }
 
+/* ===== Stress tiers ===== */
+.stress-tier {
+  margin-left: 6px;
+  padding: 0 5px;
+  border-radius: 4px;
+  font-size: 0.6rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  border: 1px solid transparent;
+}
+.stress-tier.amber { background: var(--amber-soft); border-color: rgba(245, 158, 11, 0.45); color: #fde68a; }
+.stress-tier.red { background: var(--red-soft); border-color: rgba(239, 68, 68, 0.5); color: #fecaca; }
+
+/* ===== Clocks ===== */
+.clock-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.clock-card {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 7px 11px 7px 8px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--bg-2);
+  min-width: 0;
+  max-width: 100%;
+}
+.clock-card.danger { border-color: rgba(239, 68, 68, 0.4); }
+.clock-card.progress { border-color: rgba(56, 189, 248, 0.4); }
+.clock-card.danger.full { background: var(--red-soft); animation: pulseBorder 1.5s infinite; }
+.clock-card.progress.full { background: var(--cyan-soft); }
+.clock-pie { width: 38px; height: 38px; flex-shrink: 0; }
+.clock-seg { fill: var(--bg-0); stroke: var(--bg-3); stroke-width: 1.4; }
+.clock-card.danger .clock-seg.on { fill: var(--red); }
+.clock-card.progress .clock-seg.on { fill: var(--cyan); }
+.clock-kind { font-family: var(--font-mono); font-size: 0.6rem; letter-spacing: 0.06em; color: var(--text-muted); }
+.clock-card.danger .clock-kind { color: #fca5a5; }
+.clock-card.progress .clock-kind { color: #7dd3fc; }
+.clock-label { font-size: 0.82rem; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.clock-count { font-family: var(--font-mono); font-size: 0.7rem; color: var(--text-dim); }
+
+.roll-banner.breaking {
+  border-color: rgba(239, 68, 68, 0.75);
+  background: linear-gradient(135deg, rgba(239, 68, 68, 0.18), rgba(15, 23, 36, 0.92));
+}
+
 .roll-banner {
   padding: 12px 14px;
   border-radius: 10px;

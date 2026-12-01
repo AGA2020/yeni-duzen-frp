@@ -20,6 +20,35 @@ Yeni bir sohbette GM modunu devraldığında **sadece şu 4 dosyayı** oku:
 - Bonus, köprüdeki `players[id].stats[stat]` değerinden okunur, istemcinin söylediğinden değil.
 - Kampanya başladıktan sonra yaşayan bir karakterin stat, HP, stres, envanter ve durum etkileri **yalnızca senin `playerPatches` yamalarınla** değişir. Oyuncu sadece ad, biyografi ve portresini değiştirebilir. Yeni karakter kurmak yalnızca lobide, oyuna yeni katılan oyuncuda veya KIA sonrası takviyede mümkündür.
 
+## Stres Kuralları (Köprü Otomatik Uygular)
+| Stres | Durum | Etki |
+|---|---|---|
+| 0–4 | SAKİN | Yok |
+| 5–7 | GERGİN | İRADE dışındaki zarlarda −1 |
+| 8–9 | PANİK EŞİĞİ | Tüm zarlarda −2 |
+| 10 | KIRILMA | Köprü otomatik **Kırılma zarı** açar (İRADE, Zorluk 12, stres cezası yok) |
+
+- **Kırılma zarı:** Başarılıysa stres 8'e iner. Başarısızsa rastgele bir etki (`KIRILMA: Donma` / `Kaçış` / `Öfke` / `Kapanma`) `statusEffects`'e eklenir ve stres 6'ya iner. Bu etkiyi anlatıda oynat; geçince `statusEffectsRemove` ile kaldır.
+- **Otomatik stres:** Doğal 1 atan oyuncu +1 stres alır. Bir oyuncu KIA olunca (`alive: false`) ayakta kalan herkes +2 stres alır.
+- Stresi `stressDelta` ile kendin de artırabilir veya azaltabilirsin (dehşet verici sahne +1/+2; dinlenme, ağrı kesici, moral −1/−2). 10'a ulaşan herkes için Kırılma zarı otomatik açılır ve faz `awaiting_roll` olur.
+- `rosterSnapshot` içinde her oyuncunun `stressTier` alanı, `resolvedRolls` içinde her zarın `stressPenalty` alanı bulunur.
+
+## Sayaçlar (Clocks)
+Baskıyı ve uzun hedefleri görünür kılmak için sahnenin altında dilimli sayaçlar kullan.
+- `kind: "danger"` (kırmızı): dolunca kötü bir şey olur (Alarm, Takviye, Dron taraması).
+- `kind: "progress"` (mavi): dolunca hedef tamamlanır (Kapıyı kırmak, Sinyali çözmek).
+- `clockPatch` ile yönet:
+  ```json
+  "clockPatch": {
+    "add": [{ "id": "alarm", "label": "Alarm", "kind": "danger", "segments": 6, "desc": "Dolarsa asayiş takviyesi gelir." }],
+    "tick": { "alarm": 1 },
+    "set": { "door": 3 },
+    "remove": ["eski_sayac"]
+  }
+  ```
+- Bir zara sayaç bağla: `pendingRolls` öğesine `"clockOnFail": "alarm"` (başarısızlıkta ilerler) veya `"clockOnSuccess": "door"` (başarıda ilerler) ve isteğe bağlı `"clockTicks": 2` (varsayılan 1, en fazla 4) ekle. İkna çekişmelerinde sayaç ilerlemez.
+- Sayaç dolunca köprü akışa "SAYAÇ DOLDU / HEDEF TAMAMLANDI" yazar; sonucunu bir sonraki cevabında anlat. Inbox paketindeki `clocks` alanı güncel durumu gösterir. İşi biten sayacı `remove` ile kaldır.
+
 ## Özel Kural: Ortak Kararlarda İkna Çekişmesi
 - Oyuncular arasında **ortak / bölünemez bir grup kararında veya NPC iknasında** çakışma olursa (örn. "gaza basalım" vs "çatışmaya girelim"), GM tek taraflı seçmek yerine çakışan tüm oyunculara `contested: true`, `stat: "wil"`, `statLabel: "İRADE"` zar isteği gönderir.
 - En yüksek toplam (`1d20 + İRADE`) ortak kararı kazanır.
@@ -73,9 +102,13 @@ Yeni bir sohbette GM modunu devraldığında **sadece şu 4 dosyayı** oku:
       "stat": "agi",
       "statLabel": "ÇEVİKLİK",
       "dc": 14,
-      "reason": "Dron projektöründen sıyrılıp karanlık geçide kaymak"
+      "reason": "Dron projektöründen sıyrılıp karanlık geçide kaymak",
+      "clockOnFail": "alarm"
     }
   ],
+  "clockPatch": {
+    "add": [{ "id": "alarm", "label": "Alarm", "kind": "danger", "segments": 6 }]
+  },
   "whispers": [
     {
       "playerId": "player_id_1",

@@ -291,6 +291,22 @@ function buildCharacterObject() {
 // ================= CHARACTER RULES (HOST-AUTHORITATIVE) =================
 const VALID_COVERS = ['open', 'half', 'full'];
 
+// Display copy of the bridge's stress rules (the bridge applies them to real rolls)
+function stressPenalty(stress, stat) {
+  const s = Number(stress) || 0;
+  if (s >= 8) return -2;
+  if (s >= 5) return stat === 'wil' ? 0 : -1;
+  return 0;
+}
+
+function stressTierInfo(stress) {
+  const s = Number(stress) || 0;
+  if (s >= 10) return { label: 'KIRILMA', cls: 'red', tip: 'Kırılma zarı bekleniyor (İRADE, Zorluk 12).' };
+  if (s >= 8) return { label: 'PANİK EŞİĞİ', cls: 'red', tip: 'Tüm zarlarda −2.' };
+  if (s >= 5) return { label: 'GERGİN', cls: 'amber', tip: 'İRADE dışındaki zarlarda −1.' };
+  return null;
+}
+
 function validateAlloc(genId, alloc) {
   if (!alloc || typeof alloc !== 'object') return 'Stat dağılımı eksik.';
   let spent = 0;
@@ -1118,6 +1134,7 @@ function renderAll() {
   renderHudTop();
   renderSquadAndSheet();
   renderStage();
+  renderClocks();
   renderRollBanner();
   renderFeed();
   renderComposer();
@@ -1252,7 +1269,9 @@ function renderSquadAndSheet() {
     const hpPct = Math.round(((p.hp ?? 10) / (p.maxHp || 12)) * 100);
     const hpCls = hpPct >= 65 ? 'fill-hp-high' : hpPct >= 35 ? 'fill-hp-mid' : 'fill-hp-low';
     const stPct = Math.round(((p.stress ?? 0) / 10) * 100);
-    const stCls = (p.stress ?? 0) >= 7 ? 'fill-stress-high' : 'fill-stress';
+    const stCls = (p.stress ?? 0) >= 8 ? 'fill-stress-high' : 'fill-stress';
+    const tier = stressTierInfo(p.stress);
+    const tierBadge = tier ? ` <span class="stress-tier ${tier.cls}" title="${escapeHtml(tier.tip)}">${tier.label}</span>` : '';
     const effects = (p.statusEffects || []).map((e) => `<span class="badge red">${escapeHtml(e)}</span>`).join(' ');
     const pUrl = resolveMediaUrl(p.portrait || portraitForArchetype(p.archetypeId));
     return `
@@ -1273,7 +1292,7 @@ function renderSquadAndSheet() {
                 <div class="mini-bar"><div class="mini-bar-fill ${hpCls}" style="width:${hpPct}%"></div></div>
               </div>
               <div>
-                <div class="mini-bar-label"><span>STRES</span><span>${p.stress ?? 0}/10</span></div>
+                <div class="mini-bar-label"><span>STRES${tierBadge}</span><span>${p.stress ?? 0}/10</span></div>
                 <div class="mini-bar"><div class="mini-bar-fill ${stCls}" style="width:${stPct}%"></div></div>
               </div>
             </div>
@@ -1355,6 +1374,46 @@ function renderStage() {
   $('gmThinkingBar').classList.toggle('hidden', app.state.phase !== 'gm_thinking');
 }
 
+// Segmented pie for a progress/danger clock
+function clockSvg(clock) {
+  const n = clock.segments;
+  const r = 20;
+  const c = 22;
+  const wedges = [];
+  for (let i = 0; i < n; i++) {
+    const a0 = (i / n) * Math.PI * 2 - Math.PI / 2;
+    const a1 = ((i + 1) / n) * Math.PI * 2 - Math.PI / 2;
+    const x0 = c + r * Math.cos(a0);
+    const y0 = c + r * Math.sin(a0);
+    const x1 = c + r * Math.cos(a1);
+    const y1 = c + r * Math.sin(a1);
+    const large = a1 - a0 > Math.PI ? 1 : 0;
+    wedges.push(`<path class="clock-seg ${i < clock.filled ? 'on' : ''}" d="M${c},${c} L${x0.toFixed(2)},${y0.toFixed(2)} A${r},${r} 0 ${large} 1 ${x1.toFixed(2)},${y1.toFixed(2)} Z" />`);
+  }
+  return `<svg class="clock-pie" viewBox="0 0 44 44" aria-hidden="true">${wedges.join('')}</svg>`;
+}
+
+function renderClocks() {
+  const strip = $('clockStrip');
+  if (!strip) return;
+  const clocks = app.state.clocks || [];
+  strip.classList.toggle('hidden', clocks.length === 0);
+  strip.innerHTML = clocks.map((cl) => {
+    const full = cl.filled >= cl.segments;
+    const kindLabel = cl.kind === 'progress' ? 'HEDEF' : 'TEHLİKE';
+    return `
+      <div class="clock-card ${cl.kind} ${full ? 'full' : ''}" title="${escapeHtml(cl.desc || cl.label)}">
+        ${clockSvg(cl)}
+        <div style="min-width:0;">
+          <div class="clock-kind">${kindLabel}${full ? (cl.kind === 'progress' ? ' · TAMAM' : ' · DOLDU') : ''}</div>
+          <div class="clock-label">${escapeHtml(cl.label)}</div>
+          <div class="clock-count">${cl.filled}/${cl.segments}</div>
+        </div>
+      </div>
+    `;
+  }).join('');
+}
+
 function renderRollBanner() {
   if (app.rollingNow) return; // keep the live dice animation on screen until it lands
   const pending = (app.state.pendingRolls || []).filter((r) => !r.resolved);
@@ -1369,20 +1428,34 @@ function renderRollBanner() {
   const me = app.state.players?.[app.myPlayerId];
 
   if (myRoll) {
-    const bonus = me?.stats?.[myRoll.stat] ?? 0;
-    const headerText = myRoll.contested
-      ? '⚖️ İKNA ÇEKİŞMESİ · EN YÜKSEK KAZANIR (EŞİTLİKTE TEKRAR ZAR)'
-      : `🎲 GM ZAR İSTEĞİ · ZORLUK ${myRoll.dc}`;
+    const isBreaking = myRoll.kind === 'breaking';
+    const statBonus = me?.stats?.[myRoll.stat] ?? 0;
+    const penalty = isBreaking ? 0 : stressPenalty(me?.stress, myRoll.stat);
+    const bonus = statBonus + penalty;
+    const sign = (n) => (n >= 0 ? '+' : '') + n;
+    const headerText = isBreaking
+      ? `💥 KIRILMA ANI · ZORLUK ${myRoll.dc}`
+      : myRoll.contested
+        ? '⚖️ İKNA ÇEKİŞMESİ · EN YÜKSEK KAZANIR (EŞİTLİKTE TEKRAR ZAR)'
+        : `🎲 GM ZAR İSTEĞİ · ZORLUK ${myRoll.dc}`;
+    const linked = !myRoll.contested && (myRoll.clockOnFail || myRoll.clockOnSuccess)
+      ? (app.state.clocks || []).find((c) => c.id === (myRoll.clockOnFail || myRoll.clockOnSuccess))
+      : null;
+    const linkedText = linked
+      ? `<div class="mono" style="font-size:0.72rem; color:var(--text-dim);">⏱️ ${myRoll.clockOnFail ? 'Başarısızlık' : 'Başarı'} → ${escapeHtml(linked.label)} +${myRoll.clockTicks || 1}</div>`
+      : '';
+    banner.classList.toggle('breaking', isBreaking);
     banner.innerHTML = `
       <div style="display:flex; align-items:center; gap:12px;">
         <div id="liveDiceBox" class="dice-box">d20</div>
         <div>
           <div class="mono" style="font-size:0.74rem; color:var(--amber); font-weight:700;">${headerText}</div>
           <div style="font-size:0.9rem; font-weight:600;">${escapeHtml(myRoll.reason)}</div>
-          <div class="mono" style="font-size:0.74rem; color:var(--text-dim);">Stat: ${escapeHtml(myRoll.statLabel)} (${bonus >= 0 ? '+' : ''}${bonus})</div>
+          <div class="mono" style="font-size:0.74rem; color:var(--text-dim);">Stat: ${escapeHtml(myRoll.statLabel)} (${sign(statBonus)})${penalty ? ` · <span style="color:#fca5a5;">Stres ${penalty}</span>` : ''}</div>
+          ${linkedText}
         </div>
       </div>
-      <button id="btnRollNow" class="btn-amber" ${app.rollingNow ? 'disabled' : ''}>🎲 ZARI AT (1d20 ${bonus >= 0 ? '+' : ''}${bonus})</button>
+      <button id="btnRollNow" class="btn-amber" ${app.rollingNow ? 'disabled' : ''}>🎲 ZARI AT (1d20 ${sign(bonus)})</button>
     `;
     $('btnRollNow').onclick = () => requestDiceRoll(myRoll);
   } else {
@@ -1417,11 +1490,13 @@ function requestDiceRoll(rollReq) {
     const me = app.state.players?.[app.myPlayerId];
     const natural = 1 + Math.floor(Math.random() * 20);
     const bonus = me?.stats?.[rollReq.stat] ?? 0;
-    const total = natural + bonus;
+    const penalty = rollReq.kind === 'breaking' ? 0 : stressPenalty(me?.stress, rollReq.stat);
+    const total = natural + bonus + penalty;
     const success = rollReq.contested ? true : natural === 20 ? true : natural === 1 ? false : total >= rollReq.dc;
+    const result = { natural, bonus, stressPenalty: penalty, total, success, contested: rollReq.contested, dc: rollReq.dc };
     const target = app.state.pendingRolls.find((r) => r.id === rollReq.id);
-    if (target) { target.resolved = true; target.result = { natural, bonus, total, success }; }
-    setTimeout(() => finishDiceSpin({ ok: true, roll: { natural, bonus, total, success, contested: rollReq.contested, dc: rollReq.dc } }), 500);
+    if (target) { target.resolved = true; target.result = result; }
+    setTimeout(() => finishDiceSpin({ ok: true, roll: result }), 500);
   } else {
     finishDiceSpin({ ok: false, error: 'Host bağlantısı yok — zar atılamadı.' });
   }
@@ -1463,10 +1538,12 @@ function finishDiceSpin(outcome) {
   const r = outcome.roll;
   if (box) box.textContent = String(r.natural);
   audio.playRollResult(r.natural, r.success);
-  const sign = r.bonus >= 0 ? '+' : '';
-  showToast(r.contested
-    ? `🎲 ${r.natural} ${sign}${r.bonus} = ${r.total}`
-    : `🎲 ${r.natural} ${sign}${r.bonus} = ${r.total} (Zorluk ${r.dc}) → ${r.success ? 'BAŞARILI' : 'BAŞARISIZ'}`);
+  const math = `${r.natural} ${r.bonus >= 0 ? '+' : ''}${r.bonus}${r.stressPenalty ? ` ${r.stressPenalty} stres` : ''} = ${r.total}`;
+  showToast(r.breakEffect
+    ? `💥 ${math} → ${r.breakEffect}`
+    : r.contested
+      ? `🎲 ${math}`
+      : `🎲 ${math} (Zorluk ${r.dc}) → ${r.success ? 'BAŞARILI' : 'BAŞARISIZ'}`);
   setTimeout(() => {
     app.rollingNow = false;
     renderRollBanner();

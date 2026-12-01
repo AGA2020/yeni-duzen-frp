@@ -45,6 +45,156 @@ const MIME_TYPES = {
 
 const sseClients = new Set();
 
+// ================= STRESS RULES =================
+// 0–4 Sakin · 5–7 Gergin (−1, İRADE hariç) · 8–9 Panik eşiği (−2) · 10 Kırılma zarı
+const STRESS_MAX = 10;
+const BREAK_DC = 12;
+const BREAK_EFFECTS = [
+  { name: 'KIRILMA: Donma', text: 'donup kaldı — bir sonraki turda yalnızca siper alabilir ya da yerinde kalabilir.' },
+  { name: 'KIRILMA: Kaçış', text: 'paniğe kapıldı — ilk fırsatta çatışmadan uzaklaşmaya çalışacak.' },
+  { name: 'KIRILMA: Öfke', text: 'gözü karardı — siperini bırakıp en yakın düşmana saldırmak isteyecek.' },
+  { name: 'KIRILMA: Kapanma', text: 'içine kapandı — konuşmuyor, sosyal girişimlerde başarı şansı yok.' }
+];
+
+function stressPenalty(stress, stat) {
+  const s = Number(stress) || 0;
+  if (s >= 8) return -2;
+  if (s >= 5) return stat === 'wil' ? 0 : -1;
+  return 0;
+}
+
+function stressTier(stress) {
+  const s = Number(stress) || 0;
+  if (s >= STRESS_MAX) return 'KIRILMA';
+  if (s >= 8) return 'PANİK EŞİĞİ';
+  if (s >= 5) return 'GERGİN';
+  return 'SAKİN';
+}
+
+function pushSystemFeed(state, speaker, text, type = 'system') {
+  if (!Array.isArray(state.feed)) state.feed = [];
+  state.feed.push({
+    id: `sys_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`,
+    turn: state.turnNumber || 0,
+    timestamp: new Date().toISOString(),
+    type,
+    speaker,
+    text
+  });
+}
+
+function addStress(player, delta) {
+  player.stress = Math.max(0, Math.min(STRESS_MAX, (player.stress ?? 0) + delta));
+}
+
+// Any living, conscious player at 10 stress gets exactly one pending Breaking roll.
+function queueBreakingRolls(state) {
+  if (!Array.isArray(state.pendingRolls)) state.pendingRolls = [];
+  let added = 0;
+  for (const p of Object.values(state.players || {})) {
+    if (p.alive === false || (p.hp ?? 1) <= 0 || (p.stress ?? 0) < STRESS_MAX) continue;
+    const already = state.pendingRolls.some((r) => r.kind === 'breaking' && r.playerId === p.id && !r.resolved);
+    if (already) continue;
+    state.pendingRolls.push({
+      id: `break_${Date.now()}_${crypto.randomBytes(2).toString('hex')}`,
+      kind: 'breaking',
+      playerId: p.id,
+      playerName: p.name,
+      stat: 'wil',
+      statLabel: 'İRADE',
+      dc: BREAK_DC,
+      contested: false,
+      reason: 'KIRILMA ANI — stres sınırındasın, kendini toparlayabilecek misin?',
+      resolved: false,
+      result: null
+    });
+    pushSystemFeed(state, 'STRES · KIRILMA ANI', `💥 ${p.name} stres sınırına (10/10) ulaştı! Kırılma zarı: İRADE, Zorluk ${BREAK_DC}.`);
+    added++;
+  }
+  return added;
+}
+
+function resolveBreakingRoll(state, player, rolled) {
+  if (!player) return;
+  if (rolled.success) {
+    player.stress = 8;
+    pushSystemFeed(state, 'STRES · KIRILMA ANI', `🧠 ${player.name} dişlerini sıkıp kendini toparladı (stres 8/10).`);
+    return;
+  }
+  const effect = BREAK_EFFECTS[crypto.randomInt(0, BREAK_EFFECTS.length)];
+  if (!Array.isArray(player.statusEffects)) player.statusEffects = [];
+  if (!player.statusEffects.includes(effect.name)) player.statusEffects.push(effect.name);
+  player.stress = 6;
+  rolled.breakEffect = effect.name;
+  pushSystemFeed(state, 'STRES · KIRILMA', `💥 ${player.name} ${effect.text} (${effect.name}, stres 6/10)`);
+}
+
+// ================= CLOCKS (BLADES-STYLE PROGRESS / DANGER) =================
+function normalizeClock(raw, prev) {
+  const segments = Math.max(2, Math.min(12, Math.round(Number(raw.segments ?? prev?.segments) || 4)));
+  const filledRaw = raw.filled ?? prev?.filled ?? 0;
+  return {
+    id: String(raw.id),
+    label: String(raw.label ?? prev?.label ?? raw.id).slice(0, 60),
+    kind: (raw.kind ?? prev?.kind) === 'progress' ? 'progress' : 'danger',
+    segments,
+    filled: Math.max(0, Math.min(segments, Math.round(Number(filledRaw) || 0))),
+    desc: String(raw.desc ?? prev?.desc ?? '').slice(0, 240),
+    completedTurn: prev?.completedTurn ?? null
+  };
+}
+
+function markClockIfFull(state, clock) {
+  if (clock.filled >= clock.segments && clock.completedTurn == null) {
+    clock.completedTurn = state.turnNumber || 0;
+    pushSystemFeed(
+      state,
+      'SAYAÇ',
+      clock.kind === 'danger' ? `🚨 SAYAÇ DOLDU: ${clock.label}!` : `✅ HEDEF TAMAMLANDI: ${clock.label}`
+    );
+  }
+}
+
+function tickClock(state, id, delta, cause = '') {
+  const clock = (state.clocks || []).find((c) => c.id === id);
+  if (!clock || !delta) return;
+  const before = clock.filled;
+  clock.filled = Math.max(0, Math.min(clock.segments, before + delta));
+  if (clock.filled === before) return;
+  if (clock.filled < clock.segments) clock.completedTurn = null;
+  if (cause) {
+    pushSystemFeed(state, 'SAYAÇ', `⏱️ ${clock.label}: ${clock.filled}/${clock.segments} — ${cause}`);
+  }
+  markClockIfFull(state, clock);
+}
+
+function applyClockPatch(state, patch) {
+  if (!patch || typeof patch !== 'object') return;
+  if (!Array.isArray(state.clocks)) state.clocks = [];
+  if (Array.isArray(patch.add)) {
+    for (const raw of patch.add) {
+      if (!raw?.id) continue;
+      const idx = state.clocks.findIndex((c) => c.id === raw.id);
+      const clock = normalizeClock(raw, idx >= 0 ? state.clocks[idx] : null);
+      if (idx >= 0) state.clocks[idx] = clock;
+      else state.clocks.push(clock);
+      markClockIfFull(state, clock);
+    }
+  }
+  if (patch.tick && typeof patch.tick === 'object') {
+    for (const [id, delta] of Object.entries(patch.tick)) tickClock(state, id, Math.round(Number(delta) || 0));
+  }
+  if (patch.set && typeof patch.set === 'object') {
+    for (const [id, filled] of Object.entries(patch.set)) {
+      const clock = state.clocks.find((c) => c.id === id);
+      if (clock) tickClock(state, id, Math.round(Number(filled) || 0) - clock.filled);
+    }
+  }
+  if (Array.isArray(patch.remove)) {
+    state.clocks = state.clocks.filter((c) => !patch.remove.includes(c.id));
+  }
+}
+
 function readJsonSafe(filePath, fallback) {
   try {
     if (!fs.existsSync(filePath)) return fallback;
@@ -220,6 +370,11 @@ function applyOutboxReply(reply, fileName) {
             turnDied: state.turnNumber,
             cause: patch.deathCause || 'Saha operasyonunda hayatını kaybetti.'
           });
+          // Losing a squadmate weighs on everyone still standing
+          for (const other of Object.values(state.players)) {
+            if (other.id !== pid && other.alive !== false) addStress(other, 2);
+          }
+          pushSystemFeed(state, 'STRES', `🕯️ ${p.name} düştü. Ayakta kalan herkes +2 stres aldı.`);
         }
       }
       if (typeof patch.dyingTurns === 'number') {
@@ -268,6 +423,9 @@ function applyOutboxReply(reply, fileName) {
         dc: r.contested ? 0 : Number(r.dc || 13),
         contested: Boolean(r.contested),
         reason: r.reason || 'Kritik kontrol',
+        clockOnFail: typeof r.clockOnFail === 'string' ? r.clockOnFail : null,
+        clockOnSuccess: typeof r.clockOnSuccess === 'string' ? r.clockOnSuccess : null,
+        clockTicks: Math.max(1, Math.min(4, Math.round(Number(r.clockTicks) || 1))),
         resolved: false,
         result: null
       };
@@ -275,9 +433,18 @@ function applyOutboxReply(reply, fileName) {
   } else if (reply.clearPendingRolls !== false) {
     state.pendingRolls = [];
   }
+  if (!Array.isArray(state.pendingRolls)) state.pendingRolls = [];
+
+  // Clocks
+  applyClockPatch(state, reply.clockPatch);
+
+  // Anyone pushed to 10 stress this turn must face a Breaking roll before play continues
+  const breakingAdded = queueBreakingRolls(state);
 
   // Determine next phase
-  if (reply.phase) {
+  if (breakingAdded > 0) {
+    state.phase = 'awaiting_roll';
+  } else if (reply.phase) {
     state.phase = reply.phase;
   } else {
     state.phase = state.pendingRolls.length > 0 ? 'awaiting_roll' : 'playing';
@@ -555,14 +722,18 @@ const server = http.createServer(async (req, res) => {
           return sendJson(res, 409, { ok: false, error: 'Bu zar bekleyen zarlar arasında yok ya da zaten atıldı.', state });
         }
         const player = state.players?.[targetRoll.playerId];
+        const isBreaking = targetRoll.kind === 'breaking';
         const bonus = Number(player?.stats?.[targetRoll.stat]) || 0;
+        // The Breaking roll itself ignores stress; every other roll pays the stress penalty
+        const penalty = isBreaking ? 0 : stressPenalty(player?.stress, targetRoll.stat);
         const natural = crypto.randomInt(1, 21);
-        const total = natural + bonus;
+        const total = natural + bonus + penalty;
         const success = targetRoll.contested
           ? true
           : natural === 20 ? true : natural === 1 ? false : total >= targetRoll.dc;
         rolled = {
           id: targetRoll.id,
+          kind: targetRoll.kind || 'gm',
           playerId: targetRoll.playerId,
           playerName: player?.name || targetRoll.playerName,
           stat: targetRoll.stat,
@@ -572,6 +743,7 @@ const server = http.createServer(async (req, res) => {
           reason: targetRoll.reason,
           natural,
           bonus,
+          stressPenalty: penalty,
           total,
           success,
           rolledAt: now
@@ -584,20 +756,41 @@ const server = http.createServer(async (req, res) => {
       if (body.eventType === 'roll_result' && rolled) {
         const r = rolled;
         const isContested = r.contested;
+        const isBreaking = r.kind === 'breaking';
         const badge = r.natural === 20 ? 'KRİTİK BAŞARI!' : r.natural === 1 ? 'KRİTİK HATA!' : r.success ? 'BAŞARILI' : 'BAŞARISIZ';
+        const math = `d20(${r.natural}) ${r.bonus >= 0 ? '+' : ''}${r.bonus}${r.stressPenalty ? ` ${r.stressPenalty} stres` : ''} = ${r.total}`;
         const rollLine = isContested
-          ? `⚖️ İKNA ÇEKİŞMESİ: d20(${r.natural}) ${r.bonus >= 0 ? '+' : ''}${r.bonus} = ${r.total} — "${r.reason}"`
-          : `🎲 d20(${r.natural}) ${r.bonus >= 0 ? '+' : ''}${r.bonus} = ${r.total} (Zorluk ${r.dc}) → ${badge} — "${r.reason}"`;
+          ? `⚖️ İKNA ÇEKİŞMESİ: ${math} — "${r.reason}"`
+          : `${isBreaking ? '💥' : '🎲'} ${math} (Zorluk ${r.dc}) → ${badge} — "${r.reason}"`;
 
         state.feed.push({
           id: `roll_${Date.now()}_${crypto.randomBytes(2).toString('hex')}`,
           turn: state.turnNumber || 0,
           timestamp: now,
           type: 'roll',
-          speaker: `${r.playerName} · ${isContested ? 'İKNA' : 'ZAR'} (${r.statLabel})`,
+          speaker: `${r.playerName} · ${isBreaking ? 'KIRILMA' : isContested ? 'İKNA' : 'ZAR'} (${r.statLabel})`,
           portrait: state.players?.[r.playerId]?.portrait || null,
           text: rollLine
         });
+
+        // Consequences: Breaking outcome, critical-failure stress, roll-linked clocks
+        const roller = state.players?.[r.playerId];
+        const targetRoll = (state.pendingRolls || []).find((pr) => pr.id === r.id);
+        if (isBreaking) {
+          resolveBreakingRoll(state, roller, r);
+        } else {
+          if (r.natural === 1 && roller) {
+            addStress(roller, 1);
+            pushSystemFeed(state, 'STRES', `😰 Kritik hata ${roller.name} üzerinde iz bıraktı (+1 stres → ${roller.stress}/10).`);
+          }
+          if (!isContested && targetRoll) {
+            const clockId = r.success ? targetRoll.clockOnSuccess : targetRoll.clockOnFail;
+            if (clockId) {
+              tickClock(state, clockId, targetRoll.clockTicks || 1, `${r.playerName} · ${r.success ? 'başarı' : 'başarısızlık'}`);
+            }
+          }
+          queueBreakingRolls(state);
+        }
 
         const allResolved = (state.pendingRolls || []).every((pr) => pr.resolved);
         if (!allResolved) {
@@ -674,6 +867,7 @@ const server = http.createServer(async (req, res) => {
         submittedAt: now,
         actions: body.actions || [],
         resolvedRolls: body.eventType === 'roll_result' ? state.pendingRolls : [],
+        clocks: state.clocks || [],
         rosterSnapshot: Object.values(state.players || {}).map((p) => ({
           id: p.id,
           name: p.name,
@@ -683,6 +877,7 @@ const server = http.createServer(async (req, res) => {
           hp: p.hp,
           maxHp: p.maxHp,
           stress: p.stress,
+          stressTier: stressTier(p.stress),
           cover: p.cover,
           stats: p.stats,
           statusEffects: p.statusEffects || [],
