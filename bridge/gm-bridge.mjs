@@ -5,6 +5,7 @@ import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 // Shared with the browser so the UI always shows exactly the rules the bridge applies
 import { itemRule, armorOf, rollAdvantage, ROLL_TAGS } from '../docs/items.js';
+import { CURRENT_VERSION } from '../docs/changelog.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -24,6 +25,49 @@ const SESSION_LOG_PATH = path.join(LOGS_DIR, 'session_01.jsonl');
 
 for (const dir of [DOCS_DIR, MEDIA_DIR, INBOX_DIR, OUTBOX_DIR, LOGS_DIR, PROCESSED_DIR]) {
   fs.mkdirSync(dir, { recursive: true });
+}
+
+// ================= GM FEEDBACK =================
+// The GM is an AI agent: it only knows what it reads. Every inbox packet therefore carries a short
+// rules brief, each player's loadout, and notes about mistakes the bridge caught (or fixed) in the
+// GM's previous reply. Notes are private to the GM (logs/ is git-ignored, never sent to players).
+const GM_NOTES_PATH = path.join(LOGS_DIR, 'gm_notes.json');
+const VALID_STATS = ['aim', 'agi', 'end', 'int', 'wil'];
+let gmNotes = readJsonSafe(GM_NOTES_PATH, []);
+
+function noteGm(level, text) {
+  gmNotes.push({ level, text });
+  if (gmNotes.length > 25) gmNotes = gmNotes.slice(-25);
+  writeJsonAtomic(GM_NOTES_PATH, gmNotes);
+}
+
+function takeGmNotes() {
+  const notes = gmNotes;
+  gmNotes = [];
+  writeJsonAtomic(GM_NOTES_PATH, gmNotes);
+  return notes;
+}
+
+const GM_BRIEF = [
+  `Protokol v${CURRENT_VERSION}. Bu sohbette GM_PROTOCOL.md'nin bu sürümünü okumadıysan cevap yazmadan önce oku.`,
+  'Zarları köprü atar: sen yalnızca pendingRolls iste. resolvedRolls içindeki sonuçlara stres, siper, avantaj ve mermi zaten uygulanmıştır; tekrar uygulama.',
+  'Ateş zarı: "weaponId" (+ seri atış için "ammoCost"). Tek dolu silahı olan oyuncuda köprü silahı kendisi seçer; silahsız NİŞAN zarı için "weaponId": null yaz.',
+  `Avantaj etiketleri ("tags"): ${Object.keys(ROLL_TAGS).join(', ')}. GM avantajı: "advantage": true / "disadvantage": true.`,
+  'Siper: her yeni sahnede scenePatch.coverAvailable (none|half|full) + coverNote yaz. Savunma zarı: "defense": true. Sipere koşma: "coverOnSuccess".',
+  'Hasar: playerPatches.hpDelta (siper ve zırh otomatik düşer; kuşatma/patlama için ignoreCover / ignoreArmor).',
+  'Stres: stressDelta (10\'da kırılma zarı otomatik açılır). Sayaçlar: clockPatch (add/tick/set/remove); zara clockOnFail / clockOnSuccess bağla.',
+  'Eşya kullanımları tur gönderilirken uygulanır (actions[].itemUse); HP/stres değişimlerini tekrar ekleme.',
+  'gmNotes alanındaki uyarılar bir önceki cevabındaki hatalardır; bu cevapta düzelt.'
+];
+
+function loadoutOf(p) {
+  const inv = p.inventory || [];
+  return {
+    weapons: inv.filter((i) => typeof i.ammo === 'number').map((i) => ({ id: i.id, name: i.name, ammo: i.ammo })),
+    advantageTags: [...new Set(inv.flatMap((i) => itemRule(i)?.advantageTags || []))],
+    armor: armorOf(p),
+    usableItems: inv.filter((i) => itemRule(i)?.use && i.uses > 0).map((i) => ({ id: i.id, name: i.name, uses: i.uses }))
+  };
 }
 
 const MIME_TYPES = {
@@ -398,7 +442,19 @@ function applyOutboxReply(reply, fileName) {
   }
 
   if (reply.scenePatch && typeof reply.scenePatch === 'object') {
-    state.scene = { ...(state.scene || {}), ...reply.scenePatch };
+    const sp = reply.scenePatch;
+    const newScene = typeof sp.title === 'string' && sp.title !== state.scene?.title;
+    const hasCover = Object.prototype.hasOwnProperty.call(sp, 'coverAvailable');
+    state.scene = { ...(state.scene || {}), ...sp };
+    // A new location must not silently inherit the previous scene's cover
+    if (newScene && !hasCover) {
+      delete state.scene.coverAvailable;
+      delete state.scene.coverNote;
+      noteGm('uyarı', `Yeni sahne "${sp.title}" için scenePatch.coverAvailable yazılmadı; "half" (yarım siper) varsayıldı. Sahnede siper yoksa "none", sağlam siper varsa "full" yaz.`);
+    }
+    if (hasCover && sp.coverAvailable !== 'none' && !validCover(sp.coverAvailable)) {
+      noteGm('uyarı', `scenePatch.coverAvailable "${sp.coverAvailable}" geçersiz (none | half | full olmalı); "half" varsayıldı.`);
+    }
   }
 
   if (!Array.isArray(state.feed)) state.feed = [];
@@ -433,7 +489,11 @@ function applyOutboxReply(reply, fileName) {
   if (reply.playerPatches && typeof reply.playerPatches === 'object' && state.players) {
     for (const [pid, patch] of Object.entries(reply.playerPatches)) {
       const p = state.players[pid];
-      if (!p || !patch) continue;
+      if (!p) {
+        noteGm('uyarı', `playerPatches içinde bilinmeyen oyuncu id'si "${pid}" — yama uygulanmadı. Geçerli id'ler rosterSnapshot'ta.`);
+        continue;
+      }
+      if (!patch) continue;
 
       if (typeof patch.hpDelta === 'number') {
         const maxHp = p.maxHp || 12;
@@ -526,12 +586,54 @@ function applyOutboxReply(reply, fileName) {
 
   // Pending rolls
   if (Array.isArray(reply.pendingRolls)) {
-    state.pendingRolls = reply.pendingRolls.map((r) => {
-      const target = state.players?.[r.playerId];
-      return {
+    state.pendingRolls = [];
+    for (const r of reply.pendingRolls) {
+      const target = state.players?.[r?.playerId];
+      const label = `Zar "${r?.id || r?.reason || '?'}"`;
+      // A roll nobody can make would freeze the table forever — drop it and tell the GM
+      if (!target) {
+        noteGm('uyarı', `${label} bilinmeyen oyuncu id'si "${r?.playerId}" için istendi ve atlandı. Geçerli id'ler rosterSnapshot'ta.`);
+        continue;
+      }
+      if (target.alive === false) {
+        noteGm('uyarı', `${label} ölü (KIA) oyuncu ${target.name} için istendi ve atlandı.`);
+        continue;
+      }
+      if (!VALID_STATS.includes(r.stat)) {
+        noteGm('uyarı', `${label}: stat "${r.stat}" geçersiz (${VALID_STATS.join(', ')}); stat bonusu 0 sayılacak.`);
+      }
+      if (!r.contested && !(Number(r.dc) > 0)) {
+        noteGm('uyarı', `${label}: "dc" (zorluk) yazılmadı; 13 varsayıldı.`);
+      }
+      let tags = Array.isArray(r.tags) ? r.tags.filter((t) => typeof t === 'string').slice(0, 6) : [];
+      const badTags = tags.filter((t) => !ROLL_TAGS[t]);
+      if (badTags.length) {
+        noteGm('uyarı', `${label}: bilinmeyen etiket(ler) ${badTags.join(', ')} yok sayıldı. Geçerli etiketler: ${Object.keys(ROLL_TAGS).join(', ')}.`);
+        tags = tags.filter((t) => ROLL_TAGS[t]);
+      }
+
+      // Weapon: explicit id > explicit null (no weapon) > auto-pick the only loaded firearm on AIM rolls
+      const firearms = (target.inventory || []).filter((i) => typeof i.ammo === 'number');
+      let weaponId = null;
+      if (typeof r.weaponId === 'string') {
+        if ((target.inventory || []).some((i) => i.id === r.weaponId)) {
+          weaponId = r.weaponId;
+        } else {
+          noteGm('uyarı', `${label}: "${r.weaponId}" ${target.name}'in envanterinde yok; mermi düşülmeyecek. Silahları: ${firearms.map((f) => f.id).join(', ') || 'yok'}.`);
+        }
+      } else if (r.weaponId === undefined && r.stat === 'aim' && !r.contested) {
+        if (firearms.length === 1) {
+          weaponId = firearms[0].id;
+          noteGm('bilgi', `${label}: weaponId yazılmadı; ${target.name}'in tek silahı "${firearms[0].id}" otomatik bağlandı. Silahsız NİŞAN zarı için "weaponId": null yaz.`);
+        } else if (firearms.length > 1) {
+          noteGm('uyarı', `${label}: ${target.name}'in birden fazla silahı var (${firearms.map((f) => f.id).join(', ')}) ama weaponId yazılmadı; mermi düşülmeyecek.`);
+        }
+      }
+
+      state.pendingRolls.push({
         id: r.id || `roll_${Date.now()}_${crypto.randomBytes(2).toString('hex')}`,
         playerId: r.playerId,
-        playerName: r.playerName || target?.name || r.playerId,
+        playerName: r.playerName || target.name || r.playerId,
         stat: r.stat || 'aim',
         statLabel: r.statLabel || String(r.stat || 'STAT').toUpperCase(),
         dc: r.contested ? 0 : Number(r.dc || 13),
@@ -542,15 +644,16 @@ function applyOutboxReply(reply, fileName) {
         clockTicks: Math.max(1, Math.min(4, Math.round(Number(r.clockTicks) || 1))),
         defense: Boolean(r.defense),
         coverOnSuccess: validCover(r.coverOnSuccess),
-        tags: Array.isArray(r.tags) ? r.tags.filter((t) => typeof t === 'string').slice(0, 6) : [],
+        tags,
         advantage: Boolean(r.advantage),
         disadvantage: Boolean(r.disadvantage),
-        weaponId: typeof r.weaponId === 'string' ? r.weaponId : null,
+        weaponId,
+        autoWeapon: weaponId !== null && r.weaponId === undefined,
         ammoCost: Math.max(1, Math.min(10, Math.round(Number(r.ammoCost) || 1))),
         resolved: false,
         result: null
-      };
-    });
+      });
+    }
   } else if (reply.clearPendingRolls !== false) {
     state.pendingRolls = [];
   }
@@ -564,6 +667,9 @@ function applyOutboxReply(reply, fileName) {
     } else if (!coverDecidedByGm.has(p.id)) {
       const rollDecides = state.pendingRolls.some((r) => r.playerId === p.id && r.coverOnSuccess && !r.resolved);
       const intent = rollDecides ? null : validCover(p.coverIntent);
+      if (intent && COVER_RANK[intent] > COVER_RANK[maxCover]) {
+        noteGm('bilgi', `${p.name} ${COVER_LABEL[intent].toLowerCase()} hedefledi ama sahne en fazla "${maxCover}" veriyor; ${COVER_LABEL[maxCover].toLowerCase()} uygulandı. Sahnede daha iyi siper varsa scenePatch.coverAvailable'ı güncelle.`);
+      }
       p.cover = capCover(intent || p.cover, maxCover);
     }
     p.coverIntent = null;
@@ -571,6 +677,22 @@ function applyOutboxReply(reply, fileName) {
 
   // Clocks
   applyClockPatch(state, reply.clockPatch);
+  if (reply.clockPatch?.tick && typeof reply.clockPatch.tick === 'object') {
+    for (const id of Object.keys(reply.clockPatch.tick)) {
+      if (!(state.clocks || []).some((c) => c.id === id)) {
+        noteGm('uyarı', `clockPatch.tick: "${id}" adında sayaç yok; önce clockPatch.add ile ekle.`);
+      }
+    }
+  }
+  // Rolls linked to clocks that don't exist would tick nothing
+  for (const r of state.pendingRolls) {
+    for (const key of ['clockOnFail', 'clockOnSuccess']) {
+      if (r[key] && !(state.clocks || []).some((c) => c.id === r[key])) {
+        noteGm('uyarı', `Zar "${r.id}": ${key} "${r[key]}" adında sayaç yok; bağlantı kaldırıldı.`);
+        r[key] = null;
+      }
+    }
+  }
 
   // Anyone pushed to 10 stress this turn must face a Breaking roll before play continues
   const breakingAdded = queueBreakingRolls(state);
@@ -1067,7 +1189,11 @@ const server = http.createServer(async (req, res) => {
       state.phase = 'gm_thinking';
       writeJsonAtomic(PUBLIC_STATE_PATH, state);
 
+      // Brief + notes go first: wait-for-turn prints this packet to the GM agent every turn
       const inboxPacket = {
+        protocolVersion: CURRENT_VERSION,
+        gmNotes: takeGmNotes(),
+        gmBrief: GM_BRIEF,
         eventType: body.eventType || 'player_turn',
         turnNumber: state.turnNumber || 0,
         submittedAt: now,
@@ -1091,7 +1217,8 @@ const server = http.createServer(async (req, res) => {
           stats: p.stats,
           statusEffects: p.statusEffects || [],
           inventory: p.inventory || [],
-          bio: p.bio || ''
+          bio: p.bio || '',
+          loadout: loadoutOf(p)
         }))
       };
 
@@ -1127,6 +1254,7 @@ server.listen(PORT, '127.0.0.1', () => {
   console.log(`\n==================================================`);
   console.log(`  YENİ DÜZEN FRP — ANTIGRAVITY GM KÖPRÜSÜ HAZIR`);
   console.log(`  Host + Oyuncu Adresi: http://localhost:${PORT}`);
+  console.log(`  Kural Protokolü: v${CURRENT_VERSION}`);
   console.log(`  Inbox:  ${INBOX_DIR}`);
   console.log(`  Outbox: ${OUTBOX_DIR}`);
   console.log(`  Gizli GM Klasörü: TARAYICIYA KAPALI (Sıfır Spoiler)`);

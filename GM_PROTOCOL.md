@@ -1,6 +1,8 @@
 # ANTIGRAVITY GM PROTOKOLÜ (UZUN KAMPANYA & SIFIR SPOILER)
 
-Yeni bir sohbette GM modunu devraldığında **sadece şu 4 dosyayı** oku:
+**Protokol sürümü: 2.7** — Her tur paketinin `protocolVersion` alanı bu sayıyla eşleşmeli. Eşleşmiyorsa bu dosya güncellenmiş demektir: cevap yazmadan önce baştan oku.
+
+Yeni bir sohbette GM modunu devraldığında önce **bu dosyayı (GM_PROTOCOL.md) baştan sona**, ardından **yalnızca şu 4 kampanya dosyasını** oku:
 1. `campaign/public_state.json`
 2. `campaign/gm_secret/world_bible.md`
 3. `campaign/gm_secret/npcs.json`
@@ -14,6 +16,20 @@ Yeni bir sohbette GM modunu devraldığında **sadece şu 4 dosyayı** oku:
 5. Çıktıyı `campaign/outbox/reply_<turn>.json` olarak yaz (şema aşağıda). `gm-bridge.mjs` 200ms içinde otomatik işler, `public_state.json` ve `whispers.json`'ı günceller, `campaign/logs/` altına arşivler ve tüm oyunculara anında yayınlar.
 6. Her sahne/bölüm geçişinde `story_ledger.md` ve `npcs.json`'ı güncelle.
 7. Tekrar `node bridge/wait-for-turn.mjs` başlatıp sonraki turu bekle.
+
+## Köprünün Sana Geri Bildirimi (Her Tur Paketinde)
+Her tur paketinin en üstünde şu alanlar bulunur:
+- `protocolVersion`: Bu dosyanın sürümüyle eşleşmiyorsa protokolü yeniden oku.
+- `gmNotes`: Köprünün bir önceki cevabında yakaladığı sorunlar.
+  - `"uyarı"`: Yanlış ya da eksik bir şey var ve köprü onu atladı veya varsayılan değerle doldurdu. Örnekler: bilinmeyen oyuncu id'si, ölü oyuncuya zar, eksik `dc`, bilinmeyen etiket, envanterde olmayan silah, olmayan sayaç, yeni sahnede `coverAvailable` yazılmaması. **Bu cevapta düzelt.**
+  - `"bilgi"`: Köprü bir şeyi senin yerine tamamladı. Örnekler: tek silahlı oyuncunun NİŞAN zarına silahı otomatik bağlaması, oyuncunun siper hedefini sahne sınırına indirmesi.
+- `gmBrief`: Kuralların birkaç satırlık özeti. Her turda aynıdır; ayrıntı için bu dosyaya bak.
+- `rosterSnapshot[].loadout`: Her oyuncunun silah id'leri ve mermisi (`weapons`), avantaj sağlayan etiketleri (`advantageTags`), zırhı (`armor`) ve kullanılabilir eşyaları (`usableItems`). `weaponId` ve `tags` yazarken buradan bak.
+
+Ek kurallar:
+- Var olmayan ya da ölü bir oyuncuya istenen zar masayı kilitleyeceği için **atlanır**.
+- Yeni bir sahne başlığı verip `coverAvailable` yazmazsan önceki sahnenin siperi **taşınmaz**, yarım siper varsayılır.
+- NİŞAN zarında `weaponId` hiç yazmazsan ve oyuncunun **tek** dolu ateşli silahı varsa köprü o silahı bağlar. Silahsız NİŞAN zarı için (bıçak fırlatmak, yumruk) açıkça `"weaponId": null` yaz.
 
 ## Adil Oyun: Zarlar ve Karakterler Köprüde/Host'ta Belirlenir
 - Zarı **sadece `gm-bridge.mjs` atar** (`crypto.randomInt`). Oyuncu tarayıcısı yalnızca bekleyen bir zarı "at" diye isteyebilir; sonuç (doğal zar, bonus, toplam, başarı) köprüde hesaplanır. `resolvedRolls` içindeki sonuçlara güvenebilirsin.

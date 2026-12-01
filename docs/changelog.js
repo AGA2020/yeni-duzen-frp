@@ -3,6 +3,18 @@
 // Yeni sürüm çıkarırken: buraya kayıt ekle + index.html içindeki ?v= değerlerini güncelle.
 export const CHANGELOG = [
   {
+    version: '2.7',
+    date: '2026-12-01',
+    title: 'GM Kurallardan Kopmuyor',
+    items: [
+      'Yapay zekâ GM her turda kısa bir kural özeti ve ekibin silah, mermi ve eşya durumunu alıyor.',
+      'Köprü GM\'in hatalarını yakalayıp bir sonraki turda ona bildiriyor (yanlış oyuncu, eksik zorluk, olmayan silah ya da sayaç…).',
+      'Var olmayan ya da ölü bir oyuncuya istenen zar artık masayı kilitlemiyor.',
+      'NİŞAN zarlarında tek silahın varsa mermi kendiliğinden düşüyor.',
+      'Yeni sahneye geçince önceki sahnenin siperi artık taşınmıyor.'
+    ]
+  },
+  {
     version: '2.6',
     date: '2026-12-01',
     title: 'Eşyalar İş Görüyor',
