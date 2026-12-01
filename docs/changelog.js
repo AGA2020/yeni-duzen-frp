@@ -3,6 +3,15 @@
 // Yeni sürüm çıkarırken: buraya kayıt ekle + index.html içindeki ?v= değerlerini güncelle.
 export const CHANGELOG = [
   {
+    version: '3.23',
+    date: '2026-12-02',
+    title: '5 Slotlu Taktik Envanter & Canlı Çatışma İnisiyatif Şeridi',
+    items: [
+      '🎒 5 Slotlu Taktik Envanter: karakter envanteri artık 1 Ana Silah (her silah), 1 Yan Silah (tabanca veya küçük yakın dövüş) ve 3 Ekipman slotu olarak düzenlendi; giyilen zırhlar ve belgeler ayrı cepte tutulur ve ekip içi eşya devri slot sınırını otomatik denetler.',
+      '⚡ Canlı Çatışma İnisiyatif Şeridi: çatışma sekanslarında her raunt başında köprü tüm dost ve düşmanlar için 1d20 + ÇEVİKLİK inisiyatif zarı atar; aynı sonucu alanlar kendi aralarında otomatik tekrar zarla sıralanır ve sahne üstünde yüksekten düşüğe canlı şerit görünür.'
+    ]
+  },
+  {
     version: '3.22',
     date: '2026-12-02',
     title: 'Basit & Uzman Silah Seviyeleri ve Yeterlilik Sistemi',

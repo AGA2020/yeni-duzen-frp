@@ -4,7 +4,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 // Shared with the browser so the UI always shows exactly the rules the bridge applies
-import { itemRule, armorOf, rollAdvantage, ROLL_TAGS, PERKS_BY_ID, hasPerk, weaponTierOf, isProficientWithWeapon, playerProficiencies } from '../docs/items.js';
+import { itemRule, armorOf, rollAdvantage, ROLL_TAGS, PERKS_BY_ID, hasPerk, weaponTierOf, isProficientWithWeapon, playerProficiencies, assignLoadoutSlots, canFitInLoadout } from '../docs/items.js';
 import { CURRENT_VERSION } from '../docs/changelog.js';
 import { synthesizeTurnAudio, getTtsConfig } from './tts.mjs';
 import { polishCharacterBio } from './bio-polish.mjs';
@@ -63,11 +63,13 @@ const GM_BRIEF = [
   'Stres: stressDelta (10\'da kırılma zarı otomatik açılır). Sayaçlar: clockPatch (add/tick/set/remove); zara clockOnFail / clockOnSuccess bağla.',
   'Eşya kullanımları tur gönderilirken uygulanır (actions[].itemUse); HP/stres değişimlerini tekrar ekleme.',
   'İkna Çekişmesi (contested: true, stat: "wil"): görevi/ekibi tehlikeye atan çelişkili hamlelerde (ör. sessiz geçilecek noktada çatışma açma) herkese aç; çatışma içi bireysel hamle ve planlı dağılma (ör. 2\'ye ayrılan tünel) serbesttir.',
+  'Çatışma İnisiyatifi: combatPatch: { active: true, enemies: [{ id, name, agi }] } ile köprü tüm dost/düşman için 1d20+ÇEVİKLİK (eşitlikte tekrar zar) atıp combat.order oluşturur; aksiyonları yüksekten düşüğe o sırayla çöz.',
   'gmNotes alanındaki uyarılar bir önceki cevabındaki hatalardır; bu cevapta düzelt.'
 ];
 
 function loadoutOf(p) {
   const inv = p.inventory || [];
+  const slots = assignLoadoutSlots(inv);
   return {
     weapons: inv
       .filter((i) => typeof i.ammo === 'number' || i.type === 'weapon')
@@ -79,10 +81,83 @@ function loadoutOf(p) {
         proficient: isProficientWithWeapon(p, i)
       })),
     proficiencies: playerProficiencies(p),
+    slots: {
+      primary: slots.primary?.id || null,
+      sidearm: slots.sidearm?.id || null,
+      equipmentUsed: slots.equipment.filter(Boolean).length,
+      equipmentMax: 3,
+      overflow: slots.overflow.length
+    },
     advantageTags: [...new Set(inv.flatMap((i) => itemRule(i)?.advantageTags || []))],
     armor: armorOf(p),
     usableItems: inv.filter((i) => itemRule(i)?.use && i.uses > 0).map((i) => ({ id: i.id, name: i.name, uses: i.uses }))
   };
+}
+
+// ================= COMBAT INITIATIVE ENGINE =================
+// Rolls 1d20 + AGI for every living player and active enemy.
+// Actors who tie on the same total automatically re-roll among themselves until strictly ordered.
+function rollCombatInitiative(state, enemies = []) {
+  const actors = [];
+  for (const p of Object.values(state.players || {})) {
+    if (!p || p.alive === false || p.afk) continue;
+    const agi = Number(p.stats?.agi) || 0;
+    const natural = rollDie(20);
+    actors.push({
+      id: p.id,
+      name: p.name,
+      side: 'ally',
+      agi,
+      natural,
+      total: natural + agi,
+      tiebreaks: []
+    });
+  }
+  for (const e of Array.isArray(enemies) ? enemies : []) {
+    if (!e || e.alive === false || !e.name) continue;
+    const agi = Number(e.agi) || 0;
+    const natural = rollDie(20);
+    actors.push({
+      id: String(e.id || `enemy_${actors.length + 1}`),
+      name: String(e.name).slice(0, 48),
+      side: 'enemy',
+      agi,
+      natural,
+      total: natural + agi,
+      tiebreaks: []
+    });
+  }
+
+  // Strictly break all ties by re-rolling ONLY among tied actors
+  for (let guard = 0; guard < 10; guard++) {
+    const groups = new Map();
+    for (const a of actors) {
+      const key = `${a.total}|${a.tiebreaks.join(',')}`;
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(a);
+    }
+    let anyTied = false;
+    for (const grp of groups.values()) {
+      if (grp.length > 1) {
+        anyTied = true;
+        for (const a of grp) a.tiebreaks.push(rollDie(20));
+      }
+    }
+    if (!anyTied) break;
+  }
+
+  actors.sort((a, b) => {
+    if (b.total !== a.total) return b.total - a.total;
+    const maxLen = Math.max(a.tiebreaks.length, b.tiebreaks.length);
+    for (let i = 0; i < maxLen; i++) {
+      const av = a.tiebreaks[i] ?? 0;
+      const bv = b.tiebreaks[i] ?? 0;
+      if (bv !== av) return bv - av;
+    }
+    return a.name.localeCompare(b.name, 'tr');
+  });
+
+  return actors;
 }
 
 const MIME_TYPES = {
@@ -953,6 +1028,73 @@ function applyOutboxReply(reply, fileName) {
     }
   }
 
+  // Combat Initiative tracker (bridge-rolled 1d20 + AGI with automatic tiebreakers)
+  const cp = reply.combatPatch && typeof reply.combatPatch === 'object' ? reply.combatPatch : null;
+  if (cp && cp.active === false) {
+    if (state.combat?.active) {
+      pushSystemFeed(state, 'ÇATIŞMA SONU', '🏁 Çatışma sona erdi; inisiyatif sırası kapatıldı.');
+    }
+    state.combat = null;
+  } else {
+    const startingCombat = Boolean(cp && cp.active === true && !state.combat?.active);
+    const ongoingCombat = Boolean(state.combat?.active || (cp && cp.active === true));
+    if (ongoingCombat) {
+      let enemies = Array.isArray(state.combat?.enemies) ? state.combat.enemies.map((e) => ({ ...e })) : [];
+      if (cp) {
+        if (Array.isArray(cp.enemies)) {
+          enemies = cp.enemies.filter((e) => e && e.name).map((e, i) => ({
+            id: String(e.id || `enemy_${i + 1}`),
+            name: String(e.name).slice(0, 48),
+            agi: Number(e.agi) || 0,
+            alive: e.alive !== false
+          }));
+        }
+        if (Array.isArray(cp.enemiesAdd)) {
+          for (const e of cp.enemiesAdd) {
+            if (!e || !e.name) continue;
+            const eid = String(e.id || `enemy_${enemies.length + 1}`);
+            const idx = enemies.findIndex((x) => x.id === eid);
+            const clean = { id: eid, name: String(e.name).slice(0, 48), agi: Number(e.agi) || 0, alive: e.alive !== false };
+            if (idx >= 0) enemies[idx] = clean;
+            else enemies.push(clean);
+          }
+        }
+        if (Array.isArray(cp.enemiesRemove)) {
+          const rm = new Set(cp.enemiesRemove.map(String));
+          enemies = enemies.filter((e) => !rm.has(e.id));
+        }
+      }
+      const rerollEachRound = cp && typeof cp.rerollEachRound === 'boolean'
+        ? cp.rerollEachRound
+        : (state.combat?.rerollEachRound ?? true);
+      const shouldRoll = startingCombat
+        || Boolean(cp?.reroll)
+        || (rerollEachRound && state.phase === 'playing' && (!cp || cp.reroll !== false));
+
+      const round = startingCombat ? 1 : (shouldRoll ? (state.combat?.round || 1) + 1 : (state.combat?.round || 1));
+      const order = shouldRoll
+        ? rollCombatInitiative(state, enemies)
+        : (state.combat?.order || rollCombatInitiative(state, enemies));
+
+      state.combat = {
+        active: true,
+        round,
+        rerollEachRound,
+        enemies,
+        order
+      };
+
+      if (shouldRoll && order.length > 0) {
+        const line = order.map((a, i) => {
+          const tb = a.tiebreaks?.length ? ` [TB:${a.tiebreaks.join('/')}]` : '';
+          const icon = a.side === 'enemy' ? '🔴' : '🟢';
+          return `${i + 1}. ${icon} ${a.name} (${a.total}${tb})`;
+        }).join(' → ');
+        pushSystemFeed(state, `İNİSİYATİF · RAUNT #${round}`, `⚡ ${line}`);
+      }
+    }
+  }
+
   // Session Recap ("Önceki Bölümde...") patch
   if (reply.recapPatch && typeof reply.recapPatch === 'object') {
     state.recap = {
@@ -1066,6 +1208,7 @@ function buildInboxPacket(state, { eventType, actions = [], resolvedRolls = [], 
     actions,
     resolvedRolls,
     clocks: state.clocks || [],
+    combat: state.combat || null,
     coverAvailable: sceneCoverMax(state),
     squadEffects: state.squadEffects || [],
     rosterSnapshot: Object.values(state.players || {}).map((p) => ({
@@ -1216,6 +1359,7 @@ function createFreshTurn0State(prevState = null) {
     players: {},
     pendingRolls: [],
     clocks: [],
+    combat: null,
     squadEffects: [],
     memorial: [],
     recap: null,
@@ -1576,6 +1720,11 @@ const server = http.createServer(async (req, res) => {
       const idx = fromP.inventory.findIndex((i) => i.id === itemId);
       if (idx < 0) {
         return sendJson(res, 404, { ok: false, error: 'Bu eşya envanterinde bulunamadı.', state });
+      }
+      const candidate = fromP.inventory[idx];
+      const fit = canFitInLoadout(toP.inventory, candidate);
+      if (!fit.ok) {
+        return sendJson(res, 400, { ok: false, error: fit.reason, state });
       }
       const [item] = fromP.inventory.splice(idx, 1);
       if (fromP.pendingUse?.itemId === item.id) fromP.pendingUse = null;

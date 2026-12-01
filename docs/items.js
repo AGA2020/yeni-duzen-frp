@@ -24,6 +24,89 @@ export const WEAPON_PROFICIENCIES = {
   expert_alien: 'Uzaylı / Enerji Silahları'
 };
 
+export const MAX_EQUIPMENT_SLOTS = 3;
+const SIDEARM_IDS = new Set(['makarov', 'pistol9', 'silenced22', 'bayonet', 'crowbar']);
+
+/**
+ * Classifies an item into its tactical loadout slot category:
+ *  - 'sidearm': pistols or small melee weapons (fits Slot 2 Yan Silah OR Slot 1 Ana Silah)
+ *  - 'primary': rifles/shotguns/heavy weapons (fits Slot 1 Ana Silah only)
+ *  - 'equipment': med / tool / explosives (fits Slots 3–5 Ekipman)
+ *  - 'armor': worn armor (does not consume a weapon/equipment slot)
+ *  - 'intel': documents / keycards / story items (does not consume a tactical slot)
+ */
+export function itemSlotCategory(item) {
+  if (!item) return 'equipment';
+  const explicit = item.slot || itemRule(item)?.slot;
+  if (explicit && ['primary', 'sidearm', 'equipment', 'armor', 'intel'].includes(explicit)) return explicit;
+  if (item.type === 'armor' || (itemRule(item)?.armor && item.type !== 'weapon')) return 'armor';
+  if (item.type === 'intel') return 'intel';
+  if (item.type === 'melee' || SIDEARM_IDS.has(item.id)) return 'sidearm';
+  if (item.type === 'weapon') return 'primary';
+  return 'equipment';
+}
+
+export function assignLoadoutSlots(inventory = []) {
+  const list = Array.isArray(inventory) ? inventory : [];
+  let primary = null;
+  let sidearm = null;
+  const equipment = [];
+  const armor = [];
+  const intel = [];
+  const overflow = [];
+
+  // Pass 1: primary-only weapons first so they always claim Slot 1
+  const sidearms = [];
+  for (const item of list) {
+    if (!item) continue;
+    const cat = itemSlotCategory(item);
+    if (cat === 'armor') armor.push(item);
+    else if (cat === 'intel') intel.push(item);
+    else if (cat === 'primary') {
+      if (!primary) primary = item;
+      else overflow.push(item);
+    } else if (cat === 'sidearm') {
+      sidearms.push(item);
+    } else {
+      if (equipment.length < MAX_EQUIPMENT_SLOTS) equipment.push(item);
+      else overflow.push(item);
+    }
+  }
+
+  // Pass 2: sidearms fill Slot 2 first, then Slot 1 (Primary accepts any weapon)
+  for (const s of sidearms) {
+    if (!sidearm) sidearm = s;
+    else if (!primary) primary = s;
+    else overflow.push(s);
+  }
+
+  while (equipment.length < MAX_EQUIPMENT_SLOTS) equipment.push(null);
+  return { primary, sidearm, equipment, armor, intel, overflow };
+}
+
+export function canFitInLoadout(inventory = [], item) {
+  if (!item) return { ok: false, reason: 'Geçersiz eşya.' };
+  const list = Array.isArray(inventory) ? inventory : [];
+  // Consumables with the exact same id stack cleanly without using a new slot
+  if (typeof item.uses === 'number' && list.some((i) => i.id === item.id && typeof i.uses === 'number')) {
+    return { ok: true };
+  }
+  const cat = itemSlotCategory(item);
+  if (cat === 'armor' || cat === 'intel') return { ok: true };
+  const slots = assignLoadoutSlots(list);
+  if (cat === 'primary') {
+    if (!slots.primary) return { ok: true };
+    return { ok: false, reason: 'Alıcının Ana Silah slotu (1) dolu.' };
+  }
+  if (cat === 'sidearm') {
+    if (!slots.sidearm || !slots.primary) return { ok: true };
+    return { ok: false, reason: 'Alıcının hem Ana Silah (1) hem Yan Silah (2) slotu dolu.' };
+  }
+  const eqUsed = slots.equipment.filter(Boolean).length;
+  if (eqUsed < MAX_EQUIPMENT_SLOTS) return { ok: true };
+  return { ok: false, reason: `Alıcının ${MAX_EQUIPMENT_SLOTS} ekipman slotu (3–5) dolu.` };
+}
+
 export const ARCHETYPE_PROFICIENCIES = {
   veteran: ['expert_military'],
   defector: ['expert_military'],

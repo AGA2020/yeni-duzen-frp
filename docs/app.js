@@ -5,7 +5,8 @@ const APP_VERSION_QS = new URL(import.meta.url).searchParams.get('v') || '';
 const withV = (p) => (APP_VERSION_QS ? `${p}?v=${APP_VERSION_QS}` : p);
 const {
   ROLL_TAGS, PERKS, PERKS_BY_ID, WEAPON_PROFICIENCIES, ARCHETYPE_PROFICIENCIES,
-  hasPerk, weaponTierOf, isProficientWithWeapon, itemRule, isUsable, describeRule, rollAdvantage
+  hasPerk, weaponTierOf, isProficientWithWeapon, assignLoadoutSlots,
+  itemRule, isUsable, describeRule, rollAdvantage
 } = await import(withV('./items.js'));
 
 // ================= GAME DATA DEFINITIONS =================
@@ -2593,6 +2594,7 @@ function renderAll() {
   renderHudTop();
   renderSquadAndSheet();
   renderStage();
+  renderInitiative();
   renderClocks();
   renderRollBanner();
   renderFeed();
@@ -2854,7 +2856,7 @@ function renderSquadAndSheet() {
   const teammates = Object.values(app.state.players || {}).filter((p) => p.id !== me.id && p.alive !== false && (p.hp ?? 1) > 0);
   const pending = me.pendingUse || null;
   const nameOf = (id) => (id === me.id ? 'Kendim' : app.state.players?.[id]?.name || '?');
-  $('myInventoryList').innerHTML = (me.inventory || []).map((item) => {
+  const renderInvItemCard = (item, slotTag = '') => {
     let badge = '';
     const wTier = weaponTierOf(item);
     let tierBadge = '';
@@ -2903,6 +2905,7 @@ function renderSquadAndSheet() {
     }
     return `
       <div class="inv-item" data-inv-name="${escapeHtml(item.name)}" data-inv-type="${escapeHtml(item.type || '')}" title="Aksiyona eklemek için tıkla">
+        ${slotTag ? `<div class="inv-slot-tag">${slotTag}</div>` : ''}
         <div class="inv-head">
           <span>${escapeHtml(item.name)}</span>
           <div style="display:flex; gap:4px; align-items:center; flex-wrap:wrap;">${badgesHtml}</div>
@@ -2912,7 +2915,33 @@ function renderSquadAndSheet() {
         ${actionRow}
       </div>
     `;
-  }).join('');
+  };
+
+  const renderEmptySlot = (slotTag, hint) => `
+    <div class="inv-slot-empty">
+      <span class="inv-slot-tag">${slotTag}</span>
+      <span class="inv-slot-hint">${escapeHtml(hint)}</span>
+    </div>
+  `;
+
+  const slots = assignLoadoutSlots(me.inventory || []);
+  const sections = [
+    slots.primary ? renderInvItemCard(slots.primary, '1 · ANA SİLAH') : renderEmptySlot('1 · ANA SİLAH', 'Boş — Herhangi bir silah takılabilir'),
+    slots.sidearm ? renderInvItemCard(slots.sidearm, '2 · YAN SİLAH') : renderEmptySlot('2 · YAN SİLAH', 'Boş — Tabanca veya küçük yakın dövüş'),
+    ...slots.equipment.map((eq, i) => (
+      eq ? renderInvItemCard(eq, `${i + 3} · EKİPMAN`) : renderEmptySlot(`${i + 3} · EKİPMAN`, 'Boş ekipman slotu')
+    ))
+  ];
+  if (slots.armor.length) {
+    sections.push(`<div class="inv-subhead">🛡️ GİYİLEN ZIRH</div>`, ...slots.armor.map((it) => renderInvItemCard(it)));
+  }
+  if (slots.intel.length) {
+    sections.push(`<div class="inv-subhead">📄 BELGELER &amp; İSTİHBARAT</div>`, ...slots.intel.map((it) => renderInvItemCard(it)));
+  }
+  if (slots.overflow.length) {
+    sections.push(`<div class="inv-subhead warn">⚠ FAZLA YÜK (SLOT DIŞI)</div>`, ...slots.overflow.map((it) => renderInvItemCard(it)));
+  }
+  $('myInventoryList').innerHTML = sections.join('');
 }
 
 function renderStage() {
@@ -2968,6 +2997,30 @@ function clockSvg(clock) {
     wedges.push(`<path class="clock-seg ${i < clock.filled ? 'on' : ''}" d="M${c},${c} L${x0.toFixed(2)},${y0.toFixed(2)} A${r},${r} 0 ${large} 1 ${x1.toFixed(2)},${y1.toFixed(2)} Z" />`);
   }
   return `<svg class="clock-pie" viewBox="0 0 44 44" aria-hidden="true">${wedges.join('')}</svg>`;
+}
+
+function renderInitiative() {
+  const strip = $('initiativeStrip');
+  if (!strip) return;
+  const combat = app.state?.combat;
+  const order = combat?.active && Array.isArray(combat.order) ? combat.order : [];
+  strip.classList.toggle('hidden', order.length === 0);
+  if (!order.length) return;
+  strip.innerHTML = `
+    <span class="init-label mono">⚡ İNİSİYATİF · R#${combat.round || 1}</span>
+    <div class="init-pills">
+      ${order.map((a, idx) => {
+        const isMe = a.id === app.myPlayerId;
+        const tbTip = a.tiebreaks?.length ? ` · Beraberlik bozma: ${a.tiebreaks.join(', ')}` : '';
+        const tip = `d20(${a.natural}) ${a.agi >= 0 ? '+' : ''}${a.agi} ÇEVİKLİK = ${a.total}${tbTip}`;
+        return `<span class="init-pill ${a.side === 'enemy' ? 'enemy' : 'ally'} ${isMe ? 'is-me' : ''}" title="${escapeHtml(tip)}">
+          <span class="init-rank">${idx + 1}</span>
+          <span class="init-name">${escapeHtml(a.name)}</span>
+          <span class="init-val mono">${a.total}${a.tiebreaks?.length ? '*' : ''}</span>
+        </span>`;
+      }).join('')}
+    </div>
+  `;
 }
 
 function renderClocks() {

@@ -1,6 +1,6 @@
 # ANTIGRAVITY GM PROTOKOLÜ (UZUN KAMPANYA & SIFIR SPOILER)
 
-**Protokol sürümü: 3.22** — Her tur paketinin `protocolVersion` alanı bu sayıyla eşleşmeli. Eşleşmiyorsa bu dosya güncellenmiş demektir: cevap yazmadan önce baştan oku.
+**Protokol sürümü: 3.23** — Her tur paketinin `protocolVersion` alanı bu sayıyla eşleşmeli. Eşleşmiyorsa bu dosya güncellenmiş demektir: cevap yazmadan önce baştan oku.
 
 Yeni bir sohbette GM modunu devraldığında önce **bu dosyayı (GM_PROTOCOL.md) baştan sona**, ardından **yalnızca şu 4 kampanya dosyasını** oku:
 1. `campaign/public_state.json`
@@ -269,3 +269,26 @@ Baskıyı ve uzun hedefleri görünür kılmak için sahnenin altında dilimli s
 - **Kuşak Nüansı:** Her kuşaktan (Eski Dünya, Ara Kuşak, İşgal Çocuğu) hem uzaylı/İmparatorluk taraftarı işbirlikçiler hem de direnişçiler çıkar. Kuşak asla sabit ideoloji anlamına gelmez — yalnızca karakterin büyüdüğü ortamı ve reflekslerini belirler. Eski dünyada rahatını kaybedip işgalde çıkar bulan yaşlılar da, özgür dünyayı hiç görmediği hâlde baskıdan nefret eden genç isyancılar da sahnelerde doğalca yer almalıdır.
 - **Chairman Henrik Solberg'in Derin Dosyası:** Solberg'i tek boyutlu bir kukla olarak oynatma. Gizli GM dosyalarında (`campaign/gm_secret/`) onun eski dünyadaki skandallarını, uzaylı İmparatorluk'la anlaşmayı nasıl ve hangi bedelle kurduğunu, ailesini, gerçekten önemsediği şeyleri ve nefret ettiği/korktuğu kişileri tutarlı biçimde derinleştir. Oyuncular belge, arşiv, kaçak yayın veya sorgu yoluyla iz buldukça bu 4 katmanı `codexAdd.npcs[].factsAdd` ile parça parça aç (`unknownSlots: 4` → `0`).
 - **Oyuncu Mizacı ve Amacı:** Her tur paketindeki `rosterSnapshot[]` artık oyuncuların `temperament` (mizaç/karakteri) ve `motive` (direnişe katılma amacı) alanlarını taşır; ahlaki ikilemler, NPC tepkileri ve özel fısıltılarda bunları aktif olarak değerlendir.
+
+## 5 Slotlu Taktik Envanter & Çatışma İnisiyatifi (`combatPatch`)
+- **5 Slotlu Envanter Kuralı:**
+  - `1: Ana Silah` — Herhangi bir silah (büyük, küçük, yakın, uzak fark etmeksizin).
+  - `2: Yan Silah` — Yalnızca tabanca (`makarov`, `pistol9`, `silenced22`, `slot: "sidearm"`) veya küçük yakın dövüş silahı (`bayonet`, `crowbar`, `type: "melee"`).
+  - `3, 4, 5: Ekipman` — En fazla 3 adet tıbbi/taktik/patlayıcı ekipman (`type: "med"` veya `"tool"`).
+  - Giyilen zırhlar (`type: "armor"`) ve belgeler/anahtarlar (`type: "intel"`) 5 aktif slottan yemez; özel düşmanlar (ör. uzaylı boss'ların organik uzuvları/silahları) bu insan teçhizat sınırından muaftır.
+  - Köprü ekip içi `transfer-item` sırasında 5 slot kapasitesini otomatik denetler; `rosterSnapshot[].loadout.slots` her oyuncunun doluluk durumunu gösterir.
+- **Çatışma İnisiyatif Mekaniği (`combatPatch`):**
+  - Aksiyon / çatışma başladığında cevabına `combatPatch` ekle:
+    ```json
+    "combatPatch": {
+      "active": true,
+      "rerollEachRound": true,
+      "enemies": [
+        { "id": "pk_1", "name": "Asayiş Çavuşu", "agi": 2 },
+        { "id": "drone_1", "name": "Tarama Dronu", "agi": 3 }
+      ]
+    }
+    ```
+  - Köprü, her çatışma raundunun başında tüm yaşayan oyuncular (`stats.agi`) ve aktif düşmanlar (`enemy.agi`) için otomatik **`1d20 + ÇEVİKLİK`** atar. Aynı sonucu alan aktörler kendi aralarında otomatik tekrar zar (`tiebreaks`) atarak kesin sıraya dizilir; sonuç `state.combat.order` ve canlı `⚡ İNİSİYATİF` şeridine yansır.
+  - Oyuncular hamlelerini eşzamanlı yazıp kilitler (tempo düşmez), ancak GM hem oyuncu hem düşman aksiyonlarını **inbox paketindeki `combat.order` sırasına göre (en yüksekten en düşüğe)** çözümler.
+  - Düşman düşünce `enemiesRemove: ["pk_1"]`, yeni düşman girince `enemiesAdd: [...]`, çatışma bitince `"combatPatch": { "active": false }` yaz.

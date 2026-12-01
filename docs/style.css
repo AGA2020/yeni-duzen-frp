@@ -2678,3 +2678,111 @@ input:focus, textarea:focus, select:focus {
   opacity: 0.55;
   cursor: not-allowed;
 }
+
+/* ===== v3.23: 5-Slot Tactical Belt & Live Combat Initiative Strip ===== */
+.inv-slot-tag {
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--cyan);
+  margin-bottom: 3px;
+}
+.inv-slot-empty {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 9px;
+  margin-bottom: 6px;
+  border-radius: 7px;
+  border: 1px dashed rgba(148, 163, 184, 0.25);
+  background: rgba(6, 10, 17, 0.45);
+}
+.inv-slot-empty .inv-slot-tag {
+  margin-bottom: 0;
+  color: var(--text-muted);
+}
+.inv-slot-hint {
+  font-size: 0.7rem;
+  color: var(--text-muted);
+  text-align: right;
+}
+.inv-subhead {
+  margin: 8px 0 5px;
+  font-family: var(--font-mono);
+  font-size: 0.66rem;
+  letter-spacing: 0.07em;
+  color: var(--amber);
+}
+.inv-subhead.warn {
+  color: #fca5a5;
+}
+
+.initiative-strip {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  border: 1px solid rgba(245, 158, 11, 0.4);
+  background: linear-gradient(90deg, rgba(245, 158, 11, 0.12), rgba(15, 23, 38, 0.9));
+  overflow-x: auto;
+}
+.init-label {
+  flex: 0 0 auto;
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: var(--amber);
+  letter-spacing: 0.06em;
+  white-space: nowrap;
+}
+.init-pills {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: nowrap;
+}
+.init-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: rgba(8, 14, 24, 0.85);
+  font-size: 0.73rem;
+  white-space: nowrap;
+}
+.init-pill.ally {
+  border-color: rgba(56, 189, 248, 0.45);
+  color: #e0f2fe;
+}
+.init-pill.ally.is-me {
+  border-color: var(--amber);
+  background: rgba(245, 158, 11, 0.16);
+  color: #fef3c7;
+}
+.init-pill.enemy {
+  border-color: rgba(239, 68, 68, 0.55);
+  background: rgba(127, 29, 29, 0.3);
+  color: #fecaca;
+}
+.init-rank {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.1);
+  font-family: var(--font-mono);
+  font-size: 0.64rem;
+  font-weight: 700;
+}
+.init-val {
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: var(--amber);
+}
