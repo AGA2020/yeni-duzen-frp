@@ -3119,86 +3119,120 @@ function renderWhispers() {
   }).join('');
 }
 
-function renderMap() {
-  const m = app.state.map;
-  if (!m) return;
-  $('mapTitle').textContent = m.title || 'Sektör Haritası';
+function localNodePos(n) {
+  const x = Math.max(8, Math.min(92, Number(n.x ?? 50)));
+  const y = 7 + (Math.max(0, Math.min(100, Number(n.y ?? 50))) * 0.52);
+  return { x, y };
+}
+
+function buildLocalMapSvgContent(m, selectedId, large = false) {
   const nodes = m.nodes || [];
   const edges = m.edges || [];
   const byId = Object.fromEntries(nodes.map((n) => [n.id, n]));
+
+  const backdropSvg = `
+    <image href="assets/map_sector04.jpg" x="0" y="0" width="100" height="66" preserveAspectRatio="xMidYMid slice" opacity="0.88" />
+    <rect x="0" y="0" width="100" height="66" fill="rgba(4,9,16,0.22)" />
+    <g stroke="rgba(56,189,248,0.12)" stroke-width="0.22">
+      <line x1="0" y1="16.5" x2="100" y2="16.5" />
+      <line x1="0" y1="33" x2="100" y2="33" />
+      <line x1="0" y1="49.5" x2="100" y2="49.5" />
+      <line x1="25" y1="0" x2="25" y2="66" />
+      <line x1="50" y1="0" x2="50" y2="66" />
+      <line x1="75" y1="0" x2="75" y2="66" />
+    </g>
+  `;
 
   const linesSvg = edges.map(([a, b]) => {
     const na = byId[a];
     const nb = byId[b];
     if (!na || !nb) return '';
-    const dashed = na.status === 'unknown' || nb.status === 'unknown';
-    return `<line x1="${na.x}" y1="${na.y}" x2="${nb.x}" y2="${nb.y}" stroke="${dashed ? 'rgba(140,160,181,0.28)' : 'rgba(56,189,248,0.55)'}" stroke-width="1.2" ${dashed ? 'stroke-dasharray="2.5 2.5"' : ''} />`;
+    const pa = localNodePos(na);
+    const pb = localNodePos(nb);
+    const dashed = na.status === 'unknown' || nb.status === 'unknown' || na.status === 'rumor' || nb.status === 'rumor';
+    return `
+      <line x1="${pa.x.toFixed(1)}" y1="${pa.y.toFixed(1)}" x2="${pb.x.toFixed(1)}" y2="${pb.y.toFixed(1)}" stroke="rgba(4,8,14,0.85)" stroke-width="${large ? '1.8' : '2.0'}" stroke-linecap="round" />
+      <line x1="${pa.x.toFixed(1)}" y1="${pa.y.toFixed(1)}" x2="${pb.x.toFixed(1)}" y2="${pb.y.toFixed(1)}" stroke="${dashed ? 'rgba(148,163,184,0.55)' : 'rgba(56,189,248,0.85)'}" stroke-width="${large ? '0.85' : '1.0'}" ${dashed ? 'stroke-dasharray="2.2 1.8"' : ''} stroke-linecap="round" />
+    `;
   }).join('');
 
   const colorFor = (n) => {
     if (n.status === 'current') return '#f59e0b';
     if (n.type === 'danger') return '#ef4444';
-    if (n.type === 'objective') return '#38bdf8';
-    if (n.status === 'visited') return '#22c55e';
-    return '#64748b';
+    if (n.type === 'objective' || n.status === 'rumor') return '#38bdf8';
+    if (n.status === 'visited' || n.type === 'safe') return '#22c55e';
+    return '#94a3b8';
   };
 
+  const fontSize = large ? 2.45 : 2.9;
+  const rMain = large ? 2.1 : 2.5;
   const nodesSvg = nodes.map((n) => {
     const col = colorFor(n);
+    const p = localNodePos(n);
+    const isSel = n.id === selectedId;
+    const isCur = n.status === 'current';
+    const label = String(n.label || n.id);
+    const pillW = Math.min(44, Math.max(14, label.length * (fontSize * 0.62) + 3.2));
+    const pillH = fontSize + 2.0;
+    const lx = Math.max(pillW / 2 + 1.5, Math.min(100 - pillW / 2 - 1.5, p.x));
+    const ly = p.y > 54 ? p.y - rMain - pillH - 1.2 : p.y + rMain + 1.4;
     return `
       <g class="map-node" data-node="${escapeHtml(n.id)}" style="cursor:pointer;">
-        ${n.status === 'current' ? `<circle cx="${n.x}" cy="${n.y}" r="5.5" fill="none" stroke="${col}" stroke-width="0.9" opacity="0.65" />` : ''}
-        <circle cx="${n.x}" cy="${n.y}" r="3.2" fill="${col}" stroke="#070b10" stroke-width="0.8" />
-        <text x="${n.x}" y="${n.y + 9.8}" text-anchor="middle" fill="#cbd5e1" font-size="3.4" font-family="JetBrains Mono, monospace">${escapeHtml(n.label)}</text>
+        ${isCur ? `<circle class="map-pulse-ring" cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="${(rMain + 2.4).toFixed(1)}" fill="none" stroke="${col}" stroke-width="0.65" />` : ''}
+        ${n.type === 'danger' ? `<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="${(rMain + 3.8).toFixed(1)}" fill="rgba(239,68,68,0.14)" stroke="rgba(239,68,68,0.4)" stroke-width="0.35" stroke-dasharray="1.4 1.2" />` : ''}
+        ${isSel ? `<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="${(rMain + 1.4).toFixed(1)}" fill="none" stroke="#ffffff" stroke-width="0.55" />` : ''}
+        <circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="${rMain}" fill="${col}" stroke="#04080e" stroke-width="0.7" />
+        <rect x="${(lx - pillW / 2).toFixed(1)}" y="${ly.toFixed(1)}" width="${pillW.toFixed(1)}" height="${pillH.toFixed(1)}" rx="1.2" fill="rgba(5,10,18,0.88)" stroke="${isSel ? 'rgba(255,255,255,0.65)' : 'rgba(56,189,248,0.32)'}" stroke-width="0.32" />
+        <text x="${lx.toFixed(1)}" y="${(ly + pillH - 1.15).toFixed(1)}" text-anchor="middle" fill="${isCur ? '#fde68a' : '#e2ecf5'}" font-size="${fontSize}" font-weight="${isCur || isSel ? '700' : '500'}" font-family="JetBrains Mono, monospace">${escapeHtml(label)}</text>
       </g>
     `;
   }).join('');
 
-  $('mapSvg').innerHTML = linesSvg + nodesSvg;
-
-  const activeNode = byId[app.selectedMapNode] || nodes.find((n) => n.status === 'current') || nodes[0];
-  if (activeNode) {
-    $('mapNodeInfo').innerHTML = `
-      <div style="font-weight:700; color:var(--text); margin-bottom:4px;">${escapeHtml(activeNode.label)}</div>
-      <div>${escapeHtml(activeNode.desc || '')}</div>
-    `;
-  }
-
-  renderWorldMap();
+  return backdropSvg + linesSvg + nodesSvg;
 }
 
-function renderWorldMap() {
-  const wm = app.state?.worldMap || defaultOfflineState().worldMap;
+function formatLocalNodeDetailHtml(node) {
+  if (!node) return 'Detay görmek için haritadaki bir noktaya tıkla.';
+  const stMap = {
+    current: { text: 'AKTİF KONUM', cls: 'amber' },
+    visited: { text: 'KEŞFEDİLDİ', cls: 'green' },
+    rumor: { text: 'SÖYLENTİ / HEDEF', cls: 'cyan' },
+    unknown: { text: 'BİLİNMEYEN', cls: '' }
+  };
+  const tpMap = {
+    danger: { text: '⚠ TEHLİKE', cls: 'red' },
+    safe: { text: '🛡️ GÜVENLİ', cls: 'green' },
+    objective: { text: '🎯 HEDEF', cls: 'cyan' }
+  };
+  const st = stMap[node.status] || stMap.unknown;
+  const tp = tpMap[node.type] || null;
+  return `
+    <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; flex-wrap:wrap; margin-bottom:6px;">
+      <strong style="color:var(--text); font-size:0.88rem;">${escapeHtml(node.label)}</strong>
+      <div style="display:flex; gap:4px; flex-wrap:wrap;">
+        <span class="badge ${st.cls}">${st.text}</span>
+        ${tp ? `<span class="badge ${tp.cls}">${tp.text}</span>` : ''}
+      </div>
+    </div>
+    <div style="font-size:0.79rem; line-height:1.48; color:var(--text-dim);">${escapeHtml(node.desc || 'Henüz saha raporu yok.')}</div>
+  `;
+}
+
+function buildWorldMapSvgContent(wm, selectedId, large = false) {
   const sectors = wm?.sectors || [];
   const links = wm?.links || [];
   const byId = Object.fromEntries(sectors.map((s) => [s.id, s]));
 
-  const unlockedCount = sectors.filter((s) => s.status === 'current' || s.status === 'unlocked' || s.status === 'liberated').length;
-  $('worldOpenCount').textContent = `${unlockedCount}/${sectors.length} AKTİF`;
-
-  // Stylized low-poly tactical world continents (100x62 viewBox)
-  const gridSvg = `
-    <g stroke="rgba(56,189,248,0.08)" stroke-width="0.25">
-      <line x1="0" y1="15" x2="100" y2="15" />
+  const backdropSvg = `
+    <image href="assets/map_world_tactical.jpg" x="0" y="0" width="100" height="62" preserveAspectRatio="xMidYMid slice" opacity="0.92" />
+    <rect x="0" y="0" width="100" height="62" fill="rgba(4,8,15,0.18)" />
+    <g stroke="rgba(56,189,248,0.1)" stroke-width="0.2">
+      <line x1="0" y1="15.5" x2="100" y2="15.5" />
       <line x1="0" y1="31" x2="100" y2="31" />
-      <line x1="0" y1="47" x2="100" y2="47" />
+      <line x1="0" y1="46.5" x2="100" y2="46.5" />
       <line x1="25" y1="0" x2="25" y2="62" />
       <line x1="50" y1="0" x2="50" y2="62" />
       <line x1="75" y1="0" x2="75" y2="62" />
-    </g>
-    <g fill="rgba(30, 58, 86, 0.45)" stroke="rgba(56, 189, 248, 0.28)" stroke-width="0.35">
-      <!-- North America -->
-      <path d="M8,16 L24,13 L33,19 L30,27 L24,33 L21,36 L17,32 L13,26 Z" />
-      <!-- Greenland -->
-      <path d="M35,8 L42,9 L40,15 L34,14 Z" />
-      <!-- South America -->
-      <path d="M24,38 L31,40 L34,47 L29,57 L26,56 L24,46 Z" />
-      <!-- Europe + Asia -->
-      <path d="M44,24 L47,16 L58,12 L78,13 L91,18 L87,28 L83,35 L76,37 L71,41 L66,35 L60,34 L55,31 L46,29 Z" />
-      <!-- Africa -->
-      <path d="M45,32 L55,33 L60,40 L57,51 L51,55 L46,45 L43,38 Z" />
-      <!-- Australia -->
-      <path d="M79,45 L89,46 L91,53 L83,55 L78,51 Z" />
     </g>
   `;
 
@@ -3207,7 +3241,7 @@ function renderWorldMap() {
     const sb = byId[b];
     if (!sa || !sb) return '';
     const active = sa.status !== 'locked' && sb.status !== 'locked';
-    return `<line x1="${sa.x}" y1="${sa.y}" x2="${sb.x}" y2="${sb.y}" stroke="${active ? 'rgba(56,189,248,0.55)' : 'rgba(140,160,181,0.18)'}" stroke-width="${active ? '0.6' : '0.4'}" ${active ? '' : 'stroke-dasharray="1.4 1.4"'} />`;
+    return `<line x1="${sa.x}" y1="${sa.y}" x2="${sb.x}" y2="${sb.y}" stroke="${active ? 'rgba(56,189,248,0.72)' : 'rgba(148,163,184,0.28)'}" stroke-width="${active ? '0.65' : '0.4'}" ${active ? '' : 'stroke-dasharray="1.4 1.4"'} />`;
   }).join('');
 
   const colorFor = (s) => {
@@ -3215,53 +3249,140 @@ function renderWorldMap() {
     if (s.status === 'liberated') return '#22c55e';
     if (s.status === 'hostile') return '#ef4444';
     if (s.status === 'rumor' || s.status === 'unlocked') return '#38bdf8';
-    return '#64748b';
+    return '#94a3b8';
   };
 
+  const fs = large ? 2.2 : 2.6;
   const nodesSvg = sectors.map((s) => {
     const col = colorFor(s);
-    const isSel = s.id === app.selectedWorldSector;
+    const isSel = s.id === selectedId;
+    const isCur = s.status === 'current';
+    const shortTxt = String(s.short || s.id);
+    const pw = Math.max(9.5, shortTxt.length * (fs * 0.65) + 2.6);
+    const ph = fs + 1.5;
     return `
       <g data-world-sector="${escapeHtml(s.id)}" style="cursor:pointer;">
-        ${s.status === 'current' ? `<circle cx="${s.x}" cy="${s.y}" r="3.6" fill="none" stroke="${col}" stroke-width="0.6" opacity="0.75" />` : ''}
-        ${isSel ? `<circle cx="${s.x}" cy="${s.y}" r="2.7" fill="none" stroke="#ffffff" stroke-width="0.5" />` : ''}
-        <circle cx="${s.x}" cy="${s.y}" r="1.7" fill="${col}" stroke="#04080e" stroke-width="0.45" />
-        <text x="${s.x}" y="${s.y + 4.8}" text-anchor="middle" fill="${s.status === 'locked' ? '#64748b' : '#e2ecf5'}" font-size="2.6" font-family="JetBrains Mono, monospace">${escapeHtml(s.short || s.id)}</text>
+        ${isCur ? `<circle class="map-pulse-ring" cx="${s.x}" cy="${s.y}" r="3.8" fill="none" stroke="${col}" stroke-width="0.6" />` : ''}
+        ${isSel ? `<circle cx="${s.x}" cy="${s.y}" r="2.7" fill="none" stroke="#ffffff" stroke-width="0.55" />` : ''}
+        <circle cx="${s.x}" cy="${s.y}" r="1.75" fill="${col}" stroke="#04080e" stroke-width="0.5" />
+        <rect x="${(s.x - pw / 2).toFixed(1)}" y="${(s.y + 2.3).toFixed(1)}" width="${pw.toFixed(1)}" height="${ph.toFixed(1)}" rx="0.9" fill="rgba(4,9,16,0.85)" stroke="${isSel ? 'rgba(255,255,255,0.65)' : 'rgba(56,189,248,0.25)'}" stroke-width="0.25" />
+        <text x="${s.x}" y="${(s.y + 2.3 + ph - 0.9).toFixed(1)}" text-anchor="middle" fill="${s.status === 'locked' ? '#94a3b8' : '#f1f5f9'}" font-size="${fs}" font-weight="${isCur || isSel ? '700' : '500'}" font-family="JetBrains Mono, monospace">${escapeHtml(shortTxt)}</text>
       </g>
     `;
   }).join('');
 
-  $('worldMapSvg').innerHTML = gridSvg + linksSvg + nodesSvg;
+  return backdropSvg + linksSvg + nodesSvg;
+}
+
+function formatWorldSectorDetailHtml(sel) {
+  if (!sel) return 'Detay görmek için bir küresel sektöre tıkla.';
+  const statusMap = {
+    current: { text: 'AKTİF KONUM', cls: 'amber' },
+    hostile: { text: 'AĞIR İŞGAL', cls: 'red' },
+    rumor: { text: 'SİNYAL / KEŞİF', cls: 'cyan' },
+    unlocked: { text: 'OPERASYONA AÇIK', cls: 'cyan' },
+    liberated: { text: 'KURTARILDI', cls: 'green' },
+    locked: { text: 'BAĞLANTI YOK', cls: '' }
+  };
+  const st = statusMap[sel.status] || statusMap.locked;
+  const ctrl = Math.max(0, Math.min(100, Number(sel.control ?? 50)));
+  const ctrlCls = ctrl >= 75 ? 'fill-hp-low' : ctrl >= 45 ? 'fill-hp-mid' : 'fill-hp-high';
+  return `
+    <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; margin-bottom:4px; flex-wrap:wrap;">
+      <strong style="color:var(--text); font-size:0.86rem;">${escapeHtml(sel.name)}</strong>
+      <span class="badge ${st.cls}">${st.text}</span>
+    </div>
+    <div class="mono" style="font-size:0.68rem; color:var(--cyan); margin-bottom:6px;">
+      ${escapeHtml(sel.kind || '')} · Direniş: ${escapeHtml(sel.resistance || 'Bilinmiyor')}
+    </div>
+    <div class="control-bar-wrap">
+      <div class="mini-bar-label"><span>İMPARATORLUK KONTROLÜ</span><span>%${ctrl}</span></div>
+      <div class="mini-bar"><div class="mini-bar-fill ${ctrlCls}" style="width:${ctrl}%"></div></div>
+    </div>
+    <div style="font-size:0.78rem; line-height:1.45; margin-top:6px; color:var(--text-dim);">${escapeHtml(sel.desc || '')}</div>
+  `;
+}
+
+function renderMap() {
+  const m = app.state.map;
+  if (!m) return;
+  $('mapTitle').textContent = m.title || 'Sektör Haritası';
+  const nodes = m.nodes || [];
+  const byId = Object.fromEntries(nodes.map((n) => [n.id, n]));
+  const activeNode = byId[app.selectedMapNode] || nodes.find((n) => n.status === 'current') || nodes[0];
+  if (activeNode) app.selectedMapNode = activeNode.id;
+
+  $('mapSvg').innerHTML = buildLocalMapSvgContent(m, activeNode?.id, false);
+  $('mapNodeInfo').innerHTML = formatLocalNodeDetailHtml(activeNode);
+
+  renderWorldMap();
+  renderMapModal();
+}
+
+function renderWorldMap() {
+  const wm = app.state?.worldMap || defaultOfflineState().worldMap;
+  const sectors = wm?.sectors || [];
+  const byId = Object.fromEntries(sectors.map((s) => [s.id, s]));
+  const unlockedCount = sectors.filter((s) => s.status === 'current' || s.status === 'unlocked' || s.status === 'liberated').length;
+  $('worldOpenCount').textContent = `${unlockedCount}/${sectors.length} AKTİF`;
 
   const sel = byId[app.selectedWorldSector] || sectors.find((s) => s.status === 'current') || sectors[0];
-  if (sel) {
-    const statusMap = {
-      current: { text: 'AKTİF KONUM', cls: 'amber' },
-      hostile: { text: 'AĞIR İŞGAL', cls: 'red' },
-      rumor: { text: 'SİNYAL / KEŞİF', cls: 'cyan' },
-      unlocked: { text: 'OPERASYONA AÇIK', cls: 'cyan' },
-      liberated: { text: 'KURTARILDI', cls: 'green' },
-      locked: { text: 'BAĞLANTI YOK', cls: '' }
-    };
-    const st = statusMap[sel.status] || statusMap.locked;
-    const ctrl = Math.max(0, Math.min(100, Number(sel.control ?? 50)));
-    const ctrlCls = ctrl >= 75 ? 'fill-hp-low' : ctrl >= 45 ? 'fill-hp-mid' : 'fill-hp-high';
+  if (sel) app.selectedWorldSector = sel.id;
 
-    $('worldSectorInfo').innerHTML = `
-      <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; margin-bottom:4px;">
-        <strong style="color:var(--text); font-size:0.84rem;">${escapeHtml(sel.name)}</strong>
-        <span class="badge ${st.cls}">${st.text}</span>
-      </div>
-      <div class="mono" style="font-size:0.68rem; color:var(--cyan); margin-bottom:6px;">
-        ${escapeHtml(sel.kind || '')} · Direniş: ${escapeHtml(sel.resistance || 'Bilinmiyor')}
-      </div>
-      <div class="control-bar-wrap">
-        <div class="mini-bar-label"><span>İMPARATORLUK KONTROLÜ</span><span>%${ctrl}</span></div>
-        <div class="mini-bar"><div class="mini-bar-fill ${ctrlCls}" style="width:${ctrl}%"></div></div>
-      </div>
-      <div style="font-size:0.77rem; line-height:1.45; margin-top:6px;">${escapeHtml(sel.desc || '')}</div>
-    `;
+  $('worldMapSvg').innerHTML = buildWorldMapSvgContent(wm, sel?.id, false);
+  $('worldSectorInfo').innerHTML = formatWorldSectorDetailHtml(sel);
+}
+
+function renderMapModal() {
+  const modal = $('mapModal');
+  if (!modal || modal.classList.contains('hidden') || !app.state) return;
+  const svg = $('mapModalSvg');
+  const info = $('mapModalInfo');
+  const list = $('mapModalNodeList');
+  const subhead = $('mapModalSubhead');
+  const legend = $('mapModalLegend');
+  if (!svg || !info || !list) return;
+
+  if (app.mapMode === 'world') {
+    const wm = app.state.worldMap || defaultOfflineState().worldMap;
+    const sectors = wm?.sectors || [];
+    const sel = sectors.find((s) => s.id === app.selectedWorldSector) || sectors.find((s) => s.status === 'current') || sectors[0];
+    svg.setAttribute('viewBox', '0 0 100 62');
+    svg.innerHTML = buildWorldMapSvgContent(wm, sel?.id, true);
+    if (subhead) subhead.textContent = 'KÜRESEL DİRENİŞ AĞI · İŞGALİN 20. YILI';
+    info.innerHTML = formatWorldSectorDetailHtml(sel);
+    if (legend) legend.classList.add('hidden');
+    list.innerHTML = sectors.map((s) => `
+      <button type="button" class="map-list-btn ${s.id === sel?.id ? 'active' : ''}" data-world-sector="${escapeHtml(s.id)}">
+        <span>${escapeHtml(s.name)}</span>
+        <span class="mono" style="font-size:0.66rem; color:var(--text-muted);">%${s.control ?? 50}</span>
+      </button>
+    `).join('');
+  } else {
+    const m = app.state.map;
+    if (!m) return;
+    const nodes = m.nodes || [];
+    const sel = nodes.find((n) => n.id === app.selectedMapNode) || nodes.find((n) => n.status === 'current') || nodes[0];
+    svg.setAttribute('viewBox', '0 0 100 66');
+    svg.innerHTML = buildLocalMapSvgContent(m, sel?.id, true);
+    if (subhead) subhead.textContent = m.title || 'Sektör Haritası';
+    info.innerHTML = formatLocalNodeDetailHtml(sel);
+    if (legend) legend.classList.remove('hidden');
+    list.innerHTML = nodes.map((n) => `
+      <button type="button" class="map-list-btn ${n.id === sel?.id ? 'active' : ''}" data-node="${escapeHtml(n.id)}">
+        <span>${n.status === 'current' ? '📍 ' : n.type === 'danger' ? '⚠ ' : n.type === 'safe' ? '🛡️ ' : '• '}${escapeHtml(n.label)}</span>
+      </button>
+    `).join('');
   }
+}
+
+function openMapModal() {
+  $('mapModal')?.classList.remove('hidden');
+  renderMapModal();
+}
+
+function closeMapModal() {
+  $('mapModal')?.classList.add('hidden');
 }
 
 function renderCodex() {
@@ -3912,7 +4033,7 @@ function bindEvents() {
     const tag = document.activeElement?.tagName;
     if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
     if ($('gameScreen')?.classList.contains('hidden')) return;
-    const anyModalOpen = ['logModal', 'npcModal', 'profileModal', 'recapModal', 'savesModal', 'patchNotes', 'lightbox', 'introOverlay']
+    const anyModalOpen = ['logModal', 'npcModal', 'mapModal', 'profileModal', 'recapModal', 'savesModal', 'patchNotes', 'lightbox', 'introOverlay']
       .some((id) => $(id) && !$(id).classList.contains('hidden'));
     if (anyModalOpen) return;
     if (e.key === 'ArrowRight' || e.key === ' ') {
@@ -3975,28 +4096,46 @@ function bindEvents() {
     });
   });
 
-  // Map click & local/world subtab toggle
-  $('mapSvg').addEventListener('click', (e) => {
+  // Map click, modal expand & local/world subtab toggle
+  $('btnExpandMap')?.addEventListener('click', openMapModal);
+  $('btnCloseMap')?.addEventListener('click', closeMapModal);
+  $('mapModal')?.addEventListener('click', (e) => {
+    if (e.target === $('mapModal')) closeMapModal();
+  });
+
+  const handleLocalNodePick = (e) => {
     const nodeEl = e.target.closest('[data-node]');
     if (!nodeEl) return;
     app.selectedMapNode = nodeEl.dataset.node;
     renderMap();
-  });
-
-  $('worldMapSvg').addEventListener('click', (e) => {
+  };
+  const handleWorldSectorPick = (e) => {
     const secEl = e.target.closest('[data-world-sector]');
     if (!secEl) return;
     app.selectedWorldSector = secEl.dataset.worldSector;
     renderWorldMap();
+    renderMapModal();
+  };
+  $('mapSvg').addEventListener('click', handleLocalNodePick);
+  $('worldMapSvg').addEventListener('click', handleWorldSectorPick);
+  $('mapModalSvg')?.addEventListener('click', (e) => {
+    handleLocalNodePick(e);
+    handleWorldSectorPick(e);
+  });
+  $('mapModalNodeList')?.addEventListener('click', (e) => {
+    handleLocalNodePick(e);
+    handleWorldSectorPick(e);
   });
 
   document.querySelectorAll('.map-subtab').forEach((btn) => {
     btn.addEventListener('click', () => {
-      document.querySelectorAll('.map-subtab').forEach((b) => b.classList.remove('active'));
-      btn.classList.add('active');
       app.mapMode = btn.dataset.mapMode;
+      document.querySelectorAll('.map-subtab').forEach((b) => {
+        b.classList.toggle('active', b.dataset.mapMode === app.mapMode);
+      });
       $('localMapView').classList.toggle('hidden', app.mapMode !== 'local');
       $('worldMapView').classList.toggle('hidden', app.mapMode !== 'world');
+      renderMapModal();
     });
   });
 
@@ -4124,6 +4263,7 @@ function bindEvents() {
       if ($('profileModal') && !$('profileModal').classList.contains('hidden')) closeProfileModal();
       if ($('logModal') && !$('logModal').classList.contains('hidden')) closeLogModal();
       if ($('npcModal') && !$('npcModal').classList.contains('hidden')) closeNpcModal();
+      if ($('mapModal') && !$('mapModal').classList.contains('hidden')) closeMapModal();
     }
   });
 

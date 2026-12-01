@@ -3,6 +3,16 @@
 // Yeni sürüm çıkarırken: buraya kayıt ekle + index.html içindeki ?v= değerlerini güncelle.
 export const CHANGELOG = [
   {
+    version: '3.17',
+    date: '2026-12-01',
+    title: 'Taktik Şehir & Dünya Haritası + Tam Ekran Harita Penceresi',
+    items: [
+      'Boş siyah harita zemini yerine Sektör 04 askeri şehir planı (map_sector04.jpg) ve yüksek detaylı taktik dünya haritası (map_world_tactical.jpg) eklendi.',
+      'Harita noktalarına okunaklı etiket kutuları, nabız atan aktif konum radarı, tehlike halkaları, zengin durum rozetleri ve renk lejantı eklendi.',
+      'Harita sekmesine 🔍 Büyüt düğmesi eklendi: ana sahne görselini hiç küçültmeden büyük taktik harita penceresi açılır.'
+    ]
+  },
+  {
     version: '3.16',
     date: '2026-12-01',
     title: 'Görsel Roman Sahnesi, Tıklanabilir NPC Popup\'ları, Lore Biyografi ve Kompakt Zar Çubuğu',

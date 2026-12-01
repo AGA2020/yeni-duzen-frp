@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=3.16" />
+  <link rel="stylesheet" href="style.css?v=3.17" />
   <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 </head>
 <body>
@@ -46,7 +46,7 @@
       <div style="display:flex; justify-content:space-between; align-items:center; margin-top:14px; gap:8px;">
         <button id="btnSoloPreview" class="btn-ghost btn-sm">🧪 Tek Başına Önizleme / Karakter Testi</button>
         <button id="btnVersion" type="button" class="version-btn" title="Yama notlarını aç" aria-haspopup="dialog">
-          <span id="versionLabel">v3.16</span> · Yama Notları<span id="versionNewDot" class="version-new hidden">YENİ</span>
+          <span id="versionLabel">v3.17</span> · Yama Notları<span id="versionNewDot" class="version-new hidden">YENİ</span>
         </button>
       </div>
 
@@ -365,15 +365,24 @@
           </div>
 
           <div id="tabMap" class="scroll-box hidden">
-            <div class="map-subtabs">
-              <button type="button" class="map-subtab active" data-map-mode="local">📍 Aktif Bölge</button>
-              <button type="button" class="map-subtab" data-map-mode="world">🌍 Dünya Ağı</button>
+            <div class="map-subtabs-bar">
+              <div class="map-subtabs" style="margin-bottom:0; flex:1;">
+                <button type="button" class="map-subtab active" data-map-mode="local">📍 Bölge</button>
+                <button type="button" class="map-subtab" data-map-mode="world">🌍 Dünya</button>
+              </div>
+              <button type="button" id="btnExpandMap" class="btn-sm" title="Tam ekran taktik haritayı aç (ana görseli küçültmez)">🔍 Büyüt</button>
             </div>
 
             <div id="localMapView">
               <div class="mono" id="mapTitle" style="font-size:0.74rem; color:var(--amber); margin-bottom:6px;">Sektör Haritası</div>
-              <div class="map-svg-wrap">
-                <svg id="mapSvg" class="map-svg" viewBox="0 0 100 100" preserveAspectRatio="xMidYMid meet"></svg>
+              <div class="map-svg-wrap tactical-map-wrap">
+                <svg id="mapSvg" class="map-svg" viewBox="0 0 100 66" preserveAspectRatio="xMidYMid meet"></svg>
+              </div>
+              <div class="map-legend">
+                <span><i class="leg-dot current"></i>Konum</span>
+                <span><i class="leg-dot danger"></i>Tehlike</span>
+                <span><i class="leg-dot safe"></i>Güvenli</span>
+                <span><i class="leg-dot objective"></i>Hedef</span>
               </div>
               <div id="mapNodeInfo" class="map-node-info">Detay görmek için haritadaki bir noktaya tıkla.</div>
             </div>
@@ -383,7 +392,7 @@
                 <span>KÜRESEL DİRENİŞ AĞI · YIL 20</span>
                 <span id="worldOpenCount" style="color:var(--amber);">1/7 AKTİF</span>
               </div>
-              <div class="world-svg-wrap">
+              <div class="world-svg-wrap tactical-map-wrap">
                 <svg id="worldMapSvg" class="world-svg" viewBox="0 0 100 62" preserveAspectRatio="xMidYMid meet"></svg>
               </div>
               <div id="worldSectorInfo" class="map-node-info">Detay görmek için bir küresel sektöre tıkla.</div>
@@ -504,6 +513,40 @@
     </div>
   </div>
 
+  <div id="mapModal" class="patch-notes hidden" role="dialog" aria-modal="true" aria-labelledby="mapModalTitle">
+    <div class="patch-notes-card map-modal-card">
+      <div class="patch-notes-head">
+        <div style="display:flex; align-items:center; gap:12px; flex-wrap:wrap;">
+          <h2 id="mapModalTitle">🗺️ TAKTİK HARİTA</h2>
+          <div class="map-subtabs" style="margin-bottom:0;">
+            <button type="button" class="map-subtab active" data-map-mode="local">📍 Aktif Bölge</button>
+            <button type="button" class="map-subtab" data-map-mode="world">🌍 Dünya Ağı</button>
+          </div>
+        </div>
+        <button id="btnCloseMap" type="button" class="btn-ghost btn-sm" aria-label="Kapat">✕</button>
+      </div>
+      <div class="map-modal-body">
+        <div class="map-modal-canvas-col">
+          <div id="mapModalSubhead" class="mono" style="font-size:0.76rem; color:var(--amber); margin-bottom:6px;">Sektör 04 — Transit Güzergâhı</div>
+          <div class="tactical-map-wrap map-modal-svg-wrap">
+            <svg id="mapModalSvg" class="map-svg" viewBox="0 0 100 66" preserveAspectRatio="xMidYMid meet"></svg>
+          </div>
+          <div id="mapModalLegend" class="map-legend">
+            <span><i class="leg-dot current"></i>Aktif Konum</span>
+            <span><i class="leg-dot danger"></i>Tehlike / Çatışma</span>
+            <span><i class="leg-dot safe"></i>Güvenli / Ziyaret Edildi</span>
+            <span><i class="leg-dot objective"></i>Hedef / Söylenti</span>
+            <span><i class="leg-dot unknown"></i>Keşfedilmedi</span>
+          </div>
+        </div>
+        <div class="map-modal-side">
+          <div id="mapModalInfo" class="map-node-info" style="margin-top:0;">Detay görmek için haritadaki bir noktaya tıkla.</div>
+          <div id="mapModalNodeList" class="map-modal-node-list"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <div id="npcModal" class="patch-notes hidden" role="dialog" aria-modal="true" aria-labelledby="npcModalTitle">
     <div class="patch-notes-card" style="max-width:480px;">
       <div class="patch-notes-head">
@@ -536,6 +579,6 @@
   </div>
   <div id="toast" class="toast hidden"></div>
 
-  <script type="module" src="app.js?v=3.16"></script>
+  <script type="module" src="app.js?v=3.17"></script>
 </body>
 </html>
