@@ -68,7 +68,7 @@ function pickVoiceForEntry(entry) {
     return {
       voiceName: 'Orus',
       filter: 'broadcast',
-      style: 'Speak in natural Turkish like a smooth, cold, calculating 64-year-old puppet statesman delivering a calm, authoritative state propaganda broadcast.'
+      style: 'cold calculating 64-year-old statesman, calm authoritative state broadcast tone'
     };
   }
   if (type === 'npc') {
@@ -76,33 +76,34 @@ function pickVoiceForEntry(entry) {
       return {
         voiceName: 'Kore',
         filter: 'clean',
-        style: 'Speak in natural Turkish like a stern, battle-hardened female underground resistance commander.'
+        style: 'stern battle-hardened female resistance commander, resolute and urgent'
       };
     }
     if (/(asayi[şs]|devriye|memur|telsiz|subay|komuta|dron)/i.test(speaker)) {
       return {
         voiceName: 'Puck',
         filter: 'radio',
-        style: 'Speak in natural Turkish like a tense, curt occupation peacekeeper officer speaking through a helmet radio.'
+        style: 'tense curt occupation peacekeeper officer speaking over helmet radio'
       };
     }
     return {
       voiceName: 'Fenrir',
       filter: 'clean',
-      style: 'Speak in natural Turkish like a gritty, weathered underground resistance survivor speaking urgently in a dark occupied city.'
+      style: 'gritty weathered underground survivor speaking urgently in a dark city'
     };
   }
   // Default: Baldur's Gate 3-inspired dark atmospheric narrator
   return {
     voiceName: 'Charon',
     filter: 'clean',
-    style: 'Read in natural Turkish like a deep, resonant, dramatic Baldur\'s Gate 3 narrator. Calm, dark, measured pacing with cinematic pauses and atmospheric tension.'
+    style: 'deep resonant dark dramatic narrator, calm measured cinematic pacing with atmospheric tension'
   };
 }
 
 /**
- * Generates a single Gemini TTS audio file for the speakable GM entries of a turn.
- * Uses 1 API call per turn (single-speaker or 2-speaker multi-speaker when Narration + NPC appear together).
+ * Generates a single Gemini 3.8 TTS audio file for the speakable GM entries of a turn.
+ * Uses Gemini 3.8 strict-verbatim parts[] + speechMetadata (so style directions are NEVER spoken aloud)
+ * and keeps every turn to strictly 1 API request (single-speaker or 2-speaker multi-speaker).
  */
 export async function synthesizeTurnAudio(entries, outDir, fileStem) {
   const cfg = getTtsConfig();
@@ -113,42 +114,45 @@ export async function synthesizeTurnAudio(entries, outDir, fileStem) {
   );
   if (speakable.length === 0) return null;
 
-  // Build either single-speaker or 2-speaker prompt to keep every turn to strictly 1 API request
+  // Map each entry to its voice profile; Gemini 3.8 treats part.text strictly verbatim
+  // and reads delivery instructions strictly from part.speechMetadata.
   const firstProfile = pickVoiceForEntry(speakable[0]);
-  const npcEntry = speakable.find((e) => e.type === 'npc' || e.type === 'broadcast');
-  const narEntries = speakable.filter((e) => e.type === 'narration');
+  const secondDistinct = speakable.map((e) => pickVoiceForEntry(e)).find((p) => p.voiceName !== firstProfile.voiceName);
 
-  let promptText = '';
+  let reqParts = [];
   let speechConfig;
   let audioFilter = firstProfile.filter;
 
-  if (narEntries.length > 0 && npcEntry && pickVoiceForEntry(npcEntry).voiceName !== firstProfile.voiceName) {
-    const npcProfile = pickVoiceForEntry(npcEntry);
-    const scriptLines = [];
-    for (const e of speakable) {
-      const label = e.type === 'narration' ? 'Anlatici' : 'Karakter';
-      const clean = String(e.text).replace(/\s+/g, ' ').trim();
-      scriptLines.push(`${label}: ${clean}`);
-    }
-    promptText =
-      `Perform this Turkish tabletop RPG scene dramatically. ` +
-      `Anlatici is a deep, grim, atmospheric Baldur's Gate 3 style narrator. ` +
-      `Karakter speaks in character (${npcProfile.style}). ` +
-      `Read only the dialogue text naturally in Turkish without reading speaker labels aloud:\n\n` +
-      scriptLines.join('\n');
-
+  if (secondDistinct) {
+    const aliasA = 'SpeakerA';
+    const aliasB = 'SpeakerB';
+    reqParts = speakable.map((e) => {
+      const prof = pickVoiceForEntry(e);
+      const isA = prof.voiceName === firstProfile.voiceName;
+      return {
+        text: String(e.text).replace(/\s+/g, ' ').trim(),
+        speechMetadata: {
+          speaker: isA ? aliasA : aliasB,
+          style: prof.style
+        }
+      };
+    });
     speechConfig = {
       multiSpeakerVoiceConfig: {
         speakerVoiceConfigs: [
-          { speaker: 'Anlatici', voiceConfig: { prebuiltVoiceConfig: { voiceName: 'Charon' } } },
-          { speaker: 'Karakter', voiceConfig: { prebuiltVoiceConfig: { voiceName: npcProfile.voiceName } } }
+          { speaker: aliasA, voiceConfig: { prebuiltVoiceConfig: { voiceName: firstProfile.voiceName } } },
+          { speaker: aliasB, voiceConfig: { prebuiltVoiceConfig: { voiceName: secondDistinct.voiceName } } }
         ]
       }
     };
     audioFilter = 'clean';
   } else {
-    const combined = speakable.map((e) => String(e.text).replace(/\s+/g, ' ').trim()).join('\n\n');
-    promptText = `${firstProfile.style}\n\nMetin:\n${combined}`;
+    reqParts = speakable.map((e) => ({
+      text: String(e.text).replace(/\s+/g, ' ').trim(),
+      speechMetadata: {
+        style: firstProfile.style
+      }
+    }));
     speechConfig = {
       voiceConfig: {
         prebuiltVoiceConfig: { voiceName: firstProfile.voiceName }
@@ -158,7 +162,7 @@ export async function synthesizeTurnAudio(entries, outDir, fileStem) {
 
   const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(cfg.model)}:generateContent?key=${encodeURIComponent(cfg.apiKey)}`;
   const body = {
-    contents: [{ parts: [{ text: promptText }] }],
+    contents: [{ parts: reqParts }],
     generationConfig: {
       responseModalities: ['AUDIO'],
       speechConfig
