@@ -1,5 +1,10 @@
 import { AudioEngine } from './audio.js';
 
+// Shared rule modules are loaded with the same ?v= as app.js so a version bump refreshes them too
+const APP_VERSION_QS = new URL(import.meta.url).searchParams.get('v') || '';
+const withV = (p) => (APP_VERSION_QS ? `${p}?v=${APP_VERSION_QS}` : p);
+const { ROLL_TAGS, itemRule, isUsable, describeRule, rollAdvantage } = await import(withV('./items.js'));
+
 // ================= GAME DATA DEFINITIONS =================
 const GENERATIONS = [
   {
@@ -85,7 +90,7 @@ const ARCHETYPES = [
     hpBonus: 2,
     inventory: [
       { id: 'm4', name: 'Eski Stok M4 Karabina', type: 'weapon', ammo: 20, maxAmmo: 30, desc: '5.56mm hassas tüfek. İnsan hedeflere etkili.' },
-      { id: 'vest', name: 'Çatlak Asayiş Yeleği', type: 'armor', desc: 'Gelen ilk hafif hasarı 1 azaltır.' },
+      { id: 'vest', name: 'Çatlak Asayiş Yeleği', type: 'armor', desc: 'Her isabette gelen hasarı 1 azaltır.' },
       { id: 'radio', name: 'Eski Devriye Telsizi', type: 'tool', desc: 'Yakındaki asayiş frekanslarını dinleyebilir.' }
     ]
   },
@@ -213,6 +218,7 @@ const app = {
   mapMode: 'local', // 'local' | 'world'
   selectedWorldSector: 'sector_04',
   rollingNow: false,
+  usePickerFor: null, // itemId whose target picker is open
   diceSpinTimer: null,
   diceTimeout: null,
   respawning: false
@@ -412,6 +418,7 @@ function applyCharacterRules(playerId, incoming, state) {
       stress: 0,
       cover: 'open',
       coverIntent: null,
+      pendingUse: null,
       statusEffects: [],
       inventory: structuredClone(arch.inventory),
       bio,
@@ -840,6 +847,12 @@ function handleClientMessage(conn, msg) {
     broadcastStateToPeers();
     renderAll();
     checkAllPlayersReadyAndSubmit();
+  } else if (msg.type === 'item_use') {
+    if (!p) return;
+    p.pendingUse = cleanPendingUse(p, msg.itemId, msg.targetId);
+    hostPersistPlayers();
+    broadcastStateToPeers();
+    renderAll();
   } else if (msg.type === 'cover_intent') {
     // Players only declare where they're TRYING to get; the bridge/GM decide where they end up
     if (!p || p.alive === false) return;
@@ -863,6 +876,45 @@ function cleanCoverIntent(player, intent) {
   if (!VALID_COVERS.includes(intent)) return null;
   if (COVER_RANK[intent] > COVER_RANK[sceneCoverMax(app.state)]) return null;
   return intent === (player.cover || 'open') ? null : intent;
+}
+
+// One queued item use per turn; validated here, applied by the bridge when the turn is submitted
+function cleanPendingUse(player, itemId, targetId) {
+  if (!player || !itemId) return null;
+  if (player.alive === false || (player.hp ?? 1) <= 0) return null;
+  const item = (player.inventory || []).find((i) => i.id === itemId);
+  if (!item || !isUsable(item)) return null;
+  const rule = itemRule(item);
+  const tid = targetId || player.id;
+  if (tid !== player.id) {
+    if (rule.target !== 'any') return null;
+    const target = app.state.players?.[tid];
+    if (!target || target.alive === false) return null;
+    if ((target.hp ?? 1) <= 0 && !rule.revive) return null;
+  }
+  return { itemId, targetId: tid };
+}
+
+function queueItemUse(itemId, targetId) {
+  const me = app.state.players?.[app.myPlayerId];
+  if (!me) return;
+  const use = cleanPendingUse(me, itemId, targetId);
+  if (itemId && !use) {
+    showToast('Bu eşya şu an bu hedefe kullanılamaz.');
+    return;
+  }
+  me.pendingUse = use;
+  if (app.role === 'host') {
+    hostPersistPlayers();
+    broadcastStateToPeers();
+  } else if (app.hostConn?.open) {
+    app.hostConn.send({ type: 'item_use', itemId: use?.itemId || null, targetId: use?.targetId || null });
+  }
+  if (use) {
+    const item = me.inventory.find((i) => i.id === use.itemId);
+    showToast(`🎒 ${item?.name} bu tur kullanılacak — hamleni kilitleyince uygulanır.`);
+  }
+  renderSquadAndSheet();
 }
 
 // Asks the bridge to roll the d20 for a pending roll. The bridge is the only place dice are rolled.
@@ -1317,6 +1369,7 @@ function renderSquadAndSheet() {
               <span class="sm-name">${escapeHtml(p.name)}</span>
               <div style="display:flex; gap:4px;">
                 <span class="badge" title="${escapeHtml(COVER_EFFECT[p.cover] || COVER_EFFECT.open)}">🛡️ ${coverMap[p.cover] || 'Açıkta'}${p.coverIntent ? ` → ${coverShort[p.coverIntent]}` : ''}</span>
+                ${p.pendingUse ? '<span class="badge cyan" title="Bu tur bir eşya kullanacak">🎒</span>' : ''}
                 ${p.ready ? '<span class="badge green">HAZIR ✓</span>' : ''}
               </div>
             </div>
@@ -1368,6 +1421,9 @@ function renderSquadAndSheet() {
     return `<div class="my-stat-chip" title="${escapeHtml(s.title || '')}"><span class="k">${s.label}</span><span class="v">${val >= 0 ? '+' : ''}${val}</span></div>`;
   }).join('');
 
+  const canAct = me.alive !== false && (me.hp ?? 1) > 0;
+  const pending = me.pendingUse || null;
+  const nameOf = (id) => (id === me.id ? 'Kendim' : app.state.players?.[id]?.name || '?');
   $('myInventoryList').innerHTML = (me.inventory || []).map((item) => {
     let badge = '';
     if (typeof item.ammo === 'number') {
@@ -1376,6 +1432,25 @@ function renderSquadAndSheet() {
     } else if (typeof item.uses === 'number') {
       badge = `<span class="badge cyan">${item.uses} KULLANIM</span>`;
     }
+    const rule = itemRule(item);
+    const ruleText = describeRule(item);
+    let useRow = '';
+    if (isUsable(item) && canAct) {
+      const id = escapeHtml(item.id);
+      if (pending?.itemId === item.id) {
+        useRow = `<div class="inv-use queued">✓ Bu tur kullanılacak → <strong>${escapeHtml(nameOf(pending.targetId))}</strong>
+          <button type="button" class="inv-use-btn" data-use-cancel="1">İptal</button></div>`;
+      } else if (app.usePickerFor === item.id) {
+        const targets = rule.target === 'any'
+          ? Object.values(app.state.players || {}).filter((p) => p.alive !== false && ((p.hp ?? 1) > 0 || rule.revive))
+          : [me];
+        useRow = `<div class="inv-use">Hedef:
+          ${targets.map((p) => `<button type="button" class="inv-use-btn target" data-use-item="${id}" data-use-target="${escapeHtml(p.id)}">${escapeHtml(nameOf(p.id))}${(p.hp ?? 1) <= 0 ? ' ⚠' : ''}</button>`).join('')}
+          <button type="button" class="inv-use-btn ghost" data-use-close="1">Vazgeç</button></div>`;
+      } else {
+        useRow = `<div class="inv-use"><button type="button" class="inv-use-btn" data-use-open="${id}">🎒 Kullan</button></div>`;
+      }
+    }
     return `
       <div class="inv-item" data-inv-name="${escapeHtml(item.name)}" data-inv-type="${escapeHtml(item.type || '')}" title="Aksiyona eklemek için tıkla">
         <div class="inv-head">
@@ -1383,6 +1458,8 @@ function renderSquadAndSheet() {
           ${badge}
         </div>
         ${item.desc ? `<div class="inv-desc">${escapeHtml(item.desc)}</div>` : ''}
+        ${ruleText ? `<div class="inv-rule">⚙ ${escapeHtml(ruleText)}</div>` : ''}
+        ${useRow}
       </div>
     `;
   }).join('');
@@ -1504,6 +1581,22 @@ function renderRollBanner() {
       ? ` · <span style="color:${coverMod > 0 ? '#86efac' : '#fca5a5'};">${COVER_LABEL[me?.cover] || ''} ${sign(coverMod)}</span>`
       : '';
     const kindTag = myRoll.defense ? ' · 🛡️ SAVUNMA' : '';
+    // Advantage (2d20) and weapon ammo — same rules the bridge applies
+    const adv = rollAdvantage(myRoll, me, app.state.squadEffects);
+    const tagNames = (myRoll.tags || []).map((t) => ROLL_TAGS[t] || t);
+    const advText = adv.mode
+      ? `<div class="mono" style="font-size:0.72rem; color:${adv.mode === 'advantage' ? '#86efac' : '#fca5a5'};">${adv.mode === 'advantage' ? '🎯 AVANTAJ — 2 zar, yüksek olan' : '⛔ DEZAVANTAJ — 2 zar, düşük olan'} (${escapeHtml(adv.sources.join(', '))})</div>`
+      : tagNames.length
+        ? `<div class="mono" style="font-size:0.72rem; color:var(--text-muted);">Etiket: ${escapeHtml(tagNames.join(', '))}</div>`
+        : '';
+    const weapon = myRoll.weaponId ? (me?.inventory || []).find((i) => i.id === myRoll.weaponId) : null;
+    const cost = myRoll.ammoCost || 1;
+    const empty = weapon && typeof weapon.ammo === 'number' && weapon.ammo < cost;
+    const ammoText = weapon && typeof weapon.ammo === 'number'
+      ? `<div class="mono" style="font-size:0.72rem; color:${empty ? '#fca5a5' : 'var(--text-dim)'};">🔫 ${escapeHtml(weapon.name)}: ${weapon.ammo} mermi${empty ? ' — ŞARJÖR BOŞ, atış yapılamaz' : ` → ${weapon.ammo - cost}`}</div>`
+      : '';
+    const diceLabel = adv.mode ? `2d20${adv.mode === 'advantage' ? '↑' : '↓'}` : '1d20';
+    const rollBtnText = empty ? '🔫 TETİĞE BAS (BOŞ)' : `🎲 ZARI AT (${diceLabel} ${sign(bonus)})`;
     banner.classList.toggle('breaking', isBreaking);
     banner.innerHTML = `
       <div style="display:flex; align-items:center; gap:12px;">
@@ -1512,19 +1605,49 @@ function renderRollBanner() {
           <div class="mono" style="font-size:0.74rem; color:var(--amber); font-weight:700;">${headerText}${kindTag}</div>
           <div style="font-size:0.9rem; font-weight:600;">${escapeHtml(myRoll.reason)}</div>
           <div class="mono" style="font-size:0.74rem; color:var(--text-dim);">Stat: ${escapeHtml(myRoll.statLabel)} (${sign(statBonus)})${penalty ? ` · <span style="color:#fca5a5;">Stres ${penalty}</span>` : ''}${coverText}</div>
+          ${advText}
+          ${ammoText}
           ${linkedText}
         </div>
       </div>
-      <button id="btnRollNow" class="btn-amber" ${app.rollingNow ? 'disabled' : ''}>🎲 ZARI AT (1d20 ${sign(bonus)})</button>
+      <button id="btnRollNow" class="btn-amber" ${app.rollingNow ? 'disabled' : ''}>${rollBtnText}</button>
     `;
     $('btnRollNow').onclick = () => requestDiceRoll(myRoll);
   } else {
+    banner.classList.remove('breaking');
     const names = pending.map((r) => `${r.playerName} (${r.statLabel})`).join(', ');
+    // The host can roll for someone who stepped away — the bridge still rolls, so it stays fair
+    const hostButtons = app.role === 'host'
+      ? `<div class="roll-for-others">${pending.map((r) => `
+          <button type="button" class="btn-ghost btn-sm" data-roll-for="${escapeHtml(r.id)}" data-roll-player="${escapeHtml(r.playerId)}" title="Oyuncu masada değilse zarını köprü onun yerine atar">🎲 ${escapeHtml(r.playerName)} yerine at</button>
+        `).join('')}</div>`
+      : '';
     banner.innerHTML = `
       <div class="mono" style="font-size:0.82rem; color:var(--amber);">
         🎲 ZAR BEKLENİYOR: <strong>${escapeHtml(names)}</strong>
       </div>
+      ${hostButtons}
     `;
+    banner.querySelectorAll('[data-roll-for]').forEach((btn) => {
+      btn.onclick = () => hostRollFor(btn.dataset.rollPlayer, btn.dataset.rollFor, btn);
+    });
+  }
+}
+
+async function hostRollFor(playerId, rollId, btn) {
+  if (app.role !== 'host') return;
+  if (btn) btn.disabled = true;
+  const { state, ...outcome } = await hostResolveRoll(playerId, rollId);
+  if (!outcome.ok) {
+    showToast(outcome.error || 'Zar atılamadı.');
+    if (btn) btn.disabled = false;
+  } else {
+    const r = outcome.roll;
+    showToast(`🎲 ${r.playerName} yerine atıldı: ${r.outOfAmmo ? 'şarjör boş' : `${r.natural} → ${r.total}`}`);
+  }
+  if (state) {
+    applyIncomingState(state, app.whispersByPlayer);
+    broadcastStateToPeers();
   }
 }
 
@@ -1548,13 +1671,16 @@ function requestDiceRoll(rollReq) {
   } else if (app.role === 'solo') {
     // Offline preview only: nothing is at stake, roll locally
     const me = app.state.players?.[app.myPlayerId];
-    const natural = 1 + Math.floor(Math.random() * 20);
+    const d20 = () => 1 + Math.floor(Math.random() * 20);
+    const adv = rollAdvantage(rollReq, me, app.state.squadEffects);
+    const dice = adv.mode ? [d20(), d20()] : [d20()];
+    const natural = adv.mode === 'advantage' ? Math.max(...dice) : Math.min(...dice);
     const bonus = me?.stats?.[rollReq.stat] ?? 0;
     const penalty = rollReq.kind === 'breaking' ? 0 : stressPenalty(me?.stress, rollReq.stat);
     const coverMod = coverRollMod(me?.cover, rollReq);
     const total = natural + bonus + penalty + coverMod;
     const success = rollReq.contested ? true : natural === 20 ? true : natural === 1 ? false : total >= rollReq.dc;
-    const result = { natural, bonus, stressPenalty: penalty, coverMod, total, success, contested: rollReq.contested, dc: rollReq.dc };
+    const result = { natural, dice, advantageMode: adv.mode, bonus, stressPenalty: penalty, coverMod, total, success, contested: rollReq.contested, dc: rollReq.dc };
     const target = app.state.pendingRolls.find((r) => r.id === rollReq.id);
     if (target) { target.resolved = true; target.result = result; }
     setTimeout(() => finishDiceSpin({ ok: true, roll: result }), 500);
@@ -1597,14 +1723,23 @@ function finishDiceSpin(outcome) {
   }
 
   const r = outcome.roll;
-  if (box) box.textContent = String(r.natural);
-  audio.playRollResult(r.natural, r.success);
-  const math = `${r.natural} ${r.bonus >= 0 ? '+' : ''}${r.bonus}${r.stressPenalty ? ` ${r.stressPenalty} stres` : ''}${r.coverMod ? ` ${r.coverMod > 0 ? '+' : ''}${r.coverMod} siper` : ''} = ${r.total}`;
-  showToast(r.breakEffect
-    ? `💥 ${math} → ${r.breakEffect}`
-    : r.contested
-      ? `🎲 ${math}`
-      : `🎲 ${math} (Zorluk ${r.dc}) → ${r.success ? 'BAŞARILI' : 'BAŞARISIZ'}`);
+  if (r.outOfAmmo) {
+    if (box) box.textContent = '∅';
+    audio.playRollResult(1, false);
+    showToast(`🔫 Şarjör boş — ${r.ammo?.name || 'silah'} ateş almadı.`);
+  } else {
+    if (box) box.textContent = String(r.natural);
+    audio.playRollResult(r.natural, r.success);
+    const diceText = r.advantageMode && r.dice?.length === 2
+      ? `2d20${r.advantageMode === 'advantage' ? '↑' : '↓'} (${r.dice.join(', ')}) → ${r.natural}`
+      : `${r.natural}`;
+    const math = `${diceText} ${r.bonus >= 0 ? '+' : ''}${r.bonus}${r.stressPenalty ? ` ${r.stressPenalty} stres` : ''}${r.coverMod ? ` ${r.coverMod > 0 ? '+' : ''}${r.coverMod} siper` : ''} = ${r.total}`;
+    showToast(r.breakEffect
+      ? `💥 ${math} → ${r.breakEffect}`
+      : r.contested
+        ? `🎲 ${math}`
+        : `🎲 ${math} (Zorluk ${r.dc}) → ${r.success ? 'BAŞARILI' : 'BAŞARISIZ'}`);
+  }
   setTimeout(() => {
     app.rollingNow = false;
     renderRollBanner();
@@ -2241,6 +2376,28 @@ function bindEvents() {
 
   // Click inventory item -> insert into action composer
   $('myInventoryList').addEventListener('click', (e) => {
+    // Item use controls (Kullan → pick target → queued for this turn)
+    const openBtn = e.target.closest('[data-use-open]');
+    const targetBtn = e.target.closest('[data-use-target]');
+    if (openBtn) {
+      app.usePickerFor = openBtn.dataset.useOpen;
+      renderSquadAndSheet();
+      return;
+    }
+    if (targetBtn) {
+      app.usePickerFor = null;
+      queueItemUse(targetBtn.dataset.useItem, targetBtn.dataset.useTarget);
+      return;
+    }
+    if (e.target.closest('[data-use-close]')) {
+      app.usePickerFor = null;
+      renderSquadAndSheet();
+      return;
+    }
+    if (e.target.closest('[data-use-cancel]')) {
+      queueItemUse(null, null);
+      return;
+    }
     const card = e.target.closest('[data-inv-name]');
     if (!card) return;
     const input = $('actionInput');
@@ -2391,8 +2548,6 @@ function attachSmoothLoopFade(videoEl) {
 }
 
 // ================= PATCH NOTES =================
-// changelog.js is loaded with the same ?v= as app.js, so a version bump in index.html refreshes both
-const APP_VERSION_QS = new URL(import.meta.url).searchParams.get('v') || '';
 
 function openPatchNotes() {
   $('patchNotes').classList.remove('hidden');
@@ -2418,7 +2573,7 @@ async function setupPatchNotes() {
 
   let changelog = [];
   try {
-    ({ CHANGELOG: changelog } = await import(`./changelog.js${APP_VERSION_QS ? `?v=${APP_VERSION_QS}` : ''}`));
+    ({ CHANGELOG: changelog } = await import(withV('./changelog.js')));
   } catch (err) {
     console.warn('Yama notları yüklenemedi:', err);
   }

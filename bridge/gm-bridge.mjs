@@ -3,6 +3,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
+// Shared with the browser so the UI always shows exactly the rules the bridge applies
+import { itemRule, armorOf, rollAdvantage, ROLL_TAGS } from '../docs/items.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -163,6 +165,63 @@ function coverRollMod(cover, roll) {
   if (roll.defense) return COVER_DEFENSE_BONUS[c];
   if (roll.stat === 'aim' && c === 'full') return -2;
   return 0;
+}
+
+// ================= ITEM USE =================
+// A player queues one item use per turn (player.pendingUse = { itemId, targetId }).
+// It is applied when the turn is submitted, so the GM already sees the result.
+function applyItemUse(state, actor, use) {
+  const fail = (reason) => ({ ok: false, reason });
+  const item = (actor.inventory || []).find((i) => i.id === use?.itemId);
+  const rule = itemRule(item);
+  if (!item || !rule?.use) return fail('Eşya bulunamadı ya da kullanılamaz.');
+  if (!(typeof item.uses === 'number' && item.uses > 0)) return fail(`${item.name} tükenmiş.`);
+  if (actor.alive === false || (actor.hp ?? 1) <= 0) return fail(`${actor.name} eşya kullanacak durumda değil.`);
+  const targetId = use.targetId || actor.id;
+  if (targetId !== actor.id && rule.target !== 'any') return fail(`${item.name} yalnızca kendine kullanılabilir.`);
+  const target = state.players?.[targetId];
+  if (!target || target.alive === false) return fail('Hedef bulunamadı.');
+  if ((target.hp ?? 1) <= 0 && !rule.revive) return fail(`${item.name} can çekişen birini kurtaramaz.`);
+
+  const u = rule.use;
+  const notes = [];
+  if (u.heal) {
+    const maxHp = target.maxHp || 12;
+    const before = target.hp ?? maxHp;
+    target.hp = Math.min(maxHp, before + u.heal);
+    notes.push(`+${target.hp - before} HP (${target.hp}/${maxHp})`);
+    if (before <= 0 && target.hp > 0) {
+      target.dyingTurns = 0;
+      notes.push('ayağa kalktı');
+    }
+  }
+  if (u.stress) {
+    const before = target.stress ?? 0;
+    addStress(target, u.stress);
+    notes.push(`stres ${before} → ${target.stress}`);
+  }
+  if (Array.isArray(u.removeStatus) && u.removeStatus.length) {
+    const keys = u.removeStatus.map((s) => s.toLocaleLowerCase('tr'));
+    const effects = target.statusEffects || [];
+    const removed = effects.filter((e) => keys.some((k) => String(e).toLocaleLowerCase('tr').includes(k)));
+    if (removed.length) {
+      target.statusEffects = effects.filter((e) => !removed.includes(e));
+      notes.push(`${removed.join(', ')} giderildi`);
+    }
+  }
+  if (Array.isArray(u.squadAdvantage) && u.squadAdvantage.length) {
+    if (!Array.isArray(state.squadEffects)) state.squadEffects = [];
+    for (const tag of u.squadAdvantage) {
+      state.squadEffects.push({ tag, source: item.name, by: actor.name, turn: state.turnNumber || 0 });
+    }
+    notes.push(`ekip bu tur avantajlı: ${u.squadAdvantage.map((t) => ROLL_TAGS[t] || t).join(', ')}`);
+  }
+
+  item.uses -= 1;
+  if (item.uses <= 0) actor.inventory = actor.inventory.filter((i) => i !== item);
+  const who = target.id === actor.id ? '' : ` → ${target.name}`;
+  const text = `🎒 ${actor.name}: ${item.name}${who} — ${notes.join(', ') || 'kullanıldı'}${item.uses > 0 ? ` (${item.uses} kaldı)` : ' (tükendi)'}`;
+  return { ok: true, itemId: item.id, itemName: item.name, targetId: target.id, targetName: target.name, text };
 }
 
 // ================= CLOCKS (BLADES-STYLE PROGRESS / DANGER) =================
@@ -381,12 +440,17 @@ function applyOutboxReply(reply, fileName) {
         let delta = patch.hpDelta;
         // Damage is soaked by the cover the player held while the enemy fired (before this reply moves them).
         // GM bypasses it with ignoreCover for flanking, explosions, gas, etc.
+        // Armor (e.g. the vest) soaks on top of cover; GM bypasses it with ignoreArmor (armor-piercing, gas...)
         const heldCover = validCover(p.cover) || 'open';
-        const soak = COVER_DAMAGE_REDUCTION[heldCover];
-        if (delta < 0 && soak > 0 && !patch.ignoreCover) {
-          const reduced = Math.min(0, delta + soak);
+        const coverSoak = patch.ignoreCover ? 0 : COVER_DAMAGE_REDUCTION[heldCover];
+        const armorSoak = patch.ignoreArmor ? 0 : armorOf(p);
+        if (delta < 0 && coverSoak + armorSoak > 0) {
+          const reduced = Math.min(0, delta + coverSoak + armorSoak);
           if (reduced !== delta) {
-            pushSystemFeed(state, 'SİPER', `🛡️ ${COVER_LABEL[heldCover]} ${p.name} üzerindeki hasarın ${reduced - delta} puanını emdi (${-delta} → ${-reduced}).`);
+            const sources = [];
+            if (coverSoak) sources.push(COVER_LABEL[heldCover]);
+            if (armorSoak) sources.push(`zırh (−${armorSoak})`);
+            pushSystemFeed(state, 'SİPER', `🛡️ ${sources.join(' + ')} ${p.name} üzerindeki hasarın ${reduced - delta} puanını emdi (${-delta} → ${-reduced}).`);
           }
           delta = reduced;
         }
@@ -478,6 +542,11 @@ function applyOutboxReply(reply, fileName) {
         clockTicks: Math.max(1, Math.min(4, Math.round(Number(r.clockTicks) || 1))),
         defense: Boolean(r.defense),
         coverOnSuccess: validCover(r.coverOnSuccess),
+        tags: Array.isArray(r.tags) ? r.tags.filter((t) => typeof t === 'string').slice(0, 6) : [],
+        advantage: Boolean(r.advantage),
+        disadvantage: Boolean(r.disadvantage),
+        weaponId: typeof r.weaponId === 'string' ? r.weaponId : null,
+        ammoCost: Math.max(1, Math.min(10, Math.round(Number(r.ammoCost) || 1))),
         resolved: false,
         result: null
       };
@@ -793,11 +862,41 @@ const server = http.createServer(async (req, res) => {
         const penalty = isBreaking ? 0 : stressPenalty(player?.stress, targetRoll.stat);
         // Cover: +2/+4 on GM-flagged defense rolls, −2 on NİŞAN rolls from full cover
         const coverMod = coverRollMod(player?.cover, targetRoll);
-        const natural = crypto.randomInt(1, 21);
-        const total = natural + bonus + penalty + coverMod;
-        const success = targetRoll.contested
-          ? true
-          : natural === 20 ? true : natural === 1 ? false : total >= targetRoll.dc;
+
+        // Ammo: a roll linked to a weapon spends its rounds; an empty magazine means no shot at all
+        let ammo = null;
+        let outOfAmmo = false;
+        const weapon = targetRoll.weaponId ? (player?.inventory || []).find((i) => i.id === targetRoll.weaponId) : null;
+        if (weapon && typeof weapon.ammo === 'number') {
+          const cost = targetRoll.ammoCost || 1;
+          if (weapon.ammo < cost) {
+            outOfAmmo = true;
+            ammo = { itemId: weapon.id, name: weapon.name, cost, left: weapon.ammo };
+          } else {
+            weapon.ammo -= cost;
+            ammo = { itemId: weapon.id, name: weapon.name, cost, left: weapon.ammo };
+          }
+        }
+
+        // Advantage: 2d20 keep high / disadvantage: keep low
+        const adv = rollAdvantage(targetRoll, player, state.squadEffects);
+        let natural = null;
+        let dice = [];
+        if (!outOfAmmo) {
+          if (adv.mode) {
+            dice = [crypto.randomInt(1, 21), crypto.randomInt(1, 21)];
+            natural = adv.mode === 'advantage' ? Math.max(...dice) : Math.min(...dice);
+          } else {
+            natural = crypto.randomInt(1, 21);
+            dice = [natural];
+          }
+        }
+        const total = outOfAmmo ? null : natural + bonus + penalty + coverMod;
+        const success = outOfAmmo
+          ? false
+          : targetRoll.contested
+            ? true
+            : natural === 20 ? true : natural === 1 ? false : total >= targetRoll.dc;
         rolled = {
           id: targetRoll.id,
           kind: targetRoll.kind || 'gm',
@@ -813,6 +912,11 @@ const server = http.createServer(async (req, res) => {
           stressPenalty: penalty,
           coverMod,
           cover: validCover(player?.cover) || 'open',
+          dice,
+          advantageMode: adv.mode,
+          advantageSources: adv.sources,
+          ammo,
+          outOfAmmo,
           total,
           success,
           rolledAt: now
@@ -827,10 +931,19 @@ const server = http.createServer(async (req, res) => {
         const isContested = r.contested;
         const isBreaking = r.kind === 'breaking';
         const badge = r.natural === 20 ? 'KRİTİK BAŞARI!' : r.natural === 1 ? 'KRİTİK HATA!' : r.success ? 'BAŞARILI' : 'BAŞARISIZ';
-        const math = `d20(${r.natural}) ${r.bonus >= 0 ? '+' : ''}${r.bonus}${r.stressPenalty ? ` ${r.stressPenalty} stres` : ''}${r.coverMod ? ` ${r.coverMod > 0 ? '+' : ''}${r.coverMod} siper` : ''} = ${r.total}`;
-        const rollLine = isContested
-          ? `⚖️ İKNA ÇEKİŞMESİ: ${math} — "${r.reason}"`
-          : `${isBreaking ? '💥' : '🎲'} ${math} (Zorluk ${r.dc}) → ${badge} — "${r.reason}"`;
+        const diceText = r.advantageMode
+          ? `2d20${r.advantageMode === 'advantage' ? '↑' : '↓'}(${r.dice.join(', ')}→${r.natural})`
+          : `d20(${r.natural})`;
+        const math = `${diceText} ${r.bonus >= 0 ? '+' : ''}${r.bonus}${r.stressPenalty ? ` ${r.stressPenalty} stres` : ''}${r.coverMod ? ` ${r.coverMod > 0 ? '+' : ''}${r.coverMod} siper` : ''} = ${r.total}`;
+        const advNote = r.advantageMode && r.advantageSources?.length
+          ? ` [${r.advantageMode === 'advantage' ? 'Avantaj' : 'Dezavantaj'}: ${r.advantageSources.join(', ')}]`
+          : '';
+        const ammoNote = r.ammo && !r.outOfAmmo ? ` · 🔫 ${r.ammo.name}: ${r.ammo.left} mermi kaldı` : '';
+        const rollLine = r.outOfAmmo
+          ? `🔫 ŞARJÖR BOŞ — ${r.ammo.name} tık diye boşa düştü (${r.ammo.left}/${r.ammo.cost} mermi) → BAŞARISIZ — "${r.reason}"`
+          : isContested
+            ? `⚖️ İKNA ÇEKİŞMESİ: ${math}${advNote} — "${r.reason}"`
+            : `${isBreaking ? '💥' : '🎲'} ${math} (Zorluk ${r.dc}) → ${badge}${advNote} — "${r.reason}"${ammoNote}`;
 
         state.feed.push({
           id: `roll_${Date.now()}_${crypto.randomBytes(2).toString('hex')}`,
@@ -922,6 +1035,8 @@ const server = http.createServer(async (req, res) => {
       }
 
       if (body.eventType === 'player_turn' && Array.isArray(body.actions)) {
+        // Squad-wide item effects (jammer, smoke) last for exactly one turn
+        state.squadEffects = [];
         for (const act of body.actions) {
           if (!act.text?.trim()) continue;
           const actor = state.players?.[act.playerId];
@@ -939,6 +1054,13 @@ const server = http.createServer(async (req, res) => {
             portrait: actor?.portrait || null,
             text: act.text.trim() + intentNote
           });
+          // Queued item use resolves now, so the GM narrates with the result already applied
+          if (actor?.pendingUse) {
+            const result = applyItemUse(state, actor, actor.pendingUse);
+            act.itemUse = result;
+            pushSystemFeed(state, 'EŞYA', result.ok ? result.text : `⚠️ ${actor.name}: ${result.reason}`);
+          }
+          if (actor) actor.pendingUse = null;
         }
       }
 
@@ -953,6 +1075,7 @@ const server = http.createServer(async (req, res) => {
         resolvedRolls: body.eventType === 'roll_result' ? state.pendingRolls : [],
         clocks: state.clocks || [],
         coverAvailable: sceneCoverMax(state),
+        squadEffects: state.squadEffects || [],
         rosterSnapshot: Object.values(state.players || {}).map((p) => ({
           id: p.id,
           name: p.name,

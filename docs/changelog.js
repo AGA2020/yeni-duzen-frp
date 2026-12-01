@@ -3,6 +3,21 @@
 // Yeni sürüm çıkarırken: buraya kayıt ekle + index.html içindeki ?v= değerlerini güncelle.
 export const CHANGELOG = [
   {
+    version: '2.6',
+    date: '2026-12-01',
+    title: 'Eşyalar İş Görüyor',
+    items: [
+      'Sıhhiye eşyalarında artık "Kullan" düğmesi var: hedef seç (kendin ya da bir arkadaşın), hamleni kilitleyince etkisi uygulanır.',
+      'Sargı Bezi +2 HP ve kanamayı durdurur; Travma Çantası +4 HP verir ve can çekişen arkadaşını ayağa kaldırır; Ağrı Kesici stresi 2 düşürür.',
+      'Sinyal Bozucu ve Duman Bombası ekibe o tur gizlilik/kaçış zarlarında avantaj verir.',
+      'Avantaj ve dezavantaj: iki zar atılır, yüksek (ya da düşük) olan sayılır. Sahte Geçiş Kartı blöfte, Maymuncuk ve Bypass Kiti kilit ve hack zarlarında avantaj sağlar.',
+      'Yelek her isabette hasarı 1 azaltır ve siperle toplanır.',
+      'Ateş zarları mermi harcar; şarjör boşsa tetik boşa düşer.',
+      'Masadan kalkan bir oyuncunun zarını host onun yerine atabilir (zarı yine köprü atar).',
+      'Her eşyanın kartında mekanik etkisi (⚙) yazıyor.'
+    ]
+  },
+  {
     version: '2.5',
     date: '2026-12-01',
     title: 'Yama Notları',

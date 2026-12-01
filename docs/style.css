@@ -876,6 +876,46 @@ input:focus, textarea:focus, select:focus {
   margin-top: 3px;
 }
 
+.inv-rule {
+  margin-top: 3px;
+  font-family: var(--font-mono);
+  font-size: 0.64rem;
+  color: #7dd3fc;
+}
+
+.inv-use {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  margin-top: 6px;
+  font-family: var(--font-mono);
+  font-size: 0.66rem;
+  color: var(--text-dim);
+}
+.inv-use.queued { color: #86efac; }
+.inv-use strong { color: var(--text); }
+
+.inv-use-btn {
+  padding: 2px 8px;
+  border-radius: 5px;
+  border: 1px solid var(--border-bright);
+  background: var(--cyan-soft);
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: 0.66rem;
+  cursor: pointer;
+}
+.inv-use-btn:hover { border-color: var(--cyan); }
+.inv-use-btn.target { background: var(--bg-0); }
+.inv-use-btn.ghost { background: transparent; border-color: var(--border); color: var(--text-muted); }
+
+.roll-for-others {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
 /* Center Column: Stage + Feed + Action */
 .stage-card {
   position: relative;

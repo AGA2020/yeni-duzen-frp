@@ -53,6 +53,22 @@ Oyuncu siperini kendisi **seçemez**; sadece bu tur nereye geçmeye çalıştı�
 - **Sipere koşmak:** Tehlikeli bir koşuysa `{ "stat": "agi", "coverOnSuccess": "full", ... }` zarı iste.
 - Inbox paketinde `coverAvailable`, `actions[].cover` / `actions[].coverIntent` ve `rosterSnapshot[].coverIntent` bulunur.
 
+## Eşyalar, Avantaj ve Mermi (Köprü Otomatik Uygular)
+Eşya kuralları `docs/items.js` dosyasında tanımlı; köprü ve oyuncu arayüzü aynı dosyayı kullanır.
+
+- **Kullanılabilir eşyalar** (Sargı Bezi, Travma Çantası, Ağrı Kesici, Sinyal Bozucu, Duman): Oyuncu tur içinde "Kullan" der ve hedef seçer (kendisi ya da bir arkadaşı). Etki **tur sana gönderilirken** uygulanır: HP, stres ve durum etkileri değişir, kullanım hakkı düşer, biten eşya envanterden silinir. Inbox'taki `actions[].itemUse` alanında sonucu görürsün; HP'yi tekrar ekleme.
+  - Travma Çantası can çekişen (HP 0) birini ayağa kaldırabilir; sargı bezi kaldıramaz.
+  - Sinyal Bozucu ve Duman ekibe **o tur** için avantaj verir (`squadEffects`): bozucu `stealth`, duman `stealth` ve `escape` etiketli zarlarda. Etki bir sonraki tur gönderilince biter.
+- **Zırh:** Yelek gelen her isabeti 1 azaltır ve siperle toplanır. Zırh delici mermi, gaz veya patlama gibi durumlarda `playerPatches[id].ignoreArmor: true` ile kapat.
+- **Avantaj / dezavantaj (2d20, yüksek ya da düşük olan):** Zara `"advantage": true` veya `"disadvantage": true` ekle. İkisi birden varsa birbirini götürür. Zara **etiket** de verebilirsin (`"tags": ["bluff"]`); oyuncunun eşyası o etikete avantaj sağlıyorsa köprü bunu kendisi uygular:
+  - `bluff` (blöf): Sahte Geçiş Kartı
+  - `lockpick` (kilit): Maymuncuk, Bypass Kiti
+  - `hack`, `repair` (tamir): Bypass Kiti
+  - `stealth` (gizlilik), `escape` (kaçış): o tur kullanılan Sinyal Bozucu / Duman
+- **Mermi:** Ateş zarına `"weaponId": "ak47"` ekle (isteğe bağlı `"ammoCost": 3` ile seri atış). Köprü her atışta mermiyi düşürür. Şarjör yetmiyorsa zar atılmaz ve sonuç otomatik BAŞARISIZ olur ("ŞARJÖR BOŞ"). `ammoDelta` ile mermiyi elle düzeltmeye devam edebilirsin (şarjör bulma vb.).
+- **Yeni eşya verirken** kendi kuralını ekleyebilirsin: `inventoryAdd: [{ "id": "adrenalin", "name": "Adrenalin İğnesi", "type": "med", "uses": 1, "rules": { "use": { "stress": -3 }, "target": "any" } }]`. `rules` şeması `docs/items.js` dosyasının başındaki açıklamada yer alıyor.
+- **Masadan kalkan oyuncu:** Host, bekleyen bir zarı o oyuncunun yerine atabilir. Zarı yine köprü attığı için sonuç adil kalır.
+
 ## Sayaçlar (Clocks)
 Baskıyı ve uzun hedefleri görünür kılmak için sahnenin altında dilimli sayaçlar kullan.
 - `kind: "danger"` (kırmızı): dolunca kötü bir şey olur (Alarm, Takviye, Dron taraması).
@@ -125,7 +141,18 @@ Baskıyı ve uzun hedefleri görünür kılmak için sahnenin altında dilimli s
       "statLabel": "ÇEVİKLİK",
       "dc": 14,
       "reason": "Dron projektöründen sıyrılıp karanlık geçide kaymak",
+      "tags": ["stealth"],
       "clockOnFail": "alarm"
+    },
+    {
+      "id": "roll_t1_2",
+      "playerId": "player_id_2",
+      "stat": "aim",
+      "statLabel": "NİŞAN",
+      "dc": 13,
+      "reason": "Dronun optiğine kısa seri",
+      "weaponId": "ak47",
+      "ammoCost": 3
     }
   ],
   "clockPatch": {
