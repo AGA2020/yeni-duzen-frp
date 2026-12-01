@@ -12,7 +12,7 @@ describe('v3.19 kademeli NPC geçmiş dosyaları (Codex)', () => {
       assert.ok(solberg, 'Solberg Turn 0 dosyasında bulunmalı');
       assert.ok(Array.isArray(solberg.facts) && solberg.facts.length >= 2, 'Solberg kamuya açık geçmiş maddeleriyle başlamalı');
       assert.ok(solberg.facts.every((f) => f.public === true));
-      assert.equal(solberg.unknownSlots, 2);
+      assert.equal(solberg.unknownSlots, 4);
     } finally {
       await b.stop();
     }

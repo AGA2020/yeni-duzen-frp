@@ -1,6 +1,6 @@
 # ANTIGRAVITY GM PROTOKOLÜ (UZUN KAMPANYA & SIFIR SPOILER)
 
-**Protokol sürümü: 3.19** — Her tur paketinin `protocolVersion` alanı bu sayıyla eşleşmeli. Eşleşmiyorsa bu dosya güncellenmiş demektir: cevap yazmadan önce baştan oku.
+**Protokol sürümü: 3.20** — Her tur paketinin `protocolVersion` alanı bu sayıyla eşleşmeli. Eşleşmiyorsa bu dosya güncellenmiş demektir: cevap yazmadan önce baştan oku.
 
 Yeni bir sohbette GM modunu devraldığında önce **bu dosyayı (GM_PROTOCOL.md) baştan sona**, ardından **yalnızca şu 4 kampanya dosyasını** oku:
 1. `campaign/public_state.json`
@@ -255,3 +255,8 @@ Baskıyı ve uzun hedefleri görünür kılmak için sahnenin altında dilimli s
   ```
 - Köprü `factsAdd` / `facts` dizisini mevcut kayıtların üstüne yazmadan `id` bazlı birleştirir, yeni gizli madde eklendikçe `unknownSlots` sayacını otomatik 1 azaltır (istersen açıkça `unknownSlots` de verebilirsin) ve oyunculara `📁 Dosya güncellendi` bildirimi yollar.
 - Ana karakterler için 2–4 anlamlı katman hedeflenir; sıradan yan karakterlerde `unknownSlots` kullanmaya gerek yoktur.
+
+## Evren & Karakter İnşası İlkeleri
+- **Kuşak Nüansı:** Her kuşaktan (Eski Dünya, Ara Kuşak, İşgal Çocuğu) hem uzaylı/İmparatorluk taraftarı işbirlikçiler hem de direnişçiler çıkar. Kuşak asla sabit ideoloji anlamına gelmez — yalnızca karakterin büyüdüğü ortamı ve reflekslerini belirler. Eski dünyada rahatını kaybedip işgalde çıkar bulan yaşlılar da, özgür dünyayı hiç görmediği hâlde baskıdan nefret eden genç isyancılar da sahnelerde doğalca yer almalıdır.
+- **Chairman Henrik Solberg'in Derin Dosyası:** Solberg'i tek boyutlu bir kukla olarak oynatma. Gizli GM dosyalarında (`campaign/gm_secret/`) onun eski dünyadaki skandallarını, uzaylı İmparatorluk'la anlaşmayı nasıl ve hangi bedelle kurduğunu, ailesini, gerçekten önemsediği şeyleri ve nefret ettiği/korktuğu kişileri tutarlı biçimde derinleştir. Oyuncular belge, arşiv, kaçak yayın veya sorgu yoluyla iz buldukça bu 4 katmanı `codexAdd.npcs[].factsAdd` ile parça parça aç (`unknownSlots: 4` → `0`).
+- **Oyuncu Mizacı ve Amacı:** Her tur paketindeki `rosterSnapshot[]` artık oyuncuların `temperament` (mizaç/karakteri) ve `motive` (direnişe katılma amacı) alanlarını taşır; ahlaki ikilemler, NPC tepkileri ve özel fısıltılarda bunları aktif olarak değerlendir.

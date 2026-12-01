@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=3.19" />
+  <link rel="stylesheet" href="style.css?v=3.20" />
   <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 </head>
 <body>
@@ -46,7 +46,7 @@
       <div style="display:flex; justify-content:space-between; align-items:center; margin-top:14px; gap:8px;">
         <button id="btnSoloPreview" class="btn-ghost btn-sm">🧪 Tek Başına Önizleme / Karakter Testi</button>
         <button id="btnVersion" type="button" class="version-btn" title="Yama notlarını aç" aria-haspopup="dialog">
-          <span id="versionLabel">v3.19</span> · Yama Notları<span id="versionNewDot" class="version-new hidden">YENİ</span>
+          <span id="versionLabel">v3.20</span> · Yama Notları<span id="versionNewDot" class="version-new hidden">YENİ</span>
         </button>
       </div>
 
@@ -96,13 +96,21 @@
           </div>
         </div>
 
-        <div class="form-row">
+        <div class="identity-row">
           <div class="field">
             <div class="label-with-rand">
-              <label for="charName">Ad / Kod Adı</label>
-              <button type="button" class="btn-rand-mini" data-rand-part="name" title="Rastgele ad/kod adı üret">🎲</button>
+              <label for="charFirstName">İsim *</label>
+              <button type="button" class="btn-rand-mini" data-rand-part="name" title="Rastgele isim, soyisim ve lakap üret">🎲</button>
             </div>
-            <input id="charName" type="text" placeholder="Örn: Kaan 'Pas' Demir" maxlength="32" />
+            <input id="charFirstName" type="text" placeholder="Örn: Kaan" maxlength="24" />
+          </div>
+          <div class="field">
+            <label for="charLastName">Soyisim</label>
+            <input id="charLastName" type="text" placeholder="Örn: Demir" maxlength="24" />
+          </div>
+          <div class="field">
+            <label for="charCallsign">Lakap / Kod Adı <span style="opacity:0.65;">(Opsiyonel)</span></label>
+            <input id="charCallsign" type="text" placeholder="Örn: Pas" maxlength="20" />
           </div>
           <div class="field">
             <label for="charAge">Yaş</label>
@@ -112,7 +120,7 @@
 
         <div class="field" style="margin-bottom:6px;">
           <div class="label-with-rand">
-            <label>Kuşak (İşgalin 20. Yılı)</label>
+            <label>Kuşak (İşgalin 20. Yılı) <span class="field-hint-inline">— Her kuşaktan işgal taraftarı da çıkar, direnişçi de</span></label>
             <button type="button" class="btn-rand-mini" data-rand-part="gen" title="Rastgele kuşak ve yaş seç">🎲</button>
           </div>
         </div>
@@ -135,16 +143,32 @@
         </div>
         <div id="statsBuilder" class="stats-builder"></div>
 
-        <div class="field" style="margin-bottom:14px;">
+        <div class="field" style="margin-bottom:10px;">
           <div class="label-with-rand">
-            <label for="charBio">Kısa Geçmiş & Direnişe Katılma Sebebin (1–2 cümle)</label>
+            <label>Karakteri / Mizacı <span style="opacity:0.65;">(Opsiyonel)</span></label>
+            <button type="button" class="btn-rand-mini" data-rand-part="temperament" title="Rastgele mizaç seç">🎲</button>
+          </div>
+          <div id="temperamentChips" class="temp-chips"></div>
+        </div>
+
+        <div class="field" style="margin-bottom:10px;">
+          <div class="label-with-rand">
+            <label for="charBio">Hikâye <span id="charBioArchHint" class="field-hint-inline">(Seçtiğin sınıfla bağlantılı)</span></label>
             <div style="display:flex; align-items:center; gap:5px;">
               <button type="button" id="btnUndoCharBio" class="btn-rand-mini hidden" title="Önceki metne geri dön">↺</button>
-              <button type="button" id="btnPolishCharBio" class="btn-rand-mini btn-polish" title="Yazdığın kısa notu ana fikrini koruyarak evren lore'una uyarla">✨ Lore'a Uydur</button>
-              <button type="button" class="btn-rand-mini" data-rand-part="bio" title="Rastgele kısa geçmiş üret">🎲</button>
+              <button type="button" id="btnPolishCharBio" class="btn-rand-mini btn-polish" title="Yazdığın taslağı sınıfın, mizacın ve amacınla birleştirerek evren lore'una uyarla">✨ Lore'a Uydur</button>
+              <button type="button" class="btn-rand-mini" data-rand-part="bio" title="Sınıfına uygun rastgele hikâye üret">🎲</button>
             </div>
           </div>
-          <textarea id="charBio" rows="2" placeholder="Örn: Eski belediye elektrikçisiyim. Kardeşimi yörünge sevkiyat listesine aldılar..."></textarea>
+          <textarea id="charBio" rows="2" placeholder="Sınıfınla bağlantılı kısa geçmişin..."></textarea>
+        </div>
+
+        <div class="field" style="margin-bottom:14px;">
+          <div class="label-with-rand">
+            <label for="charMotive">Direnişe Katılma Amacı <span style="opacity:0.65;">(Hikâyenle bağlantılı · Opsiyonel)</span></label>
+            <button type="button" class="btn-rand-mini" data-rand-part="motive" title="Rastgele direnişe katılma amacı üret">🎲</button>
+          </div>
+          <input id="charMotive" type="text" maxlength="220" placeholder="Örn: Yörünge sevkiyat listesine alınan kardeşimi bulmadan durmayacağım." />
         </div>
 
         <div style="display:flex; gap:10px; align-items:center;">
@@ -494,14 +518,22 @@
           <div id="profilePortraitStrip" class="portrait-strip"></div>
         </div>
         <div class="field">
+          <label for="profileTemperamentInput">Karakteri / Mizacı</label>
+          <input id="profileTemperamentInput" type="text" maxlength="48" placeholder="Örn: Pragmatik / Soğukkanlı" />
+        </div>
+        <div class="field">
           <div class="label-with-rand">
-            <label for="profileBioInput">Kısa Geçmiş / Biyografi</label>
+            <label for="profileBioInput">Hikâye / Biyografi</label>
             <div style="display:flex; align-items:center; gap:5px;">
               <button type="button" id="btnUndoProfileBio" class="btn-rand-mini hidden" title="Önceki metne geri dön">↺</button>
               <button type="button" id="btnPolishProfileBio" class="btn-rand-mini btn-polish" title="Yazdığın notu ana fikrini koruyarak evren lore'una uyarla">✨ Lore'a Uydur</button>
             </div>
           </div>
           <textarea id="profileBioInput" rows="3" maxlength="600" placeholder="Karakterinin geçmişi..."></textarea>
+        </div>
+        <div class="field">
+          <label for="profileMotiveInput">Direnişe Katılma Amacı</label>
+          <input id="profileMotiveInput" type="text" maxlength="220" placeholder="Direnişe katılma amacın..." />
         </div>
         <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:12px;">
           <button id="btnCancelProfile" type="button" class="btn-ghost btn-sm">Vazgeç</button>
@@ -597,6 +629,6 @@
   </div>
   <div id="toast" class="toast hidden"></div>
 
-  <script type="module" src="app.js?v=3.19"></script>
+  <script type="module" src="app.js?v=3.20"></script>
 </body>
 </html>

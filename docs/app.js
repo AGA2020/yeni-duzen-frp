@@ -131,6 +131,52 @@ const PORTRAIT_PRESETS = [
   { id: 'infiltrator', label: 'Yeraltı Casusu', url: 'assets/portrait_infiltrator.jpg' }
 ];
 
+const TEMPERAMENTS = [
+  { id: 'iyicil', label: 'İyicil / Koruyucu', icon: '🛡️' },
+  { id: 'pragmatik', label: 'Pragmatik / Soğukkanlı', icon: '⚖️' },
+  { id: 'idealist', label: 'İdealist / Kararlı', icon: '🔥' },
+  { id: 'intikamci', label: 'İntikamcı / Acımasız', icon: '🗡️' },
+  { id: 'alayci', label: 'Alaycı / Kurnaz', icon: '😏' },
+  { id: 'kotucul', label: 'Kötücül / Çıkarcı', icon: '🌑' }
+];
+
+const ARCH_BIO_HINTS = {
+  veteran: 'Örn: Eski savunma birliğinde keskin nişancıydım; teslimiyet emrinden sonra silahımı gömüp yeraltına indim.',
+  smuggler: 'Örn: Yıllarca kontrol noktalarından ilaç ve parça geçirdim; Sektör 04\'ün kör noktalarını ezbere bilirim.',
+  medic: 'Örn: Resmi kliniklerden atılınca yeraltı revirlerinde yaralı sivilleri gizlice tedavi etmeye başladım.',
+  techie: 'Örn: Eski şebeke teknisyeniyim; tarama dronlarının kör frekanslarını söküp yeniden programlamayı öğrendim.',
+  defector: 'Örn: İki yıl Asayiş devriyesinde görev yaptım; sevkiyat listelerinin gerçek yüzünü görünce üniformamı yaktım.',
+  infiltrator: 'Örn: Şehir arşivlerinden ve kilitli depolardan veri çalarak hayatta kaldım; kimse yüzümü iki kez görmedi.'
+};
+
+function formatCharacterName(first, last, callsign) {
+  const f = String(first || '').trim();
+  const l = String(last || '').trim();
+  const c = String(callsign || '').trim().replace(/^["'“”]+|["'“”]+$/g, '');
+  if (!f && !l && !c) return '';
+  return [f, c ? `"${c}"` : '', l].filter(Boolean).join(' ').slice(0, 64);
+}
+
+function splitCharacterName(full) {
+  const raw = String(full || '').trim();
+  if (!raw) return { firstName: '', lastName: '', callsign: '' };
+  const quoted = raw.match(/^(.*?)\s*["'“”]([^"'“”]+)["'“”]\s*(.*)$/);
+  if (quoted) {
+    return {
+      firstName: quoted[1].trim(),
+      callsign: quoted[2].trim(),
+      lastName: quoted[3].trim()
+    };
+  }
+  const parts = raw.split(/\s+/);
+  if (parts.length === 1) return { firstName: parts[0], lastName: '', callsign: '' };
+  return {
+    firstName: parts[0],
+    lastName: parts.slice(1).join(' '),
+    callsign: ''
+  };
+}
+
 function portraitForArchetype(archId) {
   const found = PORTRAIT_PRESETS.find((p) => p.id === archId);
   return found ? found.url : PORTRAIT_PRESETS[0].url;
@@ -222,17 +268,25 @@ const app = {
   playedAudioIds: new Set(), // feed entry ids already auto-played
 
   // Character builder draft
-  draft: {
-    name: localStorage.getItem('yd_char_name') || '',
-    age: 29,
-    generation: 'between',
-    archetype: 'veteran',
-    portrait: 'assets/portrait_veteran.jpg',
-    portraitManual: false,
-    alloc: { aim: 1, agi: 1, end: 1, int: 1, wil: 0 },
-    bio: '',
-    locked: false
-  },
+  draft: (() => {
+    const saved = splitCharacterName(localStorage.getItem('yd_char_name') || '');
+    return {
+      firstName: saved.firstName,
+      lastName: saved.lastName,
+      callsign: saved.callsign,
+      name: formatCharacterName(saved.firstName, saved.lastName, saved.callsign),
+      age: 29,
+      generation: 'between',
+      archetype: 'veteran',
+      portrait: 'assets/portrait_veteran.jpg',
+      portraitManual: false,
+      alloc: { aim: 1, agi: 1, end: 1, int: 1, wil: 0 },
+      temperament: '',
+      bio: '',
+      motive: '',
+      locked: false
+    };
+  })(),
 
   // UI state
   activeTab: 'whispers',
@@ -308,9 +362,13 @@ function buildCharacterObject() {
   const freshRecruit = inLobby || app.respawning;
   const sameArch = existing && existing.archetypeId === arch.id;
 
+  const assembledName = formatCharacterName(app.draft.firstName, app.draft.lastName, app.draft.callsign) || (app.draft.name || '').trim();
   return {
     id: app.myPlayerId,
-    name: (app.draft.name || '').trim() || `Direnişçi-${app.myPlayerId.slice(-3).toUpperCase()}`,
+    name: assembledName || `Direnişçi-${app.myPlayerId.slice(-3).toUpperCase()}`,
+    firstName: (app.draft.firstName || '').trim().slice(0, 24),
+    lastName: (app.draft.lastName || '').trim().slice(0, 24),
+    callsign: (app.draft.callsign || '').trim().slice(0, 20),
     age: Number(app.draft.age) || gen.ageDefault,
     generation: gen.label,
     generationId: gen.id,
@@ -329,7 +387,9 @@ function buildCharacterObject() {
       : (app.respawning && !inLobby && arch.hqWeapon
         ? [structuredClone(arch.hqWeapon), ...structuredClone(arch.inventory)]
         : structuredClone(arch.inventory)),
+    temperament: (app.draft.temperament || '').trim().slice(0, 48),
     bio: (app.draft.bio || '').trim(),
+    motive: (app.draft.motive || '').trim().slice(0, 220),
     locked: Boolean(app.draft.locked),
     ready: app.respawning ? false : (existing?.ready || false),
     draftAction: app.respawning ? '' : (existing?.draftAction || ''),
@@ -420,8 +480,15 @@ function applyCharacterRules(playerId, incoming, state) {
   const existing = state?.players?.[playerId];
   const inLobby = !state || state.phase === 'lobby';
   const canRebuild = inLobby || !existing || existing.alive === false;
-  const name = String(incoming?.name ?? '').trim().slice(0, 48) || `Direnişçi-${playerId.slice(-3).toUpperCase()}`;
+  const firstName = String(incoming?.firstName ?? '').trim().slice(0, 24);
+  const lastName = String(incoming?.lastName ?? '').trim().slice(0, 24);
+  const callsign = String(incoming?.callsign ?? '').trim().slice(0, 20);
+  const name = String(incoming?.name ?? '').trim().slice(0, 64)
+    || formatCharacterName(firstName, lastName, callsign)
+    || `Direnişçi-${playerId.slice(-3).toUpperCase()}`;
   const bio = String(incoming?.bio ?? '').trim().slice(0, 600);
+  const motive = String(incoming?.motive ?? '').trim().slice(0, 220);
+  const temperament = String(incoming?.temperament ?? '').trim().slice(0, 48);
 
   if (!canRebuild) {
     return {
@@ -430,7 +497,12 @@ function applyCharacterRules(playerId, incoming, state) {
       player: {
         ...existing,
         name,
+        firstName: firstName || existing.firstName || '',
+        lastName: lastName || existing.lastName || '',
+        callsign: callsign || existing.callsign || '',
         bio,
+        motive,
+        temperament,
         portrait: cleanPortrait(incoming?.portrait, existing.portrait)
       }
     };
@@ -458,6 +530,9 @@ function applyCharacterRules(playerId, incoming, state) {
       // New on every rebuild: lets the bridge tell a fresh recruit from a stale copy of the fallen character
       charId: `c_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`,
       name,
+      firstName,
+      lastName,
+      callsign,
       age,
       generation: gen.label,
       generationId: gen.id,
@@ -476,7 +551,9 @@ function applyCharacterRules(playerId, incoming, state) {
       inventory: (!inLobby && wasDead && arch.hqWeapon)
         ? [structuredClone(arch.hqWeapon), ...structuredClone(arch.inventory)]
         : structuredClone(arch.inventory),
+      temperament,
       bio,
+      motive,
       // A dead player's slot stays "dead" until the replacement recruit is locked in
       locked,
       ready: false,
@@ -1052,7 +1129,7 @@ function defaultOfflineState() {
               turn: 0
             }
           ],
-          unknownSlots: 2
+          unknownSlots: 4
         }
       ],
       intel: []
@@ -2370,13 +2447,19 @@ function startSoloPreview() {
 
 function hydrateDraftFromPlayer(p) {
   if (!p) return;
-  app.draft.name = p.name || app.draft.name;
+  const split = splitCharacterName(p.name || '');
+  app.draft.firstName = p.firstName || split.firstName || app.draft.firstName;
+  app.draft.lastName = p.lastName || split.lastName || app.draft.lastName;
+  app.draft.callsign = p.callsign || split.callsign || '';
+  app.draft.name = p.name || formatCharacterName(app.draft.firstName, app.draft.lastName, app.draft.callsign);
   app.draft.age = p.age || app.draft.age;
   if (p.generationId) app.draft.generation = p.generationId;
   if (p.archetypeId) app.draft.archetype = p.archetypeId;
   if (p.portrait) app.draft.portrait = p.portrait;
   if (p.alloc && !validateAlloc(p.generationId, p.alloc)) app.draft.alloc = { ...p.alloc };
+  app.draft.temperament = p.temperament || '';
   app.draft.bio = p.bio || '';
+  app.draft.motive = p.motive || '';
   app.draft.locked = Boolean(p.locked);
 }
 
@@ -2527,9 +2610,20 @@ function renderLobby() {
   }
 
   // Form inputs
-  if (document.activeElement !== $('charName')) $('charName').value = app.draft.name;
+  if ($('charFirstName') && document.activeElement !== $('charFirstName')) $('charFirstName').value = app.draft.firstName || '';
+  if ($('charLastName') && document.activeElement !== $('charLastName')) $('charLastName').value = app.draft.lastName || '';
+  if ($('charCallsign') && document.activeElement !== $('charCallsign')) $('charCallsign').value = app.draft.callsign || '';
   if (document.activeElement !== $('charAge')) $('charAge').value = app.draft.age;
   if (document.activeElement !== $('charBio')) $('charBio').value = app.draft.bio;
+  if ($('charMotive') && document.activeElement !== $('charMotive')) $('charMotive').value = app.draft.motive || '';
+
+  const curArch = ARCHETYPES.find((a) => a.id === app.draft.archetype) || ARCHETYPES[0];
+  if ($('charBio')) {
+    $('charBio').placeholder = ARCH_BIO_HINTS[curArch.id] || 'Sınıfınla bağlantılı kısa geçmişin...';
+  }
+  if ($('charBioArchHint')) {
+    $('charBioArchHint').textContent = `(${curArch.label} ile bağlantılı)`;
+  }
 
   const isLocked = app.draft.locked;
   $('charLockBadge').textContent = isLocked ? 'KİLİTLENDİ ✓' : 'DÜZENLENİYOR';
@@ -2541,9 +2635,20 @@ function renderLobby() {
   $('btnUnlockChar').classList.toggle('hidden', !isLocked || !buildEditable);
   $('btnRandomizeChar').disabled = isLocked;
   $('lobbyScreen')?.querySelectorAll('.btn-rand-mini').forEach((b) => { b.disabled = isLocked; });
-  $('charName').disabled = isLocked;
+  if ($('charFirstName')) $('charFirstName').disabled = isLocked;
+  if ($('charLastName')) $('charLastName').disabled = isLocked;
+  if ($('charCallsign')) $('charCallsign').disabled = isLocked;
   $('charAge').disabled = isLocked;
   $('charBio').disabled = isLocked;
+  if ($('charMotive')) $('charMotive').disabled = isLocked;
+
+  if ($('temperamentChips')) {
+    $('temperamentChips').innerHTML = TEMPERAMENTS.map((t) => `
+      <button type="button" class="temp-chip ${app.draft.temperament === t.label ? 'selected' : ''}" data-temp="${escapeHtml(t.label)}" ${isLocked ? 'disabled' : ''}>
+        ${t.icon} ${escapeHtml(t.label)}
+      </button>
+    `).join('');
+  }
 
   // Portrait picker
   const activePortrait = app.draft.portrait || portraitForArchetype(app.draft.archetype);
@@ -2610,7 +2715,7 @@ function renderLobby() {
               ${escapeHtml(p.name)} ${p.id === app.myPlayerId ? '<span class="badge cyan">SEN</span>' : ''}
             </div>
             <div style="font-size:0.74rem; color:var(--text-dim);">
-              ${escapeHtml(p.archetype)} · ${escapeHtml(p.generation)} (${p.age}) · HP ${p.maxHp}
+              ${escapeHtml(p.archetype)} · ${escapeHtml(p.generation)} (${p.age}) · HP ${p.maxHp}${p.temperament ? ` · ${escapeHtml(p.temperament)}` : ''}
             </div>
           </div>
         </div>
@@ -4001,7 +4106,21 @@ function bindEvents() {
   });
 
   // Character builder delegation
-  $('charName').addEventListener('input', (e) => { app.draft.name = e.target.value; });
+  const syncDraftFullName = () => {
+    app.draft.name = formatCharacterName(app.draft.firstName, app.draft.lastName, app.draft.callsign);
+  };
+  $('charFirstName')?.addEventListener('input', (e) => {
+    app.draft.firstName = e.target.value;
+    syncDraftFullName();
+  });
+  $('charLastName')?.addEventListener('input', (e) => {
+    app.draft.lastName = e.target.value;
+    syncDraftFullName();
+  });
+  $('charCallsign')?.addEventListener('input', (e) => {
+    app.draft.callsign = e.target.value;
+    syncDraftFullName();
+  });
   $('charAge').addEventListener('input', (e) => {
     const age = Number(e.target.value);
     app.draft.age = age;
@@ -4014,6 +4133,14 @@ function bindEvents() {
     }
   });
   $('charBio').addEventListener('input', (e) => { app.draft.bio = e.target.value; });
+  $('charMotive')?.addEventListener('input', (e) => { app.draft.motive = e.target.value; });
+  $('temperamentChips')?.addEventListener('click', (e) => {
+    if (app.draft.locked) return;
+    const chip = e.target.closest('[data-temp]');
+    if (!chip) return;
+    app.draft.temperament = app.draft.temperament === chip.dataset.temp ? '' : chip.dataset.temp;
+    renderLobby();
+  });
 
   $('genCards').addEventListener('click', (e) => {
     if (app.draft.locked) return;
@@ -4067,9 +4194,10 @@ function bindEvents() {
   });
 
   $('btnLockChar').addEventListener('click', () => {
-    if (!app.draft.name.trim()) {
-      showToast('Karakterine bir ad/kod adı yaz!');
-      $('charName').focus();
+    syncDraftFullName();
+    if (!app.draft.firstName?.trim() && !app.draft.name?.trim()) {
+      showToast('Karakterine en azından bir isim yaz!');
+      $('charFirstName')?.focus();
       return;
     }
     app.draft.locked = true;
@@ -4091,6 +4219,9 @@ function bindEvents() {
   $('btnCreateReplacement').addEventListener('click', () => {
     app.respawning = true;
     app.draft = {
+      firstName: '',
+      lastName: '',
+      callsign: '',
       name: '',
       age: 26,
       generation: 'between',
@@ -4098,7 +4229,9 @@ function bindEvents() {
       portrait: portraitForArchetype('veteran'),
       portraitManual: false,
       alloc: { aim: 1, agi: 1, end: 1, int: 1, wil: 0 },
+      temperament: '',
       bio: '',
+      motive: '',
       locked: false
     };
     showLobbyScreen();
@@ -4119,13 +4252,38 @@ function bindEvents() {
   const RAND_FIRST_NAMES = ['Kaan', 'Ece', 'Mert', 'Selin', 'Bora', 'Deniz', 'Arda', 'Zeynep', 'Emre', 'Defne', 'Tuna', 'Irmak', 'Volkan', 'Nehir', 'Ozan'];
   const RAND_CALLSIGNS = ['Pas', 'Kıvılcım', 'Gölge', 'Çekiç', 'Frekans', 'Kuzgun', 'Barut', 'Sinyal', 'Kırık', 'Vardiya', 'Kül', 'Şimşek', 'Pusu'];
   const RAND_SURNAMES = ['Demir', 'Kaya', 'Aksoy', 'Yılmaz', 'Arslan', 'Çelik', 'Kurt', 'Şahin', 'Koç', 'Aydın', 'Öztürk', 'Karaca'];
-  const RAND_BIOS = [
+  const RAND_BIOS_BY_ARCH = {
+    veteran: [
+      'Eski savunma birliğinde görev yaptım; teslimiyet emrinden sonra silahımı gömüp sektörde saklandım.',
+      'İşgalin ilk yıllarında barikat tuttum, yıllarca enkaz altında hayatta kalanları eğittim.'
+    ],
+    smuggler: [
+      'Kontrol noktalarından ilaç ve eski yedek parça geçirerek yıllarca hayatta kaldım.',
+      'Karaborsa kuryeliği yaparken Sektör 04\'ün bütün arka sokaklarını ve kör kameralarını öğrendim.'
+    ],
+    medic: [
+      'Resmi kliniklerde sivillere yapılan ayrımı görünce yeraltı revirlerine geçtim.',
+      'Eski bir acil servis asistanıyım; yıllardır paslı bodrumlarda mermi çıkarıp hayat kurtarıyorum.'
+    ],
+    techie: [
+      'Eski belediye şebeke bakım ekibindeydim, Sektör 04 tünellerini ve kamera hatlarını ezbere bilirim.',
+      'Hurdalıklardan topladığım devrelerle tarama dronlarını kör eden sinyal bozucular yapıyorum.'
+    ],
+    defector: [
+      'Asayiş akademisinde iki yıl okudum, kliniklerin arkasında gördüğüm şeyden sonra kaçtım.',
+      'İmparatorluk devriyesinde telsiz subayıydım; masum bir mahalleyi mühürleme emrini reddedip firar ettim.'
+    ],
+    infiltrator: [
+      'Kilitli depolardan erzak ve arşiv kaydı çalarak büyüdüm; gölgede kalmak benim tek kuralım.',
+      'Yıllarca bilgi tacirlerine çalıştım, kimin kime sattığını herkesten önce duyarım.'
+    ]
+  };
+  const RAND_MOTIVES = [
     'Kardeşim yörünge sevkiyat listesine alındı; onu bulmadan durmayacağım.',
-    'Eski belediye bakım ekibindeydim, Sektör 04 tünellerini avucumun içi gibi bilirim.',
-    'Asayiş akademisinde iki yıl okudum, kliniklerin arkasında gördüğüm şeyden sonra kaçtım.',
-    'Eski dünyadan kalan tek şey babamın garajındaki paslı silah ve bitmeyen öfkem.',
-    'Karaborsada yedek parça satarken direnişle tanıştım; artık saklanmak yetmiyor.',
-    'Başkan Solberg\'in dev ekranlardaki yalanlarını dinlemekten midem bulanıyor.'
+    'Başkan Solberg\'in dev ekranlardaki yalanlarına daha fazla seyirci kalamam.',
+    'Eski dünyadan geriye kalan onurumu ve mahallemi geri almak için buradayım.',
+    'İşbirlikçilerin bana açtığı borcu ödetmek istiyorum; merhamet aramıyorum.',
+    'Bu şehirde özgür nefes alabilecek bir gelecek bırakmadan ölmeyeceğim.'
   ];
   const pickRand = (arr) => arr[Math.floor(Math.random() * arr.length)];
   const makeRandomCharName = () => `${pickRand(RAND_FIRST_NAMES)} "${pickRand(RAND_CALLSIGNS)}" ${pickRand(RAND_SURNAMES)}`;
@@ -4153,7 +4311,10 @@ function bindEvents() {
   function randomizeCharPart(part) {
     if (app.draft.locked) return;
     if (part === 'all' || part === 'name') {
-      app.draft.name = makeRandomCharName();
+      app.draft.firstName = pickRand(RAND_FIRST_NAMES);
+      app.draft.lastName = pickRand(RAND_SURNAMES);
+      app.draft.callsign = Math.random() < 0.7 ? pickRand(RAND_CALLSIGNS) : '';
+      syncDraftFullName();
     }
     if (part === 'all' || part === 'gen') {
       const gen = pickRand(GENERATIONS);
@@ -4182,9 +4343,18 @@ function bindEvents() {
     if (part === 'all' || part === 'stats') {
       app.draft.alloc = randomizeStatsForGen(app.draft.generation);
     }
+    if (part === 'all' || part === 'temperament') {
+      const others = TEMPERAMENTS.filter((t) => t.label !== app.draft.temperament);
+      app.draft.temperament = pickRand(others.length ? others : TEMPERAMENTS).label;
+    }
     if (part === 'all' || part === 'bio') {
-      const others = RAND_BIOS.filter((b) => b !== app.draft.bio);
-      app.draft.bio = pickRand(others.length ? others : RAND_BIOS);
+      const pool = RAND_BIOS_BY_ARCH[app.draft.archetype] || RAND_BIOS_BY_ARCH.veteran;
+      const others = pool.filter((b) => b !== app.draft.bio);
+      app.draft.bio = pickRand(others.length ? others : pool);
+    }
+    if (part === 'all' || part === 'motive') {
+      const others = RAND_MOTIVES.filter((m) => m !== app.draft.motive);
+      app.draft.motive = pickRand(others.length ? others : RAND_MOTIVES);
     }
     renderLobby();
     audio.playDiceRoll();
@@ -4325,7 +4495,9 @@ function bindEvents() {
     const me = app.state?.players?.[app.myPlayerId];
     if (!me) return;
     $('profileNameInput').value = me.name || app.draft.name || '';
+    if ($('profileTemperamentInput')) $('profileTemperamentInput').value = me.temperament || app.draft.temperament || '';
     $('profileBioInput').value = me.bio || app.draft.bio || '';
+    if ($('profileMotiveInput')) $('profileMotiveInput').value = me.motive || app.draft.motive || '';
     app.profilePortraitDraft = me.portrait || portraitForArchetype(me.archetypeId);
     renderProfilePortraitStrip();
     $('profileModal')?.classList.remove('hidden');
@@ -4337,15 +4509,23 @@ function bindEvents() {
   }
 
   function saveProfileModal() {
-    const name = ($('profileNameInput')?.value || '').trim().slice(0, 48);
+    const name = ($('profileNameInput')?.value || '').trim().slice(0, 64);
     if (!name) {
       showToast('Karakterine bir ad/kod adı yaz!');
       $('profileNameInput')?.focus();
       return;
     }
+    const split = splitCharacterName(name);
     const bio = ($('profileBioInput')?.value || '').trim().slice(0, 600);
+    const temperament = ($('profileTemperamentInput')?.value || '').trim().slice(0, 48);
+    const motive = ($('profileMotiveInput')?.value || '').trim().slice(0, 220);
     app.draft.name = name;
+    app.draft.firstName = split.firstName;
+    app.draft.lastName = split.lastName;
+    app.draft.callsign = split.callsign;
+    app.draft.temperament = temperament;
     app.draft.bio = bio;
+    app.draft.motive = motive;
     if (app.profilePortraitDraft) {
       app.draft.portrait = app.profilePortraitDraft;
       app.draft.portraitManual = true;
@@ -4395,11 +4575,14 @@ function bindEvents() {
     const me = app.state?.players?.[app.myPlayerId];
     const gen = GENERATIONS.find((g) => g.id === (me?.generationId || app.draft.generation));
     const arch = ARCHETYPES.find((a) => a.id === (me?.archetypeId || app.draft.archetype));
+    const isProfile = textareaId === 'profileBioInput';
     const res = await requestBioPolish({
-      name: (textareaId === 'profileBioInput' ? $('profileNameInput')?.value : $('charName')?.value) || me?.name || app.draft.name,
+      name: (isProfile ? $('profileNameInput')?.value : formatCharacterName($('charFirstName')?.value, $('charLastName')?.value, $('charCallsign')?.value)) || me?.name || app.draft.name,
       age: me?.age || app.draft.age,
       generation: gen?.label || me?.generation || '',
       archetype: arch?.label || me?.archetype || '',
+      temperament: (isProfile ? $('profileTemperamentInput')?.value : app.draft.temperament) || me?.temperament || '',
+      motive: (isProfile ? $('profileMotiveInput')?.value : $('charMotive')?.value) || me?.motive || app.draft.motive || '',
       bio: raw
     });
     btn.disabled = false;

@@ -366,7 +366,7 @@ function applyClockPatch(state, patch) {
 // Mirrors applyCharacterRules in docs/app.js: lobby, brand-new players and KIA slots are rebuilt by the host.
 // A rebuilt character carries a new charId; a stale copy of a fallen one still has the old id and must
 // not bring the dead back.
-const HOST_OWNED_FIELDS = ['name', 'bio', 'portrait', 'ready', 'draftAction', 'coverIntent', 'pendingUse', 'isHost', 'locked', 'afk'];
+const HOST_OWNED_FIELDS = ['name', 'firstName', 'lastName', 'callsign', 'bio', 'motive', 'temperament', 'portrait', 'ready', 'draftAction', 'coverIntent', 'pendingUse', 'isHost', 'locked', 'afk'];
 
 function mergeHostRoster(state, incoming) {
   const current = state.players || {};
@@ -1064,8 +1064,11 @@ function buildInboxPacket(state, { eventType, actions = [], resolvedRolls = [], 
       coverIntent: validCover(p.coverIntent),
       afk: Boolean(p.afk),
       stats: p.stats,
+      perks: p.perks || [],
       statusEffects: p.statusEffects || [],
       inventory: p.inventory || [],
+      temperament: p.temperament || '',
+      motive: p.motive || '',
       bio: p.bio || '',
       loadout: loadoutOf(p)
     }))
@@ -1258,7 +1261,7 @@ function createFreshTurn0State(prevState = null) {
               turn: 0
             }
           ],
-          unknownSlots: 2
+          unknownSlots: 4
         }
       ],
       intel: []

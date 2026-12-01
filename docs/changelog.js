@@ -3,6 +3,17 @@
 // Yeni sürüm çıkarırken: buraya kayıt ekle + index.html içindeki ?v= değerlerini güncelle.
 export const CHANGELOG = [
   {
+    version: '3.20',
+    date: '2026-12-02',
+    title: 'Detaylı Karakter Kimliği (İsim/Soyisim/Lakap/Mizaç/Amaç) & Evren Lore Derinliği',
+    items: [
+      'Karakter oluşturucuya İsim, Soyisim, Lakap/Kod Adı (opsiyonel), Karakteri/Mizacı (6 hızlı çip) ve Direnişe Katılma Amacı alanları eklendi.',
+      'Hikâye kutusu artık seçilen sınıfla (arketiple) bağlantılı dinamik ipucu ve sınıf bazlı 🎲 rastgele geçmiş üretir; ✨ Lore\'a Uydur düğmesi de sınıf, mizaç ve katılma amacını harmanlar.',
+      'Oyun içi ✏️ Profil penceresinden de mizaç ve direnişe katılma amacı güncellenebilir; bu alanlar her tur GM paketine (rosterSnapshot) otomatik aktarılır.',
+      'Evren ilkesi ve GM protokolü güncellendi: her kuşaktan hem işgal taraftarı hem direnişçi çıkması kuralı ve Chairman Henrik Solberg\'in 4 katmanlı keşfedilebilir gizli geçmiş dosyası (unknownSlots: 4) sisteme eklendi.'
+    ]
+  },
+  {
     version: '3.19',
     date: '2026-12-02',
     title: 'Kademeli NPC Geçmiş Dosyaları & Keşfedilebilir Biyografi Kayıtları',

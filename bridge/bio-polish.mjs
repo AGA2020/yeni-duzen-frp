@@ -33,22 +33,25 @@ export function getBioPolishConfig() {
   return { apiKey, model, enabled: Boolean(apiKey) && !disabled };
 }
 
-export function fallbackPolishBio({ name = '', age = '', generation = '', archetype = '', bio = '' } = {}) {
+export function fallbackPolishBio({ name = '', age = '', generation = '', archetype = '', temperament = '', motive = '', bio = '' } = {}) {
   const raw = String(bio || '').trim();
   const cleanRaw = raw.replace(/[.!?]+$/, '');
+  const cleanMotive = String(motive || '').trim().replace(/[.!?]+$/, '');
   const who = String(name || '').trim() || 'Bu direnişçi';
   const genNote = /eski dünya/i.test(generation)
-    ? 'Eski özgür dünyayı hâlâ unutmayan biri olarak'
+    ? 'Eski özgür dünyadan kalma alışkanlıklarıyla'
     : /işgal çocuğu/i.test(generation)
-      ? 'İşgalin gölgesinde ve Solberg\'in dev propaganda ekranları altında büyümüş biri olarak'
+      ? 'İşgalin gölgesinde ve Solberg\'in dev ekranları altında büyümüş olmasına rağmen'
       : 'Enkaz yıllarında sokaklarda hayatta kalmayı öğrenmiş biri olarak';
   const archNote = archetype ? `${archetype.toLowerCase()} tecrübesiyle` : 'eski dünya teçhizatıyla';
+  const tempNote = temperament ? `${temperament.toLowerCase()} mizacıyla ` : '';
   const ageNote = age ? `${age} yaşında, ` : '';
+  const motiveTail = cleanMotive ? ` Direnişe katılma nedeni açık: ${cleanMotive}.` : '';
 
   if (!cleanRaw) {
-    return `${ageNote}${genNote} Sektör 04'ün yağmurlu ara sokaklarında izini kaybettirdi; ${archNote} artık yeraltı direnişinin saflarında.`;
+    return `${ageNote}${genNote} ${tempNote}Sektör 04'ün yağmurlu ara sokaklarında izini kaybettirdi; ${archNote} artık yeraltı direnişinin saflarında.${motiveTail}`;
   }
-  return `${cleanRaw}. ${who}, ${ageNote}${genNote} Asayiş devriyelerinin ve Solberg'in sahte düzeninin altında daha fazla ezilmeyi reddetti; ${archNote} Sektör 04 direnişine katıldı.`;
+  return `${cleanRaw}. ${who}, ${ageNote}${genNote} ${tempNote}Asayiş devriyelerinin ve Solberg'in düzeninin altında boyun eğmeyi reddedip ${archNote} Sektör 04 direnişine katıldı.${motiveTail}`;
 }
 
 /**
@@ -61,32 +64,36 @@ export async function polishCharacterBio(input = {}) {
     return { ok: false, error: 'Önce biyografi kutusuna en az birkaç kelime yaz.' };
   }
 
-  const name = String(input.name || '').trim().slice(0, 48);
+  const name = String(input.name || '').trim().slice(0, 64);
   const age = input.age ? String(input.age).slice(0, 8) : '';
   const generation = String(input.generation || '').trim().slice(0, 48);
   const archetype = String(input.archetype || '').trim().slice(0, 64);
+  const temperament = String(input.temperament || '').trim().slice(0, 48);
+  const motive = String(input.motive || '').trim().slice(0, 240);
 
   const cfg = getBioPolishConfig();
   if (!cfg.enabled) {
     return {
       ok: true,
-      bio: fallbackPolishBio({ name, age, generation, archetype, bio: rawBio }).slice(0, 580),
+      bio: fallbackPolishBio({ name, age, generation, archetype, temperament, motive, bio: rawBio }).slice(0, 580),
       source: 'fallback'
     };
   }
 
   const prompt = [
     'Sen "YENİ DÜZEN: İŞGALİN 20. YILI" adlı karanlık bilimkurgu FRP oyununun karakter yazım asistanısın.',
-    'Açık evren özeti: Dünya 20 yıl önce uzaylı İmparatorluk tarafından işgal edildi. Chairman Henrik Solberg dev ekranlardan propaganda yapıyor. Şehirler (Sektör 04 gibi) yağmurlu, karanlık, tarama dronları ve insan Asayiş devriyeleriyle dolu. Direniş eski dünya silahlarıyla (AK-47, M4, eski tabancalar) yeraltında hayatta kalmaya çalışıyor.',
-    'Görev: Oyuncunun yazdığı kısa geçmiş taslağını AL, onun ANA FİKRİNİ, KİŞİLİĞİNİ ve TONUNU HİÇ SİLMEDEN bu evrene tam uyan 2–3 cümlelik akıcı, çarpıcı Türkçe bir biyografiye geliştir.',
+    'Açık evren özeti: Dünya 20 yıl önce uzaylı İmparatorluk tarafından işgal edildi. Chairman Henrik Solberg dev ekranlardan propaganda yapıyor. Şehirler (Sektör 04 gibi) yağmurlu, karanlık, tarama dronları ve insan Asayiş devriyeleriyle dolu. Önemli nüans: Her kuşaktan (Eski Dünya, Ara Kuşak, İşgal Çocuğu) hem işgal/uzaylı taraftarı işbirlikçiler hem de direnişçiler çıkar.',
+    'Görev: Oyuncunun yazdığı kısa geçmiş taslağını AL; onun ANA FİKRİNİ, MİZACINI ve DİRENİŞE KATILMA AMACINI seçtiği SINIFLA (arketiple) doğalca birleştirerek bu evrene uyan 2–3 cümlelik akıcı, çarpıcı Türkçe bir geçmiş metnine geliştir.',
     'Kurallar:',
-    '- Oyuncu komik, asi ya da çok kısa bir şey yazdıysa (örn. "Canı istedi") o tavrı mutlaka koruyup evrenin içine doğalca yedir.',
+    '- Oyuncu komik, asi, karanlık ya da çok kısa bir şey yazdıysa (örn. "Canı istedi") o tavrı mutlaka koruyup evrenin içine doğalca yedir.',
     '- Sadece saf biyografi metnini döndür; başlık, tırnak, madde işareti veya açıklama ekleme.',
-    '- En fazla 420 karakter olsun. 1. tekil şahıs ("Ben...") veya 3. tekil şahıs olabilir, oyuncunun yazdığı bakış açısına uy.',
+    '- En fazla 450 karakter olsun. 1. tekil şahıs ("Ben...") veya 3. tekil şahıs olabilir, oyuncunun yazdığı bakış açısına uy.',
     '',
     `Karakter Adı: ${name || '(belirtilmedi)'}`,
     `Yaş / Kuşak: ${age || '?'} · ${generation || '(belirtilmedi)'}`,
-    `Arketip: ${archetype || '(belirtilmedi)'}`,
+    `Sınıf / Arketip: ${archetype || '(belirtilmedi)'}`,
+    `Mizaç / Karakteri: ${temperament || '(belirtilmedi)'}`,
+    `Direnişe Katılma Amacı: ${motive || '(belirtilmedi)'}`,
     `Oyuncunun Taslağı: ${rawBio}`
   ].join('\n');
 
@@ -99,7 +106,7 @@ export async function polishCharacterBio(input = {}) {
         contents: [{ parts: [{ text: prompt }] }],
         generationConfig: {
           temperature: 0.8,
-          maxOutputTokens: 260
+          maxOutputTokens: 280
         }
       })
     });
@@ -117,7 +124,7 @@ export async function polishCharacterBio(input = {}) {
   } catch {
     return {
       ok: true,
-      bio: fallbackPolishBio({ name, age, generation, archetype, bio: rawBio }).slice(0, 580),
+      bio: fallbackPolishBio({ name, age, generation, archetype, temperament, motive, bio: rawBio }).slice(0, 580),
       source: 'fallback'
     };
   }
