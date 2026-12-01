@@ -1,6 +1,6 @@
 # ANTIGRAVITY GM PROTOKOLÜ (UZUN KAMPANYA & SIFIR SPOILER)
 
-**Protokol sürümü: 3.23** — Her tur paketinin `protocolVersion` alanı bu sayıyla eşleşmeli. Eşleşmiyorsa bu dosya güncellenmiş demektir: cevap yazmadan önce baştan oku.
+**Protokol sürümü: 3.24** — Her tur paketinin `protocolVersion` alanı bu sayıyla eşleşmeli. Eşleşmiyorsa bu dosya güncellenmiş demektir: cevap yazmadan önce baştan oku.
 
 Yeni bir sohbette GM modunu devraldığında önce **bu dosyayı (GM_PROTOCOL.md) baştan sona**, ardından **yalnızca şu 4 kampanya dosyasını** oku:
 1. `campaign/public_state.json`
@@ -45,7 +45,9 @@ Ek kurallar:
 | 8–9 | PANİK EŞİĞİ | Tüm zarlarda −2 |
 | 10 | KIRILMA | Köprü otomatik **Kırılma zarı** açar (İRADE, Zorluk 12, stres cezası yok) |
 
-- **Kırılma zarı:** Başarılıysa stres 8'e iner. Başarısızsa rastgele bir etki (`KIRILMA: Donma` / `Kaçış` / `Öfke` / `Kapanma`) `statusEffects`'e eklenir ve stres 6'ya iner. Bu etkiyi anlatıda oynat; geçince `statusEffectsRemove` ile kaldır.
+- **Kırılma zarı:** Başarılıysa stres `maks - 2`'ye iner (varsayılan 8). Başarısızsa rastgele bir etki (`KIRILMA: Donma` / `Kaçış` / `Öfke` / `Kapanma`) `statusEffects`'e eklenir ve stres `maks - 4`'e iner (varsayılan 6). Bu etkiyi anlatıda oynat; geçince `statusEffectsRemove` ile kaldır.
+- **Yüksek Dayanıklılık Ödülü (`DAYAN. +3 / +4`):** `end >= 3` olan karakterlerin maksimum stres kapasitesi **11** (`end >= 4`'te **12**) ve 0 HP'de can çekişme (*bleed-out*) süresi 2 yerine **3 tur** olur. Köprü bunu otomatik uygular ve `rosterSnapshot[].maxStress` / `bleedOutTurns` içinde bildirir.
+- **Mizaç Çelişkisi (Vicdan Yükü):** Oyuncu seçtiği `temperament` (mizaç) ile açıkça çelişen ağır bir eylem yaptığında (ör. *İyicil / Koruyucu* biri masum bir sivili feda ettiğinde) oyuncunun kontrolünü zorla elinden alma; bunun yerine **+1/+2 Stres** (`stressDelta`) veya tereddüt için kısa bir **İRADE zarı** iste. Stres birikince Kırılma Anı psikolojik sonucu doğalca tetikler.
 - **Otomatik stres:** Doğal 1 atan oyuncu +1 stres alır. Bir oyuncu KIA olunca (`alive: false`) ayakta kalan herkes +2 stres alır.
 - Stresi `stressDelta` ile kendin de artırabilir veya azaltabilirsin (dehşet verici sahne +1/+2; dinlenme, ağrı kesici, moral −1/−2). 10'a ulaşan herkes için Kırılma zarı otomatik açılır ve faz `awaiting_roll` olur.
 - `rosterSnapshot` içinde her oyuncunun `stressTier` alanı, `resolvedRolls` içinde her zarın `stressPenalty` alanı bulunur.

@@ -235,6 +235,24 @@ export function armorOf(player) {
   return gearArmor + (hasPerk(player, 'hardened') ? 1 : 0);
 }
 
+/**
+ * High Endurance (+3/+4) raises maximum stress capacity and bleed-out grace turns at 0 HP.
+ *  - END <= 2 -> maxStress 10, bleedOut 2 turns
+ *  - END == 3 -> maxStress 11, bleedOut 3 turns
+ *  - END >= 4 -> maxStress 12, bleedOut 3 turns
+ */
+export function maxStressOf(player) {
+  const end = Number(player?.stats?.end) || 0;
+  if (end >= 4) return 12;
+  if (end >= 3) return 11;
+  return 10;
+}
+
+export function bleedOutTurnsOf(player) {
+  const end = Number(player?.stats?.end) || 0;
+  return end >= 3 ? 3 : 2;
+}
+
 // Short human-readable summary of what an item mechanically does
 export function describeRule(item) {
   const rule = itemRule(item);

@@ -3,6 +3,15 @@
 // Yeni sürüm çıkarırken: buraya kayıt ekle + index.html içindeki ?v= değerlerini güncelle.
 export const CHANGELOG = [
   {
+    version: '3.24',
+    date: '2026-12-02',
+    title: 'Dayanıklılık Hayatta Kalma Ödülü & Mizaç Çelişkisi Stres Kuralı',
+    items: [
+      '💪 Yüksek Dayanıklılık ödülü: DAYAN. +3 olan karakterler artık 11 maks stres ve 0 HP\'de 3 tur can çekişme (bleed-out) süresi kazanır; DAYAN. +4 olan karakterlerde maks stres 12\'ye çıkar.',
+      '🧠 Mizaç Çelişkisi (Vicdan Yükü): karakterin seçtiği mizacına açıkça zıt, ağır kararlar verdiğinde GM oyuncunun kontrolünü zorla almak yerine +1/+2 Stres veya tereddüt İRADE zarı uygular; stres birikince Kırılma Anı doğalca devreye girer.'
+    ]
+  },
+  {
     version: '3.23',
     date: '2026-12-02',
     title: '5 Slotlu Taktik Envanter & Canlı Çatışma İnisiyatif Şeridi',

@@ -4,7 +4,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 // Shared with the browser so the UI always shows exactly the rules the bridge applies
-import { itemRule, armorOf, rollAdvantage, ROLL_TAGS, PERKS_BY_ID, hasPerk, weaponTierOf, isProficientWithWeapon, playerProficiencies, assignLoadoutSlots, canFitInLoadout } from '../docs/items.js';
+import { itemRule, armorOf, rollAdvantage, ROLL_TAGS, PERKS_BY_ID, hasPerk, weaponTierOf, isProficientWithWeapon, playerProficiencies, assignLoadoutSlots, canFitInLoadout, maxStressOf, bleedOutTurnsOf } from '../docs/items.js';
 import { CURRENT_VERSION } from '../docs/changelog.js';
 import { synthesizeTurnAudio, getTtsConfig } from './tts.mjs';
 import { polishCharacterBio } from './bio-polish.mjs';
@@ -60,7 +60,7 @@ const GM_BRIEF = [
   `Avantaj etiketleri ("tags"): ${Object.keys(ROLL_TAGS).join(', ')}. GM avantajı: "advantage": true / "disadvantage": true.`,
   'Siper: her yeni sahnede scenePatch.coverAvailable (none|half|full) + coverNote yaz. Savunma zarı: "defense": true. Sipere koşma: "coverOnSuccess".',
   'Hasar: playerPatches.hpDelta (siper ve zırh otomatik düşer; kuşatma/patlama için ignoreCover / ignoreArmor).',
-  'Stres: stressDelta (10\'da kırılma zarı otomatik açılır). Sayaçlar: clockPatch (add/tick/set/remove); zara clockOnFail / clockOnSuccess bağla.',
+  'Stres: stressDelta (maks strese [10; DAYAN. +3→11, +4→12] ulaşınca kırılma zarı otomatik açılır; mizaç çelişkisinde +1/+2 stres veya tereddüt İRADE zarı iste). Sayaçlar: clockPatch (add/tick/set/remove); zara clockOnFail / clockOnSuccess bağla.',
   'Eşya kullanımları tur gönderilirken uygulanır (actions[].itemUse); HP/stres değişimlerini tekrar ekleme.',
   'İkna Çekişmesi (contested: true, stat: "wil"): görevi/ekibi tehlikeye atan çelişkili hamlelerde (ör. sessiz geçilecek noktada çatışma açma) herkese aç; çatışma içi bireysel hamle ve planlı dağılma (ör. 2\'ye ayrılan tünel) serbesttir.',
   'Çatışma İnisiyatifi: combatPatch: { active: true, enemies: [{ id, name, agi }] } ile köprü tüm dost/düşman için 1d20+ÇEVİKLİK (eşitlikte tekrar zar) atıp combat.order oluşturur; aksiyonları yüksekten düşüğe o sırayla çöz.',
@@ -216,9 +216,10 @@ function stressPenalty(stress, stat, player = null) {
   return 0;
 }
 
-function stressTier(stress) {
+function stressTier(stress, player = null) {
   const s = Number(stress) || 0;
-  if (s >= STRESS_MAX) return 'KIRILMA';
+  const maxS = player ? maxStressOf(player) : STRESS_MAX;
+  if (s >= maxS) return 'KIRILMA';
   if (s >= 8) return 'PANİK EŞİĞİ';
   if (s >= 5) return 'GERGİN';
   return 'SAKİN';
@@ -237,15 +238,17 @@ function pushSystemFeed(state, speaker, text, type = 'system') {
 }
 
 function addStress(player, delta) {
-  player.stress = Math.max(0, Math.min(STRESS_MAX, (player.stress ?? 0) + delta));
+  const maxS = maxStressOf(player);
+  player.stress = Math.max(0, Math.min(maxS, (player.stress ?? 0) + delta));
 }
 
-// Any living, conscious player at 10 stress gets exactly one pending Breaking roll.
+// Any living, conscious player at their max stress gets exactly one pending Breaking roll.
 function queueBreakingRolls(state) {
   if (!Array.isArray(state.pendingRolls)) state.pendingRolls = [];
   let added = 0;
   for (const p of Object.values(state.players || {})) {
-    if (p.alive === false || (p.hp ?? 1) <= 0 || (p.stress ?? 0) < STRESS_MAX) continue;
+    const maxS = maxStressOf(p);
+    if (p.alive === false || (p.hp ?? 1) <= 0 || (p.stress ?? 0) < maxS) continue;
     const already = state.pendingRolls.some((r) => r.kind === 'breaking' && r.playerId === p.id && !r.resolved);
     if (already) continue;
     state.pendingRolls.push({
@@ -261,7 +264,7 @@ function queueBreakingRolls(state) {
       resolved: false,
       result: null
     });
-    pushSystemFeed(state, 'STRES · KIRILMA ANI', `💥 ${p.name} stres sınırına (10/10) ulaştı! Kırılma zarı: İRADE, Zorluk ${BREAK_DC}.`);
+    pushSystemFeed(state, 'STRES · KIRILMA ANI', `💥 ${p.name} stres sınırına (${maxS}/${maxS}) ulaştı! Kırılma zarı: İRADE, Zorluk ${BREAK_DC}.`);
     added++;
   }
   return added;
@@ -269,17 +272,18 @@ function queueBreakingRolls(state) {
 
 function resolveBreakingRoll(state, player, rolled) {
   if (!player) return;
+  const maxS = maxStressOf(player);
   if (rolled.success) {
-    player.stress = 8;
-    pushSystemFeed(state, 'STRES · KIRILMA ANI', `🧠 ${player.name} dişlerini sıkıp kendini toparladı (stres 8/10).`);
+    player.stress = Math.max(0, maxS - 2);
+    pushSystemFeed(state, 'STRES · KIRILMA ANI', `🧠 ${player.name} dişlerini sıkıp kendini toparladı (stres ${player.stress}/${maxS}).`);
     return;
   }
   const effect = BREAK_EFFECTS[rollDie(BREAK_EFFECTS.length) - 1];
   if (!Array.isArray(player.statusEffects)) player.statusEffects = [];
   if (!player.statusEffects.includes(effect.name)) player.statusEffects.push(effect.name);
-  player.stress = 6;
+  player.stress = Math.max(0, maxS - 4);
   rolled.breakEffect = effect.name;
-  pushSystemFeed(state, 'STRES · KIRILMA', `💥 ${player.name} ${effect.text} (${effect.name}, stres 6/10)`);
+  pushSystemFeed(state, 'STRES · KIRILMA', `💥 ${player.name} ${effect.text} (${effect.name}, stres ${player.stress}/${maxS})`);
 }
 
 // ================= COVER RULES =================
@@ -656,16 +660,25 @@ function applyOutboxReply(reply, fileName) {
           }
           delta = reduced;
         }
-        p.hp = Math.max(0, Math.min(maxHp, (p.hp ?? maxHp) + delta));
+        const beforeHp = p.hp ?? maxHp;
+        p.hp = Math.max(0, Math.min(maxHp, beforeHp + delta));
+        if (beforeHp > 0 && p.hp === 0 && typeof patch.dyingTurns !== 'number' && p.alive !== false) {
+          p.dyingTurns = bleedOutTurnsOf(p);
+        }
       }
       if (typeof patch.hp === 'number') {
+        const beforeHp = p.hp ?? (p.maxHp || 12);
         p.hp = Math.max(0, Math.min(p.maxHp || 12, patch.hp));
+        if (beforeHp > 0 && p.hp === 0 && typeof patch.dyingTurns !== 'number' && p.alive !== false) {
+          p.dyingTurns = bleedOutTurnsOf(p);
+        }
       }
+      const maxS = maxStressOf(p);
       if (typeof patch.stressDelta === 'number') {
-        p.stress = Math.max(0, Math.min(10, (p.stress ?? 0) + patch.stressDelta));
+        p.stress = Math.max(0, Math.min(maxS, (p.stress ?? 0) + patch.stressDelta));
       }
       if (typeof patch.stress === 'number') {
-        p.stress = Math.max(0, Math.min(10, patch.stress));
+        p.stress = Math.max(0, Math.min(maxS, patch.stress));
       }
       if (validCover(patch.cover)) {
         p.cover = patch.cover; // GM's word is final (flanked → open, reached the wall → full)
@@ -1219,8 +1232,10 @@ function buildInboxPacket(state, { eventType, actions = [], resolvedRolls = [], 
       archetype: p.archetype,
       hp: p.hp,
       maxHp: p.maxHp,
+      bleedOutTurns: bleedOutTurnsOf(p),
       stress: p.stress,
-      stressTier: stressTier(p.stress),
+      maxStress: maxStressOf(p),
+      stressTier: stressTier(p.stress, p),
       cover: p.cover,
       coverIntent: validCover(p.coverIntent),
       afk: Boolean(p.afk),

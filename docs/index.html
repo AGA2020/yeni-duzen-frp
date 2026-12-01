@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=3.23" />
+  <link rel="stylesheet" href="style.css?v=3.24" />
   <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 </head>
 <body>
@@ -46,7 +46,7 @@
       <div style="display:flex; justify-content:space-between; align-items:center; margin-top:14px; gap:8px;">
         <button id="btnSoloPreview" class="btn-ghost btn-sm">🧪 Tek Başına Önizleme / Karakter Testi</button>
         <button id="btnVersion" type="button" class="version-btn" title="Yama notlarını aç" aria-haspopup="dialog">
-          <span id="versionLabel">v3.23</span> · Yama Notları<span id="versionNewDot" class="version-new hidden">YENİ</span>
+          <span id="versionLabel">v3.24</span> · Yama Notları<span id="versionNewDot" class="version-new hidden">YENİ</span>
         </button>
       </div>
 
@@ -212,7 +212,7 @@
             <li><strong style="color:var(--text);">Zar:</strong> <span class="mono" style="color:var(--cyan);">1d20 + Stat</span> (Kolay 10 · Orta 13 · Zor 16 · Ölümcül 19). Doğal 20 kritik başarı, Doğal 1 kritik hata (+1 Stres).</li>
             <li><strong style="color:var(--text);">Statlar:</strong> <span class="mono">ZEKÂ</span> hem teknoloji/hack hem ilk yardım verir; <span class="mono">İRADE</span> blöf, panik ve liderliği yönetir.</li>
             <li><strong style="color:var(--text);">İkna Çekişmesi &amp; Özgürlük:</strong> Bireysel hamleler (çatışma içi kararlar, planlı dağılma, 2'ye ayrılan tünel) serbesttir; ancak görevi/ekibi tehlikeye atan çelişkili kararlarda (ör. sessiz geçilecek noktada çatışma açmak) herkes <span class="mono">1d20 + İRADE</span> (+ bonus/ceza) atar, en yüksek yönü belirler.</li>
-            <li><strong style="color:var(--text);">Hayatta Kalma &amp; Silah Yeterliliği:</strong> Basit silahları herkes cezasız kullanır; <strong>Uzman silahlar</strong> (AK-47, M4, susturuculu hassas, uzaylı silahları) yeterlilik ister (yoksa <span class="mono">2d20↓</span> Dezavantaj). Stres 10'da Kırılma Zarı açılır; 0 HP'de 2 tur içinde kurtarılmazsan karakter kalıcı ölür.</li>
+            <li><strong style="color:var(--text);">Hayatta Kalma &amp; Silah Yeterliliği:</strong> Basit silahları herkes cezasız kullanır; <strong>Uzman silahlar</strong> yeterlilik ister (yoksa <span class="mono">2d20↓</span> Dezavantaj). Stres sınırında (10; <span class="mono">DAYAN. +3/+4</span>'te 11/12) Kırılma Zarı açılır; 0 HP'de 2 tur (<span class="mono">DAYAN. +3</span>'te 3 tur) içinde kurtarılmazsan karakter kalıcı ölür.</li>
           </ul>
         </div>
       </div>
@@ -630,6 +630,6 @@
   </div>
   <div id="toast" class="toast hidden"></div>
 
-  <script type="module" src="app.js?v=3.23"></script>
+  <script type="module" src="app.js?v=3.24"></script>
 </body>
 </html>

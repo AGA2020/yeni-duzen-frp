@@ -5,7 +5,7 @@ const APP_VERSION_QS = new URL(import.meta.url).searchParams.get('v') || '';
 const withV = (p) => (APP_VERSION_QS ? `${p}?v=${APP_VERSION_QS}` : p);
 const {
   ROLL_TAGS, PERKS, PERKS_BY_ID, WEAPON_PROFICIENCIES, ARCHETYPE_PROFICIENCIES,
-  hasPerk, weaponTierOf, isProficientWithWeapon, assignLoadoutSlots,
+  hasPerk, weaponTierOf, isProficientWithWeapon, assignLoadoutSlots, maxStressOf, bleedOutTurnsOf,
   itemRule, isUsable, describeRule, rollAdvantage
 } = await import(withV('./items.js'));
 
@@ -121,7 +121,7 @@ const ARCHETYPES = [
 const STATS_META = [
   { key: 'aim', label: 'NİŞAN', title: 'Ateşli silahlar, yakın dövüş, pusu' },
   { key: 'agi', label: 'ÇEVİKLİK', title: 'Gizlilik, siper, kaçış, refleks' },
-  { key: 'end', label: 'DAYAN.', title: 'Can (HP), kanama/şok direnci' },
+  { key: 'end', label: 'DAYAN.', title: 'Can (HP), kanama/şok direnci; +3/+4\'te maks stres 11/12 ve 3 tur can çekişme' },
   { key: 'int', label: 'ZEKÂ', title: 'Teknoloji, ilk yardım, hack, araştırma' },
   { key: 'wil', label: 'İRADE', title: 'Blöf, sosyal, panik direnci, liderlik' }
 ];
@@ -443,9 +443,10 @@ function coverRollMod(cover, roll, player = null) {
   return 0;
 }
 
-function stressTierInfo(stress) {
+function stressTierInfo(stress, player = null) {
   const s = Number(stress) || 0;
-  if (s >= 10) return { label: 'KIRILMA', cls: 'red', tip: 'Kırılma zarı bekleniyor (İRADE, Zorluk 12).' };
+  const maxS = player ? maxStressOf(player) : 10;
+  if (s >= maxS) return { label: 'KIRILMA', cls: 'red', tip: 'Kırılma zarı bekleniyor (İRADE, Zorluk 12).' };
   if (s >= 8) return { label: 'PANİK EŞİĞİ', cls: 'red', tip: 'Tüm zarlarda −2.' };
   if (s >= 5) return { label: 'GERGİN', cls: 'amber', tip: 'İRADE dışındaki zarlarda −1.' };
   return null;
@@ -2773,9 +2774,10 @@ function renderSquadAndSheet() {
   $('hudSquadList').innerHTML = players.map((p) => {
     const hpPct = Math.round(((p.hp ?? 10) / (p.maxHp || 12)) * 100);
     const hpCls = hpPct >= 65 ? 'fill-hp-high' : hpPct >= 35 ? 'fill-hp-mid' : 'fill-hp-low';
-    const stPct = Math.round(((p.stress ?? 0) / 10) * 100);
+    const maxS = maxStressOf(p);
+    const stPct = Math.min(100, Math.round(((p.stress ?? 0) / maxS) * 100));
     const stCls = (p.stress ?? 0) >= 8 ? 'fill-stress-high' : 'fill-stress';
-    const tier = stressTierInfo(p.stress);
+    const tier = stressTierInfo(p.stress, p);
     const tierBadge = tier ? ` <span class="stress-tier ${tier.cls}" title="${escapeHtml(tier.tip)}">${tier.label}</span>` : '';
     const effects = (p.statusEffects || []).map((e) => `<span class="badge red">${escapeHtml(e)}</span>`).join(' ');
     const pUrl = resolveMediaUrl(p.portrait || portraitForArchetype(p.archetypeId));
@@ -2804,11 +2806,11 @@ function renderSquadAndSheet() {
                 <div class="mini-bar"><div class="mini-bar-fill ${hpCls}" style="width:${hpPct}%"></div></div>
               </div>
               <div>
-                <div class="mini-bar-label"><span>STRES${tierBadge}</span><span>${p.stress ?? 0}/10</span></div>
+                <div class="mini-bar-label"><span>STRES${tierBadge}</span><span>${p.stress ?? 0}/${maxS}</span></div>
                 <div class="mini-bar"><div class="mini-bar-fill ${stCls}" style="width:${stPct}%"></div></div>
               </div>
             </div>
-            ${p.alive === false ? '<div class="badge red" style="margin-top:4px;">💀 ÖLDÜ (KIA)</div>' : p.hp <= 0 ? `<div class="badge red" style="margin-top:4px;">⚠ CAN ÇEKİŞİYOR (${p.dyingTurns || 2} TUR)</div>` : ''}
+            ${p.alive === false ? '<div class="badge red" style="margin-top:4px;">💀 ÖLDÜ (KIA)</div>' : p.hp <= 0 ? `<div class="badge red" style="margin-top:4px;">⚠ CAN ÇEKİŞİYOR (${p.dyingTurns || bleedOutTurnsOf(p)} TUR)</div>` : ''}
             ${effects ? `<div style="display:flex; flex-wrap:wrap; gap:4px; margin-top:4px;">${effects}</div>` : ''}
           </div>
         </div>
