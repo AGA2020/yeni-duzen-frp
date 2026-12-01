@@ -7,6 +7,8 @@
 //   revive:       true → can çekişen (HP 0) arkadaşa da uygulanabilir
 //   armor:        n    → her isabette gelen hasarı n azaltır (pasif)
 //   advantageTags:[tag] → bu etiketli zarlarda avantaj (pasif)
+//   weaponTier:   'simple' | 'expert' → uzman silahlar yeterlilik ister (yoksa Dezavantaj 2d20↓)
+//   proficiency:  'expert_military' | 'expert_alien' → gereken uzmanlık dalı
 
 export const ROLL_TAGS = {
   bluff: 'Blöf',
@@ -15,6 +17,20 @@ export const ROLL_TAGS = {
   lockpick: 'Kilit',
   hack: 'Hack',
   repair: 'Tamir'
+};
+
+export const WEAPON_PROFICIENCIES = {
+  expert_military: 'Uzman Ateşli Silahlar',
+  expert_alien: 'Uzaylı / Enerji Silahları'
+};
+
+export const ARCHETYPE_PROFICIENCIES = {
+  veteran: ['expert_military'],
+  defector: ['expert_military'],
+  infiltrator: ['expert_military'],
+  techie: ['expert_alien'],
+  smuggler: [],
+  medic: []
 };
 
 export const ITEM_RULES = {
@@ -26,7 +42,10 @@ export const ITEM_RULES = {
   vest: { armor: 1 },
   fake_id: { advantageTags: ['bluff'] },
   lockpick: { advantageTags: ['lockpick'] },
-  toolkit: { advantageTags: ['lockpick', 'repair', 'hack'] }
+  toolkit: { advantageTags: ['lockpick', 'repair', 'hack'] },
+  ak47: { weaponTier: 'expert', proficiency: 'expert_military' },
+  m4: { weaponTier: 'expert', proficiency: 'expert_military' },
+  silenced22: { weaponTier: 'expert', proficiency: 'expert_military' }
 };
 
 export function itemRule(item) {
@@ -51,7 +70,7 @@ export const PERKS = [
     id: 'sharpshooter',
     name: 'Keskin Nişancı',
     icon: '🎯',
-    desc: 'Tam siperden ateş ederken NİŞAN −2 kısıtlı görüş cezasını almaz.'
+    desc: 'Tam siperde NİŞAN −2 cezasını yok sayar ve Uzman Ateşli Silahlarda yeterlilik kazandırır.'
   },
   {
     id: 'field_medic',
@@ -80,6 +99,54 @@ export function hasPerk(player, perkId) {
   return Array.isArray(player?.perks) && player.perks.includes(perkId);
 }
 
+function resolveArchetypeId(player) {
+  if (!player) return '';
+  if (player.archetypeId && ARCHETYPE_PROFICIENCIES[player.archetypeId]) return player.archetypeId;
+  const raw = String(player.archetype || '').toLowerCase();
+  if (raw === 'veteran' || raw.includes('asker') || raw.includes('nişancı')) return 'veteran';
+  if (raw === 'defector' || raw.includes('firari') || raw.includes('asayiş')) return 'defector';
+  if (raw === 'infiltrator' || raw.includes('casus')) return 'infiltrator';
+  if (raw === 'techie' || raw.includes('teknisyen') || raw.includes('hacker')) return 'techie';
+  if (raw === 'smuggler' || raw.includes('kaçakçı') || raw.includes('sürücü')) return 'smuggler';
+  if (raw === 'medic' || raw.includes('doktor')) return 'medic';
+  return '';
+}
+
+export function weaponTierOf(item) {
+  if (!item) return null;
+  const rule = itemRule(item);
+  if (item.tier === 'expert' || rule?.weaponTier === 'expert') return 'expert';
+  if (item.tier === 'simple' || rule?.weaponTier === 'simple') return 'simple';
+  if (item.type === 'weapon' || item.type === 'melee') return 'simple';
+  return null;
+}
+
+export function weaponProficiencyKey(item) {
+  if (weaponTierOf(item) !== 'expert') return null;
+  const rule = itemRule(item);
+  return item.proficiency || rule?.proficiency || 'expert_military';
+}
+
+export function playerProficiencies(player) {
+  const out = new Set();
+  const archId = resolveArchetypeId(player);
+  for (const p of ARCHETYPE_PROFICIENCIES[archId] || []) out.add(p);
+  if (Array.isArray(player?.proficiencies)) {
+    for (const p of player.proficiencies) {
+      if (typeof p === 'string' && p.trim()) out.add(p.trim());
+    }
+  }
+  if (hasPerk(player, 'sharpshooter')) out.add('expert_military');
+  return [...out];
+}
+
+export function isProficientWithWeapon(player, item) {
+  const tier = weaponTierOf(item);
+  if (tier !== 'expert') return true;
+  const req = weaponProficiencyKey(item);
+  return playerProficiencies(player).includes(req);
+}
+
 export function armorOf(player) {
   const gearArmor = (player?.inventory || []).reduce((sum, it) => sum + (Number(itemRule(it)?.armor) || 0), 0);
   return gearArmor + (hasPerk(player, 'hardened') ? 1 : 0);
@@ -98,13 +165,18 @@ export function describeRule(item) {
   if (u && rule.target === 'any') parts.push(rule.revive ? 'Can çekişene ve arkadaşa uygulanır' : 'Kendine veya arkadaşa');
   if (rule.armor) parts.push(`Zırh: her isabette −${rule.armor} hasar`);
   if (rule.advantageTags?.length) parts.push(`Avantaj: ${rule.advantageTags.map((t) => ROLL_TAGS[t] || t).join(', ')}`);
+  if (rule.weaponTier === 'expert') {
+    const reqLabel = WEAPON_PROFICIENCIES[rule.proficiency || 'expert_military'] || 'Uzman Yeterliliği';
+    parts.push(`Uzman Silah (${reqLabel} · yoksa Dezavantaj)`);
+  }
   return parts.join(' · ');
 }
 
 /**
  * Decides whether a roll is made with advantage (2d20 keep high), disadvantage (keep low) or normally.
- * Sources: GM flags on the roll, roll tags matched by the player's items, and squad-wide effects
- * (jammer/smoke) active this turn. Advantage and disadvantage cancel out.
+ * Sources: GM flags on the roll, roll tags matched by the player's items, squad-wide effects
+ * (jammer/smoke) active this turn, and lack of proficiency with an expert weapon.
+ * Advantage and disadvantage cancel out.
  */
 export function rollAdvantage(roll, player, squadEffects = []) {
   if (!roll || roll.kind === 'breaking') return { mode: null, sources: [] };
@@ -113,6 +185,12 @@ export function rollAdvantage(roll, player, squadEffects = []) {
   const dis = [];
   if (roll.advantage) adv.push('GM');
   if (roll.disadvantage) dis.push('GM');
+  if (roll.weaponId) {
+    const weapon = (player?.inventory || []).find((i) => i.id === roll.weaponId);
+    if (weapon && weaponTierOf(weapon) === 'expert' && !isProficientWithWeapon(player, weapon)) {
+      dis.push(`Uzman Silah Yeterliliği Yok (${weapon.name})`);
+    }
+  }
   for (const it of player?.inventory || []) {
     const t = itemRule(it)?.advantageTags || [];
     if (t.some((x) => tags.includes(x))) adv.push(it.name);

@@ -4,7 +4,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 // Shared with the browser so the UI always shows exactly the rules the bridge applies
-import { itemRule, armorOf, rollAdvantage, ROLL_TAGS, PERKS_BY_ID, hasPerk } from '../docs/items.js';
+import { itemRule, armorOf, rollAdvantage, ROLL_TAGS, PERKS_BY_ID, hasPerk, weaponTierOf, isProficientWithWeapon, playerProficiencies } from '../docs/items.js';
 import { CURRENT_VERSION } from '../docs/changelog.js';
 import { synthesizeTurnAudio, getTtsConfig } from './tts.mjs';
 import { polishCharacterBio } from './bio-polish.mjs';
@@ -69,7 +69,16 @@ const GM_BRIEF = [
 function loadoutOf(p) {
   const inv = p.inventory || [];
   return {
-    weapons: inv.filter((i) => typeof i.ammo === 'number').map((i) => ({ id: i.id, name: i.name, ammo: i.ammo })),
+    weapons: inv
+      .filter((i) => typeof i.ammo === 'number' || i.type === 'weapon')
+      .map((i) => ({
+        id: i.id,
+        name: i.name,
+        ammo: i.ammo,
+        tier: weaponTierOf(i) || 'simple',
+        proficient: isProficientWithWeapon(p, i)
+      })),
+    proficiencies: playerProficiencies(p),
     advantageTags: [...new Set(inv.flatMap((i) => itemRule(i)?.advantageTags || []))],
     armor: armorOf(p),
     usableItems: inv.filter((i) => itemRule(i)?.use && i.uses > 0).map((i) => ({ id: i.id, name: i.name, uses: i.uses }))
@@ -638,6 +647,14 @@ function applyOutboxReply(reply, fileName) {
       }
       if (Array.isArray(patch.inventoryRemove)) {
         p.inventory = p.inventory.filter((i) => !patch.inventoryRemove.includes(i.id));
+      }
+      if (Array.isArray(patch.proficienciesAdd)) {
+        if (!Array.isArray(p.proficiencies)) p.proficiencies = [];
+        for (const prof of patch.proficienciesAdd) {
+          if (typeof prof === 'string' && prof.trim() && !p.proficiencies.includes(prof.trim())) {
+            p.proficiencies.push(prof.trim());
+          }
+        }
       }
     }
   }

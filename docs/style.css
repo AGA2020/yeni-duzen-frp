@@ -2534,6 +2534,13 @@ input:focus, textarea:focus, select:focus {
   color: var(--amber);
   opacity: 0.92;
 }
+.choice-card .c-prof {
+  margin-top: 3px;
+  font-family: var(--font-mono);
+  font-size: 0.64rem;
+  color: var(--cyan);
+  opacity: 0.88;
+}
 
 /* ===== v3.19: Progressive NPC Biography Dossiers & Redacted Slots ===== */
 .codex-npc-clickable {

@@ -54,7 +54,7 @@ describe('tam tur döngüsü', () => {
       assert.ok(Array.isArray(packet.gmBrief) && packet.gmBrief.length > 3);
       assert.ok(packet.protocolVersion);
       const snapAli = packet.rosterSnapshot.find((p) => p.id === 'p_ali');
-      assert.deepEqual(snapAli.loadout.weapons, [{ id: 'ak47', name: 'Yıpranmış AK-47', ammo: 24 }]);
+      assert.deepEqual(snapAli.loadout.weapons, [{ id: 'ak47', name: 'Yıpranmış AK-47', ammo: 24, tier: 'expert', proficient: true }]);
       assert.deepEqual(snapAli.loadout.usableItems.map((i) => i.id), ['bandage_1']);
       assert.equal(packet.rosterSnapshot.find((p) => p.id === 'p_ayse').loadout.armor, 1);
 

@@ -3,6 +3,16 @@
 // Yeni sürüm çıkarırken: buraya kayıt ekle + index.html içindeki ?v= değerlerini güncelle.
 export const CHANGELOG = [
   {
+    version: '3.22',
+    date: '2026-12-02',
+    title: 'Basit & Uzman Silah Seviyeleri ve Yeterlilik Sistemi',
+    items: [
+      'Silahlar iki seviyeye ayrıldı: Basit silahları (Makarov, 9mm tabanca, kısa av tüfeği, kasatura, levye) herkes cezasız kullanır; Uzman silahlar (AK-47, M4, susturuculu .22, ağır/keskin nişancı ve uzaylı/enerji silahları) yeterlilik gerektirir.',
+      'Yeterliliği olmayan bir oyuncu acil durumda uzman silahı yine kullanabilir ancak köprü otomatik Dezavantaj (2d20↓) uygular ve envanter kartında "⚠ UZMAN (YETERSİZ)" rozetiyle uyarır.',
+      'Sınıf yeterlilikleri: Eski Asker, Firari Asayiş ve Yeraltı Casusu → Uzman Ateşli Silahlar; Teknisyen → Uzaylı / Enerji Silahları; Kaçakçı ve Saha Doktoru → Basit Silahlar (Keskin Nişancı perki veya GM eğitimi ile sonradan yeterlilik kazanılabilir).'
+    ]
+  },
+  {
     version: '3.21',
     date: '2026-12-02',
     title: 'İkna Çekişmesi & Bireysel Hareket Özgürlüğü Kural Netleştirmesi',

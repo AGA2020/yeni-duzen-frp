@@ -1,6 +1,6 @@
 # ANTIGRAVITY GM PROTOKOLÜ (UZUN KAMPANYA & SIFIR SPOILER)
 
-**Protokol sürümü: 3.21** — Her tur paketinin `protocolVersion` alanı bu sayıyla eşleşmeli. Eşleşmiyorsa bu dosya güncellenmiş demektir: cevap yazmadan önce baştan oku.
+**Protokol sürümü: 3.22** — Her tur paketinin `protocolVersion` alanı bu sayıyla eşleşmeli. Eşleşmiyorsa bu dosya güncellenmiş demektir: cevap yazmadan önce baştan oku.
 
 Yeni bir sohbette GM modunu devraldığında önce **bu dosyayı (GM_PROTOCOL.md) baştan sona**, ardından **yalnızca şu 4 kampanya dosyasını** oku:
 1. `campaign/public_state.json`
@@ -83,6 +83,11 @@ Eşya kuralları `docs/items.js` dosyasında tanımlı; köprü ve oyuncu arayü
   - `hack`, `repair` (tamir): Bypass Kiti
   - `stealth` (gizlilik), `escape` (kaçış): o tur kullanılan Sinyal Bozucu / Duman
 - **Mermi:** Ateş zarına `"weaponId": "ak47"` ekle (isteğe bağlı `"ammoCost": 3` ile seri atış). Köprü her atışta mermiyi düşürür. Şarjör yetmiyorsa zar atılmaz ve sonuç otomatik BAŞARISIZ olur ("ŞARJÖR BOŞ"). `ammoDelta` ile mermiyi elle düzeltmeye devam edebilirsin (şarjör bulma vb.).
+- **Basit vs. Uzman Silah Yeterliliği (Köprü Otomatik Uygular):**
+  - **Basit silahlar** (`makarov`, `pistol9`, `shotgun`, `bayonet`, `crowbar` veya `tier: "simple"`): Herkes cezasız kullanır.
+  - **Uzman silahlar** (`ak47`, `m4`, `silenced22` veya `rules: { weaponTier: "expert", proficiency: "expert_military" | "expert_alien" }`): Yeterlilik gerektirir. Yeterliliği olmayan bir oyuncu uzman silahla ateş ettiğinde köprü otomatik **Dezavantaj (`2d20↓`)** uygular.
+  - **Sınıf yeterlilikleri:** `veteran`, `defector`, `infiltrator` → `expert_military`; `techie` → `expert_alien`; `smuggler`, `medic` → başlangıçta yalnızca basit silahlar (`sharpshooter` perki veya `playerPatches[id].proficienciesAdd: ["expert_military"]` ile sonradan yeterlilik kazanılabilir).
+  - `rosterSnapshot[].loadout.weapons` içinde her silahın `tier` ve `proficient` bilgisi görünür.
 - **Yeni eşya verirken** kendi kuralını ekleyebilirsin: `inventoryAdd: [{ "id": "adrenalin", "name": "Adrenalin İğnesi", "type": "med", "uses": 1, "rules": { "use": { "stress": -3 }, "target": "any" } }]`. `rules` şeması `docs/items.js` dosyasının başındaki açıklamada yer alıyor.
 - **Masadan kalkan oyuncu:** Host, bekleyen bir zarı o oyuncunun yerine atabilir. Zarı yine köprü attığı için sonuç adil kalır.
 

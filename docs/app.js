@@ -3,7 +3,10 @@ import { AudioEngine } from './audio.js';
 // Shared rule modules are loaded with the same ?v= as app.js so a version bump refreshes them too
 const APP_VERSION_QS = new URL(import.meta.url).searchParams.get('v') || '';
 const withV = (p) => (APP_VERSION_QS ? `${p}?v=${APP_VERSION_QS}` : p);
-const { ROLL_TAGS, PERKS, PERKS_BY_ID, hasPerk, itemRule, isUsable, describeRule, rollAdvantage } = await import(withV('./items.js'));
+const {
+  ROLL_TAGS, PERKS, PERKS_BY_ID, WEAPON_PROFICIENCIES, ARCHETYPE_PROFICIENCIES,
+  hasPerk, weaponTierOf, isProficientWithWeapon, itemRule, isUsable, describeRule, rollAdvantage
+} = await import(withV('./items.js'));
 
 // ================= GAME DATA DEFINITIONS =================
 const GENERATIONS = [
@@ -2669,14 +2672,21 @@ function renderLobby() {
   `).join('');
 
   // Archetype cards
-  $('archCards').innerHTML = ARCHETYPES.map((a) => `
+  $('archCards').innerHTML = ARCHETYPES.map((a) => {
+    const profKeys = ARCHETYPE_PROFICIENCIES[a.id] || [];
+    const profText = profKeys.length
+      ? `Basit + ${profKeys.map((k) => WEAPON_PROFICIENCIES[k] || k).join(', ')}`
+      : 'Yalnızca Basit Silahlar';
+    return `
     <div class="choice-card ${app.draft.archetype === a.id ? 'selected' : ''}" data-arch="${a.id}">
       <div class="c-title">${escapeHtml(a.label)}</div>
       <div class="c-sub">${escapeHtml(a.desc)}</div>
       <div class="c-bonus">${escapeHtml(a.gearText)}</div>
       ${a.hqWeaponText ? `<div class="c-hq">🏛️ HQ Cephaneliği: ${escapeHtml(a.hqWeaponText)}</div>` : ''}
+      <div class="c-prof">🎖️ Yeterlilik: ${escapeHtml(profText)}</div>
     </div>
-  `).join('');
+  `;
+  }).join('');
 
   // Stats builder
   const spent = Object.values(app.draft.alloc).reduce((acc, v) => acc + v, 0);
@@ -2846,12 +2856,23 @@ function renderSquadAndSheet() {
   const nameOf = (id) => (id === me.id ? 'Kendim' : app.state.players?.[id]?.name || '?');
   $('myInventoryList').innerHTML = (me.inventory || []).map((item) => {
     let badge = '';
+    const wTier = weaponTierOf(item);
+    let tierBadge = '';
+    if (wTier === 'expert') {
+      const okProf = isProficientWithWeapon(me, item);
+      tierBadge = okProf
+        ? '<span class="badge cyan" title="Uzman silah — yeterliliğin var">★ UZMAN ✓</span>'
+        : '<span class="badge red" title="Uzman silah — yeterliliğin yok! Kullanırken Dezavantaj (2d20↓) alırsın">⚠ UZMAN (YETERSİZ)</span>';
+    } else if (wTier === 'simple') {
+      tierBadge = '<span class="badge" title="Basit silah — herkes cezasız kullanabilir">BASİT</span>';
+    }
     if (typeof item.ammo === 'number') {
       const low = item.ammo <= 4;
       badge = `<span class="badge ${low ? 'red' : 'amber'}">${item.ammo}${item.maxAmmo ? '/' + item.maxAmmo : ''} MERMİ</span>`;
     } else if (typeof item.uses === 'number') {
       badge = `<span class="badge cyan">${item.uses} KULLANIM</span>`;
     }
+    const badgesHtml = [tierBadge, badge].filter(Boolean).join(' ');
     const rule = itemRule(item);
     const ruleText = describeRule(item);
     const id = escapeHtml(item.id);
@@ -2884,7 +2905,7 @@ function renderSquadAndSheet() {
       <div class="inv-item" data-inv-name="${escapeHtml(item.name)}" data-inv-type="${escapeHtml(item.type || '')}" title="Aksiyona eklemek için tıkla">
         <div class="inv-head">
           <span>${escapeHtml(item.name)}</span>
-          ${badge}
+          <div style="display:flex; gap:4px; align-items:center; flex-wrap:wrap;">${badgesHtml}</div>
         </div>
         ${item.desc ? `<div class="inv-desc">${escapeHtml(item.desc)}</div>` : ''}
         ${ruleText ? `<div class="inv-rule">⚙ ${escapeHtml(ruleText)}</div>` : ''}
