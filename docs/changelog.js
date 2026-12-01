@@ -3,6 +3,16 @@
 // Yeni sürüm çıkarırken: buraya kayıt ekle + index.html içindeki ?v= değerlerini güncelle.
 export const CHANGELOG = [
   {
+    version: '3.10',
+    date: '2026-12-01',
+    title: 'Hareketli Direniş HQ Videosu & Temiz Gemini 3.8 TTS',
+    items: [
+      'Yeraltı metro deposundaki Direniş HQ için 15 saniyelik hareketli atmosfer videosu (scene_resistance_hq.mp4) eklendi; ekip karargâha ulaştığında canlı olarak oynar.',
+      'Gemini 3.8 Flash TTS resmi speechMetadata şemasına geçirildi; yönetmen talimatları artık asla sesli okunmaz, yalnızca saf Türkçe anlatı ve diyalog seslendirilir.',
+      'Türkçe büyük İ/I harfleri için konuşmacı eşleştiricisi düzeltildi (ASAYİŞ/TELSİZ konuşmaları otomatik telsiz filtresiyle çalar).'
+    ]
+  },
+  {
     version: '3.9',
     date: '2026-12-01',
     title: 'Telsiz & Megafon DSP Filtresi ve Tok SFX',
