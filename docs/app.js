@@ -2390,8 +2390,67 @@ function attachSmoothLoopFade(videoEl) {
   });
 }
 
+// ================= PATCH NOTES =================
+// changelog.js is loaded with the same ?v= as app.js, so a version bump in index.html refreshes both
+const APP_VERSION_QS = new URL(import.meta.url).searchParams.get('v') || '';
+
+function openPatchNotes() {
+  $('patchNotes').classList.remove('hidden');
+  $('versionNewDot').classList.add('hidden');
+  try { localStorage.setItem('yd_seen_version', app.latestVersion || ''); } catch { /* ignore */ }
+  $('btnClosePatchNotes').focus();
+}
+
+function closePatchNotes() {
+  $('patchNotes').classList.add('hidden');
+  $('btnVersion').focus();
+}
+
+async function setupPatchNotes() {
+  $('btnVersion').addEventListener('click', openPatchNotes);
+  $('btnClosePatchNotes').addEventListener('click', closePatchNotes);
+  $('patchNotes').addEventListener('click', (e) => {
+    if (e.target === $('patchNotes')) closePatchNotes();
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && !$('patchNotes').classList.contains('hidden')) closePatchNotes();
+  });
+
+  let changelog = [];
+  try {
+    ({ CHANGELOG: changelog } = await import(`./changelog.js${APP_VERSION_QS ? `?v=${APP_VERSION_QS}` : ''}`));
+  } catch (err) {
+    console.warn('Yama notları yüklenemedi:', err);
+  }
+  app.latestVersion = changelog[0]?.version || null;
+  if (app.latestVersion) $('versionLabel').textContent = `v${app.latestVersion}`;
+
+  let seen = null;
+  try { seen = localStorage.getItem('yd_seen_version'); } catch { /* ignore */ }
+  $('versionNewDot').classList.toggle('hidden', !app.latestVersion || seen === app.latestVersion);
+
+  const fmt = (d) => {
+    const date = new Date(`${d}T00:00:00`);
+    return Number.isNaN(date.getTime()) ? escapeHtml(d) : date.toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', year: 'numeric' });
+  };
+  $('patchNotesBody').innerHTML = changelog.length
+    ? changelog.map((entry, i) => `
+      <article class="patch-entry ${i === 0 ? 'latest' : ''}">
+        <header>
+          <span class="patch-ver">v${escapeHtml(entry.version)}</span>
+          <span class="patch-title">${escapeHtml(entry.title)}</span>
+          ${i === 0 ? '<span class="badge green">GÜNCEL</span>' : ''}
+          <time datetime="${escapeHtml(entry.date)}">${fmt(entry.date)}</time>
+        </header>
+        <ul>${(entry.items || []).map((it) => `<li>${escapeHtml(it)}</li>`).join('')}</ul>
+      </article>
+    `).join('')
+    : '<p class="mono" style="color:var(--text-dim);">Yama notları şu an yüklenemedi.</p>';
+}
+
 async function init() {
   bindEvents();
+  setupPatchNotes();
   attachSmoothLoopFade($('entryBgVideo'));
   attachSmoothLoopFade($('stageVideo'));
   await detectBridge();

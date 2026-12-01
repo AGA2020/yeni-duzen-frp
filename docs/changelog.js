@@ -1,0 +1,133 @@
+// Yama notları — en yeni sürüm EN ÜSTTE olmalı.
+// Sürüm rozeti ve "YENİ" işareti otomatik olarak ilk kayıttan okunur.
+// Yeni sürüm çıkarırken: buraya kayıt ekle + index.html içindeki ?v= değerlerini güncelle.
+export const CHANGELOG = [
+  {
+    version: '2.5',
+    date: '2026-12-01',
+    title: 'Yama Notları',
+    items: [
+      'Sürüm numarasına tıklayınca bu yama notları penceresi açılıyor.',
+      'Yeni bir sürüm çıktığında rozetin yanında "YENİ" işareti beliriyor.'
+    ]
+  },
+  {
+    version: '2.4',
+    date: '2026-12-01',
+    title: 'Siper Artık Bir Konum',
+    items: [
+      'Siperi artık kendin seçemiyorsun: bu tur nereye geçmeye çalıştığını (hedef) bildiriyorsun, gerçek siperi köprü ve GM belirliyor.',
+      'Her sahne ulaşılabilecek en iyi siperi belirler; sahnede olmayan seviye seçilemez.',
+      'Yarım siper: gelen hasar −1, savunma zarları +2. Tam siper: gelen hasar −2, savunma zarları +4, NİŞAN zarları −2.',
+      'Hasar, düşman ateş ettiği andaki sipere göre azalır — açıktan sipere koşarken hasarı tam alırsın.',
+      'GM sipere koşmak için zar isteyebilir; başarıda siper alınır. Kuşatma, patlama ve gaz siperi yok sayabilir.'
+    ]
+  },
+  {
+    version: '2.3',
+    date: '2026-12-01',
+    title: 'Stres ve Sayaçlar',
+    items: [
+      'Stres artık sonuç doğuruyor: 5–7 GERGİN (İRADE dışı zarlara −1), 8–9 PANİK EŞİĞİ (tüm zarlara −2).',
+      'Stres 10\'a ulaşınca Kırılma zarı (İRADE, Zorluk 12): başarısızlıkta Donma, Kaçış, Öfke ya da Kapanma.',
+      'Doğal 1 atmak +1 stres; bir ekip arkadaşının ölümü ayakta kalan herkese +2 stres.',
+      'Tehlike ve hedef sayaçları sahnenin altında dilimli daireler olarak görünüyor; bazı zarlar sayaçları otomatik ilerletiyor.'
+    ]
+  },
+  {
+    version: '2.2',
+    date: '2026-12-01',
+    title: 'Adil Oyun',
+    items: [
+      'Zarlar artık oyuncunun tarayıcısında değil, GM köprüsünde atılıyor; sonuç uydurulamaz.',
+      'Her oyuncu kimliği gizli bir anahtarla cihazına bağlı: başkası adına bağlanmak, karakter düzenlemek ya da fısıldamak mümkün değil.',
+      'Kampanya başladıktan sonra karakterin stat, HP ve envanteri yalnızca GM ile değişir; sen ad, biyografi ve portreni düzenleyebilirsin.'
+    ]
+  },
+  {
+    version: '2.1',
+    date: '2026-12-01',
+    title: 'Dünya Ağı',
+    items: [
+      'XCOM tarzı küresel direniş haritası: 7 sektör, GM tarafından canlı güncellenen tehdit ve bağlantılar.',
+      'Silahçı Tarık NPC portresi eklendi.'
+    ]
+  },
+  {
+    version: '2.0',
+    date: '2026-12-01',
+    title: 'Açılış Konvoyu',
+    items: ['15 saniyelik tam hareketli açılış konvoyu videosu ve yumuşak geçişli döngü.']
+  },
+  {
+    version: '1.9',
+    date: '2026-12-01',
+    title: 'Başkan Solberg Yayını',
+    items: ['10 saniyelik kesintisiz açılış döngüsü ve 15 saniyelik Türkçe seslendirmeli Başkan Solberg yayını.']
+  },
+  {
+    version: '1.8',
+    date: '2026-12-01',
+    title: 'Sahne Kontrolleri',
+    items: ['Başı ve sonu birleşen açılış videosu; sahneye oynat/duraklat düğmesi.']
+  },
+  {
+    version: '1.7',
+    date: '2026-12-01',
+    title: 'Videolar',
+    items: ['Açılış konvoyu ve Başkan Solberg propaganda videoları giriş ekranına, sahneye ve dosyaya eklendi.']
+  },
+  {
+    version: '1.6',
+    date: '2026-12-01',
+    title: 'Kayıplar ve Fısıltılar',
+    items: [
+      'Kalıcı ölüm: düşen direnişçiler Kayıplar (KIA) listesine yazılır, oyuncu yeni bir çaylakla takviye olarak döner.',
+      'Oyuncular arası gizli fısıltılar.'
+    ]
+  },
+  {
+    version: '1.5',
+    date: '2026-12-01',
+    title: 'İkna Çekişmesi',
+    items: ['Ortak kararlarda çakışan oyuncular İRADE zarıyla yarışır; beraberlikte yalnızca berabere kalanlar tekrar atar.']
+  },
+  {
+    version: '1.4',
+    date: '2026-11-30',
+    title: 'Arayüz Yenilemesi',
+    items: [
+      'Tek satırlık üst çubuk, renk değiştiren HP çubukları, siper düğmeleri.',
+      'Tıklayınca aksiyona eklenen envanter, hızlı aksiyon kısayolları, küçültülebilir sahne, yeni fısıltı vurgusu.'
+    ]
+  },
+  {
+    version: '1.3',
+    date: '2026-11-30',
+    title: 'Portreler',
+    items: ['6 arketip portresi; Marek ve Elena NPC portreleri; lobi, HUD ve akışta portre gösterimi.']
+  },
+  {
+    version: '1.2',
+    date: '2026-11-30',
+    title: 'ZEKÂ',
+    items: ['Teknoloji statı yerine ZEKÂ (teknoloji + ilk yardım + araştırma); stat açıklama baloncukları.']
+  },
+  {
+    version: '1.1',
+    date: '2026-11-30',
+    title: 'İlk Düzeltmeler',
+    items: [
+      'Lobi senkronizasyonu düzeltildi; GitHub Pages üzerinden köprü algılama.',
+      'Rastgele karakter oluşturma düğmesi.'
+    ]
+  },
+  {
+    version: '1.0',
+    date: '2026-11-30',
+    title: 'İlk Sürüm',
+    items: ['Yeni Düzen FRP: GitHub Pages üzerinde çok oyunculu masa + yerel Antigravity GM köprüsü.']
+  }
+];
+
+export const CURRENT_VERSION = CHANGELOG[0].version;

@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=2.4" />
+  <link rel="stylesheet" href="style.css?v=2.5" />
   <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 </head>
 <body>
@@ -45,7 +45,9 @@
 
       <div style="display:flex; justify-content:space-between; align-items:center; margin-top:14px; gap:8px;">
         <button id="btnSoloPreview" class="btn-ghost btn-sm">🧪 Tek Başına Önizleme / Karakter Testi</button>
-        <span class="mono" style="font-size:0.7rem; color:var(--text-muted);">v2.4 · P2P WebRTC</span>
+        <button id="btnVersion" type="button" class="version-btn" title="Yama notlarını aç" aria-haspopup="dialog">
+          <span id="versionLabel">v2.5</span> · Yama Notları<span id="versionNewDot" class="version-new hidden">YENİ</span>
+        </button>
       </div>
 
       <div id="entryStatus" class="entry-status"></div>
@@ -335,6 +337,16 @@
   </section>
 
   <!-- Lightbox Modal -->
+  <div id="patchNotes" class="patch-notes hidden" role="dialog" aria-modal="true" aria-labelledby="patchNotesTitle">
+    <div class="patch-notes-card">
+      <div class="patch-notes-head">
+        <h2 id="patchNotesTitle">📋 YAMA NOTLARI</h2>
+        <button id="btnClosePatchNotes" type="button" class="btn-ghost btn-sm" aria-label="Kapat">✕</button>
+      </div>
+      <div id="patchNotesBody" class="patch-notes-body"></div>
+    </div>
+  </div>
+
   <div id="lightbox" class="lightbox hidden">
     <img id="lightboxImg" class="hidden" alt="Büyük Sahne" />
     <video id="lightboxVideo" class="hidden" controls autoplay loop></video>
@@ -342,6 +354,6 @@
 
   <div id="toast" class="toast hidden"></div>
 
-  <script type="module" src="app.js?v=2.4"></script>
+  <script type="module" src="app.js?v=2.5"></script>
 </body>
 </html>
