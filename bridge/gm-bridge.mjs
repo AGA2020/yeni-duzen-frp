@@ -580,7 +580,7 @@ function sendJson(res, status, data, req = res?._req) {
   res.end(JSON.stringify(data));
 }
 
-function serveStaticFile(res, baseDir, relPath, req = res?._req, { injectHostToken = false } = {}) {
+function serveStaticFile(res, baseDir, relPath, req = res?._req) {
   const safePath = path.normalize(relPath).replace(/^(\.\.(\/|\\|$))+/, '');
   const fullPath = path.resolve(baseDir, safePath);
   if (!fullPath.startsWith(baseDir)) {
@@ -595,20 +595,6 @@ function serveStaticFile(res, baseDir, relPath, req = res?._req, { injectHostTok
   }
   const ext = path.extname(fullPath).toLowerCase();
   const mime = MIME_TYPES[ext] || 'application/octet-stream';
-  if (injectHostToken && ext === '.html') {
-    const html = fs.readFileSync(fullPath, 'utf8').replace(
-      '</head>',
-      `  <meta name="yd-host-token" content="${HOST_TOKEN}" />\n</head>`
-    );
-    const buf = Buffer.from(html, 'utf8');
-    res.writeHead(200, {
-      'Content-Type': mime,
-      'Content-Length': buf.length,
-      'Cache-Control': 'no-store'
-    });
-    res.end(buf);
-    return;
-  }
   const stat = fs.statSync(fullPath);
   res.writeHead(200, {
     'Content-Type': mime,
@@ -2179,10 +2165,10 @@ const server = http.createServer(async (req, res) => {
     return serveStaticFile(res, MEDIA_DIR, rel, req);
   }
 
-  // Static frontend (docs/ ONLY — gm_secret is strictly unreachable)
+  // Static frontend (docs/ ONLY — gm_secret is strictly unreachable, never injects secrets)
   if (req.method === 'GET') {
     const rel = pathname === '/' ? 'index.html' : pathname.replace(/^\/+/, '');
-    return serveStaticFile(res, DOCS_DIR, rel, req, { injectHostToken: rel === 'index.html' });
+    return serveStaticFile(res, DOCS_DIR, rel, req);
   }
 
   res.writeHead(404);
@@ -2192,7 +2178,7 @@ const server = http.createServer(async (req, res) => {
 server.listen(PORT, '127.0.0.1', () => {
   console.log(`\n==================================================`);
   console.log(`  YENİ DÜZEN FRP — ANTIGRAVITY GM KÖPRÜSÜ HAZIR`);
-  console.log(`  Host + Oyuncu Adresi: http://localhost:${PORT}`);
+  console.log(`  Host Yetkili Adres:   http://localhost:${PORT}/#host_token=${HOST_TOKEN}`);
   console.log(`  Host Yetki Anahtarı:  ${HOST_TOKEN}`);
   console.log(`  Kural Protokolü: v${CURRENT_VERSION}`);
   console.log(`  Inbox:  ${INBOX_DIR}`);

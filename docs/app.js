@@ -1016,9 +1016,25 @@ function tryAutoPlayLatestNarration() {
 }
 
 // ================= BRIDGE / HOST / CLIENT NETWORKING =================
-function readHostTokenFromDom() {
-  const meta = typeof document !== 'undefined' ? document.querySelector('meta[name="yd-host-token"]') : null;
-  if (meta?.content?.trim()) return meta.content.trim();
+function consumeHostTokenFromHash() {
+  try {
+    const hash = String(location.hash || '');
+    const m = hash.match(/(?:^#|&)host_token=([^&]+)/);
+    if (!m) return '';
+    const token = decodeURIComponent(m[1]).trim();
+    if (token) {
+      sessionStorage.setItem('yd_host_token', token);
+      history.replaceState(null, '', `${location.pathname}${location.search}`);
+    }
+    return token;
+  } catch {
+    return '';
+  }
+}
+
+function readHostToken() {
+  const fromHash = consumeHostTokenFromHash();
+  if (fromHash) return fromHash;
   try { return sessionStorage.getItem('yd_host_token') || ''; } catch { return ''; }
 }
 
@@ -1028,7 +1044,7 @@ function bridgeUrl(path) {
 
 function bridgeHeaders(extra = {}) {
   const headers = { ...extra };
-  const token = app.hostToken || readHostTokenFromDom();
+  const token = app.hostToken || readHostToken();
   if (token) headers['X-Host-Token'] = token;
   return headers;
 }
@@ -2024,7 +2040,7 @@ async function hostResolveRoll(playerId, rollId) {
 function connectHostSSE() {
   if (!app.bridgeAvailable) return;
   if (app.sse) app.sse.close();
-  const token = app.hostToken || readHostTokenFromDom();
+  const token = app.hostToken || readHostToken();
   const qs = token ? `?token=${encodeURIComponent(token)}` : '';
   app.sse = new EventSource(bridgeUrl(`/api/events${qs}`));
   app.sse.addEventListener('state_update', (ev) => {
@@ -2107,9 +2123,9 @@ async function startHostMode() {
   saveNetSession({ role: 'host' });
 
   if (app.bridgeAvailable) {
-    app.hostToken = readHostTokenFromDom();
+    app.hostToken = readHostToken();
     if (!app.hostToken) {
-      const entered = window.prompt('Yerel GM köprüsü için Host Yetki Anahtarını gir (köprü terminalinde yazar; http://localhost:3847 adresinden açarsan otomatik tanınır):');
+      const entered = window.prompt('Yerel GM köprüsü için Host Yetki Anahtarını gir (köprü terminalinde yazar; terminaldeki #host_token linkiyle tek tıkla da açabilirsin):');
       if (entered && entered.trim()) {
         app.hostToken = entered.trim();
         try { sessionStorage.setItem('yd_host_token', app.hostToken); } catch { /* ignore */ }
@@ -2121,7 +2137,11 @@ async function startHostMode() {
       if (res.status === 401) {
         try { sessionStorage.removeItem('yd_host_token'); } catch { /* ignore */ }
         app.hostToken = '';
-        showToast('Host yetki anahtarı geçersiz — http://localhost:3847 adresinden aç veya anahtarı kontrol et.');
+        app.role = null;
+        clearNetSession();
+        $('entryStatus').textContent = 'Host yetki anahtarı geçersiz veya girilmedi. Köprü terminalindeki Host Yetkili Adresi veya anahtarı kullan.';
+        showToast('Host yetki anahtarı doğrulanamadı.');
+        return;
       }
       app.state = data.state || defaultOfflineState();
       app.whispersByPlayer = data.whispersByPlayer || {};
@@ -5732,6 +5752,7 @@ async function setupPatchNotes() {
 }
 
 async function init() {
+  app.hostToken = readHostToken();
   bindEvents();
   setupPatchNotes();
   attachSmoothLoopFade($('entryBgVideo'));

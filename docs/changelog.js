@@ -3,6 +3,15 @@
 // Yeni sürüm çıkarırken: buraya kayıt ekle + index.html içindeki ?v= değerlerini güncelle.
 export const CHANGELOG = [
   {
+    version: '3.27',
+    date: '2026-12-02',
+    title: 'Host Anahtarı HTML Enjeksiyonunun Kaldırılması (Sıkı Host Doğrulama)',
+    items: [
+      '🔒 Host yetki anahtarı artık GET / (index.html) HTML çıktısına eklenmez; yalnızca köprüyü başlatan Host\'un yerel terminalinde gösterilir (#host_token tek tık linki veya anahtar girişi).',
+      'Terminalden #host_token ile açıldığında anahtar sessionStorage\'a alınıp adres çubuğundan anında temizlenir; geçersiz/eksik anahtarla yetkisiz Host oturumu açılmaz.'
+    ]
+  },
+  {
     version: '3.26',
     date: '2026-12-02',
     title: 'Host Köprü Güvenliği, Kilitlenme Düzeltmeleri ve Arayüz Hata Giderimleri',

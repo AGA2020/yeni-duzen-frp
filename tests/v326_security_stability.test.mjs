@@ -32,10 +32,11 @@ describe('v3.26 güvenlik, yetki kontrolü ve yedek kilitlenme koruması', () =>
       assert.equal(goodCors.status, 200);
       assert.equal(goodCors.headers.get('access-control-allow-origin'), 'https://aga2020.github.io');
 
-      // 4. Localhost index.html injects host token meta automatically for Host browser
+      // 4. Localhost index.html MUST NOT leak the host token in HTML
       const htmlRes = await b.rawGet('/');
       assert.equal(htmlRes.status, 200);
-      assert.ok(htmlRes.text.includes(`<meta name="yd-host-token" content="${b.hostToken}" />`));
+      assert.equal(htmlRes.text.includes(b.hostToken), false, 'index.html HTML çıktısı Host anahtarını sızdırmamalı');
+      assert.equal(htmlRes.text.includes('yd-host-token'), false);
 
       // 5. Authorized Host token succeeds on relay=1
       const okRelay = await b.get('/api/state?relay=1');
