@@ -3,6 +3,14 @@
 // Yeni sürüm çıkarırken: buraya kayıt ekle + index.html içindeki ?v= değerlerini güncelle.
 export const CHANGELOG = [
   {
+    version: '3.13',
+    date: '2026-12-01',
+    title: 'Asayiş Devriyesi & Tarama Dronu Videosu (5/5 Sinematik Set Tamam)',
+    items: [
+      'Asayiş Devriyesi ve kırmızı lazer tarama dronu için 15 saniyelik hareketli karşılaşma videosu (enemy_peacekeepers.mp4) eklendi; açılış konvoyu, Solberg yayını, Direniş HQ ve Uzaylı Gözetmen ile birlikte 5/5 sinematik video seti tamamlandı.'
+    ]
+  },
+  {
     version: '3.12',
     date: '2026-12-01',
     title: 'Uzaylı Gözetmen Sinematik Karşılaşma Videosu',

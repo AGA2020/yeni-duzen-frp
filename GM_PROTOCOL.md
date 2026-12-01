@@ -109,7 +109,7 @@ Baskıyı ve uzun hedefleri görünür kılmak için sahnenin altında dilimli s
 - Not: Kazanan ortak yönü/NPC kararını belirler ama başka bir oyuncunun kendi bedeniyle bireysel aksiyon alma özgürlüğünü zorla elinden almaz.
 
 ## Hazır Medya Paketi (`docs/assets/` — Sıfır Bekleme ile Anında Kullanılabilir)
-- **Videolar:** `assets/scene_opening_convoy.mp4` (15 sn hareketli açılış), `assets/broadcast_solberg.mp4` (15 sn Türkçe sesli Chairman Solberg yayını), `assets/scene_resistance_hq.mp4` (15 sn hareketli yeraltı Direniş HQ döngüsü), `assets/enemy_overseer.mp4` (15 sn Ağır Zırhlı Uzaylı Gözetmen + indirme aracı karşılaşma videosu — ilk uzaylı / boss sahnelerinde `mediaType: "video"` ile kullan).
+- **Videolar (5/5 Tam Set):** `assets/scene_opening_convoy.mp4` (15 sn hareketli açılış), `assets/broadcast_solberg.mp4` (15 sn Türkçe sesli Chairman Solberg yayını), `assets/scene_resistance_hq.mp4` (15 sn hareketli yeraltı Direniş HQ döngüsü), `assets/enemy_peacekeepers.mp4` (15 sn Asayiş Devriyesi & Kırmızı Tarama Dronu videosu), `assets/enemy_overseer.mp4` (15 sn Ağır Zırhlı Uzaylı Gözetmen + indirme aracı karşılaşma videosu — karşılaşma sahnelerinde `mediaType: "video"` ile kullan).
 - **Sahneler & Düşmanlar:** `assets/scene_opening_convoy.jpg`, `assets/scene_resistance_hq.jpg`, `assets/enemy_peacekeepers.jpg` (Asayiş Devriyesi + Dron), `assets/enemy_overseer.jpg` (Ağır Zırhlı Uzaylı Gözetmen + İndirme Aracı).
 - **NPC Portreleri:** `assets/npc_chairman_solberg.jpg`, `assets/npc_marek.jpg`, `assets/npc_elena.jpg`, `assets/npc_tarik.jpg`.
 
