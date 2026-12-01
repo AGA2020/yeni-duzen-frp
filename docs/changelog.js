@@ -3,6 +3,19 @@
 // Yeni sürüm çıkarırken: buraya kayıt ekle + index.html içindeki ?v= değerlerini güncelle.
 export const CHANGELOG = [
   {
+    version: '3.16',
+    date: '2026-12-01',
+    title: 'Görsel Roman Sahnesi, Tıklanabilir NPC Popup\'ları, Lore Biyografi ve Kompakt Zar Çubuğu',
+    items: [
+      'Görsel Roman / Sinematik Sahne düzeni: orta sütunun neredeyse tamamı büyük sahne görseli/videosu oldu; anlatı ve NPC portreli diyalog kutusu altta yarı saydam oturur, tıklayarak veya ok tuşları/Boşluk ile blok blok okunur.',
+      'Tüm eski konuşmalar, oyuncu hamleleri ve zar dökümleri için üst sahne çubuğuna 📜 Log penceresi eklendi; aktif turun son hamle/zarları diyalog kutusunun altında kompakt şeritte anlık görünür.',
+      'Tıklanabilir NPC isimleri: diyalogda, anlatı metninde veya Log içinde geçen bilinen NPC isimlerine tıklayınca portreli ve notlu NPC Bilgi Popup\'ı açılır.',
+      'Biyografi kutusuna ✨ Lore\'a Uydur (+ ↺ Geri Al) düğmesi eklendi: yazdığın kısa taslağın ana fikrini ve tavrını koruyarak İşgalin 20. Yılı evrenine uygun 2–3 cümleye geliştirir.',
+      'Kompakt Zar Çubuğu ve tek nabız animasyonlu GM İşliyor rozeti: çift GM çubuğu kaldırıldı, zar ekranı artık metni ve görseli ezmiyor.',
+      'Lobi "Operasyonu Başlat" düğmesine onay penceresi ve karakterini henüz kilitlememiş oyuncu uyarısı eklendi.'
+    ]
+  },
+  {
     version: '3.15',
     date: '2026-12-01',
     title: 'Sabit & Senkron Sesler, 3 Kanallı Mikser, Oyun İçi Profil ve Bölüm Bazlı Rastgele',

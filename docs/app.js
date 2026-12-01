@@ -232,6 +232,12 @@ const app = {
   activeTab: 'whispers',
   lastFeedId: null,
   lastMediaUrl: null,
+  vnIndex: -1,
+  lastStoryCount: 0,
+  charBioUndo: null,
+  profileBioUndo: null,
+  pendingBioPolish: new Map(),
+  peerPolishLastAt: new Map(),
   selectedMapNode: null,
   mapMode: 'local', // 'local' | 'world'
   selectedWorldSector: 'sector_04',
@@ -1267,6 +1273,18 @@ function handleClientMessage(conn, msg) {
     }
   } else if (msg.type === 'media_request') {
     handleMediaRequest(conn, msg.key);
+  } else if (msg.type === 'polish_bio_request') {
+    const reqId = String(msg.requestId || '');
+    const now = Date.now();
+    const last = app.peerPolishLastAt.get(conn.peer) || 0;
+    if (now - last < 2500) {
+      safeSend(conn, { type: 'polish_bio_result', requestId: reqId, ok: false, error: 'Birkaç saniye bekleyip tekrar dene.' });
+      return;
+    }
+    app.peerPolishLastAt.set(conn.peer, now);
+    hostPolishBio(msg.draft || {}).then((res) => {
+      safeSend(conn, { type: 'polish_bio_result', requestId: reqId, ...res });
+    });
   } else if (msg.type === 'update_character') {
     if (!msg.character) return;
     const result = hostApplyCharacter(playerId, msg.character);
@@ -1875,6 +1893,12 @@ function handleHostMessage(msg) {
     exitToEntryScreen(`Host bağlantıyı reddetti: ${msg.reason || 'bilinmeyen neden'}`);
   } else if (msg.type === 'room_closed') {
     exitToEntryScreen(msg.reason || 'Host odayı kapattı.');
+  } else if (msg.type === 'polish_bio_result' && msg.requestId) {
+    const resolver = app.pendingBioPolish.get(msg.requestId);
+    if (resolver) {
+      app.pendingBioPolish.delete(msg.requestId);
+      resolver(msg);
+    }
   } else if (msg.type === 'audio_cue' && msg.entryId && msg.url) {
     clearTimeout(app.clientCueFallbackTimer);
     app.clientCueFallbackTimer = null;
@@ -2043,7 +2067,19 @@ function applyIncomingState(newState, whispersMap) {
   const isFirstSnapshot = !app.state;
   const prevPhase = app.state?.phase;
   const prevFeedLen = app.state?.feed?.length || 0;
+  const prevStoryCount = isFirstSnapshot ? 0 : getStoryEntries(app.state).length;
   app.state = newState;
+
+  const newStoryCount = getStoryEntries(newState).length;
+  if (isFirstSnapshot || app.vnIndex < 0) {
+    app.vnIndex = Math.max(0, newStoryCount - 1);
+  } else if (newStoryCount > prevStoryCount) {
+    // Jump cleanly to the first new narrative/NPC block of the fresh turn so the player reads in order
+    app.vnIndex = prevStoryCount;
+  } else if (app.vnIndex >= newStoryCount) {
+    app.vnIndex = Math.max(0, newStoryCount - 1);
+  }
+  app.lastStoryCount = newStoryCount;
 
   if (isFirstSnapshot) {
     for (const e of newState.feed || []) {
@@ -2387,8 +2423,7 @@ function renderStage() {
   const sc = app.state.scene || {};
   $('stageTitle').textContent = sc.title || 'Sektör 04';
   $('stageSubtitle').textContent = sc.subtitle || '';
-  const wasCompact = $('stageCard').classList.contains('compact');
-  $('stageCard').className = `stage-card atmo-${sc.atmosphere || 'rain'}${wasCompact ? ' compact' : ''}`;
+  $('stageCard').className = `stage-card vn-stage atmo-${sc.atmosphere || 'rain'}`;
 
   const resolved = resolveMediaUrl(sc.mediaUrl || 'assets/scene_opening_convoy.jpg');
   const isVideo = sc.mediaType === 'video' || /\.(mp4|webm)(\?|$)/i.test(resolved);
@@ -2418,8 +2453,6 @@ function renderStage() {
       app.lastMediaUrl = resolved;
     }
   }
-
-  $('gmThinkingBar').classList.toggle('hidden', app.state.phase !== 'gm_thinking');
 }
 
 // Segmented pie for a progress/danger clock
@@ -2490,46 +2523,30 @@ function renderRollBanner() {
     const linked = !myRoll.contested && (myRoll.clockOnFail || myRoll.clockOnSuccess)
       ? (app.state.clocks || []).find((c) => c.id === (myRoll.clockOnFail || myRoll.clockOnSuccess))
       : null;
-    const linkedText = (linked
-      ? `<div class="mono" style="font-size:0.72rem; color:var(--text-dim);">⏱️ ${myRoll.clockOnFail ? 'Başarısızlık' : 'Başarı'} → ${escapeHtml(linked.label)} +${myRoll.clockTicks || 1}</div>`
-      : '')
-      + (myRoll.coverOnSuccess
-        ? `<div class="mono" style="font-size:0.72rem; color:var(--text-dim);">🛡️ Başarı → ${COVER_LABEL[myRoll.coverOnSuccess]}</div>`
-        : '');
-    const coverText = coverMod
-      ? ` · <span style="color:${coverMod > 0 ? '#86efac' : '#fca5a5'};">${COVER_LABEL[me?.cover] || ''} ${sign(coverMod)}</span>`
-      : '';
-    const kindTag = myRoll.defense ? ' · 🛡️ SAVUNMA' : '';
-    // Advantage (2d20) and weapon ammo — same rules the bridge applies
-    const adv = rollAdvantage(myRoll, me, app.state.squadEffects);
-    const tagNames = (myRoll.tags || []).map((t) => ROLL_TAGS[t] || t);
-    const advText = adv.mode
-      ? `<div class="mono" style="font-size:0.72rem; color:${adv.mode === 'advantage' ? '#86efac' : '#fca5a5'};">${adv.mode === 'advantage' ? '🎯 AVANTAJ — 2 zar, yüksek olan' : '⛔ DEZAVANTAJ — 2 zar, düşük olan'} (${escapeHtml(adv.sources.join(', '))})</div>`
-      : tagNames.length
-        ? `<div class="mono" style="font-size:0.72rem; color:var(--text-muted);">Etiket: ${escapeHtml(tagNames.join(', '))}</div>`
-        : '';
-    const weapon = myRoll.weaponId ? (me?.inventory || []).find((i) => i.id === myRoll.weaponId) : null;
-    const cost = myRoll.ammoCost || 1;
-    const empty = weapon && typeof weapon.ammo === 'number' && weapon.ammo < cost;
-    const ammoText = weapon && typeof weapon.ammo === 'number'
-      ? `<div class="mono" style="font-size:0.72rem; color:${empty ? '#fca5a5' : 'var(--text-dim)'};">🔫 ${escapeHtml(weapon.name)}: ${weapon.ammo} mermi${empty ? ' — ŞARJÖR BOŞ, atış yapılamaz' : ` → ${weapon.ammo - cost}`}</div>`
-      : '';
+    const metaChips = [
+      `${escapeHtml(myRoll.statLabel)} ${sign(statBonus)}`,
+      penalty ? `<span style="color:#fca5a5;">Stres ${penalty}</span>` : '',
+      coverMod ? `<span style="color:${coverMod > 0 ? '#86efac' : '#fca5a5'};">${COVER_LABEL[me?.cover] || ''} ${sign(coverMod)}</span>` : '',
+      adv.mode ? `<span style="color:${adv.mode === 'advantage' ? '#86efac' : '#fca5a5'};">${adv.mode === 'advantage' ? '🎯 Avantaj' : '⛔ Dezavantaj'} (${escapeHtml(adv.sources.join(', '))})</span>` : (tagNames.length ? `Etiket: ${escapeHtml(tagNames.join(', '))}` : ''),
+      weapon && typeof weapon.ammo === 'number' ? `<span style="color:${empty ? '#fca5a5' : 'var(--text-dim)'};">🔫 ${escapeHtml(weapon.name)} ${weapon.ammo}${empty ? ' (BOŞ)' : `→${weapon.ammo - cost}`}</span>` : '',
+      linked ? `⏱️ ${myRoll.clockOnFail ? 'Hata' : 'Başarı'}→${escapeHtml(linked.label)} +${myRoll.clockTicks || 1}` : '',
+      myRoll.coverOnSuccess ? `🛡️ Başarı→${COVER_LABEL[myRoll.coverOnSuccess]}` : ''
+    ].filter(Boolean).join(' · ');
     const diceLabel = adv.mode ? `2d20${adv.mode === 'advantage' ? '↑' : '↓'}` : '1d20';
-    const rollBtnText = empty ? '🔫 TETİĞE BAS (BOŞ)' : `🎲 ZARI AT (${diceLabel} ${sign(bonus)})`;
+    const rollBtnText = empty ? '🔫 BOŞ TETİK' : `🎲 ZARI AT (${diceLabel} ${sign(bonus)})`;
     banner.classList.toggle('breaking', isBreaking);
     banner.innerHTML = `
-      <div style="display:flex; align-items:center; gap:12px;">
+      <div class="roll-banner-main">
         <div id="liveDiceBox" class="dice-box">d20</div>
-        <div>
-          <div class="mono" style="font-size:0.74rem; color:var(--amber); font-weight:700;">${headerText}${kindTag}</div>
-          <div style="font-size:0.9rem; font-weight:600;">${escapeHtml(myRoll.reason)}</div>
-          <div class="mono" style="font-size:0.74rem; color:var(--text-dim);">Stat: ${escapeHtml(myRoll.statLabel)} (${sign(statBonus)})${penalty ? ` · <span style="color:#fca5a5;">Stres ${penalty}</span>` : ''}${coverText}</div>
-          ${advText}
-          ${ammoText}
-          ${linkedText}
+        <div class="roll-banner-info">
+          <div class="roll-banner-top">
+            <span class="mono" style="font-size:0.7rem; color:var(--amber); font-weight:700;">${headerText}${kindTag}</span>
+            <span class="roll-banner-reason">${escapeHtml(myRoll.reason)}</span>
+          </div>
+          <div class="mono roll-banner-meta">${metaChips}</div>
         </div>
       </div>
-      <button id="btnRollNow" class="btn-amber" ${app.rollingNow ? 'disabled' : ''}>${rollBtnText}</button>
+      <button id="btnRollNow" class="btn-amber btn-sm" ${app.rollingNow ? 'disabled' : ''}>${rollBtnText}</button>
     `;
     $('btnRollNow').onclick = () => requestDiceRoll(myRoll);
   } else {
@@ -2669,48 +2686,354 @@ function finishDiceSpin(outcome) {
   }, 1200);
 }
 
+// ================= VISUAL NOVEL READER, NPC POPUPS & BIO POLISH =================
+const NPC_GENERIC_TITLES = new Set(['komutan', 'subay', 'chairman', 'asayiş', 'doktor', 'sürücü', 'lider', 'memur', 'ajan', 'teğmen', 'yüzbaşı', 'başkan']);
+
+function normalizeTr(str) {
+  return String(str || '').toLocaleLowerCase('tr-TR');
+}
+
+function getNpcLookupTokens() {
+  const npcs = app.state?.codex?.npcs || [];
+  const entries = [];
+  for (const npc of npcs) {
+    if (!npc?.id || !npc?.name) continue;
+    const full = npc.name.trim();
+    const tokens = new Set([full]);
+    const words = full.split(/[\s()"'—–-]+/).filter(Boolean);
+    for (const w of words) {
+      if (w.length >= 4 && !NPC_GENERIC_TITLES.has(normalizeTr(w))) {
+        tokens.add(w);
+      }
+    }
+    for (const tok of tokens) {
+      entries.push({ token: tok, npc });
+    }
+  }
+  entries.sort((a, b) => b.token.length - a.token.length);
+  return entries;
+}
+
+function findCodexNpcBySpeaker(speaker) {
+  const sp = normalizeTr(speaker);
+  if (!sp) return null;
+  for (const { token, npc } of getNpcLookupTokens()) {
+    if (sp.includes(normalizeTr(token))) return npc;
+  }
+  return null;
+}
+
+function escapeRegex(s) {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function linkifyNpcNames(rawText) {
+  const text = String(rawText ?? '');
+  const tokens = getNpcLookupTokens();
+  if (!text || tokens.length === 0) return escapeHtml(text);
+
+  const byNorm = new Map();
+  const patterns = [];
+  for (const { token, npc } of tokens) {
+    const key = normalizeTr(token);
+    if (!byNorm.has(key)) {
+      byNorm.set(key, npc);
+      patterns.push(escapeRegex(token));
+    }
+  }
+  if (!patterns.length) return escapeHtml(text);
+
+  const re = new RegExp(`(?<![\\p{L}\\p{N}_])(${patterns.join('|')})(?![\\p{L}\\p{N}_])`, 'giu');
+  let out = '';
+  let lastIdx = 0;
+  for (const m of text.matchAll(re)) {
+    const start = m.index;
+    const matched = m[0];
+    const npc = byNorm.get(normalizeTr(matched));
+    out += escapeHtml(text.slice(lastIdx, start));
+    if (npc) {
+      out += `<button type="button" class="npc-link" data-npc-id="${escapeHtml(npc.id)}" title="${escapeHtml(npc.name)} dosyasını aç">${escapeHtml(matched)}</button>`;
+    } else {
+      out += escapeHtml(matched);
+    }
+    lastIdx = start + matched.length;
+  }
+  out += escapeHtml(text.slice(lastIdx));
+  return out;
+}
+
+function openNpcModal(npcId) {
+  const npc = (app.state?.codex?.npcs || []).find((n) => n.id === npcId);
+  if (!npc) return;
+  const body = $('npcModalBody');
+  const titleEl = $('npcModalTitle');
+  if (!body) return;
+  if (titleEl) titleEl.textContent = `👤 ${npc.name}`;
+  const portraitUrl = npc.portrait ? resolveMediaUrl(npc.portrait) : '';
+  body.innerHTML = `
+    <div class="npc-modal-hero">
+      ${portraitUrl ? `<img class="npc-modal-portrait" src="${escapeHtml(portraitUrl)}" alt="${escapeHtml(npc.name)}" />` : ''}
+      <div style="flex:1; min-width:0;">
+        <div style="font-size:1.05rem; font-weight:700; color:var(--text);">${escapeHtml(npc.name)}</div>
+        <div class="mono" style="font-size:0.74rem; color:var(--cyan); margin:4px 0 8px;">${escapeHtml(npc.role || 'Bilinmeyen Rol')}</div>
+        ${npc.status ? `<span class="badge amber">${escapeHtml(npc.status)}</span>` : ''}
+      </div>
+    </div>
+    <div class="npc-modal-notes">${escapeHtml(npc.notes || 'Bu kişi hakkında henüz ek saha notu yok.')}</div>
+    ${npc.broadcastVideo ? `<div style="margin-top:12px;"><button type="button" class="btn-amber btn-sm" data-play-video="${escapeHtml(npc.broadcastVideo)}">📺 Propaganda Yayınını İzle</button></div>` : ''}
+  `;
+  $('npcModal')?.classList.remove('hidden');
+}
+
+function closeNpcModal() {
+  $('npcModal')?.classList.add('hidden');
+}
+
+function openLogModal() {
+  const modal = $('logModal');
+  if (!modal) return;
+  modal.classList.remove('hidden');
+  renderFeed();
+  const list = $('feedList');
+  if (list) list.scrollTop = list.scrollHeight;
+}
+
+function closeLogModal() {
+  $('logModal')?.classList.add('hidden');
+}
+
+function getStoryEntries(state = app.state) {
+  const feed = state?.feed || [];
+  const story = feed.filter((e) => e && (e.type === 'narration' || e.type === 'npc' || e.type === 'broadcast'));
+  return story.length ? story : feed;
+}
+
+function stepVn(delta) {
+  const entries = getStoryEntries();
+  if (!entries.length) return;
+  const cur = app.vnIndex < 0 ? entries.length - 1 : app.vnIndex;
+  const next = Math.max(0, Math.min(entries.length - 1, cur + delta));
+  if (next !== app.vnIndex) {
+    app.vnIndex = next;
+    renderVnDialogue();
+  }
+}
+
+function jumpVnLatest() {
+  const entries = getStoryEntries();
+  if (!entries.length) return;
+  app.vnIndex = entries.length - 1;
+  renderVnDialogue();
+}
+
+function buildAudioButtonHtml(entry) {
+  if (!entry?.audioUrl) return '';
+  const playing = audio.narrationId === entry.id;
+  const playable = isAudioPlayable(entry.audioUrl);
+  const loading = !playable && (app.requestedMedia.has(entry.audioUrl) || app.incomingChunks.has(entry.audioUrl));
+  const idleLabel = entry.audioFilter === 'radio' ? '📻 Telsiz' : entry.audioFilter === 'broadcast' ? '📢 Yayın' : '▶ Dinle';
+  return playable
+    ? `<button type="button" class="feed-audio-btn${playing ? ' playing' : ''}" data-play-audio="${escapeHtml(entry.id)}" title="Sesli anlatımı oynat / durdur">${playing ? '⏹ Durdur' : idleLabel}</button>`
+    : loading
+      ? `<button type="button" class="feed-audio-btn" disabled title="Ses indiriliyor...">⏳ İndiriliyor...</button>`
+      : `<button type="button" class="feed-audio-btn" data-play-audio="${escapeHtml(entry.id)}" title="Hosttan sesi indir ve dinle">📥 Dinle</button>`;
+}
+
+function findTurnAudioEntry(entry) {
+  if (!entry) return null;
+  if (entry.audioUrl) return entry;
+  const feed = app.state?.feed || [];
+  const sameTurn = feed.filter((e) => e.turn === entry.turn && e.audioUrl);
+  return sameTurn.length ? sameTurn[sameTurn.length - 1] : null;
+}
+
+function renderVnDialogue() {
+  const box = $('vnDialogueBox');
+  if (!box || !app.state) return;
+  const entries = getStoryEntries();
+  if (!entries.length) {
+    $('vnSpeaker').textContent = 'SAHNE';
+    $('vnText').textContent = 'Operasyon kaydı bekleniyor...';
+    $('vnCounter').textContent = '0/0';
+    return;
+  }
+
+  const idx = app.vnIndex < 0 ? entries.length - 1 : Math.max(0, Math.min(entries.length - 1, app.vnIndex));
+  app.vnIndex = idx;
+  const entry = entries[idx];
+  const remaining = entries.length - 1 - idx;
+
+  box.className = `vn-dialogue-box type-${entry.type || 'narration'}`;
+
+  // Portrait: prefer entry.portrait, else matched codex NPC portrait
+  const matchedNpc = findCodexNpcBySpeaker(entry.speaker);
+  const rawPortrait = entry.portrait || (entry.type !== 'narration' ? matchedNpc?.portrait : '');
+  const portraitEl = $('vnPortrait');
+  if (portraitEl) {
+    if (rawPortrait) {
+      portraitEl.src = resolveMediaUrl(rawPortrait);
+      portraitEl.classList.remove('hidden');
+      portraitEl.dataset.npcId = matchedNpc?.id || '';
+      portraitEl.style.cursor = matchedNpc ? 'pointer' : '';
+    } else {
+      portraitEl.classList.add('hidden');
+      portraitEl.removeAttribute('src');
+      delete portraitEl.dataset.npcId;
+    }
+  }
+
+  const speakerEl = $('vnSpeaker');
+  if (speakerEl) {
+    const spLabel = entry.speaker || 'GM';
+    speakerEl.innerHTML = matchedNpc
+      ? `<button type="button" class="npc-link npc-link-speaker" data-npc-id="${escapeHtml(matchedNpc.id)}" title="${escapeHtml(matchedNpc.name)} dosyasını aç">${escapeHtml(spLabel)}</button>`
+      : escapeHtml(spLabel);
+  }
+
+  const turnTag = $('vnTurnTag');
+  if (turnTag) {
+    turnTag.textContent = typeof entry.turn === 'number' && entry.turn > 0 ? `TUR #${entry.turn}` : '';
+  }
+
+  const audioSlot = $('vnAudioSlot');
+  if (audioSlot) {
+    const audioAnchor = findTurnAudioEntry(entry);
+    audioSlot.innerHTML = audioAnchor ? buildAudioButtonHtml(audioAnchor) : '';
+  }
+
+  $('vnCounter').textContent = `${idx + 1}/${entries.length}`;
+  $('btnVnPrev').disabled = idx <= 0;
+  $('btnVnNext').disabled = remaining <= 0;
+  $('btnVnLatest')?.classList.toggle('hidden', remaining <= 1);
+
+  const textEl = $('vnText');
+  textEl.innerHTML = linkifyNpcNames(entry.text || '');
+  textEl.scrollTop = 0;
+
+  const hintEl = $('vnClickHint');
+  if (hintEl) {
+    hintEl.classList.toggle('hidden', remaining <= 0);
+    if (remaining > 0) {
+      hintEl.textContent = remaining === 1 ? 'Devam için tıkla ▸' : `Devam için tıkla ▸ (+${remaining})`;
+    }
+  }
+
+  // Slim multiplayer summary strip: show latest 2 dice/action/system events from current turn
+  const stripEl = $('vnRecentStrip');
+  if (stripEl) {
+    const curTurn = app.state.turnNumber || 0;
+    const recentMeta = (app.state.feed || [])
+      .filter((e) => (e.type === 'roll' || e.type === 'action' || e.type === 'system') && (e.turn || 0) >= curTurn)
+      .slice(-2);
+    if (recentMeta.length) {
+      stripEl.innerHTML = recentMeta.map((m) => {
+        const icon = m.type === 'roll' ? '🎲' : m.type === 'action' ? '▸' : '⚙';
+        const brief = `${m.speaker ? `${m.speaker}: ` : ''}${m.text || ''}`;
+        return `<span class="vn-recent-pill type-${escapeHtml(m.type)}" title="${escapeHtml(brief)}">${icon} ${escapeHtml(brief.length > 74 ? brief.slice(0, 72) + '…' : brief)}</span>`;
+      }).join('');
+    } else {
+      stripEl.innerHTML = '';
+    }
+  }
+
+  const logBtn = $('btnOpenLog');
+  if (logBtn) {
+    const total = (app.state.feed || []).length;
+    logBtn.textContent = total > 0 ? `📜 Log (${total})` : '📜 Log';
+  }
+}
+
+async function hostPolishBio(draft) {
+  if (app.bridgeAvailable) {
+    try {
+      const res = await fetch(bridgeUrl('/api/polish-bio'), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(draft)
+      });
+      return await res.json();
+    } catch (err) {
+      return { ok: false, error: 'Köprüye ulaşılamadı: ' + err.message };
+    }
+  }
+  // Offline / solo preview fallback
+  const raw = String(draft?.bio || '').trim().replace(/[.!?]+$/, '');
+  if (!raw) return { ok: false, error: 'Önce birkaç kelime yaz.' };
+  const name = String(draft?.name || '').trim() || 'Bu direnişçi';
+  return {
+    ok: true,
+    bio: `${raw}. ${name}, Sektör 04'ün yağmurlu ara sokaklarında ve Solberg'in dev propaganda ekranlarının gölgesinde boyun eğmeyi reddedip direnişe katıldı.`,
+    source: 'offline'
+  };
+}
+
+function requestBioPolish(draft) {
+  if (app.role === 'host' || app.role === 'solo' || !app.role) {
+    return hostPolishBio(draft);
+  }
+  if (!app.hostConn?.open) {
+    return Promise.resolve({ ok: false, error: 'Host bağlantısı yok.' });
+  }
+  const requestId = `bp_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => {
+      app.pendingBioPolish.delete(requestId);
+      resolve({ ok: false, error: 'Host yanıt vermedi, tekrar dene.' });
+    }, 15000);
+    app.pendingBioPolish.set(requestId, (msg) => {
+      clearTimeout(timer);
+      resolve(msg);
+    });
+    safeSend(app.hostConn, { type: 'polish_bio_request', requestId, draft });
+  });
+}
+
 function renderFeed() {
   const feed = app.state.feed || [];
   const phaseLabels = {
     lobby: 'LOBİ',
     playing: 'OYUNCU TURU',
-    awaiting_roll: 'ZAR BEKLENİYOR',
-    gm_thinking: 'GM İŞLİYOR...'
+    awaiting_roll: '🎲 ZAR BEKLENİYOR',
+    gm_thinking: '📡 GM İŞLİYOR...'
   };
-  $('feedPhaseBadge').textContent = phaseLabels[app.state.phase] || 'AKTİF';
+  const badge = $('feedPhaseBadge');
+  if (badge) {
+    badge.textContent = phaseLabels[app.state.phase] || 'AKTİF';
+    badge.className = `badge phase-pill ${
+      app.state.phase === 'gm_thinking' ? 'cyan is-thinking'
+        : app.state.phase === 'awaiting_roll' ? 'amber'
+          : 'cyan'
+    }`;
+  }
+
+  renderVnDialogue();
 
   const container = $('feedList');
+  if (!container) return;
   const shouldScroll = container.scrollHeight - container.scrollTop - container.clientHeight < 90;
 
   let lastTurn = null;
   container.innerHTML = feed.map((e) => {
+    const matchedNpc = findCodexNpcBySpeaker(e.speaker);
     const portraitUrl = e.portrait ? resolveMediaUrl(e.portrait) : '';
     const turnSep = (typeof e.turn === 'number' && e.turn > 0 && e.turn !== lastTurn)
       ? `<div class="feed-turn-sep">TUR #${e.turn}</div>`
       : '';
     if (typeof e.turn === 'number' && e.turn > 0) lastTurn = e.turn;
-    let audioBtnHtml = '';
-    if (e.audioUrl) {
-      const playing = audio.narrationId === e.id;
-      const playable = isAudioPlayable(e.audioUrl);
-      const loading = !playable && (app.requestedMedia.has(e.audioUrl) || app.incomingChunks.has(e.audioUrl));
-      const idleLabel = e.audioFilter === 'radio' ? '📻 Telsiz' : e.audioFilter === 'broadcast' ? '📢 Yayın' : '▶ Dinle';
-      audioBtnHtml = playable
-        ? `<button type="button" class="feed-audio-btn${playing ? ' playing' : ''}" data-play-audio="${escapeHtml(e.id)}" title="Sesli anlatımı oynat / durdur">${playing ? '⏹ Durdur' : idleLabel}</button>`
-        : loading
-          ? `<button type="button" class="feed-audio-btn" disabled title="Ses indiriliyor...">⏳ İndiriliyor...</button>`
-          : `<button type="button" class="feed-audio-btn" data-play-audio="${escapeHtml(e.id)}" title="Hosttan sesi indir ve dinle">📥 Dinle</button>`;
-    }
+    const audioBtnHtml = buildAudioButtonHtml(e);
+    const speakerHtml = matchedNpc
+      ? `<button type="button" class="npc-link npc-link-speaker" data-npc-id="${escapeHtml(matchedNpc.id)}">${escapeHtml(e.speaker || 'GM')}</button>`
+      : escapeHtml(e.speaker || 'GM');
     return `
       ${turnSep}
       <div class="feed-entry type-${escapeHtml(e.type || 'narration')}">
         <div class="feed-head">
           ${portraitUrl ? `<img class="feed-portrait" src="${escapeHtml(portraitUrl)}" alt="" />` : ''}
-          <span class="feed-speaker">${escapeHtml(e.speaker || 'GM')}</span>
+          <span class="feed-speaker">${speakerHtml}</span>
           ${audioBtnHtml}
           ${typeof e.turn === 'number' && e.turn > 0 ? `<span class="mono" style="font-size:0.65rem; color:var(--text-muted); margin-left:auto;">T#${e.turn}</span>` : ''}
         </div>
-        <div style="white-space:pre-line;">${escapeHtml(e.text)}</div>
+        <div style="white-space:pre-line;">${linkifyNpcNames(e.text)}</div>
       </div>
     `;
   }).join('');
@@ -3322,6 +3645,14 @@ function bindEvents() {
   });
 
   $('btnStartCampaign').addEventListener('click', () => {
+    const allPlayers = Object.values(app.state?.players || {});
+    const unlockedOthers = allPlayers.filter((p) => p.id !== app.myPlayerId && !p.locked);
+    const totalCount = Math.max(1, allPlayers.length);
+    const confirmMsg = unlockedOthers.length > 0
+      ? `⚠ ${unlockedOthers.length} oyuncu henüz karakterini kilitlemedi (${unlockedOthers.map((p) => p.name).join(', ')}).\n\nYine de operasyonu başlatmak istediğine emin misin?`
+      : `Tüm ekip hazır (${totalCount}/${totalCount}). Operasyonu başlatmak istediğine emin misin?`;
+    if (!window.confirm(confirmMsg)) return;
+
     if (!app.draft.locked) {
       app.draft.locked = true;
       pushMyCharacterUpdate();
@@ -3468,11 +3799,134 @@ function bindEvents() {
     if (e.key === 'Enter') saveProfileModal();
   });
 
-  // Compact / expand stage image & clip mute
-  $('btnToggleStageSize').addEventListener('click', () => {
-    const card = $('stageCard');
-    const isCompact = card.classList.toggle('compact');
-    $('btnToggleStageSize').textContent = isCompact ? '🔼 Genişlet' : '🔽 Küçült';
+  async function handleBioPolishClick({ textareaId, btnId, undoBtnId, undoKey, onApply }) {
+    const ta = $(textareaId);
+    const btn = $(btnId);
+    const undoBtn = $(undoBtnId);
+    if (!ta || !btn) return;
+    const raw = ta.value.trim();
+    if (!raw) {
+      showToast('Önce biyografi kutusuna en az birkaç kelime yaz!');
+      ta.focus();
+      return;
+    }
+    const prevText = btn.textContent;
+    btn.disabled = true;
+    btn.textContent = '✨ Yazılıyor...';
+    const me = app.state?.players?.[app.myPlayerId];
+    const gen = GENERATIONS.find((g) => g.id === (me?.generationId || app.draft.generation));
+    const arch = ARCHETYPES.find((a) => a.id === (me?.archetypeId || app.draft.archetype));
+    const res = await requestBioPolish({
+      name: (textareaId === 'profileBioInput' ? $('profileNameInput')?.value : $('charName')?.value) || me?.name || app.draft.name,
+      age: me?.age || app.draft.age,
+      generation: gen?.label || me?.generation || '',
+      archetype: arch?.label || me?.archetype || '',
+      bio: raw
+    });
+    btn.disabled = false;
+    btn.textContent = prevText;
+    if (!res?.ok || !res.bio) {
+      showToast(res?.error || 'Biyografi zenginleştirilemedi.');
+      return;
+    }
+    app[undoKey] = raw;
+    undoBtn?.classList.remove('hidden');
+    ta.value = res.bio;
+    onApply?.(res.bio);
+    showToast('✨ Biyografi evren lore\'una uyarlandı! Beğenmezsen ↺ ile geri alabilirsin.');
+  }
+
+  $('btnPolishCharBio')?.addEventListener('click', () => {
+    if (app.draft.locked) return;
+    handleBioPolishClick({
+      textareaId: 'charBio',
+      btnId: 'btnPolishCharBio',
+      undoBtnId: 'btnUndoCharBio',
+      undoKey: 'charBioUndo',
+      onApply: (bio) => { app.draft.bio = bio; }
+    });
+  });
+  $('btnUndoCharBio')?.addEventListener('click', () => {
+    if (app.draft.locked || app.charBioUndo === null) return;
+    $('charBio').value = app.charBioUndo;
+    app.draft.bio = app.charBioUndo;
+    app.charBioUndo = null;
+    $('btnUndoCharBio')?.classList.add('hidden');
+  });
+
+  $('btnPolishProfileBio')?.addEventListener('click', () => {
+    handleBioPolishClick({
+      textareaId: 'profileBioInput',
+      btnId: 'btnPolishProfileBio',
+      undoBtnId: 'btnUndoProfileBio',
+      undoKey: 'profileBioUndo'
+    });
+  });
+  $('btnUndoProfileBio')?.addEventListener('click', () => {
+    if (app.profileBioUndo === null) return;
+    $('profileBioInput').value = app.profileBioUndo;
+    app.profileBioUndo = null;
+    $('btnUndoProfileBio')?.classList.add('hidden');
+  });
+
+  // Visual Novel Stage Controls, Log Modal & Clickable NPC Popups
+  $('btnVnPrev')?.addEventListener('click', () => stepVn(-1));
+  $('btnVnNext')?.addEventListener('click', () => stepVn(1));
+  $('btnVnLatest')?.addEventListener('click', () => jumpVnLatest());
+  $('vnText')?.addEventListener('click', (e) => {
+    if (e.target.closest('[data-npc-id], button, a')) return;
+    if (window.getSelection?.().toString()) return;
+    const entries = getStoryEntries();
+    if (app.vnIndex < entries.length - 1) stepVn(1);
+  });
+  $('btnOpenLog')?.addEventListener('click', openLogModal);
+  $('btnCloseLog')?.addEventListener('click', closeLogModal);
+  $('logModal')?.addEventListener('click', (e) => {
+    if (e.target === $('logModal')) closeLogModal();
+  });
+  $('btnCloseNpc')?.addEventListener('click', closeNpcModal);
+  $('npcModal')?.addEventListener('click', (e) => {
+    if (e.target === $('npcModal')) closeNpcModal();
+  });
+  document.addEventListener('click', (e) => {
+    const npcBtn = e.target.closest('[data-npc-id]');
+    if (npcBtn && npcBtn.dataset.npcId) {
+      e.stopPropagation();
+      openNpcModal(npcBtn.dataset.npcId);
+      return;
+    }
+    const vidBtn = e.target.closest('#npcModal [data-play-video]');
+    if (vidBtn) {
+      closeNpcModal();
+      const url = resolveMediaUrl(vidBtn.dataset.playVideo);
+      $('lightboxImg').classList.add('hidden');
+      $('lightboxVideo').classList.remove('hidden');
+      $('lightboxVideo').src = url;
+      $('lightboxVideo').muted = false;
+      audio.applyVideoVolumes();
+      $('lightboxVideo').play().catch(() => {});
+      $('lightbox').classList.remove('hidden');
+    }
+  });
+  document.addEventListener('keydown', (e) => {
+    const tag = document.activeElement?.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+    if ($('gameScreen')?.classList.contains('hidden')) return;
+    const anyModalOpen = ['logModal', 'npcModal', 'profileModal', 'recapModal', 'savesModal', 'patchNotes', 'lightbox', 'introOverlay']
+      .some((id) => $(id) && !$(id).classList.contains('hidden'));
+    if (anyModalOpen) return;
+    if (e.key === 'ArrowRight' || e.key === ' ') {
+      const entries = getStoryEntries();
+      if (app.vnIndex < entries.length - 1) {
+        e.preventDefault();
+        stepVn(1);
+      }
+    } else if (e.key === 'ArrowLeft') {
+      if (app.vnIndex > 0) {
+        e.preventDefault();
+        stepVn(-1);
+      }
+    }
   });
 
   $('btnStagePlayPause').addEventListener('click', () => {
@@ -3599,7 +4053,7 @@ function bindEvents() {
     if (app.state) renderFeed();
     if ($('recapModal') && !$('recapModal').classList.contains('hidden')) renderRecapModal();
   };
-  $('feedList').addEventListener('click', (e) => {
+  const handleAudioPlayBtn = (e) => {
     const btn = e.target.closest('[data-play-audio]');
     if (!btn) return;
     const id = btn.dataset.playAudio;
@@ -3615,7 +4069,9 @@ function bindEvents() {
     }
     app.playedAudioIds.add(id);
     audio.playNarrationAudio(id, resolveMediaUrl(entry.audioUrl), entry.audioFilter || 'clean');
-  });
+  };
+  $('feedList')?.addEventListener('click', handleAudioPlayBtn);
+  $('vnDialogueBox')?.addEventListener('click', handleAudioPlayBtn);
 
   // Host AFK toggle on squad cards
   $('hudSquadList')?.addEventListener('click', (e) => {
@@ -3666,6 +4122,8 @@ function bindEvents() {
       if ($('recapModal') && !$('recapModal').classList.contains('hidden')) closeRecapModal();
       if ($('savesModal') && !$('savesModal').classList.contains('hidden')) closeSavesModal();
       if ($('profileModal') && !$('profileModal').classList.contains('hidden')) closeProfileModal();
+      if ($('logModal') && !$('logModal').classList.contains('hidden')) closeLogModal();
+      if ($('npcModal') && !$('npcModal').classList.contains('hidden')) closeNpcModal();
     }
   });
 

@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { itemRule, armorOf, rollAdvantage, ROLL_TAGS } from '../docs/items.js';
 import { CURRENT_VERSION } from '../docs/changelog.js';
 import { synthesizeTurnAudio, getTtsConfig } from './tts.mjs';
+import { polishCharacterBio } from './bio-polish.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -1376,6 +1377,17 @@ const server = http.createServer(async (req, res) => {
       appendLog({ kind: 'p2p_whisper', fromPlayerId, toPlayerId, text: cleanText });
       broadcastSSE('state_update', { state, whispersByPlayer: whispersMap });
       return sendJson(res, 200, { ok: true, whispersByPlayer: whispersMap });
+    } catch (err) {
+      return sendJson(res, 400, { ok: false, error: err.message });
+    }
+  }
+
+  // Enrich a player's short draft biography into public setting lore (zero GM secrets)
+  if (req.method === 'POST' && pathname === '/api/polish-bio') {
+    try {
+      const body = await parseBody(req);
+      const result = await polishCharacterBio(body || {});
+      return sendJson(res, result.ok ? 200 : 400, result);
     } catch (err) {
       return sendJson(res, 400, { ok: false, error: err.message });
     }

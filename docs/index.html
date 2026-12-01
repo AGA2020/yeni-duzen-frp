@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=3.15" />
+  <link rel="stylesheet" href="style.css?v=3.16" />
   <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 </head>
 <body>
@@ -46,7 +46,7 @@
       <div style="display:flex; justify-content:space-between; align-items:center; margin-top:14px; gap:8px;">
         <button id="btnSoloPreview" class="btn-ghost btn-sm">🧪 Tek Başına Önizleme / Karakter Testi</button>
         <button id="btnVersion" type="button" class="version-btn" title="Yama notlarını aç" aria-haspopup="dialog">
-          <span id="versionLabel">v3.15</span> · Yama Notları<span id="versionNewDot" class="version-new hidden">YENİ</span>
+          <span id="versionLabel">v3.16</span> · Yama Notları<span id="versionNewDot" class="version-new hidden">YENİ</span>
         </button>
       </div>
 
@@ -138,7 +138,11 @@
         <div class="field" style="margin-bottom:14px;">
           <div class="label-with-rand">
             <label for="charBio">Kısa Geçmiş & Direnişe Katılma Sebebin (1–2 cümle)</label>
-            <button type="button" class="btn-rand-mini" data-rand-part="bio" title="Rastgele kısa geçmiş üret">🎲</button>
+            <div style="display:flex; align-items:center; gap:5px;">
+              <button type="button" id="btnUndoCharBio" class="btn-rand-mini hidden" title="Önceki metne geri dön">↺</button>
+              <button type="button" id="btnPolishCharBio" class="btn-rand-mini btn-polish" title="Yazdığın kısa notu ana fikrini koruyarak evren lore'una uyarla">✨ Lore'a Uydur</button>
+              <button type="button" class="btn-rand-mini" data-rand-part="bio" title="Rastgele kısa geçmiş üret">🎲</button>
+            </div>
           </div>
           <textarea id="charBio" rows="2" placeholder="Örn: Eski belediye elektrikçisiyim. Kardeşimi yörünge sevkiyat listesine aldılar..."></textarea>
         </div>
@@ -259,42 +263,57 @@
         </div>
       </aside>
 
-      <!-- CENTER: Visual Stage + Roll Prompt + Feed + Action -->
-      <section class="hud-col">
-        <div id="stageCard" class="stage-card">
+      <!-- CENTER: Visual Novel Cinematic Stage + Compact Roll Bar + Action -->
+      <section class="hud-col hud-col-center">
+        <div id="stageCard" class="stage-card vn-stage">
           <img id="stageImage" class="stage-media" src="assets/scene_opening_convoy.jpg" alt="Sahne" />
           <video id="stageVideo" class="stage-media hidden" poster="assets/scene_opening_convoy.jpg" autoplay loop muted playsinline></video>
-          <div class="stage-vignette"></div>
-          <div class="stage-overlay">
-            <div>
-              <h2 id="stageTitle" class="stage-title">Toplanma Noktası</h2>
+          <div class="stage-vignette vn-vignette"></div>
+
+          <div class="stage-overlay stage-overlay-top">
+            <div class="stage-head-left">
+              <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                <h2 id="stageTitle" class="stage-title">Toplanma Noktası</h2>
+                <span id="feedPhaseBadge" class="badge cyan phase-pill">HAZIR</span>
+              </div>
               <div id="stageSubtitle" class="stage-sub">Sektör 04 · İşgalin 20. Yılı</div>
             </div>
-            <div style="display:flex; gap:6px;">
+            <div class="stage-controls">
               <button id="btnStagePlayPause" class="btn-sm hidden" title="Klibi duraklat/oynat">⏸️</button>
               <button id="btnStageMute" class="btn-sm hidden" title="Video klibin sesini aç/kapat">🔇 Klip Sesi</button>
-              <button id="btnToggleStageSize" class="btn-sm" title="Sahne görselini küçült/genişlet">🔽 Küçült</button>
-              <button id="btnExpandMedia" class="btn-sm" title="Görseli tam ekran büyüt">🔍 Büyüt</button>
+              <button id="btnOpenLog" class="btn-sm" title="Tüm geçmiş konuşmalar, hamleler ve zar dökümü">📜 Log</button>
+              <button id="btnExpandMedia" class="btn-sm" title="Görseli tam ekran büyüt">🔍</button>
+            </div>
+          </div>
+
+          <div id="vnDialogueBox" class="vn-dialogue-box">
+            <img id="vnPortrait" class="vn-portrait hidden" src="" alt="" />
+            <div class="vn-content">
+              <div class="vn-head">
+                <div class="vn-speaker-wrap">
+                  <span id="vnSpeaker" class="vn-speaker">SAHNE</span>
+                  <span id="vnTurnTag" class="mono vn-turn-tag"></span>
+                </div>
+                <div class="vn-head-actions">
+                  <span id="vnAudioSlot"></span>
+                  <span id="vnCounter" class="mono vn-counter">1/1</span>
+                  <button id="btnVnPrev" type="button" class="vn-nav-btn" title="Önceki metin">◀</button>
+                  <button id="btnVnNext" type="button" class="vn-nav-btn" title="Sonraki metin">▶</button>
+                  <button id="btnVnLatest" type="button" class="vn-nav-btn hidden" title="En son metne atla">⏭️</button>
+                </div>
+              </div>
+              <div id="vnText" class="vn-text" title="Sonraki metne geçmek için tıkla"></div>
+              <div id="vnFoot" class="vn-foot">
+                <div id="vnRecentStrip" class="vn-recent-strip"></div>
+                <span id="vnClickHint" class="vn-click-hint hidden">Devam için tıkla ▸</span>
+              </div>
             </div>
           </div>
         </div>
 
         <div id="clockStrip" class="clock-strip hidden" aria-label="Sayaçlar"></div>
 
-        <div id="gmThinkingBar" class="gm-thinking-bar hidden">
-          <span>📡</span>
-          <span>ANTIGRAVITY GM TURU İŞLİYOR — SAHNE VE SONUÇLAR HAZIRLANIYOR...</span>
-        </div>
-
         <div id="rollBanner" class="roll-banner hidden"></div>
-
-        <div class="feed-panel">
-          <div class="panel-title" style="margin-bottom:8px;">
-            <span>📜 CANLI OPERASYON KAYDI</span>
-            <span id="feedPhaseBadge" class="badge cyan">HAZIR</span>
-          </div>
-          <div id="feedList" class="scroll-box"></div>
-        </div>
 
         <div class="action-composer">
           <div id="deadBanner" class="dead-banner hidden">
@@ -458,7 +477,13 @@
           <div id="profilePortraitStrip" class="portrait-strip"></div>
         </div>
         <div class="field">
-          <label for="profileBioInput">Kısa Geçmiş / Biyografi</label>
+          <div class="label-with-rand">
+            <label for="profileBioInput">Kısa Geçmiş / Biyografi</label>
+            <div style="display:flex; align-items:center; gap:5px;">
+              <button type="button" id="btnUndoProfileBio" class="btn-rand-mini hidden" title="Önceki metne geri dön">↺</button>
+              <button type="button" id="btnPolishProfileBio" class="btn-rand-mini btn-polish" title="Yazdığın notu ana fikrini koruyarak evren lore'una uyarla">✨ Lore'a Uydur</button>
+            </div>
+          </div>
           <textarea id="profileBioInput" rows="3" maxlength="600" placeholder="Karakterinin geçmişi..."></textarea>
         </div>
         <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:12px;">
@@ -466,6 +491,26 @@
           <button id="btnSaveProfile" type="button" class="btn-primary btn-sm">💾 Kaydet</button>
         </div>
       </div>
+    </div>
+  </div>
+
+  <div id="logModal" class="patch-notes hidden" role="dialog" aria-modal="true" aria-labelledby="logModalTitle">
+    <div class="patch-notes-card log-modal-card">
+      <div class="patch-notes-head">
+        <h2 id="logModalTitle">📜 OPERASYON GEÇMİŞİ (LOG)</h2>
+        <button id="btnCloseLog" type="button" class="btn-ghost btn-sm" aria-label="Kapat">✕</button>
+      </div>
+      <div id="feedList" class="patch-notes-body log-modal-body"></div>
+    </div>
+  </div>
+
+  <div id="npcModal" class="patch-notes hidden" role="dialog" aria-modal="true" aria-labelledby="npcModalTitle">
+    <div class="patch-notes-card" style="max-width:480px;">
+      <div class="patch-notes-head">
+        <h2 id="npcModalTitle">👤 NPC DOSYASI</h2>
+        <button id="btnCloseNpc" type="button" class="btn-ghost btn-sm" aria-label="Kapat">✕</button>
+      </div>
+      <div id="npcModalBody" class="patch-notes-body"></div>
     </div>
   </div>
 
@@ -491,6 +536,6 @@
   </div>
   <div id="toast" class="toast hidden"></div>
 
-  <script type="module" src="app.js?v=3.15"></script>
+  <script type="module" src="app.js?v=3.16"></script>
 </body>
 </html>
