@@ -1,0 +1,37 @@
+# AGENTS.md — Geliştirici Rehberi (YENİ DÜZEN: İŞGALİN 20. YILI)
+
+Bu dosya OpenAI Codex ve repoda çalışan diğer kodlama ajanları için proje kurallarını tanımlar.
+
+## ⚠️ KRİTİK KURAL — SIFIR SPOILER & GİZLİLİK
+- Bu projede kullanıcı **oyuncudur** ve oyunun **tek GM'i Antigravity'dir**. Sen GM değilsin; yalnızca kod, arayüz, köprü, kural ve test geliştirirsin.
+- **ASLA şu dosya ve klasörleri okuma, özetleme, düzenleme, terminale yazdırma veya GitHub'a commit etme:**
+  - `campaign/gm_secret/` (dünya İncili, gizli NPC sırları, hikâye defteri)
+  - `campaign/whispers.json` (oyuncular arası ve GM gizli fısıltıları)
+  - `campaign/saves/` (gizli dosyaları da içeren yerel oturum yedekleri)
+  - `.env` ve `.env.*` (yerel API anahtarları — yalnızca `.env.example` repodadır)
+- `.gitignore` bu yolları hariç tutar; her commit öncesi `git status --short` ile kontrol et.
+
+## Güncel Mimari (`v3.11`)
+- **`docs/`** — GitHub Pages (`https://aga2020.github.io/yeni-duzen-frp/`) üzerinden yayınlanan tamamen statik, **sıfır npm bağımlılıklı** (vanilla HTML/CSS/ES module JS) çok oyunculu FRP arayüzü:
+  - `docs/index.html` — Giriş, Lobi & Karakter Oluşturucu, 3 kolonlu Taktiksel HUD, 30 sn Bölüm 1 Sinematik İntro, Önceki Bölümde (Recap) ve Host Oturum Kayıtları modalları.
+  - `docs/app.js` — PeerJS (WebRTC P2P) Host/Client senkronizasyonu, sunucu-yetkili zar/İkna Çekişmesi, eşya kullanımı, fısıltılar, yerel/küresel SVG harita, Dosya (Codex), P2P medya/ses chunking, Host AFK kontrolü ve kayıt/sıfırlama akışları.
+  - `docs/items.js` — Hem `docs/app.js` hem `bridge/gm-bridge.mjs` tarafından ortak kullanılan eşya kuralları, zırh, avantaj etiketleri (`ROLL_TAGS`) ve kullanım tanımları.
+  - `docs/audio.js` — Web Audio API ortam ambiyansı, perküsif SFX, ayrı Ortam/Anlatıcı ses mikseri, otomatik ortam kısma (auto-ducking) ve Telsiz (`radio`) / Megafon (`broadcast`) DSP filtreleri.
+  - `docs/changelog.js` — Yama notları listesi (`CURRENT_VERSION` en üstteki kayıttan okunur).
+  - `docs/style.css` — Karanlık CRT / askeri-distopya HUD stilleri.
+  - `docs/assets/` — Karakter/NPC portreleri, sahne görselleri ve Omni 1.2 Flash MP4 klipleri (`scene_opening_convoy.mp4`, `broadcast_solberg.mp4`, `scene_resistance_hq.mp4`).
+- **`bridge/`** — Harici npm paketi gerektirmeyen Node.js (v24) yerel GM köprüsü:
+  - `bridge/gm-bridge.mjs` — `http://localhost:3847` üzerinde `docs/` ve `/media/` statik sunumu; `/api/health`, `/api/state`, `/api/events` (SSE), `/api/sync-players`, `/api/turn`, `/api/whisper`, `/api/saves*` uçları; sunucu-yetkili zarlar (`crypto.randomInt`), siper/zırh/stres/kırılma/sayaç/eşya kuralları ve `campaign/outbox/` izleyici.
+  - `bridge/tts.mjs` — Gemini 3.8 Flash TTS (`speechMetadata` ile saf metin, sıfır prompt kaçağı, 24 kHz PCM → WAV) motoru. `YD_CAMPAIGN_DIR` veya `YD_DISABLE_TTS=1` ayarlıysa otomatik kapanır (testler çevrimdışı çalışır).
+  - `bridge/wait-for-turn.mjs` — Antigravity GM'ini yeni oyuncu turu geldiğinde uyandıran dinleyici.
+- **`tests/`** — Node.js yerleşik test koşucusu (`npm test` → `node --test "tests/*.test.mjs"`):
+  - `tests/bridge.e2e.test.mjs`, `tests/items.test.mjs`, `tests/saves_afk.test.mjs`, `tests/helpers.mjs`.
+- **`campaign/public_state.json`** — Oyuncuların görebildiği güncel kampanya durumu (Tur 0 temiz başlangıç durumu repoda takip edilir).
+- **`GM_PROTOCOL.md`** — Antigravity GM'in outbox JSON şeması ve mekanik kuralları. Mekanik değiştirdiğinde bu dosyayı da güncel tut.
+
+## Geliştirme & Kalite Kuralları
+1. **Sıfır bağımlılık:** `docs/` ve `bridge/` içinde harici npm paketi veya build adımı ekleme.
+2. **Sürüm senkronu:** `docs/` veya mekanik değişikliklerinde `docs/changelog.js` en üstüne yeni sürüm ekle ve `docs/index.html` içindeki `?v=X.Y` ile `#versionLabel` değerlerini aynı sürüme çek.
+3. **Ortak kural kaynağı:** Yeni eşya/etiket/mekanik eklerken `docs/items.js` ve `bridge/gm-bridge.mjs` tutarlılığını koru; zar sonuçları ve yaşayan karakter stat/HP/stres/envanter değişiklikleri daima köprü yetkisindedir (tarayıcıya güvenilmez).
+4. **Test ve doğrulama:** Her değişiklikten sonra ilgili dosyalarda `node --check` ve ardından `npm test` çalıştır (tüm testler yeşil olmalı). Yeni mekanik ekliyorsan `tests/` altına test ekle.
+5. **TTS uyarısı:** `bridge/tts.mjs` Gemini 3.8 TTS kullanır; `part.text` birebir okunur (strict verbatim). Ton/rol talimatlarını asla `text` içine gömme, `part.speechMetadata` içinde tut.
