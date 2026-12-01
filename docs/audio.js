@@ -281,6 +281,108 @@ export class AudioEngine {
     this.playTone(523.25, 0.18, 'triangle', 0.14, 0.09);
   }
 
+  playSceneSfx(cue) {
+    if (!this.enabled || !cue || !this.ensureCtx()) return;
+    const key = String(cue).toLowerCase().trim();
+    const ctx = this.ctx;
+    const base = ctx.currentTime;
+
+    const triggerSweep = (fStart, fEnd, dur, type, peakGain, delay = 0, filterFreq = 0) => {
+      const t = base + delay;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(fStart, t);
+      osc.frequency.exponentialRampToValueAtTime(Math.max(18, fEnd), t + dur);
+      gain.gain.setValueAtTime(0.0001, t);
+      gain.gain.exponentialRampToValueAtTime(peakGain, t + Math.min(0.025, dur * 0.18));
+      gain.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      if (filterFreq > 0) {
+        const flt = ctx.createBiquadFilter();
+        flt.type = 'lowpass';
+        flt.frequency.setValueAtTime(filterFreq, t);
+        osc.connect(flt);
+        flt.connect(gain);
+      } else {
+        osc.connect(gain);
+      }
+      gain.connect(this.masterGain);
+      osc.start(t);
+      osc.stop(t + dur + 0.03);
+    };
+
+    const triggerNoise = (dur, filterType, freqStart, freqEnd, peakGain, delay = 0, q = 1.0) => {
+      const t = base + delay;
+      const src = ctx.createBufferSource();
+      src.buffer = this.createNoiseBuffer(Math.max(0.5, dur + 0.2));
+      const flt = ctx.createBiquadFilter();
+      flt.type = filterType;
+      flt.Q.value = q;
+      flt.frequency.setValueAtTime(freqStart, t);
+      if (freqEnd && freqEnd !== freqStart) {
+        flt.frequency.exponentialRampToValueAtTime(Math.max(30, freqEnd), t + dur);
+      }
+      const gain = ctx.createGain();
+      gain.gain.setValueAtTime(0.0001, t);
+      gain.gain.exponentialRampToValueAtTime(peakGain, t + Math.min(0.015, dur * 0.15));
+      gain.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      src.connect(flt);
+      flt.connect(gain);
+      gain.connect(this.masterGain);
+      src.start(t);
+      src.stop(t + dur + 0.04);
+    };
+
+    switch (key) {
+      case 'gunfire':
+        for (let i = 0; i < 3; i++) {
+          const d = i * 0.115;
+          triggerNoise(0.095, 'bandpass', 2400, 520, 0.34, d, 0.9);
+          triggerSweep(190, 48, 0.085, 'triangle', 0.24, d);
+        }
+        break;
+      case 'explosion':
+        triggerSweep(120, 26, 0.95, 'sawtooth', 0.34, 0, 260);
+        triggerNoise(1.25, 'lowpass', 980, 140, 0.42, 0.01, 0.7);
+        triggerNoise(0.55, 'bandpass', 1900, 620, 0.16, 0.14, 1.4);
+        break;
+      case 'alarm':
+        for (let i = 0; i < 3; i++) {
+          const d = i * 0.38;
+          triggerSweep(480, 740, 0.18, 'sawtooth', 0.18, d, 1450);
+          triggerSweep(740, 460, 0.18, 'sawtooth', 0.16, d + 0.18, 1300);
+        }
+        break;
+      case 'plasma':
+        triggerSweep(260, 1420, 0.14, 'sine', 0.14, 0);
+        triggerSweep(1750, 130, 0.36, 'sawtooth', 0.24, 0.13, 2400);
+        triggerNoise(0.28, 'bandpass', 2800, 600, 0.2, 0.13, 1.8);
+        break;
+      case 'heartbeat':
+        for (let i = 0; i < 2; i++) {
+          const d = i * 0.62;
+          triggerSweep(76, 38, 0.15, 'sine', 0.34, d);
+          triggerSweep(66, 34, 0.18, 'sine', 0.26, d + 0.19);
+        }
+        break;
+      case 'door_breach':
+        triggerNoise(0.22, 'bandpass', 1350, 320, 0.34, 0, 1.2);
+        triggerSweep(260, 52, 0.24, 'square', 0.22, 0, 480);
+        triggerSweep(820, 310, 0.32, 'sawtooth', 0.12, 0.05, 1100);
+        triggerNoise(0.42, 'lowpass', 520, 140, 0.24, 0.12, 0.8);
+        break;
+      case 'radio_burst':
+        this.playRadioSquelch(true, this.masterGain);
+        triggerNoise(0.24, 'bandpass', 1800, 1200, 0.18, 0.06, 2.0);
+        this.playTone(1320, 0.05, 'sine', 0.12, 0.1);
+        this.playTone(1680, 0.05, 'sine', 0.12, 0.16);
+        setTimeout(() => this.playRadioSquelch(false, this.masterGain), 310);
+        break;
+      default:
+        break;
+    }
+  }
+
   playRadioSquelch(opening = true, dest = null) {
     if (!this.ensureCtx()) return;
     const target = dest || this.ctx.destination;

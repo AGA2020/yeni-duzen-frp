@@ -3,7 +3,7 @@ import { AudioEngine } from './audio.js';
 // Shared rule modules are loaded with the same ?v= as app.js so a version bump refreshes them too
 const APP_VERSION_QS = new URL(import.meta.url).searchParams.get('v') || '';
 const withV = (p) => (APP_VERSION_QS ? `${p}?v=${APP_VERSION_QS}` : p);
-const { ROLL_TAGS, itemRule, isUsable, describeRule, rollAdvantage } = await import(withV('./items.js'));
+const { ROLL_TAGS, PERKS, PERKS_BY_ID, hasPerk, itemRule, isUsable, describeRule, rollAdvantage } = await import(withV('./items.js'));
 
 // ================= GAME DATA DEFINITIONS =================
 const GENERATIONS = [
@@ -38,10 +38,11 @@ const ARCHETYPES = [
     id: 'veteran',
     label: 'Eski Asker / Nişancı',
     desc: 'Çatışma tecrübesi yüksek. Eski dünya tüfeklerine hâkim.',
-    gearText: 'AK-47 (24 mermi) · Kasatura · Sargı Bezi',
+    gearText: 'Kasatura · Sargı Bezi (Ateşli silah yok)',
+    hqWeaponText: 'AK-47 (24 mermi)',
     hpBonus: 2,
+    hqWeapon: { id: 'ak47', name: 'Yıpranmış AK-47', type: 'weapon', ammo: 24, maxAmmo: 30, desc: '7.62mm eski dünya tüfeği. İnsan asayişe ölümcül, ağır uzaylı zırhına karşı zayıf.' },
     inventory: [
-      { id: 'ak47', name: 'Yıpranmış AK-47', type: 'weapon', ammo: 24, maxAmmo: 30, desc: '7.62mm eski dünya tüfeği. İnsan asayişe ölümcül, ağır uzaylı zırhına karşı zayıf.' },
       { id: 'bayonet', name: 'Eski Kasatura', type: 'melee', desc: 'Sessiz yakın dövüş ve acil alet.' },
       { id: 'bandage_1', name: 'Saha Sargı Bezi', type: 'med', uses: 1, desc: 'Kanamayı durdurur ve +2 HP verir.' }
     ]
@@ -50,10 +51,11 @@ const ARCHETYPES = [
     id: 'smuggler',
     label: 'Kaçakçı / Sürücü',
     desc: 'Kontrol noktalarını, ara sokakları ve karaborsayı avucunun içi gibi bilir.',
-    gearText: 'Makarov (12 mermi) · Sahte Kimlik · Levye',
+    gearText: 'Sahte Kimlik · Levye (Ateşli silah yok)',
+    hqWeaponText: 'Makarov (12 mermi)',
     hpBonus: 1,
+    hqWeapon: { id: 'makarov', name: 'Makarov Tabanca', type: 'weapon', ammo: 12, maxAmmo: 16, desc: 'Gizlemesi kolay, eski 9mm tabanca.' },
     inventory: [
-      { id: 'makarov', name: 'Makarov Tabanca', type: 'weapon', ammo: 12, maxAmmo: 16, desc: 'Gizlemesi kolay, eski 9mm tabanca.' },
       { id: 'fake_id', name: 'Sahte Asayiş Geçiş Kartı', type: 'tool', desc: 'Rutin kontrol noktalarında blöf zarına avantaj sağlar.' },
       { id: 'crowbar', name: 'Çelik Levye', type: 'melee', desc: 'Kapı zorlama ve yakın savunma.' }
     ]
@@ -62,10 +64,11 @@ const ARCHETYPES = [
     id: 'medic',
     label: 'Saha Doktoru',
     desc: 'Ağır yaraları ve uzaylı silahı yanıklarını hayatta tutabilen nadir insanlardan.',
-    gearText: '9mm Tabanca (10 mermi) · Travma Çantası (2) · Morfin',
+    gearText: 'Travma Çantası (2) · Ağrı Kesici (Ateşli silah yok)',
+    hqWeaponText: '9mm Tabanca (10 mermi)',
     hpBonus: 0,
+    hqWeapon: { id: 'pistol9', name: 'Eski 9mm Tabanca', type: 'weapon', ammo: 10, maxAmmo: 15, desc: 'Öz savunma için hafif tabanca.' },
     inventory: [
-      { id: 'pistol9', name: 'Eski 9mm Tabanca', type: 'weapon', ammo: 10, maxAmmo: 15, desc: 'Öz savunma için hafif tabanca.' },
       { id: 'medkit', name: 'Travma Çantası', type: 'med', uses: 2, desc: 'Can çekişen arkadaşı kurtarır, +4 HP ve kanama tedavisi.' },
       { id: 'stim', name: 'Acil Ağrı Kesici', type: 'med', uses: 1, desc: 'Stresi 2 azaltır, şok etkisini giderir.' }
     ]
@@ -74,10 +77,11 @@ const ARCHETYPES = [
     id: 'techie',
     label: 'Teknisyen / Hacker',
     desc: 'Tarama dronlarını kör edebilir, eski elektroniklerle harikalar yaratır.',
-    gearText: 'Kısa Av Tüfeği (6 fişek) · Sinyal Bozucu · Fener',
+    gearText: 'Sinyal Bozucu (2) · Bypass Kiti (Ateşli silah yok)',
+    hqWeaponText: 'Kısa Av Tüfeği (6 fişek)',
     hpBonus: 0,
+    hqWeapon: { id: 'shotgun', name: 'Kısa Namlu Av Tüfeği', type: 'weapon', ammo: 6, maxAmmo: 8, desc: 'Yakın mesafede yıkıcı, çok gürültülü.' },
     inventory: [
-      { id: 'shotgun', name: 'Kısa Namlu Av Tüfeği', type: 'weapon', ammo: 6, maxAmmo: 8, desc: 'Yakın mesafede yıkıcı, çok gürültülü.' },
       { id: 'jammer', name: 'El Yapımı Sinyal Bozucu', type: 'tool', uses: 2, desc: 'Dron/kamera taramasını 1 tur kör eder.' },
       { id: 'toolkit', name: 'Bypass & Lehim Kiti', type: 'tool', desc: 'Kilit kırma, telsiz dinleme ve tamir.' }
     ]
@@ -86,10 +90,11 @@ const ARCHETYPES = [
     id: 'defector',
     label: 'Firari Asayiş Memuru',
     desc: 'İmparatorluk düzeninin içinden kaçtı. Telsiz kodlarını ve devriye düzenini bilir.',
-    gearText: 'M4 Karabina (20 mermi) · Çatlak Yelek · Telsiz',
+    gearText: 'Çatlak Yelek · Devriye Telsizi (Ateşli silah yok)',
+    hqWeaponText: 'M4 Karabina (20 mermi)',
     hpBonus: 2,
+    hqWeapon: { id: 'm4', name: 'Eski Stok M4 Karabina', type: 'weapon', ammo: 20, maxAmmo: 30, desc: '5.56mm hassas tüfek. İnsan hedeflere etkili.' },
     inventory: [
-      { id: 'm4', name: 'Eski Stok M4 Karabina', type: 'weapon', ammo: 20, maxAmmo: 30, desc: '5.56mm hassas tüfek. İnsan hedeflere etkili.' },
       { id: 'vest', name: 'Çatlak Asayiş Yeleği', type: 'armor', desc: 'Her isabette gelen hasarı 1 azaltır.' },
       { id: 'radio', name: 'Eski Devriye Telsizi', type: 'tool', desc: 'Yakındaki asayiş frekanslarını dinleyebilir.' }
     ]
@@ -98,10 +103,11 @@ const ARCHETYPES = [
     id: 'infiltrator',
     label: 'Yeraltı Casusu',
     desc: 'Gölgelerde ilerler, kilit açar ve çatışmaya girmeden hedefi etkisizleştirir.',
-    gearText: 'Susturuculu .22 (14 mermi) · Maymuncuk · Duman',
+    gearText: 'Maymuncuk · Duman Bombası (Ateşli silah yok)',
+    hqWeaponText: 'Susturuculu .22 (14 mermi)',
     hpBonus: 0,
+    hqWeapon: { id: 'silenced22', name: 'Susturuculu .22 Tabanca', type: 'weapon', ammo: 14, maxAmmo: 20, desc: 'Sessiz atış, düşük hasar, kafa/zayıf nokta odaklı.' },
     inventory: [
-      { id: 'silenced22', name: 'Susturuculu .22 Tabanca', type: 'weapon', ammo: 14, maxAmmo: 20, desc: 'Sessiz atış, düşük hasar, kafa/zayıf nokta odaklı.' },
       { id: 'lockpick', name: 'Maymuncuk Takımı', type: 'tool', desc: 'Mekanik kilitleri sessizce açar.' },
       { id: 'smoke', name: 'El Yapımı Duman Bombası', type: 'tool', uses: 1, desc: 'Görüş hattını keser, kaçış veya siper sağlar.' }
     ]
@@ -244,6 +250,14 @@ const app = {
   rollingNow: false,
   rollingRollId: null,
   usePickerFor: null, // itemId whose target picker is open
+  givePickerFor: null, // itemId whose teammate transfer picker is open
+  typingPeers: new Map(), // host only: playerId -> expire timer
+  typingActiveIds: new Set(), // playerIds currently typing (ephemeral)
+  myTypingTimer: null,
+  myTypingSentAt: 0,
+  playedSfxIds: new Set(),
+  promoSelectedStat: null,
+  promoSelectedPerk: null,
   diceSpinTimer: null,
   diceTimeout: null,
   respawning: false
@@ -308,7 +322,11 @@ function buildCharacterObject() {
     stress: app.respawning ? 0 : (existing?.stress ?? 0),
     cover: app.respawning ? 'open' : (existing?.cover || 'open'),
     statusEffects: app.respawning ? [] : (existing?.statusEffects || []),
-    inventory: (!freshRecruit && sameArch && existing?.inventory?.length) ? existing.inventory : structuredClone(arch.inventory),
+    inventory: (!freshRecruit && sameArch && existing?.inventory?.length)
+      ? existing.inventory
+      : (app.respawning && !inLobby && arch.hqWeapon
+        ? [structuredClone(arch.hqWeapon), ...structuredClone(arch.inventory)]
+        : structuredClone(arch.inventory)),
     bio: (app.draft.bio || '').trim(),
     locked: Boolean(app.draft.locked),
     ready: app.respawning ? false : (existing?.ready || false),
@@ -323,10 +341,13 @@ function buildCharacterObject() {
 const VALID_COVERS = ['open', 'half', 'full'];
 
 // Display copy of the bridge's stress rules (the bridge applies them to real rolls)
-function stressPenalty(stress, stat) {
+function stressPenalty(stress, stat, player = null) {
   const s = Number(stress) || 0;
   if (s >= 8) return -2;
-  if (s >= 5) return stat === 'wil' ? 0 : -1;
+  if (s >= 5) {
+    if (player && hasPerk(player, 'iron_nerves')) return 0;
+    return stat === 'wil' ? 0 : -1;
+  }
   return 0;
 }
 
@@ -345,11 +366,14 @@ function sceneCoverMax(state) {
   return VALID_COVERS.includes(c) ? c : 'half';
 }
 
-function coverRollMod(cover, roll) {
+function coverRollMod(cover, roll, player = null) {
   if (roll.kind === 'breaking' || roll.contested) return 0;
   const c = VALID_COVERS.includes(cover) ? cover : 'open';
   if (roll.defense) return { open: 0, half: 2, full: 4 }[c];
-  if (roll.stat === 'aim' && c === 'full') return -2;
+  if (roll.stat === 'aim' && c === 'full') {
+    if (player && hasPerk(player, 'sharpshooter')) return 0;
+    return -2;
+  }
   return 0;
 }
 
@@ -447,7 +471,9 @@ function applyCharacterRules(playerId, incoming, state) {
       coverIntent: null,
       pendingUse: null,
       statusEffects: [],
-      inventory: structuredClone(arch.inventory),
+      inventory: (!inLobby && wasDead && arch.hqWeapon)
+        ? [structuredClone(arch.hqWeapon), ...structuredClone(arch.inventory)]
+        : structuredClone(arch.inventory),
       bio,
       // A dead player's slot stays "dead" until the replacement recruit is locked in
       locked,
@@ -1310,10 +1336,28 @@ function handleClientMessage(conn, msg) {
     p.ready = Boolean(msg.ready);
     p.draftAction = String(msg.draftAction || '').slice(0, 1200);
     if ('coverIntent' in msg) p.coverIntent = cleanCoverIntent(p, msg.coverIntent);
+    if (p.ready) hostSetTyping(playerId, false);
     hostPersistPlayers();
     broadcastStateToPeers();
     renderAll();
     checkAllPlayersReadyAndSubmit();
+  } else if (msg.type === 'typing_state') {
+    if (!p || p.alive === false || p.ready) return;
+    hostSetTyping(playerId, Boolean(msg.typing));
+  } else if (msg.type === 'transfer_item') {
+    hostTransferItem(playerId, String(msg.itemId || ''), String(msg.toPlayerId || '')).then((res) => {
+      if (!res?.ok) {
+        safeSend(conn, { type: 'host_notice', text: res?.error || 'Eşya devredilemedi.' });
+      }
+    });
+  } else if (msg.type === 'claim_promotion') {
+    hostClaimPromotion(playerId, { stat: msg.stat, perkId: msg.perkId }).then((res) => {
+      if (!res?.ok) {
+        safeSend(conn, { type: 'host_notice', text: res?.error || 'Terfi uygulanamadı.' });
+      } else {
+        safeSend(conn, { type: 'host_notice', text: '🎖️ Terfi ve saha uzmanlığın onaylandı!' });
+      }
+    });
   } else if (msg.type === 'item_use') {
     if (!p) return;
     p.pendingUse = cleanPendingUse(p, msg.itemId, msg.targetId);
@@ -1384,6 +1428,247 @@ function queueItemUse(itemId, targetId) {
     showToast(`🎒 ${item?.name} bu tur kullanılacak — hamleni kilitleyince uygulanır.`);
   }
   renderSquadAndSheet();
+}
+
+// ================= EPHEMERAL TYPING INDICATOR =================
+function broadcastTypingSync() {
+  if (app.role !== 'host') return;
+  const typingIds = [...app.typingActiveIds];
+  const msg = { type: 'typing_sync', typingIds };
+  for (const conn of app.clientConns.values()) {
+    if (conn.open) safeSend(conn, msg);
+  }
+}
+
+function hostSetTyping(playerId, active) {
+  if (app.role !== 'host' || !playerId) return;
+  const prevTimer = app.typingPeers.get(playerId);
+  if (prevTimer) {
+    clearTimeout(prevTimer);
+    app.typingPeers.delete(playerId);
+  }
+  const had = app.typingActiveIds.has(playerId);
+  if (active) {
+    app.typingActiveIds.add(playerId);
+    const t = setTimeout(() => {
+      app.typingPeers.delete(playerId);
+      if (app.typingActiveIds.delete(playerId)) {
+        broadcastTypingSync();
+        renderSquadAndSheet();
+      }
+    }, 4500);
+    app.typingPeers.set(playerId, t);
+  } else {
+    app.typingActiveIds.delete(playerId);
+  }
+  if (had !== app.typingActiveIds.has(playerId)) {
+    broadcastTypingSync();
+    renderSquadAndSheet();
+  }
+}
+
+function notifyMyTyping(active) {
+  if (app.role === 'solo' || !app.state || app.state.phase !== 'playing') return;
+  const me = app.state.players?.[app.myPlayerId];
+  if (!me || me.alive === false || me.ready) active = false;
+  clearTimeout(app.myTypingTimer);
+  app.myTypingTimer = null;
+
+  if (active) {
+    app.myTypingTimer = setTimeout(() => notifyMyTyping(false), 3500);
+    const now = Date.now();
+    if (now - app.myTypingSentAt < 1800) return;
+    app.myTypingSentAt = now;
+    if (app.role === 'host') {
+      hostSetTyping(app.myPlayerId, true);
+    } else if (app.role === 'client') {
+      sendToHost({ type: 'typing_state', typing: true }, { silent: true });
+    }
+  } else {
+    app.myTypingSentAt = 0;
+    if (app.role === 'host') {
+      hostSetTyping(app.myPlayerId, false);
+    } else if (app.role === 'client') {
+      sendToHost({ type: 'typing_state', typing: false }, { silent: true });
+    }
+  }
+}
+
+// ================= SQUAD ITEM TRANSFER =================
+async function hostTransferItem(fromPlayerId, itemId, toPlayerId) {
+  if (app.role !== 'host' || !app.state) return { ok: false, error: 'Host aktif değil.' };
+  if (!app.bridgeAvailable) {
+    return { ok: false, error: 'Yerel GM köprüsü bağlı değil.' };
+  }
+  try {
+    const res = await fetch(bridgeUrl('/api/transfer-item'), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ fromPlayerId, toPlayerId, itemId })
+    });
+    const data = await res.json();
+    if (!res.ok || !data.ok) {
+      return { ok: false, error: data.error || 'Eşya devredilemedi.' };
+    }
+    if (data.state) {
+      applyIncomingState(data.state, app.whispersByPlayer);
+      broadcastStateToPeers();
+    }
+    return { ok: true, state: data.state };
+  } catch (err) {
+    return { ok: false, error: 'GM köprüsüne ulaşılamadı: ' + err.message };
+  }
+}
+
+async function transferItemToTeammate(itemId, toPlayerId) {
+  if (!itemId || !toPlayerId) return;
+  const targetName = app.state?.players?.[toPlayerId]?.name || 'Takım arkadaşı';
+  if (app.role === 'host') {
+    const res = await hostTransferItem(app.myPlayerId, itemId, toPlayerId);
+    if (!res.ok) showToast(res.error || 'Eşya devredilemedi.');
+    else showToast(`🤝 Eşya ${targetName} kişisine verildi!`);
+  } else if (app.role === 'client') {
+    if (sendToHost({ type: 'transfer_item', itemId, toPlayerId })) {
+      showToast(`🤝 ${targetName} kişisine devir isteği gönderildi...`);
+    }
+  } else {
+    showToast('Önizleme modunda eşya devri kapalı.');
+  }
+}
+
+// ================= CHAPTER PROMOTION & PERKS =================
+async function hostClaimPromotion(playerId, { stat, perkId }) {
+  if (app.role !== 'host' || !app.state) return { ok: false, error: 'Host aktif değil.' };
+  if (!app.bridgeAvailable) {
+    return { ok: false, error: 'Yerel GM köprüsü bağlı değil.' };
+  }
+  try {
+    const res = await fetch(bridgeUrl('/api/claim-promotion'), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ playerId, stat, perkId })
+    });
+    const data = await res.json();
+    if (!res.ok || !data.ok) {
+      return { ok: false, error: data.error || 'Terfi onaylanamadı.' };
+    }
+    if (data.state) {
+      applyIncomingState(data.state, app.whispersByPlayer);
+      broadcastStateToPeers();
+    }
+    return { ok: true, state: data.state };
+  } catch (err) {
+    return { ok: false, error: 'GM köprüsüne ulaşılamadı: ' + err.message };
+  }
+}
+
+function openPromotionModal() {
+  const me = app.state?.players?.[app.myPlayerId];
+  if (!me?.pendingPromotion) return;
+  app.promoSelectedStat = null;
+  app.promoSelectedPerk = null;
+  renderPromotionModal();
+  $('promotionModal')?.classList.remove('hidden');
+}
+
+function closePromotionModal() {
+  $('promotionModal')?.classList.add('hidden');
+}
+
+function renderPromotionModal() {
+  const body = $('promotionModalBody');
+  const me = app.state?.players?.[app.myPlayerId];
+  const promo = me?.pendingPromotion;
+  if (!body) return;
+  if (!promo) {
+    closePromotionModal();
+    return;
+  }
+  const ownedPerks = new Set(me.perks || []);
+  const needStat = promo.grantStat !== false && STATS_META.some((s) => (me.stats?.[s.key] ?? 0) < 4);
+  const needPerk = promo.grantPerk !== false && PERKS.some((pk) => !ownedPerks.has(pk.id));
+
+  const statSection = needStat ? `
+    <div class="promo-section">
+      <div class="mono promo-section-title">1. STAT ARTIR (+1 · MAKS +4)</div>
+      <div class="promo-stat-grid">
+        ${STATS_META.map((s) => {
+          const cur = me.stats?.[s.key] ?? 0;
+          const maxed = cur >= 4;
+          const sel = app.promoSelectedStat === s.key;
+          return `
+            <button type="button" class="promo-stat-card ${sel ? 'selected' : ''}" data-promo-stat="${s.key}" ${maxed ? 'disabled' : ''}>
+              <span class="k">${s.label}</span>
+              <span class="v">${cur >= 0 ? '+' : ''}${cur}${maxed ? ' (MAKS)' : ` → +${cur + 1}`}</span>
+            </button>
+          `;
+        }).join('')}
+      </div>
+    </div>
+  ` : '';
+
+  const perkSection = needPerk ? `
+    <div class="promo-section">
+      <div class="mono promo-section-title">${needStat ? '2. ' : ''}SAHA UZMANLIĞI (KALICI PERK) SEÇ</div>
+      <div class="promo-perk-grid">
+        ${PERKS.map((pk) => {
+          const owned = ownedPerks.has(pk.id);
+          const sel = app.promoSelectedPerk === pk.id;
+          return `
+            <button type="button" class="promo-perk-card ${sel ? 'selected' : ''} ${owned ? 'owned' : ''}" data-promo-perk="${pk.id}" ${owned ? 'disabled' : ''}>
+              <div class="promo-perk-head">
+                <span>${pk.icon} <strong>${escapeHtml(pk.name)}</strong></span>
+                ${owned ? '<span class="badge green">SAHİPSİN</span>' : ''}
+              </div>
+              <div class="promo-perk-desc">${escapeHtml(pk.desc)}</div>
+            </button>
+          `;
+        }).join('')}
+      </div>
+    </div>
+  ` : '';
+
+  const readyToConfirm = (!needStat || Boolean(app.promoSelectedStat)) && (!needPerk || Boolean(app.promoSelectedPerk));
+  body.innerHTML = `
+    <div class="promo-reason-box">
+      <div class="mono" style="font-size:0.7rem; color:var(--amber); margin-bottom:4px;">OPERASYON ÖDÜLÜ</div>
+      <div style="font-size:0.88rem; color:var(--text); line-height:1.45;">${escapeHtml(promo.reason || 'Bölüm sonu terfisi kazandın!')}</div>
+    </div>
+    ${statSection}
+    ${perkSection}
+    <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:14px;">
+      <button type="button" id="btnCancelPromotion" class="btn-ghost btn-sm">Sonra Seç</button>
+      <button type="button" id="btnConfirmPromotion" class="btn-amber" ${readyToConfirm ? '' : 'disabled'}>🎖️ Terfiyi Onayla</button>
+    </div>
+  `;
+}
+
+async function submitPromotionClaim() {
+  const me = app.state?.players?.[app.myPlayerId];
+  const promo = me?.pendingPromotion;
+  if (!promo) return;
+  const payload = {
+    stat: app.promoSelectedStat || null,
+    perkId: app.promoSelectedPerk || null
+  };
+  if (app.role === 'host') {
+    const res = await hostClaimPromotion(app.myPlayerId, payload);
+    if (!res.ok) {
+      showToast(res.error || 'Terfi uygulanamadı.');
+      return;
+    }
+    audio.playRollResult(20, true);
+    closePromotionModal();
+    showToast('🎖️ Terfi onaylandı! Yeni gücün aktif.');
+  } else if (app.role === 'client') {
+    if (sendToHost({ type: 'claim_promotion', ...payload })) {
+      audio.playRollResult(20, true);
+      closePromotionModal();
+      showToast('🎖️ Terfi seçimin gönderildi...');
+    }
+  } else {
+    showToast('Önizleme modunda terfi kaydı kapalı.');
+  }
 }
 
 // Asks the bridge to roll the d20 for a pending roll. The bridge is the only place dice are rolled.
@@ -1590,6 +1875,7 @@ function hostStartPeer(code) {
       const pid = app.peerToPlayer.get(conn.peer);
       app.peerToPlayer.delete(conn.peer);
       if (pid && app.playerToPeer.get(pid) === conn.peer) app.playerToPeer.delete(pid);
+      if (pid) hostSetTyping(pid, false);
       app.peerMediaState.delete(conn.peer);
       app.peerMediaReady.delete(conn.peer);
       app.peerPrefs.delete(conn.peer);
@@ -1887,6 +2173,9 @@ function handleHostMessage(msg) {
     renderWhispers();
   } else if (msg.type === 'roll_outcome') {
     finishDiceSpin(msg);
+  } else if (msg.type === 'typing_sync' && Array.isArray(msg.typingIds)) {
+    app.typingActiveIds = new Set(msg.typingIds.filter((id) => typeof id === 'string'));
+    if (app.state) renderSquadAndSheet();
   } else if (msg.type === 'host_notice' && msg.text) {
     showToast(String(msg.text));
   } else if (msg.type === 'join_rejected') {
@@ -2013,6 +2302,14 @@ function exitToEntryScreen(statusMessage = '') {
   setConnBanner(null);
   audio.stopNarration();
   app.playedAudioIds.clear();
+  app.playedSfxIds.clear();
+  for (const t of app.typingPeers.values()) clearTimeout(t);
+  app.typingPeers.clear();
+  app.typingActiveIds.clear();
+  clearTimeout(app.myTypingTimer);
+  app.myTypingTimer = null;
+  app.givePickerFor = null;
+  closePromotionModal();
   closeIntroSequence();
   $('lobbyScreen').classList.add('hidden');
   $('gameScreen').classList.add('hidden');
@@ -2085,6 +2382,18 @@ function applyIncomingState(newState, whispersMap) {
     for (const e of newState.feed || []) {
       if (e.audioUrl) app.playedAudioIds.add(e.id);
     }
+    if (newState.lastSfx?.id) {
+      app.playedSfxIds.add(newState.lastSfx.id);
+    }
+  } else if (newState.lastSfx?.id && newState.lastSfx?.cue && !app.playedSfxIds.has(newState.lastSfx.id)) {
+    app.playedSfxIds.add(newState.lastSfx.id);
+    audio.playSceneSfx(newState.lastSfx.cue);
+  }
+
+  if (newState.phase !== 'playing' && app.typingActiveIds.size > 0) {
+    for (const t of app.typingPeers.values()) clearTimeout(t);
+    app.typingPeers.clear();
+    app.typingActiveIds.clear();
   }
 
   if (whispersMap && app.role === 'host') {
@@ -2228,6 +2537,7 @@ function renderLobby() {
       <div class="c-title">${escapeHtml(a.label)}</div>
       <div class="c-sub">${escapeHtml(a.desc)}</div>
       <div class="c-bonus">${escapeHtml(a.gearText)}</div>
+      ${a.hqWeaponText ? `<div class="c-hq">🏛️ HQ Cephaneliği: ${escapeHtml(a.hqWeaponText)}</div>` : ''}
     </div>
   `).join('');
 
@@ -2333,6 +2643,8 @@ function renderSquadAndSheet() {
               <div style="display:flex; gap:4px; align-items:center; flex-wrap:wrap; justify-content:flex-end;">
                 <span class="badge" title="${escapeHtml(COVER_EFFECT[p.cover] || COVER_EFFECT.open)}">🛡️ ${coverMap[p.cover] || 'Açıkta'}${p.coverIntent ? ` → ${coverShort[p.coverIntent]}` : ''}</span>
                 ${p.pendingUse ? '<span class="badge cyan" title="Bu tur bir eşya kullanacak">🎒</span>' : ''}
+                ${p.pendingPromotion ? '<span class="badge amber" title="Bölüm sonu terfisi hazır!">🎖️</span>' : ''}
+                ${(app.state.phase === 'playing' && !p.ready && !p.afk && p.alive !== false && app.typingActiveIds.has(p.id)) ? '<span class="badge typing-badge">✍️ Yazıyor...</span>' : ''}
                 ${p.afk ? '<span class="badge amber">⏸ AFK</span>' : (p.ready ? '<span class="badge green">HAZIR ✓</span>' : '')}
                 ${afkBtn}
               </div>
@@ -2374,7 +2686,25 @@ function renderSquadAndSheet() {
     return `<div class="my-stat-chip" title="${escapeHtml(s.title || '')}"><span class="k">${s.label}</span><span class="v">${val >= 0 ? '+' : ''}${val}</span></div>`;
   }).join('');
 
+  const perksRow = $('myPerksRow');
+  if (perksRow) {
+    const myPerks = (me.perks || []).map((id) => PERKS_BY_ID[id]).filter(Boolean);
+    perksRow.classList.toggle('hidden', myPerks.length === 0);
+    perksRow.innerHTML = myPerks.map((pk) => `<span class="perk-chip" title="${escapeHtml(pk.desc)}">${pk.icon} ${escapeHtml(pk.name)}</span>`).join('');
+  }
+
+  const promoWrap = $('promoAlertWrap');
+  if (promoWrap) {
+    const hasPromo = Boolean(me.pendingPromotion && me.alive !== false);
+    promoWrap.classList.toggle('hidden', !hasPromo);
+    promoWrap.innerHTML = hasPromo
+      ? `<button type="button" id="btnOpenPromotion" class="promo-cta-btn">🎖️ TERFİ HAZIR — +1 Stat &amp; Uzmanlık Seç</button>`
+      : '';
+  }
+
   const canAct = me.alive !== false && (me.hp ?? 1) > 0;
+  const canGive = canAct && app.state.phase === 'playing';
+  const teammates = Object.values(app.state.players || {}).filter((p) => p.id !== me.id && p.alive !== false && (p.hp ?? 1) > 0);
   const pending = me.pendingUse || null;
   const nameOf = (id) => (id === me.id ? 'Kendim' : app.state.players?.[id]?.name || '?');
   $('myInventoryList').innerHTML = (me.inventory || []).map((item) => {
@@ -2387,23 +2717,31 @@ function renderSquadAndSheet() {
     }
     const rule = itemRule(item);
     const ruleText = describeRule(item);
-    let useRow = '';
-    if (isUsable(item) && canAct) {
-      const id = escapeHtml(item.id);
-      if (pending?.itemId === item.id) {
-        useRow = `<div class="inv-use queued">✓ Bu tur kullanılacak → <strong>${escapeHtml(nameOf(pending.targetId))}</strong>
-          <button type="button" class="inv-use-btn" data-use-cancel="1">İptal</button></div>`;
-      } else if (app.usePickerFor === item.id) {
-        const targets = rule.target === 'any'
-          ? Object.values(app.state.players || {}).filter((p) => p.alive !== false && ((p.hp ?? 1) > 0 || rule.revive))
-          : [me];
-        useRow = `<div class="inv-use">Hedef:
-          ${targets.map((p) => `<button type="button" class="inv-use-btn target" data-use-item="${id}" data-use-target="${escapeHtml(p.id)}">${escapeHtml(nameOf(p.id))}${(p.hp ?? 1) <= 0 ? ' ⚠' : ''}</button>`).join('')}
-          <button type="button" class="inv-use-btn ghost" data-use-close="1">Vazgeç</button></div>`;
-      } else {
-        const useIcon = item.type === 'med' ? '🩹' : '⚡';
-        useRow = `<div class="inv-use"><button type="button" class="inv-use-btn" data-use-open="${id}">${useIcon} Kullan</button></div>`;
-      }
+    const id = escapeHtml(item.id);
+    const usableNow = isUsable(item) && canAct;
+    const giveableNow = canGive && teammates.length > 0 && pending?.itemId !== item.id;
+    let actionRow = '';
+
+    if (usableNow && pending?.itemId === item.id) {
+      actionRow = `<div class="inv-use queued">✓ Bu tur kullanılacak → <strong>${escapeHtml(nameOf(pending.targetId))}</strong>
+        <button type="button" class="inv-use-btn" data-use-cancel="1">İptal</button></div>`;
+    } else if (usableNow && app.usePickerFor === item.id) {
+      const targets = rule.target === 'any'
+        ? Object.values(app.state.players || {}).filter((p) => p.alive !== false && ((p.hp ?? 1) > 0 || rule.revive))
+        : [me];
+      actionRow = `<div class="inv-use">Hedef:
+        ${targets.map((p) => `<button type="button" class="inv-use-btn target" data-use-item="${id}" data-use-target="${escapeHtml(p.id)}">${escapeHtml(nameOf(p.id))}${(p.hp ?? 1) <= 0 ? ' ⚠' : ''}</button>`).join('')}
+        <button type="button" class="inv-use-btn ghost" data-use-close="1">Vazgeç</button></div>`;
+    } else if (giveableNow && app.givePickerFor === item.id) {
+      actionRow = `<div class="inv-use">Kime ver:
+        ${teammates.map((p) => `<button type="button" class="inv-use-btn target" data-give-item="${id}" data-give-target="${escapeHtml(p.id)}">${escapeHtml(p.name)}</button>`).join('')}
+        <button type="button" class="inv-use-btn ghost" data-give-close="1">Vazgeç</button></div>`;
+    } else if (usableNow || giveableNow) {
+      const useIcon = item.type === 'med' ? '🩹' : '⚡';
+      actionRow = `<div class="inv-use">
+        ${usableNow ? `<button type="button" class="inv-use-btn" data-use-open="${id}">${useIcon} Kullan</button>` : ''}
+        ${giveableNow ? `<button type="button" class="inv-use-btn inv-give-btn" data-give-open="${id}" title="Bu eşyayı takım arkadaşına ver">🤝 Ver</button>` : ''}
+      </div>`;
     }
     return `
       <div class="inv-item" data-inv-name="${escapeHtml(item.name)}" data-inv-type="${escapeHtml(item.type || '')}" title="Aksiyona eklemek için tıkla">
@@ -2413,7 +2751,7 @@ function renderSquadAndSheet() {
         </div>
         ${item.desc ? `<div class="inv-desc">${escapeHtml(item.desc)}</div>` : ''}
         ${ruleText ? `<div class="inv-rule">⚙ ${escapeHtml(ruleText)}</div>` : ''}
-        ${useRow}
+        ${actionRow}
       </div>
     `;
   }).join('');
@@ -2511,10 +2849,17 @@ function renderRollBanner() {
   if (myRoll) {
     const isBreaking = myRoll.kind === 'breaking';
     const statBonus = me?.stats?.[myRoll.stat] ?? 0;
-    const penalty = isBreaking ? 0 : stressPenalty(me?.stress, myRoll.stat);
-    const coverMod = coverRollMod(me?.cover, myRoll);
-    const bonus = statBonus + penalty + coverMod;
+    const perkBonus = (myRoll.stat === 'wil' && hasPerk(me, 'iron_nerves')) ? 1 : 0;
+    const penalty = isBreaking ? 0 : stressPenalty(me?.stress, myRoll.stat, me);
+    const coverMod = coverRollMod(me?.cover, myRoll, me);
+    const bonus = statBonus + perkBonus + penalty + coverMod;
     const sign = (n) => (n >= 0 ? '+' : '') + n;
+    const adv = rollAdvantage(myRoll, me, app.state.squadEffects);
+    const tagNames = (myRoll.tags || []).map((t) => ROLL_TAGS[t] || t);
+    const weapon = myRoll.weaponId ? (me?.inventory || []).find((i) => i.id === myRoll.weaponId) : null;
+    const cost = myRoll.ammoCost ?? 1;
+    const empty = weapon && typeof weapon.ammo === 'number' && weapon.ammo < cost;
+    const kindTag = myRoll.defense ? ' · 🛡️ SAVUNMA' : '';
     const headerText = isBreaking
       ? `💥 KIRILMA ANI · ZORLUK ${myRoll.dc}`
       : myRoll.contested
@@ -2525,6 +2870,7 @@ function renderRollBanner() {
       : null;
     const metaChips = [
       `${escapeHtml(myRoll.statLabel)} ${sign(statBonus)}`,
+      perkBonus ? `<span style="color:#86efac;">🧠 Çelik Sinirler +${perkBonus}</span>` : '',
       penalty ? `<span style="color:#fca5a5;">Stres ${penalty}</span>` : '',
       coverMod ? `<span style="color:${coverMod > 0 ? '#86efac' : '#fca5a5'};">${COVER_LABEL[me?.cover] || ''} ${sign(coverMod)}</span>` : '',
       adv.mode ? `<span style="color:${adv.mode === 'advantage' ? '#86efac' : '#fca5a5'};">${adv.mode === 'advantage' ? '🎯 Avantaj' : '⛔ Dezavantaj'} (${escapeHtml(adv.sources.join(', '))})</span>` : (tagNames.length ? `Etiket: ${escapeHtml(tagNames.join(', '))}` : ''),
@@ -3492,6 +3838,7 @@ function toggleMyReady() {
   }
   me.ready = nextReady;
   me.draftAction = draftAction;
+  if (nextReady) notifyMyTyping(false);
 
   if (app.role === 'host') {
     hostPersistPlayers();
@@ -3785,7 +4132,7 @@ function bindEvents() {
     if (app.role === 'host') {
       hostSubmitTurnToBridge({
         eventType: 'start_campaign',
-        actions: [{ playerId: app.myPlayerId, playerName: 'HOST', text: 'Tüm ekip araçta, Sektör 04 açılış sekansını başlat.' }]
+        actions: [{ playerId: app.myPlayerId, playerName: 'HOST', text: 'Tüm ekip sivil örtüyle (ateşli silah yok) araçta; hedef çatışmadan kaçınarak Sektör 04 Direniş HQ\'ya sessizce ulaşmak. Açılış sekansını başlat.' }]
       });
     }
   });
@@ -3794,6 +4141,12 @@ function bindEvents() {
   $('btnToggleReady').addEventListener('click', () => toggleMyReady());
   $('actionInput').addEventListener('keydown', (e) => {
     if (e.ctrlKey && e.key === 'Enter') toggleMyReady();
+  });
+  $('actionInput').addEventListener('input', (e) => {
+    notifyMyTyping(Boolean(e.target.value.trim()));
+  });
+  $('actionInput').addEventListener('blur', () => {
+    notifyMyTyping(false);
   });
 
   $('btnForceSubmitTurn').addEventListener('click', () => {
@@ -3819,7 +4172,10 @@ function bindEvents() {
     // Item use controls (Kullan → pick target → queued for this turn)
     const openBtn = e.target.closest('[data-use-open]');
     const targetBtn = e.target.closest('[data-use-target]');
+    const giveOpenBtn = e.target.closest('[data-give-open]');
+    const giveTargetBtn = e.target.closest('[data-give-target]');
     if (openBtn) {
+      app.givePickerFor = null;
       app.usePickerFor = openBtn.dataset.useOpen;
       renderSquadAndSheet();
       return;
@@ -3836,6 +4192,22 @@ function bindEvents() {
     }
     if (e.target.closest('[data-use-cancel]')) {
       queueItemUse(null, null);
+      return;
+    }
+    if (giveOpenBtn) {
+      app.usePickerFor = null;
+      app.givePickerFor = giveOpenBtn.dataset.giveOpen;
+      renderSquadAndSheet();
+      return;
+    }
+    if (giveTargetBtn) {
+      app.givePickerFor = null;
+      transferItemToTeammate(giveTargetBtn.dataset.giveItem, giveTargetBtn.dataset.giveTarget);
+      return;
+    }
+    if (e.target.closest('[data-give-close]')) {
+      app.givePickerFor = null;
+      renderSquadAndSheet();
       return;
     }
     const card = e.target.closest('[data-inv-name]');
@@ -4009,6 +4381,36 @@ function bindEvents() {
   $('npcModal')?.addEventListener('click', (e) => {
     if (e.target === $('npcModal')) closeNpcModal();
   });
+
+  // Promotion Modal
+  $('promoAlertWrap')?.addEventListener('click', (e) => {
+    if (e.target.closest('#btnOpenPromotion')) openPromotionModal();
+  });
+  $('btnClosePromotion')?.addEventListener('click', closePromotionModal);
+  $('promotionModal')?.addEventListener('click', (e) => {
+    if (e.target === $('promotionModal')) closePromotionModal();
+  });
+  $('promotionModalBody')?.addEventListener('click', (e) => {
+    const statBtn = e.target.closest('[data-promo-stat]');
+    if (statBtn && !statBtn.disabled) {
+      app.promoSelectedStat = statBtn.dataset.promoStat;
+      renderPromotionModal();
+      return;
+    }
+    const perkBtn = e.target.closest('[data-promo-perk]');
+    if (perkBtn && !perkBtn.disabled) {
+      app.promoSelectedPerk = perkBtn.dataset.promoPerk;
+      renderPromotionModal();
+      return;
+    }
+    if (e.target.closest('#btnCancelPromotion')) {
+      closePromotionModal();
+      return;
+    }
+    if (e.target.closest('#btnConfirmPromotion')) {
+      submitPromotionClaim();
+    }
+  });
   document.addEventListener('click', (e) => {
     const npcBtn = e.target.closest('[data-npc-id]');
     if (npcBtn && npcBtn.dataset.npcId) {
@@ -4033,7 +4435,7 @@ function bindEvents() {
     const tag = document.activeElement?.tagName;
     if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
     if ($('gameScreen')?.classList.contains('hidden')) return;
-    const anyModalOpen = ['logModal', 'npcModal', 'mapModal', 'profileModal', 'recapModal', 'savesModal', 'patchNotes', 'lightbox', 'introOverlay']
+    const anyModalOpen = ['logModal', 'npcModal', 'promotionModal', 'mapModal', 'profileModal', 'recapModal', 'savesModal', 'patchNotes', 'lightbox', 'introOverlay']
       .some((id) => $(id) && !$(id).classList.contains('hidden'));
     if (anyModalOpen) return;
     if (e.key === 'ArrowRight' || e.key === ' ') {
@@ -4263,6 +4665,7 @@ function bindEvents() {
       if ($('profileModal') && !$('profileModal').classList.contains('hidden')) closeProfileModal();
       if ($('logModal') && !$('logModal').classList.contains('hidden')) closeLogModal();
       if ($('npcModal') && !$('npcModal').classList.contains('hidden')) closeNpcModal();
+      if ($('promotionModal') && !$('promotionModal').classList.contains('hidden')) closePromotionModal();
       if ($('mapModal') && !$('mapModal').classList.contains('hidden')) closeMapModal();
     }
   });
@@ -4522,6 +4925,7 @@ async function loadCampaignSave(saveId) {
     if (!res.ok || !data.ok) throw new Error(data.error || 'Kayıt yüklenemedi.');
     if (data.state) {
       app.playedAudioIds.clear();
+      app.playedSfxIds.clear();
       applyIncomingState(data.state, app.whispersByPlayer);
       broadcastStateToPeers();
     }
@@ -4541,6 +4945,7 @@ async function resetCampaign() {
     if (!res.ok || !data.ok) throw new Error(data.error || 'Sıfırlanamadı.');
     if (data.state) {
       app.playedAudioIds.clear();
+      app.playedSfxIds.clear();
       audio.stopNarration();
       data.state.players = { [app.myPlayerId]: buildCharacterObject() };
       applyIncomingState(data.state, {});

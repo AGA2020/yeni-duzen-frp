@@ -40,8 +40,49 @@ export function isUsable(item) {
   return Boolean(rule?.use) && typeof item.uses === 'number' && item.uses > 0;
 }
 
+export const PERKS = [
+  {
+    id: 'iron_nerves',
+    name: 'Soğukkanlı',
+    icon: '🧠',
+    desc: 'İRADE zarlarına +1 ve GERGİN (5–7 stres) cezasını yok sayar.'
+  },
+  {
+    id: 'sharpshooter',
+    name: 'Keskin Nişancı',
+    icon: '🎯',
+    desc: 'Tam siperden ateş ederken NİŞAN −2 kısıtlı görüş cezasını almaz.'
+  },
+  {
+    id: 'field_medic',
+    name: 'Saha Sıhhiyecisi',
+    icon: '🩹',
+    desc: 'İlk yardım eşyalarını kullandığında hedefe fazladan +2 HP verir.'
+  },
+  {
+    id: 'ghost_step',
+    name: 'Gölge Adım',
+    icon: '👤',
+    desc: 'Gizlilik (stealth) ve Kaçış (escape) zarlarında doğal avantaj (2d20↑) sağlar.',
+    advantageTags: ['stealth', 'escape']
+  },
+  {
+    id: 'hardened',
+    name: 'Zırhlı İrade',
+    icon: '🛡️',
+    desc: 'Maksimum HP +2 (hemen +2 HP) ve her isabette ek −1 hasar azaltma.'
+  }
+];
+
+export const PERKS_BY_ID = Object.fromEntries(PERKS.map((p) => [p.id, p]));
+
+export function hasPerk(player, perkId) {
+  return Array.isArray(player?.perks) && player.perks.includes(perkId);
+}
+
 export function armorOf(player) {
-  return (player?.inventory || []).reduce((sum, it) => sum + (Number(itemRule(it)?.armor) || 0), 0);
+  const gearArmor = (player?.inventory || []).reduce((sum, it) => sum + (Number(itemRule(it)?.armor) || 0), 0);
+  return gearArmor + (hasPerk(player, 'hardened') ? 1 : 0);
 }
 
 // Short human-readable summary of what an item mechanically does
@@ -75,6 +116,10 @@ export function rollAdvantage(roll, player, squadEffects = []) {
   for (const it of player?.inventory || []) {
     const t = itemRule(it)?.advantageTags || [];
     if (t.some((x) => tags.includes(x))) adv.push(it.name);
+  }
+  for (const pid of player?.perks || []) {
+    const perk = PERKS_BY_ID[pid];
+    if (perk?.advantageTags?.some((x) => tags.includes(x))) adv.push(perk.name);
   }
   for (const eff of squadEffects || []) {
     if (eff?.tag && tags.includes(eff.tag)) adv.push(eff.source || 'Ekip');

@@ -4,7 +4,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 // Shared with the browser so the UI always shows exactly the rules the bridge applies
-import { itemRule, armorOf, rollAdvantage, ROLL_TAGS } from '../docs/items.js';
+import { itemRule, armorOf, rollAdvantage, ROLL_TAGS, PERKS_BY_ID, hasPerk } from '../docs/items.js';
 import { CURRENT_VERSION } from '../docs/changelog.js';
 import { synthesizeTurnAudio, getTtsConfig } from './tts.mjs';
 import { polishCharacterBio } from './bio-polish.mjs';
@@ -120,10 +120,14 @@ const BREAK_EFFECTS = [
   { name: 'KIRILMA: Kapanma', text: 'içine kapandı — konuşmuyor, sosyal girişimlerde başarı şansı yok.' }
 ];
 
-function stressPenalty(stress, stat) {
+function stressPenalty(stress, stat, player = null) {
   const s = Number(stress) || 0;
   if (s >= 8) return -2;
-  if (s >= 5) return stat === 'wil' ? 0 : -1;
+  if (s >= 5) {
+    if (stat === 'wil') return 0;
+    if (hasPerk(player, 'iron_nerves')) return 0;
+    return -1;
+  }
   return 0;
 }
 
@@ -221,11 +225,11 @@ function capCover(cover, max) {
   return COVER_BY_RANK[Math.min(COVER_RANK[validCover(cover) || 'open'], COVER_RANK[max])];
 }
 
-function coverRollMod(cover, roll) {
+function coverRollMod(cover, roll, player = null) {
   if (roll.kind === 'breaking' || roll.contested) return 0;
   const c = validCover(cover) || 'open';
   if (roll.defense) return COVER_DEFENSE_BONUS[c];
-  if (roll.stat === 'aim' && c === 'full') return -2;
+  if (roll.stat === 'aim' && c === 'full') return hasPerk(player, 'sharpshooter') ? 0 : -2;
   return 0;
 }
 
@@ -250,8 +254,10 @@ function applyItemUse(state, actor, use) {
   if (u.heal) {
     const maxHp = target.maxHp || 12;
     const before = target.hp ?? maxHp;
-    target.hp = Math.min(maxHp, before + u.heal);
-    notes.push(`+${target.hp - before} HP (${target.hp}/${maxHp})`);
+    const bonusHeal = hasPerk(actor, 'field_medic') ? 2 : 0;
+    const totalHeal = u.heal + bonusHeal;
+    target.hp = Math.min(maxHp, before + totalHeal);
+    notes.push(`+${target.hp - before} HP${bonusHeal ? ' [Saha Sıhhiyecisi]' : ''} (${target.hp}/${maxHp})`);
     if (before <= 0 && target.hp > 0) {
       target.dyingTurns = 0;
       notes.push('ayağa kalktı');
@@ -812,6 +818,49 @@ function applyOutboxReply(reply, fileName) {
         if (idx >= 0) state.codex.intel[idx] = { ...state.codex.intel[idx], ...entry };
         else state.codex.intel.push(entry);
       }
+    }
+  }
+
+  // Scene procedural SFX trigger (zero download cost on clients)
+  const VALID_SFX = new Set(['gunfire', 'explosion', 'alarm', 'plasma', 'heartbeat', 'door_breach', 'radio_burst']);
+  const sfxCue = String(reply.sfx || reply.scenePatch?.sfx || '').trim().toLowerCase();
+  if (sfxCue && VALID_SFX.has(sfxCue)) {
+    state.lastSfx = {
+      id: `sfx_${Date.now()}_${crypto.randomBytes(2).toString('hex')}`,
+      cue: sfxCue,
+      turn: state.turnNumber
+    };
+  }
+
+  // Chapter-end Promotion / Perk grant (bridge-authoritative)
+  if (reply.promotionPatch && typeof reply.promotionPatch === 'object') {
+    const promo = reply.promotionPatch;
+    const rawStatPts = promo.statPoints !== undefined ? promo.statPoints : (promo.grantStat === false ? 0 : 1);
+    const rawPerks = promo.perks !== undefined ? promo.perks : (promo.grantPerk === false ? 0 : 1);
+    const statPoints = Math.max(0, Math.min(2, Math.round(Number(rawStatPts))));
+    const perks = Math.max(0, Math.min(1, Math.round(Number(rawPerks))));
+    const reason = String(promo.reason || `Bölüm Terfisi (Tur #${state.turnNumber})`).slice(0, 120);
+    const allIds = Object.keys(state.players || {});
+    const targetIds = (Array.isArray(promo.playerIds) && promo.playerIds.length && !promo.playerIds.includes('all'))
+      ? promo.playerIds
+      : allIds;
+    let granted = 0;
+    for (const pid of targetIds) {
+      const p = state.players?.[pid];
+      if (!p || p.alive === false) continue;
+      if (statPoints === 0 && perks === 0) continue;
+      p.pendingPromotion = {
+        id: `promo_${Date.now()}_${crypto.randomBytes(2).toString('hex')}`,
+        reason,
+        statPoints,
+        perks,
+        grantStat: statPoints > 0,
+        grantPerk: perks > 0
+      };
+      granted++;
+    }
+    if (granted > 0) {
+      pushSystemFeed(state, 'TERFİ & UZMANLIK', `🎖️ ${reason} — ${granted} direnişçi için terfi seçimi açıldı!`);
     }
   }
 
@@ -1393,6 +1442,128 @@ const server = http.createServer(async (req, res) => {
     }
   }
 
+  // Transfer an inventory item from one living player to another (bridge-authoritative)
+  if (req.method === 'POST' && pathname === '/api/transfer-item') {
+    try {
+      const body = await parseBody(req);
+      const { fromPlayerId, toPlayerId, itemId } = body || {};
+      const state = readJsonSafe(PUBLIC_STATE_PATH, {});
+      if (state.phase !== 'playing') {
+        return sendJson(res, 409, { ok: false, error: 'Eşya paylaşımı yalnızca Oyuncu Turu aşamasında yapılabilir.', state });
+      }
+      if (!fromPlayerId || !toPlayerId || !itemId || fromPlayerId === toPlayerId) {
+        return sendJson(res, 400, { ok: false, error: 'Geçersiz eşya aktarım isteği.' });
+      }
+      const fromP = state.players?.[fromPlayerId];
+      const toP = state.players?.[toPlayerId];
+      if (!fromP || !toP || fromP.alive === false || toP.alive === false) {
+        return sendJson(res, 400, { ok: false, error: 'Yalnızca hayattaki oyuncular arasında eşya aktarılabilir.' });
+      }
+      if ((fromP.hp ?? 1) <= 0) {
+        return sendJson(res, 400, { ok: false, error: 'Can çekişen bir oyuncu eşya aktaramaz.' });
+      }
+      if (!Array.isArray(fromP.inventory)) fromP.inventory = [];
+      if (!Array.isArray(toP.inventory)) toP.inventory = [];
+      const idx = fromP.inventory.findIndex((i) => i.id === itemId);
+      if (idx < 0) {
+        return sendJson(res, 404, { ok: false, error: 'Bu eşya envanterinde bulunamadı.', state });
+      }
+      const [item] = fromP.inventory.splice(idx, 1);
+      if (fromP.pendingUse?.itemId === item.id) fromP.pendingUse = null;
+
+      // Stack consumable uses cleanly if recipient already carries the exact same consumable
+      const existingSame = typeof item.uses === 'number'
+        ? toP.inventory.find((i) => i.id === item.id && typeof i.uses === 'number')
+        : null;
+      if (existingSame) {
+        existingSame.uses += item.uses;
+      } else {
+        toP.inventory.push(item);
+      }
+
+      pushSystemFeed(state, 'EKİP PAYLAŞIMI', `🤝 ${fromP.name} → ${toP.name}: ${item.name}`);
+      writeJsonAtomic(PUBLIC_STATE_PATH, state);
+      appendLog({ kind: 'transfer_item', fromPlayerId, toPlayerId, itemId: item.id, itemName: item.name });
+      broadcastSSE('state_update', { state, whispersByPlayer: readJsonSafe(WHISPERS_PATH, {}) });
+      return sendJson(res, 200, { ok: true, state, itemName: item.name });
+    } catch (err) {
+      return sendJson(res, 400, { ok: false, error: err.message });
+    }
+  }
+
+  // Claim a GM-granted chapter promotion (+1 stat and/or tactical perk, bridge-authoritative)
+  if (req.method === 'POST' && pathname === '/api/claim-promotion') {
+    try {
+      const body = await parseBody(req);
+      const { playerId, stat, perkId } = body || {};
+      const state = readJsonSafe(PUBLIC_STATE_PATH, {});
+      const player = state.players?.[playerId];
+      if (!player || player.alive === false) {
+        return sendJson(res, 404, { ok: false, error: 'Oyuncu bulunamadı.' });
+      }
+      const promo = player.pendingPromotion;
+      if (!promo) {
+        return sendJson(res, 409, { ok: false, error: 'Bekleyen bir terfi hakkın yok.', state });
+      }
+
+      const STAT_LABELS = { aim: 'NİŞAN', agi: 'ÇEVİKLİK', end: 'DAYANIKLILIK', int: 'ZEKÂ', wil: 'İRADE' };
+      const gainedNotes = [];
+
+      if (promo.statPoints > 0) {
+        if (!VALID_STATS.includes(stat)) {
+          return sendJson(res, 400, { ok: false, error: 'Geçerli bir stat seç.' });
+        }
+        const cur = Number(player.stats?.[stat] ?? 0);
+        if (cur >= 4) {
+          return sendJson(res, 400, { ok: false, error: `${STAT_LABELS[stat]} zaten +4 sınırında.` });
+        }
+      }
+
+      if (!Array.isArray(player.perks)) player.perks = [];
+      if (promo.perks > 0) {
+        const perk = PERKS_BY_ID[perkId];
+        if (!perk) {
+          return sendJson(res, 400, { ok: false, error: 'Geçerli bir saha uzmanlığı (perk) seç.' });
+        }
+        if (player.perks.includes(perkId)) {
+          return sendJson(res, 400, { ok: false, error: `${perk.name} uzmanlığına zaten sahipsin.` });
+        }
+      }
+
+      // Apply stat gain
+      if (promo.statPoints > 0) {
+        if (!player.stats) player.stats = {};
+        const nextVal = Math.min(4, Number(player.stats[stat] ?? 0) + promo.statPoints);
+        player.stats[stat] = nextVal;
+        if (stat === 'end') {
+          player.maxHp = (player.maxHp || 12) + promo.statPoints;
+          player.hp = Math.min(player.maxHp, (player.hp ?? player.maxHp) + promo.statPoints);
+        }
+        gainedNotes.push(`${STAT_LABELS[stat]} +${promo.statPoints} (${nextVal >= 0 ? '+' : ''}${nextVal})`);
+      }
+
+      // Apply perk
+      if (promo.perks > 0) {
+        const perk = PERKS_BY_ID[perkId];
+        player.perks.push(perkId);
+        if (perkId === 'hardened') {
+          player.maxHp = (player.maxHp || 12) + 2;
+          player.hp = Math.min(player.maxHp, (player.hp ?? player.maxHp) + 2);
+        }
+        gainedNotes.push(`${perk.icon} ${perk.name}`);
+      }
+
+      player.pendingPromotion = null;
+      pushSystemFeed(state, 'TERFİ TAMAMLANDI', `🎖️ ${player.name} terfi aldı: ${gainedNotes.join(' · ')}`);
+      writeJsonAtomic(PUBLIC_STATE_PATH, state);
+      appendLog({ kind: 'claim_promotion', playerId, stat, perkId, gainedNotes });
+      broadcastSSE('state_update', { state, whispersByPlayer: readJsonSafe(WHISPERS_PATH, {}) });
+      return sendJson(res, 200, { ok: true, state, gainedNotes });
+    } catch (err) {
+      return sendJson(res, 400, { ok: false, error: err.message });
+    }
+  }
+
   // Submit player turn / campaign start / roll result to GM inbox
   if (req.method === 'POST' && pathname === '/api/turn') {
     try {
@@ -1418,11 +1589,12 @@ const server = http.createServer(async (req, res) => {
         }
         const player = state.players?.[targetRoll.playerId];
         const isBreaking = targetRoll.kind === 'breaking';
-        const bonus = Number(player?.stats?.[targetRoll.stat]) || 0;
+        const perkBonus = (!isBreaking && targetRoll.stat === 'wil' && hasPerk(player, 'iron_nerves')) ? 1 : 0;
+        const bonus = (Number(player?.stats?.[targetRoll.stat]) || 0) + perkBonus;
         // The Breaking roll itself ignores stress; every other roll pays the stress penalty
-        const penalty = isBreaking ? 0 : stressPenalty(player?.stress, targetRoll.stat);
-        // Cover: +2/+4 on GM-flagged defense rolls, −2 on NİŞAN rolls from full cover
-        const coverMod = coverRollMod(player?.cover, targetRoll);
+        const penalty = isBreaking ? 0 : stressPenalty(player?.stress, targetRoll.stat, player);
+        // Cover: +2/+4 on GM-flagged defense rolls, −2 on NİŞAN rolls from full cover (ignored by Sharpshooter)
+        const coverMod = coverRollMod(player?.cover, targetRoll, player);
 
         // Ammo: a roll linked to a weapon spends its rounds; an empty magazine means no shot at all
         let ammo = null;
@@ -1470,6 +1642,7 @@ const server = http.createServer(async (req, res) => {
           reason: targetRoll.reason,
           natural,
           bonus,
+          perkBonus,
           stressPenalty: penalty,
           coverMod,
           cover: validCover(player?.cover) || 'open',

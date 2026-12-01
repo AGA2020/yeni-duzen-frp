@@ -3,6 +3,19 @@
 // Yeni sürüm çıkarırken: buraya kayıt ekle + index.html içindeki ?v= değerlerini güncelle.
 export const CHANGELOG = [
   {
+    version: '3.18',
+    date: '2026-12-01',
+    title: 'Sivil Örtü Başlangıcı, Yazıyor Göstergesi, Eşya Devri, Prosedürel SFX ve Terfi (Perkler)',
+    items: [
+      '🕶️ Sivil Örtü Başlangıcı & HQ Cephaneliği: yeni kampanyalarda oyuncular ateşli silah olmadan (yalnızca gizlenebilir sivil/taktik ekipmanla) başlar; açılış hedefi çatışmadan kaçınarak sessizce Direniş HQ\'ya ulaşmaktır. Her sınıfın imza silahı (AK-47, M4, susturuculu .22 vb.) HQ cephaneliğinde teslim edilir.',
+      '✍️ "Yazıyor..." göstergesi: hamle yazan oyuncuların Tim Durumu kartlarında anlık nabız rozeti görünür (hafif P2P sinyali, sıfır kayıt yükü).',
+      '🤝 Ekip İçi Eşya Devretme: envanterdeki eşyalar tek tıkla ("🤝 Ver") yaşayan takım arkadaşlarına köprü yetkisiyle devredilebilir.',
+      '💥 Prosedürel Sahne SFX: Web Audio API ile sıfır indirmeli silah ateşi, patlama, alarm, plazma, kalp atışı, kapı kırma ve telsiz paraziti efektleri eklendi.',
+      '🎖️ Bölüm Sonu Terfi & Saha Uzmanlığı (Perk): GM bölüm sonu terfisi verdiğinde oyuncular +1 Stat ve 5 aktif mekanik uzmandan birini seçer (Çelik Sinirler, Keskin Nişancı, Saha Sıhhiyecisi, Gölge Adım, Sertleşmiş).',
+      'Kompakt Zar Çubuğu\'ndaki avantaj/mermi önizleme hatası giderildi ve Perk bonusları zar çubuğuna yansıtıldı.'
+    ]
+  },
+  {
     version: '3.17',
     date: '2026-12-01',
     title: 'Taktik Şehir & Dünya Haritası + Tam Ekran Harita Penceresi',

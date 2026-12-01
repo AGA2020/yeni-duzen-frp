@@ -1,6 +1,6 @@
 # ANTIGRAVITY GM PROTOKOLÜ (UZUN KAMPANYA & SIFIR SPOILER)
 
-**Protokol sürümü: 3.17** — Her tur paketinin `protocolVersion` alanı bu sayıyla eşleşmeli. Eşleşmiyorsa bu dosya güncellenmiş demektir: cevap yazmadan önce baştan oku.
+**Protokol sürümü: 3.18** — Her tur paketinin `protocolVersion` alanı bu sayıyla eşleşmeli. Eşleşmiyorsa bu dosya güncellenmiş demektir: cevap yazmadan önce baştan oku.
 
 Yeni bir sohbette GM modunu devraldığında önce **bu dosyayı (GM_PROTOCOL.md) baştan sona**, ardından **yalnızca şu 4 kampanya dosyasını** oku:
 1. `campaign/public_state.json`
@@ -205,6 +205,34 @@ Baskıyı ve uzun hedefleri görünür kılmak için sahnenin altında dilimli s
     "title": "Bölüm 1 Özeti — 3. Bulvar'dan Kaçış",
     "summary": "Oturum sonunda ekibin bir sonraki hafta kaldığı yeri hatırlaması için kısa özet...",
     "speak": false
+  },
+  "sfx": "gunfire",
+  "promotionPatch": {
+    "playerIds": ["all"],
+    "reason": "Bölüm 1 Tamamlandı — Direniş HQ'ya Ulaşım",
+    "grantStat": true,
+    "grantPerk": true
   }
 }
 ```
+
+## Prosedürel Sahne SFX (`sfx`) ve Bölüm Terfisi (`promotionPatch`)
+- **`sfx` (isteğe bağlı):** Tur uygulandığında tüm oyuncuların tarayıcısında sıfır indirmeli Web Audio API ses efekti tetikler. Geçerli değerler: `"gunfire"`, `"explosion"`, `"alarm"`, `"plasma"`, `"heartbeat"`, `"door_breach"`, `"radio_burst"`. (İstersen `scenePatch.sfx` içine de yazabilirsin.)
+- **`promotionPatch` (bölüm sonu / büyük dönüm noktası):** Yaşayan oyunculara köprü-yetkili terfi hakkı açar (`playerIds: ["all"]` veya belirli oyuncu ID listesi). Oyuncu arayüzde +1 Stat (maks +4) ve 5 kalıcı saha uzmanlığından birini seçer:
+  - `iron_nerves` (Çelik Sinirler): +1 İRADE bonusu + GERGİN (5–7 stres) cezasını yok sayar.
+  - `sharpshooter` (Keskin Nişancı): Tam siperde NİŞAN −2 cezasını yok sayar.
+  - `field_medic` (Saha Sıhhiyecisi): Medikal eşyalarla yapılan iyileştirmeler +2 ekstra HP verir.
+  - `ghost_step` (Gölge Adım): `stealth` ve `escape` etiketli zarlarda kalıcı Avantaj (2d20↑).
+  - `hardened` (Sertleşmiş): +2 Maks HP ve gelen tüm hasarlara karşı kalıcı +1 doğal Zırh (yelekle toplanır).
+- **Ekip İçi Eşya Devretme:** Oyuncular `playing` fazında envanterlerindeki eşyaları birbirine devredebilir (`POST /api/transfer-item`); devir akışta sistem mesajı olarak kaydedilir ve bir sonraki tur paketinde güncel envanter görünür.
+
+## Açılış Kuralı: Sivil Örtü & HQ Cephaneliği
+- Yeni bir kampanyada oyuncular Tur 0/1'de **ateşli silah olmadan** (yalnızca gizlenebilir sivil/taktik ekipmanlarla) başlar. Açılış bölümünün ana hedefi çatışmadan kaçınarak, blöf, gizlilik ve dikkat dağıtmayla **Sektör 04 Direniş HQ'suna** sağ salim ulaşmaktır.
+- Ekip Direniş HQ'ya ulaşıp güvene geçtiğinde cephanelik açılır ve GM her hayattaki oyuncuya arketipinin imza silahını `playerPatches[id].inventoryAdd` ile teslim eder:
+  - `veteran`: `ak47` (Yıpranmış AK-47 · 24/30 mermi)
+  - `smuggler`: `makarov` (Makarov Tabanca · 12/16 mermi)
+  - `medic`: `pistol9` (Eski 9mm Tabanca · 10/15 mermi)
+  - `techie`: `shotgun` (Kısa Namlu Av Tüfeği · 6/8 fişek)
+  - `defector`: `m4` (Eski Stok M4 Karabina · 20/30 mermi)
+  - `infiltrator`: `silenced22` (Susturuculu .22 Tabanca · 14/20 mermi)
+- Kampanya ilerledikten sonra KIA olan bir oyuncunun çıkardığı yeni takviye karakter doğrudan imza silahıyla gelir.

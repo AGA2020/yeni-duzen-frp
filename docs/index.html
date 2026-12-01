@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=3.17" />
+  <link rel="stylesheet" href="style.css?v=3.18" />
   <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 </head>
 <body>
@@ -46,7 +46,7 @@
       <div style="display:flex; justify-content:space-between; align-items:center; margin-top:14px; gap:8px;">
         <button id="btnSoloPreview" class="btn-ghost btn-sm">🧪 Tek Başına Önizleme / Karakter Testi</button>
         <button id="btnVersion" type="button" class="version-btn" title="Yama notlarını aç" aria-haspopup="dialog">
-          <span id="versionLabel">v3.17</span> · Yama Notları<span id="versionNewDot" class="version-new hidden">YENİ</span>
+          <span id="versionLabel">v3.18</span> · Yama Notları<span id="versionNewDot" class="version-new hidden">YENİ</span>
         </button>
       </div>
 
@@ -120,7 +120,7 @@
 
         <div class="field" style="margin-bottom:6px;">
           <div class="label-with-rand">
-            <label>Uzmanlık / Başlangıç Teçhizatı (Eski Dünya Silahları)</label>
+            <label>Uzmanlık / Başlangıç Teçhizatı (Sivil Örtü · Ateşli Silahlar HQ'da)</label>
             <button type="button" class="btn-rand-mini" data-rand-part="arch" title="Rastgele uzmanlık/sınıf seç">🎲</button>
           </div>
         </div>
@@ -167,6 +167,9 @@
           <div class="panel-title"><span>📜 AÇILIŞ ÖZETİ</span></div>
           <p style="margin:0 0 10px; font-size:0.84rem; color:var(--text-dim); line-height:1.5;">
             Yağmurlu bir akşamüstü, paslı bir bakım minibüsünün kasasında <strong>Sektör 04 Direniş HQ'suna</strong> götürülüyorsunuz. Dışarıda <strong>Chairman Henrik Solberg</strong>'in propaganda ekranları parlıyor ve 3. Bulvar'da asayiş ekipleriyle siviller arasında gerginlik tırmanıyor.
+          </p>
+          <p style="margin:0 0 10px; font-size:0.8rem; color:var(--cyan); line-height:1.45;">
+            🕶️ <strong>SİVİL ÖRTÜ:</strong> Üzerinizde ateşli silah yok. İlk hedefiniz çatışmaya girmeden, sessizce ve blöfle HQ'ya sağ salim ulaşmak — eski dünya silahlarınız üssün cephaneliğinde bekliyor.
           </p>
           <p style="margin:0 0 14px; font-size:0.78rem; color:var(--amber); font-family:var(--font-mono);">
             ⚠ ZOR MOD: Cephane sınırlı, uzaylı zırhı ağır, 0 HP'de 2 tur içinde kurtarılmazsan karakter kalıcı ölür.
@@ -258,6 +261,8 @@
             <button id="btnEditProfile" type="button" class="btn-sm" title="Oyun içinde karakter adını, biyografini ve portreni düzenle">✏️ Profil</button>
           </div>
           <div id="myStatsRow" class="my-stats-row"></div>
+          <div id="myPerksRow" class="my-perks-row hidden"></div>
+          <div id="promoAlertWrap" class="hidden"></div>
           <div id="coverInfo" class="cover-info"></div>
           <div id="myInventoryList" class="scroll-box"></div>
         </div>
@@ -557,6 +562,16 @@
     </div>
   </div>
 
+  <div id="promotionModal" class="patch-notes hidden" role="dialog" aria-modal="true" aria-labelledby="promotionModalTitle">
+    <div class="patch-notes-card" style="max-width:620px;">
+      <div class="patch-notes-head">
+        <h2 id="promotionModalTitle">🎖️ SAHA TERFİSİ &amp; UZMANLIK</h2>
+        <button id="btnClosePromotion" type="button" class="btn-ghost btn-sm" aria-label="Kapat">✕</button>
+      </div>
+      <div id="promotionModalBody" class="patch-notes-body"></div>
+    </div>
+  </div>
+
   <div id="patchNotes" class="patch-notes hidden" role="dialog" aria-modal="true" aria-labelledby="patchNotesTitle">
     <div class="patch-notes-card">
       <div class="patch-notes-head">
@@ -579,6 +594,6 @@
   </div>
   <div id="toast" class="toast hidden"></div>
 
-  <script type="module" src="app.js?v=3.17"></script>
+  <script type="module" src="app.js?v=3.18"></script>
 </body>
 </html>

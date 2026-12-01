@@ -2355,3 +2355,182 @@ input:focus, textarea:focus, select:focus {
   color: #fde68a;
   font-weight: 600;
 }
+
+/* ===== v3.18: Typing Badge, Item Transfer, Perks & Promotion Modal ===== */
+.typing-badge {
+  background: rgba(56, 189, 248, 0.16);
+  border-color: rgba(56, 189, 248, 0.5);
+  color: #bae6fd;
+  animation: typingPulse 1.4s ease-in-out infinite;
+}
+@keyframes typingPulse {
+  0%, 100% { opacity: 0.72; }
+  50% { opacity: 1; }
+}
+
+.my-perks-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-bottom: 8px;
+}
+.perk-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  border: 1px solid rgba(245, 158, 11, 0.45);
+  background: rgba(245, 158, 11, 0.13);
+  color: #fde68a;
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  font-weight: 600;
+  cursor: help;
+}
+
+.promo-cta-btn {
+  width: 100%;
+  margin-bottom: 8px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(245, 158, 11, 0.8);
+  background: linear-gradient(135deg, rgba(245, 158, 11, 0.28), rgba(234, 88, 12, 0.2));
+  color: #fef3c7;
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: 0 0 14px rgba(245, 158, 11, 0.25);
+  animation: promoGlow 2s ease-in-out infinite;
+  transition: transform 0.15s, background 0.15s;
+}
+.promo-cta-btn:hover {
+  transform: translateY(-1px);
+  background: linear-gradient(135deg, rgba(245, 158, 11, 0.38), rgba(234, 88, 12, 0.3));
+}
+@keyframes promoGlow {
+  0%, 100% { box-shadow: 0 0 10px rgba(245, 158, 11, 0.22); }
+  50% { box-shadow: 0 0 20px rgba(245, 158, 11, 0.5); }
+}
+
+.inv-give-btn {
+  border-color: rgba(245, 158, 11, 0.45) !important;
+  color: #fde68a !important;
+  background: rgba(245, 158, 11, 0.1) !important;
+}
+.inv-give-btn:hover {
+  background: rgba(245, 158, 11, 0.24) !important;
+}
+
+.promo-reason-box {
+  padding: 10px 12px;
+  border-radius: 9px;
+  border: 1px solid rgba(245, 158, 11, 0.35);
+  background: rgba(245, 158, 11, 0.08);
+  margin-bottom: 12px;
+}
+.promo-section {
+  margin-bottom: 12px;
+}
+.promo-section-title {
+  font-size: 0.72rem;
+  color: var(--cyan);
+  margin-bottom: 7px;
+  letter-spacing: 0.06em;
+}
+.promo-stat-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 6px;
+}
+@media (max-width: 600px) {
+  .promo-stat-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+.promo-stat-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  padding: 8px 6px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--bg-2);
+  color: var(--text);
+  cursor: pointer;
+  transition: border-color 0.15s, background 0.15s, transform 0.12s;
+}
+.promo-stat-card:hover:not(:disabled) {
+  border-color: var(--cyan);
+  transform: translateY(-1px);
+}
+.promo-stat-card.selected {
+  border-color: var(--amber);
+  background: rgba(245, 158, 11, 0.18);
+  color: #fef3c7;
+}
+.promo-stat-card:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+.promo-stat-card .k {
+  font-family: var(--font-mono);
+  font-size: 0.66rem;
+  color: var(--text-dim);
+}
+.promo-stat-card .v {
+  font-family: var(--font-mono);
+  font-size: 0.82rem;
+  font-weight: 700;
+}
+
+.promo-perk-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 7px;
+}
+.promo-perk-card {
+  width: 100%;
+  text-align: left;
+  padding: 9px 11px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--bg-2);
+  color: var(--text);
+  cursor: pointer;
+  transition: border-color 0.15s, background 0.15s;
+}
+.promo-perk-card:hover:not(:disabled) {
+  border-color: var(--cyan);
+  background: rgba(56, 189, 248, 0.08);
+}
+.promo-perk-card.selected {
+  border-color: var(--amber);
+  background: rgba(245, 158, 11, 0.16);
+}
+.promo-perk-card.owned,
+.promo-perk-card:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.promo-perk-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.85rem;
+  margin-bottom: 3px;
+}
+.promo-perk-desc {
+  font-size: 0.76rem;
+  color: var(--text-dim);
+  line-height: 1.4;
+}
+
+.choice-card .c-hq {
+  margin-top: 4px;
+  font-family: var(--font-mono);
+  font-size: 0.67rem;
+  color: var(--amber);
+  opacity: 0.92;
+}
