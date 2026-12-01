@@ -3,6 +3,15 @@
 // Yeni sürüm çıkarırken: buraya kayıt ekle + index.html içindeki ?v= değerlerini güncelle.
 export const CHANGELOG = [
   {
+    version: '3.21',
+    date: '2026-12-02',
+    title: 'İkna Çekişmesi & Bireysel Hareket Özgürlüğü Kural Netleştirmesi',
+    items: [
+      'Bireysel hareket sınırı netleştirildi: çatışma ortasındaki bireysel kararlar, planlı dağılma ve ikiye ayrılan tünel gibi tekil yol seçimleri tamamen serbesttir.',
+      'Görevi veya ekibi tehlikeye atan çelişkili hamlelerde (ör. sessiz geçilecek kontrol noktasında çatışma açmak) GM tüm ilgili oyunculara kişisel bonus/ceza dahil İkna Çekişmesi (1d20 + İRADE) açar; en yüksek zar sahne içi hikâyesel ikna ile yönü belirler.'
+    ]
+  },
+  {
     version: '3.20',
     date: '2026-12-02',
     title: 'Detaylı Karakter Kimliği (İsim/Soyisim/Lakap/Mizaç/Amaç) & Evren Lore Derinliği',

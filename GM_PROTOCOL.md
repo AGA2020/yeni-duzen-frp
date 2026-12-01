@@ -1,6 +1,6 @@
 # ANTIGRAVITY GM PROTOKOLÜ (UZUN KAMPANYA & SIFIR SPOILER)
 
-**Protokol sürümü: 3.20** — Her tur paketinin `protocolVersion` alanı bu sayıyla eşleşmeli. Eşleşmiyorsa bu dosya güncellenmiş demektir: cevap yazmadan önce baştan oku.
+**Protokol sürümü: 3.21** — Her tur paketinin `protocolVersion` alanı bu sayıyla eşleşmeli. Eşleşmiyorsa bu dosya güncellenmiş demektir: cevap yazmadan önce baştan oku.
 
 Yeni bir sohbette GM modunu devraldığında önce **bu dosyayı (GM_PROTOCOL.md) baştan sona**, ardından **yalnızca şu 4 kampanya dosyasını** oku:
 1. `campaign/public_state.json`
@@ -102,11 +102,15 @@ Baskıyı ve uzun hedefleri görünür kılmak için sahnenin altında dilimli s
 - Bir zara sayaç bağla: `pendingRolls` öğesine `"clockOnFail": "alarm"` (başarısızlıkta ilerler) veya `"clockOnSuccess": "door"` (başarıda ilerler) ve isteğe bağlı `"clockTicks": 2` (varsayılan 1, en fazla 4) ekle. İkna çekişmelerinde sayaç ilerlemez.
 - Sayaç dolunca köprü akışa "SAYAÇ DOLDU / HEDEF TAMAMLANDI" yazar; sonucunu bir sonraki cevabında anlat. Inbox paketindeki `clocks` alanı güncel durumu gösterir. İşi biten sayacı `remove` ile kaldır.
 
-## Özel Kural: Ortak Kararlarda İkna Çekişmesi
-- Oyuncular arasında **ortak / bölünemez bir grup kararında veya NPC iknasında** çakışma olursa (örn. "gaza basalım" vs "çatışmaya girelim"), GM tek taraflı seçmek yerine çakışan tüm oyunculara `contested: true`, `stat: "wil"`, `statLabel: "İRADE"` zar isteği gönderir.
-- En yüksek toplam (`1d20 + İRADE`) ortak kararı kazanır.
-- En yüksek skorda 2+ oyuncu berabere kalırsa `gm-bridge.mjs` otomatik olarak **sadece berabere kalanlara tekrar zar** açar; tek kazanan çıkınca GM'i uyandırır.
-- Not: Kazanan ortak yönü/NPC kararını belirler ama başka bir oyuncunun kendi bedeniyle bireysel aksiyon alma özgürlüğünü zorla elinden almaz.
+## Özel Kural: Bireysel Özgürlük ve Kritik Çelişkilerde İkna Çekişmesi
+- **İkna Çekişmesi AÇILIR (`contested: true`, `stat: "wil"`, `statLabel: "İRADE"`):**
+  - Ortak / bölünemez grup kararlarında, NPC iknasında **veya görevi / tüm ekibin güvenliğini geri dönülmez biçimde tehlikeye atacak** çelişkili hamlelerde (ör. kontrol noktasından çatışmaya girmeden geçilebilecekken oyunculardan birinin silah çekip çatışma başlatmak istemesi).
+  - GM, çakışan (veya tehlike yaratan hamleye müdahil olan) tüm oyunculara `contested: true` İRADE zarı açar. Kişisel İRADE statı, stres cezası, perkler (`Çelik Sinirler`) ve varsa GM'in verdiği `advantage` / `disadvantage` köprüde otomatik uygulanır.
+  - En yüksek toplam (`1d20 + İRADE + bonus/ceza`) kararın yönünü belirler. En yüksek skorda 2+ oyuncu berabere kalırsa `gm-bridge.mjs` otomatik olarak **sadece berabere kalanlara tekrar zar** açar; tek kazanan çıkınca GM'i uyandırır.
+  - **Hikâyesel oynatım:** Kaybeden oyuncunun fevri hamlesi yapay bir "yasak" gibi değil, sahne içinde doğal biçimde çözülür (ör. kazanan takım arkadaşı son anda kolundan tutup silahı indirir ya da sert bir ikazla vazgeçirir).
+- **İkna Çekişmesi AÇILMAZ (Serbest Bireysel Hareket):**
+  - Oyuncuların tek başına yapabileceği hamlelerde herkes tamamen özgürdür; ikna zarı açılmaz.
+  - Örnekler: Çatışma başladıktan sonra her oyuncunun kendi taktik hamlesine karar vermesi; plan dahilinde ekibin etrafa dağılması; ikiye ayrılan bir tünelde her oyuncunun hangi kola gideceğini kendisinin seçmesi.
 
 ## Hazır Medya Paketi & Dinamik Görsel Üretimi Kuralı
 - **Videolar (5/5 Tam Set — `docs/assets/`):** `assets/scene_opening_convoy.mp4` (15 sn hareketli açılış), `assets/broadcast_solberg.mp4` (15 sn Türkçe sesli Chairman Solberg yayını), `assets/scene_resistance_hq.mp4` (15 sn hareketli yeraltı Direniş HQ döngüsü), `assets/enemy_peacekeepers.mp4` (15 sn Asayiş Devriyesi & Kırmızı Tarama Dronu videosu), `assets/enemy_overseer.mp4` (15 sn Ağır Zırhlı Uzaylı Gözetmen + indirme aracı karşılaşma videosu).

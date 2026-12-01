@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=3.20" />
+  <link rel="stylesheet" href="style.css?v=3.21" />
   <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 </head>
 <body>
@@ -46,7 +46,7 @@
       <div style="display:flex; justify-content:space-between; align-items:center; margin-top:14px; gap:8px;">
         <button id="btnSoloPreview" class="btn-ghost btn-sm">🧪 Tek Başına Önizleme / Karakter Testi</button>
         <button id="btnVersion" type="button" class="version-btn" title="Yama notlarını aç" aria-haspopup="dialog">
-          <span id="versionLabel">v3.20</span> · Yama Notları<span id="versionNewDot" class="version-new hidden">YENİ</span>
+          <span id="versionLabel">v3.21</span> · Yama Notları<span id="versionNewDot" class="version-new hidden">YENİ</span>
         </button>
       </div>
 
@@ -211,7 +211,7 @@
           <ul style="margin:0; padding-left:17px; font-size:0.8rem; color:var(--text-dim); line-height:1.55; display:grid; gap:5px;">
             <li><strong style="color:var(--text);">Zar:</strong> <span class="mono" style="color:var(--cyan);">1d20 + Stat</span> (Kolay 10 · Orta 13 · Zor 16 · Ölümcül 19). Doğal 20 kritik başarı, Doğal 1 kritik hata (+1 Stres).</li>
             <li><strong style="color:var(--text);">Statlar:</strong> <span class="mono">ZEKÂ</span> hem teknoloji/hack hem ilk yardım verir; <span class="mono">İRADE</span> blöf, panik ve liderliği yönetir.</li>
-            <li><strong style="color:var(--text);">İkna Çekişmesi:</strong> Ortak grup kararında çakışma olursa taraflar <span class="mono">1d20 + İRADE</span> atar; en yüksek kazanır, eşitlikte tekrar atılır.</li>
+            <li><strong style="color:var(--text);">İkna Çekişmesi &amp; Özgürlük:</strong> Bireysel hamleler (çatışma içi kararlar, planlı dağılma, 2'ye ayrılan tünel) serbesttir; ancak görevi/ekibi tehlikeye atan çelişkili kararlarda (ör. sessiz geçilecek noktada çatışma açmak) herkes <span class="mono">1d20 + İRADE</span> (+ bonus/ceza) atar, en yüksek yönü belirler.</li>
             <li><strong style="color:var(--text);">Hayatta Kalma:</strong> Stres 10'da Kırılma Zarı açılır. 0 HP'de 2 tur içinde kurtarılmazsan karakter kalıcı ölür ve yeni takviye çıkarırsın.</li>
           </ul>
         </div>
@@ -629,6 +629,6 @@
   </div>
   <div id="toast" class="toast hidden"></div>
 
-  <script type="module" src="app.js?v=3.20"></script>
+  <script type="module" src="app.js?v=3.21"></script>
 </body>
 </html>
