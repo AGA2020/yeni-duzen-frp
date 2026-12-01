@@ -3,6 +3,18 @@
 // Yeni sürüm çıkarırken: buraya kayıt ekle + index.html içindeki ?v= değerlerini güncelle.
 export const CHANGELOG = [
   {
+    version: '2.8',
+    date: '2026-12-01',
+    title: 'Kopunca Geri Gel',
+    items: [
+      'Bağlantın koparsa oyun kendiliğinden yeniden bağlanıyor; üstte "yeniden bağlanılıyor" şeridi görünüyor.',
+      'Host sayfayı yenilerse oda aynı kodla geri açılıyor ve oyuncular kendiliğinden geri dönüyor.',
+      'Sayfayı yenilersen aynı sekmede odana otomatik dönüyorsun; karakterin ve hamlen yerinde.',
+      'Sessizce düşen bağlantılar (uyku, ağ değişimi) birkaç saniyede fark ediliyor.',
+      'Bağlantı yokken gönderilen hamle, fısıltı ya da siper seçimi artık sessizce kaybolmuyor; uyarı çıkıyor.'
+    ]
+  },
+  {
     version: '2.7',
     date: '2026-12-01',
     title: 'GM Kurallardan Kopmuyor',

@@ -768,7 +768,13 @@ function hostBindConnection(conn, msg) {
   }
   // Drop any stale connection previously bound to this player
   const oldPeer = app.playerToPeer.get(playerId);
-  if (oldPeer && oldPeer !== conn.peer) app.peerToPlayer.delete(oldPeer);
+  if (oldPeer && oldPeer !== conn.peer) {
+    // The player came back on a new connection (reconnect/refresh): retire the old one
+    app.peerToPlayer.delete(oldPeer);
+    const stale = app.clientConns.get(oldPeer);
+    app.clientConns.delete(oldPeer);
+    try { stale?.close(); } catch { /* ignore */ }
+  }
   app.playerToPeer.set(playerId, conn.peer);
   app.peerToPlayer.set(conn.peer, playerId);
   return null;
@@ -903,12 +909,14 @@ function queueItemUse(itemId, targetId) {
     showToast('Bu eşya şu an bu hedefe kullanılamaz.');
     return;
   }
+  const prevUse = me.pendingUse;
   me.pendingUse = use;
   if (app.role === 'host') {
     hostPersistPlayers();
     broadcastStateToPeers();
-  } else if (app.hostConn?.open) {
-    app.hostConn.send({ type: 'item_use', itemId: use?.itemId || null, targetId: use?.targetId || null });
+  } else if (app.role === 'client' && !sendToHost({ type: 'item_use', itemId: use?.itemId || null, targetId: use?.targetId || null })) {
+    me.pendingUse = prevUse;
+    return;
   }
   if (use) {
     const item = me.inventory.find((i) => i.id === use.itemId);
@@ -959,12 +967,66 @@ function connectHostSSE() {
   });
 }
 
+// ================= CONNECTION STATUS / SESSION =================
+// sessionStorage survives a refresh of the SAME tab only, so a reload drops you back into your
+// room automatically while a brand-new tab still shows the entry screen.
+const SESSION_KEY = 'yd_session';
+function saveNetSession(data) {
+  try { sessionStorage.setItem(SESSION_KEY, JSON.stringify(data)); } catch { /* ignore */ }
+}
+function loadNetSession() {
+  try { return JSON.parse(sessionStorage.getItem(SESSION_KEY) || 'null'); } catch { return null; }
+}
+function clearNetSession() {
+  try { sessionStorage.removeItem(SESSION_KEY); } catch { /* ignore */ }
+}
+
+// kind: 'warn' (reconnecting) | 'ok' (brief "back online") | null (hide)
+function setConnBanner(kind, text = '', action = null) {
+  const el = $('connBanner');
+  if (!el) return;
+  clearTimeout(app.connBannerTimer);
+  if (!kind) {
+    el.classList.add('hidden');
+    return;
+  }
+  el.className = `conn-banner ${kind}`;
+  $('connBannerText').textContent = text;
+  const btn = $('connBannerAction');
+  if (action) {
+    btn.textContent = action.label;
+    btn.onclick = action.fn;
+    btn.classList.remove('hidden');
+  } else {
+    btn.onclick = null;
+    btn.classList.add('hidden');
+  }
+  if (kind === 'ok') app.connBannerTimer = setTimeout(() => el.classList.add('hidden'), 3500);
+}
+
+// Clients: send to the host, or say plainly that it did not go through.
+function sendToHost(msg) {
+  if (app.hostConn?.open) {
+    app.hostConn.send(msg);
+    return true;
+  }
+  if (app.role === 'client') showToast('Host bağlantısı yok — yeniden bağlanınca tekrar dene.');
+  return false;
+}
+
+const HOST_PING_MS = 5000;
+const HOST_SILENCE_MS = 20000; // no message from the host for this long = dead connection
+const HOST_ID_RETRIES = 20; // ~60s to win back our room code after a host refresh
+const CLIENT_RETRY_DELAYS = [1000, 2000, 4000, 7000, 10000];
+const CLIENT_FIRST_JOIN_TRIES = 3; // a wrong code should not spin forever
+
 async function startHostMode() {
   $('entryStatus').textContent = 'Oda oluşturuluyor...';
   app.role = 'host';
   app.playerSecrets = loadHostPlayerSecrets();
   app.roomCode = localStorage.getItem('yd_last_host_code') || generateRoomCode();
   localStorage.setItem('yd_last_host_code', app.roomCode);
+  saveNetSession({ role: 'host' });
 
   if (app.bridgeAvailable) {
     try {
@@ -995,47 +1057,117 @@ async function startHostMode() {
     return;
   }
 
-  const initPeer = (code, retry = false) => {
-    const peerId = PEER_PREFIX + code;
-    const peer = new window.Peer(peerId);
-    app.peer = peer;
+  app.hostIdRetries = 0;
+  hostStartPeer(app.roomCode);
 
-    peer.on('open', () => {
-      app.roomCode = code;
-      localStorage.setItem('yd_last_host_code', code);
-      $('entryStatus').textContent = '';
-      enterRoomUI();
+  // Heartbeat: keeps clients' watchdogs quiet and heals a lost signaling link
+  clearInterval(app.netTimer);
+  app.netTimer = setInterval(hostNetTick, HOST_PING_MS);
+}
+
+function hostInRoomUI() {
+  if ($('lobbyScreen').classList.contains('hidden') && $('gameScreen').classList.contains('hidden')) {
+    enterRoomUI();
+  }
+}
+
+function hostStartPeer(code) {
+  const peer = new window.Peer(PEER_PREFIX + code);
+  app.peer = peer;
+
+  peer.on('open', () => {
+    if (app.peer !== peer) return;
+    const firstOpen = !app.hostOnline;
+    app.hostOnline = true;
+    app.hostIdRetries = 0;
+    app.roomCode = code;
+    localStorage.setItem('yd_last_host_code', code);
+    $('entryStatus').textContent = '';
+    hostInRoomUI();
+    renderAll();
+    if (firstOpen) {
+      setConnBanner(null);
       showToast(`Oda açıldı: ${code}`);
-    });
+    } else {
+      setConnBanner('ok', `🔌 Oda ${code} yeniden yayında.`);
+    }
+  });
 
-    peer.on('connection', (conn) => {
-      conn.on('open', () => {
-        app.clientConns.set(conn.peer, conn);
-        conn.send({ type: 'state_sync', state: app.state });
-      });
-      conn.on('data', (msg) => handleClientMessage(conn, msg));
-      conn.on('close', () => {
-        app.clientConns.delete(conn.peer);
-        const pid = app.peerToPlayer.get(conn.peer);
-        app.peerToPlayer.delete(conn.peer);
-        if (pid && app.playerToPeer.get(pid) === conn.peer) app.playerToPeer.delete(pid);
-      });
+  peer.on('connection', (conn) => {
+    conn.on('open', () => {
+      app.clientConns.set(conn.peer, conn);
+      conn.send({ type: 'state_sync', state: app.state });
     });
+    conn.on('data', (msg) => handleClientMessage(conn, msg));
+    conn.on('close', () => {
+      if (app.clientConns.get(conn.peer) === conn) app.clientConns.delete(conn.peer);
+      const pid = app.peerToPlayer.get(conn.peer);
+      app.peerToPlayer.delete(conn.peer);
+      if (pid && app.playerToPeer.get(pid) === conn.peer) app.playerToPeer.delete(pid);
+    });
+  });
 
-    peer.on('error', (err) => {
-      if (err.type === 'unavailable-id' && !retry) {
-        const fresh = generateRoomCode();
-        initPeer(fresh, true);
+  peer.on('disconnected', () => {
+    if (app.peer !== peer || peer.destroyed) return;
+    // Open games keep running over the existing data channels; only new joins wait for this
+    setConnBanner('warn', 'Sinyal sunucusuyla bağlantı koptu — yeniden deneniyor. Masadakiler oynamaya devam edebilir.');
+  });
+
+  peer.on('error', (err) => {
+    if (app.peer !== peer) return;
+    if (err.type === 'unavailable-id') {
+      // After a refresh the server can hold our old id for a while: wait it out so players
+      // that are auto-reconnecting find us again under the SAME code.
+      try { peer.destroy(); } catch { /* ignore */ }
+      app.hostIdRetries = (app.hostIdRetries || 0) + 1;
+      hostInRoomUI();
+      $('entryStatus').textContent = '';
+      if (app.hostIdRetries <= HOST_ID_RETRIES) {
+        setConnBanner('warn', `Oda kodu ${code} geri alınıyor… (deneme ${app.hostIdRetries}/${HOST_ID_RETRIES})`, {
+          label: 'Yeni kod al',
+          fn: () => hostSwitchToFreshCode()
+        });
+        clearTimeout(app.hostRetryTimer);
+        app.hostRetryTimer = setTimeout(() => {
+          app.hostRetryTimer = null;
+          if (app.peer === peer) hostStartPeer(code);
+        }, 3000);
       } else {
-        $('entryStatus').textContent = `Ağ uyarısı (${err.type}) — yerel host aktif.`;
-        if ($('lobbyScreen').classList.contains('hidden') && $('gameScreen').classList.contains('hidden')) {
-          enterRoomUI();
-        }
+        hostSwitchToFreshCode();
       }
-    });
-  };
+      return;
+    }
+    if (err.type === 'peer-unavailable') return;
+    $('entryStatus').textContent = `Ağ uyarısı (${err.type}) — yerel host aktif.`;
+    hostInRoomUI();
+  });
+}
 
-  initPeer(app.roomCode);
+function hostSwitchToFreshCode() {
+  clearTimeout(app.hostRetryTimer);
+  app.hostRetryTimer = null;
+  try { app.peer?.destroy(); } catch { /* ignore */ }
+  const fresh = generateRoomCode();
+  app.hostIdRetries = 0;
+  app.hostOnline = false;
+  showToast(`Eski oda kodu alınamadı — yeni kod: ${fresh}. Oyunculara bu kodu ilet.`);
+  hostStartPeer(fresh);
+}
+
+function hostNetTick() {
+  if (app.role !== 'host') return;
+  for (const conn of app.clientConns.values()) {
+    if (conn.open) {
+      try { conn.send({ type: 'ping' }); } catch { /* ignore */ }
+    }
+  }
+  const peer = app.peer;
+  if (!peer || app.hostRetryTimer) return;
+  if (peer.destroyed) {
+    if (app.hostOnline) hostStartPeer(app.roomCode);
+  } else if (peer.disconnected) {
+    try { peer.reconnect(); } catch { /* ignore */ }
+  }
 }
 
 function startClientMode(rawCode) {
@@ -1051,81 +1183,194 @@ function startClientMode(rawCode) {
 
   app.role = 'client';
   app.roomCode = code;
+  app.joinRejected = false;
+  app.everConnected = false;
+  app.reconnectAttempt = 0;
   localStorage.setItem('yd_last_join_code', code);
   $('entryStatus').textContent = `${code} odasına bağlanılıyor...`;
 
+  clientConnect();
+  clearInterval(app.netTimer);
+  app.netTimer = setInterval(clientNetTick, 3000);
+}
+
+// Opens (or reuses) our signaling peer, then dials the host.
+function clientConnect() {
+  if (app.role !== 'client' || app.joinRejected) return;
+  const old = app.peer;
+  if (old && !old.destroyed && old.open) {
+    clientDialHost(old);
+    return;
+  }
+  try { old?.destroy(); } catch { /* ignore */ }
   const peer = new window.Peer();
   app.peer = peer;
-
   peer.on('open', () => {
-    const conn = peer.connect(PEER_PREFIX + code, { reliable: true });
-    app.hostConn = conn;
-
-    conn.on('open', () => {
-      $('entryStatus').textContent = '';
-      conn.send({
-        type: 'hello',
-        playerId: app.myPlayerId,
-        secret: app.mySecret,
-        character: buildCharacterObject()
-      });
-      enterRoomUI();
-      showToast(`Odaya bağlandın: ${code}`);
-    });
-
-    conn.on('data', (msg) => {
-      if (!msg || !msg.type) return;
-      if (msg.type === 'state_sync' && msg.state) {
-        if (!app.didInitialHydrate && msg.state.players?.[app.myPlayerId]?.locked) {
-          hydrateDraftFromPlayer(msg.state.players[app.myPlayerId]);
-        }
-        app.didInitialHydrate = true;
-        applyIncomingState(msg.state, null);
-      } else if (msg.type === 'whispers_sync' && Array.isArray(msg.whispers)) {
-        const prevLen = app.myWhispers.length;
-        app.myWhispers = msg.whispers;
-        if (msg.whispers.length > prevLen) {
-          app.unreadWhispers += msg.whispers.length - prevLen;
-          audio.playWhisperPing();
-          showToast('📡 Yeni gizli fısıltı geldi!');
-        }
-        renderWhispers();
-      } else if (msg.type === 'roll_outcome') {
-        finishDiceSpin(msg);
-      } else if (msg.type === 'host_notice' && msg.text) {
-        showToast(String(msg.text));
-      } else if (msg.type === 'join_rejected') {
-        app.joinRejected = true;
-        $('lobbyScreen').classList.add('hidden');
-        $('gameScreen').classList.add('hidden');
-        $('entryScreen').classList.remove('hidden');
-        $('entryStatus').textContent = `Host bağlantıyı reddetti: ${msg.reason || 'bilinmeyen neden'}`;
-      } else if (msg.type === 'media_chunk') {
-        let entry = app.incomingChunks.get(msg.key);
-        if (!entry) {
-          entry = { total: msg.total, parts: new Array(msg.total) };
-          app.incomingChunks.set(msg.key, entry);
-        }
-        entry.parts[msg.idx] = msg.data;
-        if (entry.parts.filter(Boolean).length === entry.total) {
-          app.mediaCache.set(msg.key, entry.parts.join(''));
-          app.incomingChunks.delete(msg.key);
-          renderStage();
-          renderCodex();
-          renderFeed();
-        }
-      }
-    });
-
-    conn.on('close', () => {
-      if (app.joinRejected) return;
-      showToast('Host bağlantısı kesildi — sayfayı yenileyerek tekrar bağlanabilirsin.');
-    });
+    // 'open' fires again after peer.reconnect(); dial only if we are not already talking
+    if (app.peer === peer && !app.hostConn) clientDialHost(peer);
   });
-
   peer.on('error', (err) => {
-    $('entryStatus').textContent = `Bağlantı hatası: ${err.type}. Oda kodunu ve Host'un açık olduğunu kontrol et.`;
+    if (app.peer !== peer) return;
+    if (err.type === 'peer-unavailable') {
+      // The host's id is not registered (yet): drop the half-open dial and retry
+      if (app.hostConn && !app.hostConn.open) {
+        try { app.hostConn.close(); } catch { /* ignore */ }
+        app.hostConn = null;
+      }
+    }
+    clientRetry(err.type);
   });
+}
+
+function clientDialHost(peer) {
+  if (app.hostConn) return;
+  const conn = peer.connect(PEER_PREFIX + app.roomCode, { reliable: true });
+  app.hostConn = conn;
+  const dialTimer = setTimeout(() => {
+    if (app.hostConn === conn && !conn.open) {
+      app.hostConn = null;
+      try { conn.close(); } catch { /* ignore */ }
+      clientRetry('timeout');
+    }
+  }, 10000);
+
+  conn.on('open', () => {
+    clearTimeout(dialTimer);
+    if (app.hostConn !== conn) return;
+    const isReconnect = app.everConnected;
+    app.everConnected = true;
+    app.reconnectAttempt = 0;
+    app.lastHostMsgAt = Date.now();
+    saveNetSession({ role: 'client', code: app.roomCode });
+    $('entryStatus').textContent = '';
+    conn.send({
+      type: 'hello',
+      playerId: app.myPlayerId,
+      secret: app.mySecret,
+      character: buildCharacterObject()
+    });
+    if (isReconnect) {
+      setConnBanner('ok', '🔌 Host\'a yeniden bağlandın.');
+    } else {
+      setConnBanner(null);
+      enterRoomUI();
+      showToast(`Odaya bağlandın: ${app.roomCode}`);
+    }
+  });
+
+  conn.on('data', (msg) => {
+    if (app.hostConn !== conn) return;
+    app.lastHostMsgAt = Date.now();
+    handleHostMessage(msg);
+  });
+
+  const onDrop = () => {
+    clearTimeout(dialTimer);
+    if (app.hostConn !== conn) return;
+    app.hostConn = null;
+    if (app.joinRejected) return;
+    if (app.rollingNow) {
+      finishDiceSpin({ ok: false, error: 'Bağlantı koptu. Zar atıldıysa sonucu bağlanınca görürsün; atılmadıysa tekrar dene.' });
+    }
+    clientRetry('close');
+  };
+  conn.on('close', onDrop);
+  conn.on('error', onDrop);
+}
+
+function clientRetry(reason) {
+  if (app.role !== 'client' || app.joinRejected || app.reconnectTimer) return;
+  if (app.hostConn?.open) return;
+  const attempt = ++app.reconnectAttempt;
+  if (!app.everConnected && attempt > CLIENT_FIRST_JOIN_TRIES) {
+    // Never got in: most likely a wrong code or the host is not up — stop and say so
+    clearInterval(app.netTimer);
+    try { app.peer?.destroy(); } catch { /* ignore */ }
+    app.peer = null;
+    app.hostConn = null;
+    app.role = null;
+    clearNetSession();
+    setConnBanner(null);
+    $('entryStatus').textContent = reason === 'peer-unavailable'
+      ? `${app.roomCode} odası bulunamadı. Kodu ve Host'un odayı açtığını kontrol et.`
+      : `Bağlantı kurulamadı (${reason}). Oda kodunu ve Host'un açık olduğunu kontrol et.`;
+    return;
+  }
+  const delay = CLIENT_RETRY_DELAYS[Math.min(attempt - 1, CLIENT_RETRY_DELAYS.length - 1)];
+  if (app.everConnected) {
+    setConnBanner('warn', `Host bağlantısı koptu — yeniden bağlanılıyor (deneme ${attempt})…`);
+  } else {
+    $('entryStatus').textContent = `${app.roomCode} odasına bağlanılıyor… (deneme ${attempt + 1}/${CLIENT_FIRST_JOIN_TRIES + 1})`;
+  }
+  app.reconnectTimer = setTimeout(() => {
+    app.reconnectTimer = null;
+    clientConnect();
+  }, delay);
+}
+
+// Watchdog: a host that vanished without closing (sleep, network switch, crash) goes quiet.
+function clientNetTick() {
+  if (app.role !== 'client' || app.joinRejected) return;
+  const conn = app.hostConn;
+  if (conn?.open && Date.now() - (app.lastHostMsgAt || 0) > HOST_SILENCE_MS) {
+    app.hostConn = null;
+    try { conn.close(); } catch { /* ignore */ }
+    clientRetry('silence');
+    return;
+  }
+  // Signaling dropped but the data channel may be fine: just re-register quietly
+  const peer = app.peer;
+  if (peer && !peer.destroyed && peer.disconnected) {
+    try { peer.reconnect(); } catch { /* ignore */ }
+  }
+}
+
+function handleHostMessage(msg) {
+  if (!msg || !msg.type) return;
+  if (msg.type === 'state_sync' && msg.state) {
+    if (!app.didInitialHydrate && msg.state.players?.[app.myPlayerId]?.locked) {
+      hydrateDraftFromPlayer(msg.state.players[app.myPlayerId]);
+    }
+    app.didInitialHydrate = true;
+    applyIncomingState(msg.state, null);
+  } else if (msg.type === 'whispers_sync' && Array.isArray(msg.whispers)) {
+    const prevLen = app.myWhispers.length;
+    app.myWhispers = msg.whispers;
+    if (msg.whispers.length > prevLen) {
+      app.unreadWhispers += msg.whispers.length - prevLen;
+      audio.playWhisperPing();
+      showToast('📡 Yeni gizli fısıltı geldi!');
+    }
+    renderWhispers();
+  } else if (msg.type === 'roll_outcome') {
+    finishDiceSpin(msg);
+  } else if (msg.type === 'host_notice' && msg.text) {
+    showToast(String(msg.text));
+  } else if (msg.type === 'join_rejected') {
+    app.joinRejected = true;
+    clearInterval(app.netTimer);
+    clearNetSession();
+    setConnBanner(null);
+    $('lobbyScreen').classList.add('hidden');
+    $('gameScreen').classList.add('hidden');
+    $('entryScreen').classList.remove('hidden');
+    $('entryStatus').textContent = `Host bağlantıyı reddetti: ${msg.reason || 'bilinmeyen neden'}`;
+  } else if (msg.type === 'media_chunk') {
+    let entry = app.incomingChunks.get(msg.key);
+    if (!entry) {
+      entry = { total: msg.total, parts: new Array(msg.total) };
+      app.incomingChunks.set(msg.key, entry);
+    }
+    entry.parts[msg.idx] = msg.data;
+    if (entry.parts.filter(Boolean).length === entry.total) {
+      app.mediaCache.set(msg.key, entry.parts.join(''));
+      app.incomingChunks.delete(msg.key);
+      renderStage();
+      renderCodex();
+      renderFeed();
+    }
+  }
+  // 'ping' needs no handling: any message refreshes lastHostMsgAt
 }
 
 function startSoloPreview() {
@@ -1667,7 +1912,7 @@ function requestDiceRoll(rollReq) {
       }
     });
   } else if (app.role === 'client' && app.hostConn?.open) {
-    app.hostConn.send({ type: 'roll_request', rollId: rollReq.id });
+    sendToHost({ type: 'roll_request', rollId: rollReq.id });
   } else if (app.role === 'solo') {
     // Offline preview only: nothing is at stake, roll locally
     const me = app.state.players?.[app.myPlayerId];
@@ -2070,9 +2315,7 @@ function pushMyCharacterUpdate() {
       return false;
     }
     app.state.players[app.myPlayerId] = result.player;
-    if (app.role === 'client' && app.hostConn?.open) {
-      app.hostConn.send({ type: 'update_character', character: charObj });
-    }
+    if (app.role === 'client') sendToHost({ type: 'update_character', character: charObj });
   }
   renderAll();
   return true;
@@ -2095,8 +2338,9 @@ function sendPlayerWhisper() {
   $('whisperInput').value = '';
   if (app.role === 'host') {
     hostDispatchPlayerWhisper(payload);
-  } else if (app.role === 'client' && app.hostConn?.open) {
-    app.hostConn.send(payload);
+  } else if (app.role === 'client' && !sendToHost(payload)) {
+    $('whisperInput').value = text;
+    return;
   }
   showToast(`🤫 ${payload.toName} kişisine gizli fısıltı gönderildi.`);
 }
@@ -2119,14 +2363,17 @@ function toggleMyReady() {
     broadcastStateToPeers();
     renderAll();
     if (nextReady) checkAllPlayersReadyAndSubmit();
-  } else if (app.role === 'client' && app.hostConn?.open) {
-    app.hostConn.send({
+  } else if (app.role === 'client') {
+    if (!sendToHost({
       type: 'player_ready',
       playerId: app.myPlayerId,
       ready: nextReady,
       draftAction,
       coverIntent: me.coverIntent ?? null
-    });
+    })) {
+      me.ready = !nextReady;
+      return;
+    }
     renderAll();
   } else {
     renderAll();
@@ -2364,12 +2611,14 @@ function bindEvents() {
     // Clicking the current position (or the already chosen target) means "stay where I am"
     const picked = btn.dataset.cover;
     const intent = picked === me.coverIntent ? null : cleanCoverIntent(me, picked);
+    const prevIntent = me.coverIntent;
     me.coverIntent = intent;
     if (app.role === 'host') {
       hostPersistPlayers();
       broadcastStateToPeers();
-    } else if (app.hostConn?.open) {
-      app.hostConn.send({ type: 'cover_intent', coverIntent: intent });
+    } else if (app.role === 'client' && !sendToHost({ type: 'cover_intent', coverIntent: intent })) {
+      me.coverIntent = prevIntent;
+      return;
     }
     renderSquadAndSheet();
   });
@@ -2611,6 +2860,17 @@ async function init() {
   await detectBridge();
   const params = new URLSearchParams(location.search);
   const urlRoom = params.get('room');
+  // A refresh of a tab that was in a room drops straight back into it
+  const session = loadNetSession();
+  if (session?.role === 'host' && !urlRoom) {
+    startHostMode();
+    return;
+  }
+  if (session?.role === 'client' && session.code && (!urlRoom || urlRoom.toUpperCase() === session.code)) {
+    $('inputRoomCode').value = session.code;
+    startClientMode(session.code);
+    return;
+  }
   if (urlRoom) {
     $('inputRoomCode').value = urlRoom.toUpperCase();
   } else if (localStorage.getItem('yd_last_join_code')) {

@@ -1581,6 +1581,51 @@ input:focus, textarea:focus, select:focus {
 }
 
 /* Toast */
+/* Connection status banner (reconnecting / back online) */
+.conn-banner {
+  position: fixed;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 1300;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: calc(100vw - 32px);
+  padding: 8px 14px;
+  border-radius: 9px;
+  font-family: var(--font-mono);
+  font-size: 0.76rem;
+  color: var(--text);
+  background: rgba(12, 18, 27, 0.96);
+  border: 1px solid var(--amber);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.6);
+}
+.conn-banner.ok { border-color: var(--green); }
+.conn-banner.hidden { display: none; }
+.conn-dot {
+  flex: none;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--amber);
+  animation: conn-pulse 1s ease-in-out infinite;
+}
+.conn-banner.ok .conn-dot { background: var(--green); animation: none; }
+@keyframes conn-pulse { 50% { opacity: 0.25; } }
+.conn-action {
+  flex: none;
+  background: var(--amber-soft);
+  color: var(--amber);
+  border: 1px solid var(--amber);
+  border-radius: 6px;
+  padding: 3px 8px;
+  font: inherit;
+  cursor: pointer;
+}
+.conn-action:hover { background: rgba(245, 158, 11, 0.3); }
+.conn-action.hidden { display: none; }
+
 .toast {
   position: fixed;
   bottom: 18px;
