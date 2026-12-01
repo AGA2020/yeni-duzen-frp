@@ -108,6 +108,11 @@ Baskıyı ve uzun hedefleri görünür kılmak için sahnenin altında dilimli s
 - En yüksek skorda 2+ oyuncu berabere kalırsa `gm-bridge.mjs` otomatik olarak **sadece berabere kalanlara tekrar zar** açar; tek kazanan çıkınca GM'i uyandırır.
 - Not: Kazanan ortak yönü/NPC kararını belirler ama başka bir oyuncunun kendi bedeniyle bireysel aksiyon alma özgürlüğünü zorla elinden almaz.
 
+## Hazır Medya Paketi (`docs/assets/` — Sıfır Bekleme ile Anında Kullanılabilir)
+- **Videolar:** `assets/scene_opening_convoy.mp4` (15 sn hareketli açılış), `assets/broadcast_solberg.mp4` (15 sn Türkçe sesli Chairman Solberg yayını).
+- **Sahneler & Düşmanlar:** `assets/scene_opening_convoy.jpg`, `assets/scene_resistance_hq.jpg`, `assets/enemy_peacekeepers.jpg` (Asayiş Devriyesi + Dron), `assets/enemy_overseer.jpg` (Ağır Zırhlı Uzaylı Gözetmen + İndirme Aracı).
+- **NPC Portreleri:** `assets/npc_chairman_solberg.jpg`, `assets/npc_marek.jpg`, `assets/npc_elena.jpg`, `assets/npc_tarik.jpg`.
+
 ## Outbox JSON Şeması (`campaign/outbox/reply_XXX.json`)
 ```json
 {

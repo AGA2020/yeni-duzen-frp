@@ -1416,6 +1416,9 @@ function applyIncomingState(newState, whispersMap) {
   // Auto-transition from lobby to game when campaign begins
   if (newState.phase !== 'lobby' && !$('lobbyScreen').classList.contains('hidden')) {
     showGameScreen();
+    if ((newState.turnNumber || 0) <= 1 && !sessionStorage.getItem('yd_intro_played')) {
+      openIntroSequence(true);
+    }
   }
 
   // Audio mood & notifications
@@ -2573,6 +2576,9 @@ function bindEvents() {
       pushMyCharacterUpdate();
     }
     showGameScreen();
+    if ((app.state?.turnNumber || 0) <= 1 && !sessionStorage.getItem('yd_intro_played')) {
+      openIntroSequence(false);
+    }
     if (app.role === 'host') {
       hostSubmitTurnToBridge({
         eventType: 'start_campaign',
@@ -2780,6 +2786,126 @@ function bindEvents() {
     $('lightbox').classList.add('hidden');
     $('lightboxVideo').pause();
   });
+
+  // 30s Chapter 1 Cinematic Intro + Campaign Log Export
+  $('btnPlayIntro')?.addEventListener('click', () => openIntroSequence(false));
+  $('btnExportLog')?.addEventListener('click', () => exportCampaignLogMarkdown());
+  $('btnIntroSkip')?.addEventListener('click', () => closeIntroSequence());
+  $('btnIntroNext')?.addEventListener('click', () => playIntroStep(introIdx + 1));
+  $('btnIntroMute')?.addEventListener('click', () => {
+    const vid = $('introVideo');
+    if (!vid) return;
+    vid.muted = !vid.muted;
+    $('btnIntroMute').textContent = vid.muted ? '🔇 Ses Kapalı (Aç)' : '🔊 Ses Açık';
+  });
+  $('introVideo')?.addEventListener('ended', () => playIntroStep(introIdx + 1));
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && $('introOverlay') && !$('introOverlay').classList.contains('hidden')) {
+      closeIntroSequence();
+    }
+  });
+}
+
+// ================= 30s CINEMATIC INTRO & LOG EXPORT =================
+const INTRO_PLAYLIST = [
+  {
+    src: 'assets/scene_opening_convoy.mp4?v=2.0',
+    kicker: 'İŞGALİN 20. YILI · SEKTÖR 04',
+    title: 'Direniş Konvoyu — 3. Bulvar İstikameti'
+  },
+  {
+    src: 'assets/broadcast_solberg.mp4',
+    kicker: 'ZORUNLU KÜRESEL YAYIN · MERKEZ KULE',
+    title: 'Chairman Henrik Solberg'
+  }
+];
+let introIdx = 0;
+
+function openIntroSequence(autoTriggered = false) {
+  const overlay = $('introOverlay');
+  const vid = $('introVideo');
+  if (!overlay || !vid) return;
+  try { sessionStorage.setItem('yd_intro_played', '1'); } catch { /* ignore */ }
+  try { $('stageVideo')?.pause(); } catch { /* ignore */ }
+  overlay.classList.remove('hidden');
+  // Unmuted when explicitly clicked; muted on auto-start if browser blocks autoplay with audio
+  vid.muted = Boolean(autoTriggered);
+  $('btnIntroMute').textContent = vid.muted ? '🔇 Ses Kapalı (Aç)' : '🔊 Ses Açık';
+  playIntroStep(0);
+}
+
+function playIntroStep(idx) {
+  const vid = $('introVideo');
+  if (!vid || idx >= INTRO_PLAYLIST.length) {
+    closeIntroSequence();
+    return;
+  }
+  introIdx = idx;
+  const item = INTRO_PLAYLIST[idx];
+  $('introStepBadge').textContent = `BÖLÜM 1 İNTRO · ${idx + 1}/${INTRO_PLAYLIST.length}`;
+  $('introCapKicker').textContent = item.kicker;
+  $('introCapTitle').textContent = item.title;
+  $('btnIntroNext').textContent = idx < INTRO_PLAYLIST.length - 1 ? '⏭️ Sonraki Plan' : '▶ Oyuna Geç';
+  vid.src = item.src;
+  vid.play().catch(() => {
+    vid.muted = true;
+    $('btnIntroMute').textContent = '🔇 Ses Kapalı (Aç)';
+    vid.play().catch(() => {});
+  });
+}
+
+function closeIntroSequence() {
+  const overlay = $('introOverlay');
+  const vid = $('introVideo');
+  if (vid) {
+    try { vid.pause(); } catch { /* ignore */ }
+    vid.removeAttribute('src');
+  }
+  overlay?.classList.add('hidden');
+  const stageVid = $('stageVideo');
+  if (stageVid && !stageVid.classList.contains('hidden')) {
+    stageVid.play().catch(() => {});
+  }
+}
+
+function exportCampaignLogMarkdown() {
+  if (!app.state) return;
+  const st = app.state;
+  const lines = [];
+  lines.push(`# ${st.campaignTitle || 'YENİ DÜZEN: İŞGALİN 20. YILI'}`);
+  lines.push(`- **Sektör:** ${st.sector?.name || '-'} (${st.sector?.region || ''})`);
+  lines.push(`- **Tur:** #${st.turnNumber || 0} · **Tarih:** ${new Date().toLocaleString('tr-TR')}`);
+  lines.push('');
+  lines.push('## Ekip');
+  for (const p of Object.values(st.players || {})) {
+    const status = p.alive === false ? 'KIA (ÖLDÜ)' : `HP ${p.hp}/${p.maxHp}, Stres ${p.stress ?? 0}/10`;
+    lines.push(`- **${p.name}** (${p.archetype} · ${p.generation}) — ${status}`);
+  }
+  if (st.codex?.fallen?.length) {
+    lines.push('');
+    lines.push('## Kayıplar (KIA)');
+    for (const f of st.codex.fallen) {
+      lines.push(`- **${f.name}** (${f.archetype}, Tur #${f.turnDied ?? '?'}): ${f.cause || ''}`);
+    }
+  }
+  lines.push('');
+  lines.push('## Operasyon Günlüğü');
+  for (const e of st.feed || []) {
+    const t = typeof e.turn === 'number' && e.turn > 0 ? `[T#${e.turn}] ` : '';
+    lines.push(`### ${t}${e.speaker || 'GM'}`);
+    lines.push(e.text || '');
+    lines.push('');
+  }
+  const blob = new Blob([lines.join('\n')], { type: 'text/markdown;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `yeni-duzen-gunluk-tur-${st.turnNumber || 0}.md`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  showToast('📥 Kampanya günlüğü (.md) indirildi!');
 }
 
 // ================= INIT =================

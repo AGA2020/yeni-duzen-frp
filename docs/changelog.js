@@ -3,6 +3,17 @@
 // Yeni sürüm çıkarırken: buraya kayıt ekle + index.html içindeki ?v= değerlerini güncelle.
 export const CHANGELOG = [
   {
+    version: '3.0',
+    date: '2026-12-01',
+    title: 'Sinematik Galaya Hazır',
+    items: [
+      '30 saniyelik Bölüm 1 Sinematik Açılış İntrosu eklendi (15 sn Hareketli Konvoy → 15 sn Türkçe Sesli Chairman Solberg Yayını, üst bardan 🎬 ile her zaman tekrar izlenebilir).',
+      'Üst bara 📥 Kampanya Günlüğü dışa aktarma butonu eklendi — tüm hikâyeyi, ekibi, kayıpları ve zarları tek tıkla Markdown (.md) dosyası olarak indirir.',
+      'Asayiş Devriyesi ve Ağır Zırhlı Uzaylı Gözetmen için hazır karşılaşma görselleri eklendi (canlı oturumda 0 sn gecikmeyle açılır).',
+      'Host bilgisayarda tek tıkla başlatma için OYUNU_BASLAT.bat ve geliştirici dokümanı CLAUDE.md eklendi.'
+    ]
+  },
+  {
     version: '2.9',
     date: '2026-12-01',
     title: 'Sağlam Köprü',
