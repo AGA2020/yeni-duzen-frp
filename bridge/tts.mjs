@@ -63,8 +63,8 @@ function parseSampleRate(mimeType) {
 
 function pickVoiceForEntry(entry) {
   const type = entry.type || 'narration';
-  const speaker = String(entry.speaker || '').toLocaleLowerCase('tr-TR');
-  if (type === 'broadcast' || /(solberg|chairman|yayın|hoparlör|anons)/i.test(speaker)) {
+  const speaker = String(entry.speaker || '').toLowerCase().replace(/\u0307/g, '');
+  if (type === 'broadcast' || /(solberg|chairman|yay[ıi]n|hoparlör|anons)/i.test(speaker)) {
     return {
       voiceName: 'Orus',
       filter: 'broadcast',
@@ -72,14 +72,14 @@ function pickVoiceForEntry(entry) {
     };
   }
   if (type === 'npc') {
-    if (/(elena|varga|kadın|zeynep|selin|ece|nehir|defne|doktor)/i.test(speaker)) {
+    if (/(elena|varga|kad[ıi]n|zeynep|selin|ece|nehir|defne|doktor)/i.test(speaker)) {
       return {
         voiceName: 'Kore',
         filter: 'clean',
         style: 'Speak in natural Turkish like a stern, battle-hardened female underground resistance commander.'
       };
     }
-    if (/(asayiş|devriye|memur|telsiz|subay|komuta|dron)/i.test(speaker)) {
+    if (/(asayi[şs]|devriye|memur|telsiz|subay|komuta|dron)/i.test(speaker)) {
       return {
         voiceName: 'Puck',
         filter: 'radio',
