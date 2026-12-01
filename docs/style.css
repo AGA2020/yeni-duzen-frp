@@ -794,11 +794,45 @@ input:focus, textarea:focus, select:focus {
   border-radius: 6px;
 }
 
+.cover-pill.current {
+  border-style: dashed;
+  border-color: var(--text-dim);
+  color: var(--text);
+}
+
 .cover-pill.active {
   background: var(--cyan-soft);
+  border-style: solid;
   border-color: var(--cyan);
   color: #fff;
 }
+
+.cover-pill:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.cover-info {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 2px 10px;
+  margin-bottom: 6px;
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  color: var(--text-dim);
+}
+.cover-info strong { color: var(--text); }
+.cover-scene { color: var(--text-muted); }
+
+.cover-pills-label {
+  font-family: var(--font-mono);
+  font-size: 0.6rem;
+  letter-spacing: 0.06em;
+  color: var(--text-muted);
+  margin-bottom: 4px;
+}
+.cover-pills-label span { letter-spacing: 0; }
 
 .my-stat-chip {
   text-align: center;

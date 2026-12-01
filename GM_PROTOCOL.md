@@ -33,6 +33,26 @@ Yeni bir sohbette GM modunu devraldığında **sadece şu 4 dosyayı** oku:
 - Stresi `stressDelta` ile kendin de artırabilir veya azaltabilirsin (dehşet verici sahne +1/+2; dinlenme, ağrı kesici, moral −1/−2). 10'a ulaşan herkes için Kırılma zarı otomatik açılır ve faz `awaiting_roll` olur.
 - `rosterSnapshot` içinde her oyuncunun `stressTier` alanı, `resolvedRolls` içinde her zarın `stressPenalty` alanı bulunur.
 
+## Siper Kuralları (Konum, Beyan Değil)
+Oyuncu siperini kendisi **seçemez**; sadece bu tur nereye geçmeye çalıştığını (`coverIntent`) beyan eder. Gerçek siperi (`cover`) köprü ve sen belirlersiniz.
+
+| Siper | Gelen hasar (`hpDelta` < 0) | Savunma zarı (`defense: true`) | NİŞAN zarı |
+|---|---|---|---|
+| Açıkta | — | — | — |
+| Yarım | −1 | +2 | — |
+| Tam | −2 | +4 | −2 (kısıtlı görüş) |
+
+- **Sahne siperi sunar:** `scenePatch.coverAvailable` (`"none"`, `"half"`, `"full"`) o anda ulaşılabilecek en iyi siperi belirler. Belirtmezsen `"half"` sayılır; **tam siper için mutlaka açıkça `"full"` yaz**. `scenePatch.coverNote` ile neyin siper olduğunu yaz (ör. `"Yarım: devrik otobüs · Tam: beton bariyer"`). Oyuncu arayüzü sahnenin sunmadığı seviyeyi seçtirmez.
+- **Cevabın uygulanınca siper şöyle belirlenir:**
+  1. `playerPatches[id].cover` verdiysen o geçerlidir (kuşatıldıysa `"open"`, duvara ulaştıysa `"full"`). Sahne sınırına takılmaz.
+  2. Aynı oyuncuya `coverOnSuccess` taşıyan bir zar istediysen siper o zarın sonucuna kalır: başarıda o siper alınır, başarısızlıkta mevcut siper korunur.
+  3. Hiçbiri yoksa oyuncunun `coverIntent`'i uygulanır.
+  4. Her durumda sonuç sahnenin `coverAvailable` sınırına indirilir (1. madde hariç). Ölüler açıkta sayılır.
+- **Hasar azaltma** oyuncunun düşman ateş ettiği andaki siperine göre yapılır, yani bu cevaptaki siper değişikliğinden *önceki* siperine göre. Kuşatma, patlama, gaz ve yukarıdan atış gibi durumlarda `playerPatches[id].ignoreCover: true` ile azaltmayı kapat. Azaltma akışa "SİPER" satırı olarak yazılır.
+- **Savunma zarı:** Kaçınma ya da geri çekilme gibi düşman saldırısına karşı zarlara `"defense": true` ekle; köprü siper bonusunu ekler. Siperden ateş eden oyuncunun NİŞAN zarına tam siperde −2 otomatik uygulanır. İkna çekişmesi ve kırılma zarları siperden etkilenmez.
+- **Sipere koşmak:** Tehlikeli bir koşuysa `{ "stat": "agi", "coverOnSuccess": "full", ... }` zarı iste.
+- Inbox paketinde `coverAvailable`, `actions[].cover` / `actions[].coverIntent` ve `rosterSnapshot[].coverIntent` bulunur.
+
 ## Sayaçlar (Clocks)
 Baskıyı ve uzun hedefleri görünür kılmak için sahnenin altında dilimli sayaçlar kullan.
 - `kind: "danger"` (kırmızı): dolunca kötü bir şey olur (Alarm, Takviye, Dron taraması).
@@ -71,6 +91,8 @@ Baskıyı ve uzun hedefleri görünür kılmak için sahnenin altında dilimli s
     "mediaType": "image",
     "mediaUrl": "/media/scene_barricade.png",
     "atmosphere": "alert",
+    "coverAvailable": "full",
+    "coverNote": "Yarım: devrik otobüs · Tam: beton bariyer",
     "summary": "Önde bir asayiş zırhlısı yolu kesti..."
   },
   "feedEntries": [

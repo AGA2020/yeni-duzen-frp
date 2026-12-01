@@ -299,6 +299,29 @@ function stressPenalty(stress, stat) {
   return 0;
 }
 
+// Display copy of the bridge's cover rules
+const COVER_RANK = { open: 0, half: 1, full: 2 };
+const COVER_LABEL = { open: 'Açıkta', half: 'Yarım siper', full: 'Tam siper' };
+const COVER_EFFECT = {
+  open: 'Siper yok.',
+  half: 'Gelen hasar −1 · savunma zarları +2.',
+  full: 'Gelen hasar −2 · savunma zarları +4 · NİŞAN zarları −2.'
+};
+
+function sceneCoverMax(state) {
+  const c = state?.scene?.coverAvailable;
+  if (c === 'none') return 'open';
+  return VALID_COVERS.includes(c) ? c : 'half';
+}
+
+function coverRollMod(cover, roll) {
+  if (roll.kind === 'breaking' || roll.contested) return 0;
+  const c = VALID_COVERS.includes(cover) ? cover : 'open';
+  if (roll.defense) return { open: 0, half: 2, full: 4 }[c];
+  if (roll.stat === 'aim' && c === 'full') return -2;
+  return 0;
+}
+
 function stressTierInfo(stress) {
   const s = Number(stress) || 0;
   if (s >= 10) return { label: 'KIRILMA', cls: 'red', tip: 'Kırılma zarı bekleniyor (İRADE, Zorluk 12).' };
@@ -388,6 +411,7 @@ function applyCharacterRules(playerId, incoming, state) {
       maxHp,
       stress: 0,
       cover: 'open',
+      coverIntent: null,
       statusEffects: [],
       inventory: structuredClone(arch.inventory),
       bio,
@@ -712,6 +736,7 @@ function checkAllPlayersReadyAndSubmit() {
       playerId: p.id,
       playerName: p.name,
       cover: p.cover,
+      coverIntent: p.coverIntent ?? null,
       text: p.draftAction || '(Pozisyonunu koruyor / bekliyor)'
     }));
     hostSubmitTurnToBridge({ eventType: 'player_turn', actions });
@@ -810,14 +835,15 @@ function handleClientMessage(conn, msg) {
     if (!p || p.alive === false) return;
     p.ready = Boolean(msg.ready);
     p.draftAction = String(msg.draftAction || '').slice(0, 1200);
-    if (VALID_COVERS.includes(msg.cover)) p.cover = msg.cover;
+    if ('coverIntent' in msg) p.coverIntent = cleanCoverIntent(p, msg.coverIntent);
     hostPersistPlayers();
     broadcastStateToPeers();
     renderAll();
     checkAllPlayersReadyAndSubmit();
-  } else if (msg.type === 'player_cover') {
-    if (!p || !VALID_COVERS.includes(msg.cover)) return;
-    p.cover = msg.cover;
+  } else if (msg.type === 'cover_intent') {
+    // Players only declare where they're TRYING to get; the bridge/GM decide where they end up
+    if (!p || p.alive === false) return;
+    p.coverIntent = cleanCoverIntent(p, msg.coverIntent);
     hostPersistPlayers();
     broadcastStateToPeers();
     renderAll();
@@ -830,6 +856,13 @@ function handleClientMessage(conn, msg) {
       }
     });
   }
+}
+
+// A cover intent must be a real cover level within what the scene offers; "stay where I am" is null
+function cleanCoverIntent(player, intent) {
+  if (!VALID_COVERS.includes(intent)) return null;
+  if (COVER_RANK[intent] > COVER_RANK[sceneCoverMax(app.state)]) return null;
+  return intent === (player.cover || 'open') ? null : intent;
 }
 
 // Asks the bridge to roll the d20 for a pending roll. The bridge is the only place dice are rolled.
@@ -1263,7 +1296,8 @@ function renderSquadAndSheet() {
   const readyCount = players.filter((p) => p.ready).length;
   $('readyCounterBadge').textContent = `${readyCount}/${players.length} HAZIR`;
 
-  const coverMap = { open: 'Açıkta', half: 'Yarım +2', full: 'Tam +4' };
+  const coverMap = { open: 'Açıkta', half: 'Yarım siper', full: 'Tam siper' };
+  const coverShort = { open: 'Açık', half: 'Yarım', full: 'Tam' };
 
   $('hudSquadList').innerHTML = players.map((p) => {
     const hpPct = Math.round(((p.hp ?? 10) / (p.maxHp || 12)) * 100);
@@ -1282,7 +1316,7 @@ function renderSquadAndSheet() {
             <div class="sm-head">
               <span class="sm-name">${escapeHtml(p.name)}</span>
               <div style="display:flex; gap:4px;">
-                <span class="badge">${coverMap[p.cover] || 'Açıkta'}</span>
+                <span class="badge" title="${escapeHtml(COVER_EFFECT[p.cover] || COVER_EFFECT.open)}">🛡️ ${coverMap[p.cover] || 'Açıkta'}${p.coverIntent ? ` → ${coverShort[p.coverIntent]}` : ''}</span>
                 ${p.ready ? '<span class="badge green">HAZIR ✓</span>' : ''}
               </div>
             </div>
@@ -1306,9 +1340,27 @@ function renderSquadAndSheet() {
 
   const me = app.state.players?.[app.myPlayerId];
   if (!me) return;
+  // Cover: the pills pick a TARGET for this turn; actual cover is set by the bridge/GM
   const myCover = me.cover || 'open';
+  const maxCover = sceneCoverMax(app.state);
+  const target = me.coverIntent || null;
+  const sceneNote = app.state.scene?.coverNote ? ` · ${escapeHtml(app.state.scene.coverNote)}` : '';
+  $('coverInfo').innerHTML = `
+    <span>ŞU AN: <strong title="${escapeHtml(COVER_EFFECT[myCover])}">${COVER_LABEL[myCover]}</strong></span>
+    <span class="cover-scene">Sahnede en fazla: ${COVER_LABEL[maxCover]}${sceneNote}</span>
+  `;
   document.querySelectorAll('#coverPills .cover-pill').forEach((btn) => {
-    btn.classList.toggle('active', btn.dataset.cover === myCover);
+    const c = btn.dataset.cover;
+    const tooFar = COVER_RANK[c] > COVER_RANK[maxCover];
+    btn.disabled = tooFar || me.alive === false;
+    btn.classList.toggle('current', c === myCover);
+    if (c === 'open') btn.textContent = myCover === 'open' ? 'Açıkta' : 'Siperden çık';
+    btn.classList.toggle('active', c === target);
+    btn.title = tooFar
+      ? 'Bu sahnede bu seviyede siper yok.'
+      : c === myCover
+        ? `Şu anki konumun. ${COVER_EFFECT[c]}`
+        : `Bu tur ${COVER_LABEL[c].toLowerCase()} hedefle (GM onaylar). ${COVER_EFFECT[c]}`;
   });
 
   $('myStatsRow').innerHTML = STATS_META.map((s) => {
@@ -1431,7 +1483,8 @@ function renderRollBanner() {
     const isBreaking = myRoll.kind === 'breaking';
     const statBonus = me?.stats?.[myRoll.stat] ?? 0;
     const penalty = isBreaking ? 0 : stressPenalty(me?.stress, myRoll.stat);
-    const bonus = statBonus + penalty;
+    const coverMod = coverRollMod(me?.cover, myRoll);
+    const bonus = statBonus + penalty + coverMod;
     const sign = (n) => (n >= 0 ? '+' : '') + n;
     const headerText = isBreaking
       ? `💥 KIRILMA ANI · ZORLUK ${myRoll.dc}`
@@ -1441,17 +1494,24 @@ function renderRollBanner() {
     const linked = !myRoll.contested && (myRoll.clockOnFail || myRoll.clockOnSuccess)
       ? (app.state.clocks || []).find((c) => c.id === (myRoll.clockOnFail || myRoll.clockOnSuccess))
       : null;
-    const linkedText = linked
+    const linkedText = (linked
       ? `<div class="mono" style="font-size:0.72rem; color:var(--text-dim);">⏱️ ${myRoll.clockOnFail ? 'Başarısızlık' : 'Başarı'} → ${escapeHtml(linked.label)} +${myRoll.clockTicks || 1}</div>`
+      : '')
+      + (myRoll.coverOnSuccess
+        ? `<div class="mono" style="font-size:0.72rem; color:var(--text-dim);">🛡️ Başarı → ${COVER_LABEL[myRoll.coverOnSuccess]}</div>`
+        : '');
+    const coverText = coverMod
+      ? ` · <span style="color:${coverMod > 0 ? '#86efac' : '#fca5a5'};">${COVER_LABEL[me?.cover] || ''} ${sign(coverMod)}</span>`
       : '';
+    const kindTag = myRoll.defense ? ' · 🛡️ SAVUNMA' : '';
     banner.classList.toggle('breaking', isBreaking);
     banner.innerHTML = `
       <div style="display:flex; align-items:center; gap:12px;">
         <div id="liveDiceBox" class="dice-box">d20</div>
         <div>
-          <div class="mono" style="font-size:0.74rem; color:var(--amber); font-weight:700;">${headerText}</div>
+          <div class="mono" style="font-size:0.74rem; color:var(--amber); font-weight:700;">${headerText}${kindTag}</div>
           <div style="font-size:0.9rem; font-weight:600;">${escapeHtml(myRoll.reason)}</div>
-          <div class="mono" style="font-size:0.74rem; color:var(--text-dim);">Stat: ${escapeHtml(myRoll.statLabel)} (${sign(statBonus)})${penalty ? ` · <span style="color:#fca5a5;">Stres ${penalty}</span>` : ''}</div>
+          <div class="mono" style="font-size:0.74rem; color:var(--text-dim);">Stat: ${escapeHtml(myRoll.statLabel)} (${sign(statBonus)})${penalty ? ` · <span style="color:#fca5a5;">Stres ${penalty}</span>` : ''}${coverText}</div>
           ${linkedText}
         </div>
       </div>
@@ -1491,9 +1551,10 @@ function requestDiceRoll(rollReq) {
     const natural = 1 + Math.floor(Math.random() * 20);
     const bonus = me?.stats?.[rollReq.stat] ?? 0;
     const penalty = rollReq.kind === 'breaking' ? 0 : stressPenalty(me?.stress, rollReq.stat);
-    const total = natural + bonus + penalty;
+    const coverMod = coverRollMod(me?.cover, rollReq);
+    const total = natural + bonus + penalty + coverMod;
     const success = rollReq.contested ? true : natural === 20 ? true : natural === 1 ? false : total >= rollReq.dc;
-    const result = { natural, bonus, stressPenalty: penalty, total, success, contested: rollReq.contested, dc: rollReq.dc };
+    const result = { natural, bonus, stressPenalty: penalty, coverMod, total, success, contested: rollReq.contested, dc: rollReq.dc };
     const target = app.state.pendingRolls.find((r) => r.id === rollReq.id);
     if (target) { target.resolved = true; target.result = result; }
     setTimeout(() => finishDiceSpin({ ok: true, roll: result }), 500);
@@ -1538,7 +1599,7 @@ function finishDiceSpin(outcome) {
   const r = outcome.roll;
   if (box) box.textContent = String(r.natural);
   audio.playRollResult(r.natural, r.success);
-  const math = `${r.natural} ${r.bonus >= 0 ? '+' : ''}${r.bonus}${r.stressPenalty ? ` ${r.stressPenalty} stres` : ''} = ${r.total}`;
+  const math = `${r.natural} ${r.bonus >= 0 ? '+' : ''}${r.bonus}${r.stressPenalty ? ` ${r.stressPenalty} stres` : ''}${r.coverMod ? ` ${r.coverMod > 0 ? '+' : ''}${r.coverMod} siper` : ''} = ${r.total}`;
   showToast(r.breakEffect
     ? `💥 ${math} → ${r.breakEffect}`
     : r.contested
@@ -1929,7 +1990,7 @@ function toggleMyReady() {
       playerId: app.myPlayerId,
       ready: nextReady,
       draftAction,
-      cover: me.cover
+      coverIntent: me.coverIntent ?? null
     });
     renderAll();
   } else {
@@ -2154,6 +2215,7 @@ function bindEvents() {
       playerId: p.id,
       playerName: p.name,
       cover: p.cover,
+      coverIntent: p.coverIntent ?? null,
       text: p.draftAction || '(Pozisyonunu koruyor / bekliyor)'
     }));
     hostSubmitTurnToBridge({ eventType: 'player_turn', actions });
@@ -2162,20 +2224,19 @@ function bindEvents() {
   $('coverPills').addEventListener('click', (e) => {
     const btn = e.target.closest('[data-cover]');
     if (!btn) return;
-    const cover = btn.dataset.cover;
     const me = app.state.players?.[app.myPlayerId];
-    if (!me) return;
-    me.cover = cover;
+    if (!me || btn.disabled) return;
+    // Clicking the current position (or the already chosen target) means "stay where I am"
+    const picked = btn.dataset.cover;
+    const intent = picked === me.coverIntent ? null : cleanCoverIntent(me, picked);
+    me.coverIntent = intent;
     if (app.role === 'host') {
       hostPersistPlayers();
       broadcastStateToPeers();
-      renderSquadAndSheet();
     } else if (app.hostConn?.open) {
-      app.hostConn.send({ type: 'player_cover', playerId: app.myPlayerId, cover });
-      renderSquadAndSheet();
-    } else {
-      renderSquadAndSheet();
+      app.hostConn.send({ type: 'cover_intent', coverIntent: intent });
     }
+    renderSquadAndSheet();
   });
 
   // Click inventory item -> insert into action composer

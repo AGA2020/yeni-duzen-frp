@@ -129,6 +129,42 @@ function resolveBreakingRoll(state, player, rolled) {
   pushSystemFeed(state, 'STRES · KIRILMA', `💥 ${player.name} ${effect.text} (${effect.name}, stres 6/10)`);
 }
 
+// ================= COVER RULES =================
+// Cover is a position, not a declaration: players state an intent, the scene caps it,
+// the GM can override it, and the bridge applies its real effects.
+//            Gelen hasar   Savunma zarı (defense:true)   NİŞAN zarı
+//  open      —             —                             —
+//  half      −1            +2                            —
+//  full      −2            +4                            −2
+const COVER_RANK = { open: 0, half: 1, full: 2 };
+const COVER_BY_RANK = ['open', 'half', 'full'];
+const COVER_LABEL = { open: 'Açıkta', half: 'Yarım siper', full: 'Tam siper' };
+const COVER_DAMAGE_REDUCTION = { open: 0, half: 1, full: 2 };
+const COVER_DEFENSE_BONUS = { open: 0, half: 2, full: 4 };
+
+function validCover(c) {
+  return Object.prototype.hasOwnProperty.call(COVER_RANK, c) ? c : null;
+}
+
+// Scenes that don't say otherwise offer half cover (rubble is everywhere); full cover must be declared
+function sceneCoverMax(state) {
+  const c = state.scene?.coverAvailable;
+  if (c === 'none') return 'open';
+  return validCover(c) || 'half';
+}
+
+function capCover(cover, max) {
+  return COVER_BY_RANK[Math.min(COVER_RANK[validCover(cover) || 'open'], COVER_RANK[max])];
+}
+
+function coverRollMod(cover, roll) {
+  if (roll.kind === 'breaking' || roll.contested) return 0;
+  const c = validCover(cover) || 'open';
+  if (roll.defense) return COVER_DEFENSE_BONUS[c];
+  if (roll.stat === 'aim' && c === 'full') return -2;
+  return 0;
+}
+
 // ================= CLOCKS (BLADES-STYLE PROGRESS / DANGER) =================
 function normalizeClock(raw, prev) {
   const segments = Math.max(2, Math.min(12, Math.round(Number(raw.segments ?? prev?.segments) || 4)));
@@ -334,6 +370,7 @@ function applyOutboxReply(reply, fileName) {
     }
   }
 
+  const coverDecidedByGm = new Set();
   if (reply.playerPatches && typeof reply.playerPatches === 'object' && state.players) {
     for (const [pid, patch] of Object.entries(reply.playerPatches)) {
       const p = state.players[pid];
@@ -341,7 +378,19 @@ function applyOutboxReply(reply, fileName) {
 
       if (typeof patch.hpDelta === 'number') {
         const maxHp = p.maxHp || 12;
-        p.hp = Math.max(0, Math.min(maxHp, (p.hp ?? maxHp) + patch.hpDelta));
+        let delta = patch.hpDelta;
+        // Damage is soaked by the cover the player held while the enemy fired (before this reply moves them).
+        // GM bypasses it with ignoreCover for flanking, explosions, gas, etc.
+        const heldCover = validCover(p.cover) || 'open';
+        const soak = COVER_DAMAGE_REDUCTION[heldCover];
+        if (delta < 0 && soak > 0 && !patch.ignoreCover) {
+          const reduced = Math.min(0, delta + soak);
+          if (reduced !== delta) {
+            pushSystemFeed(state, 'SİPER', `🛡️ ${COVER_LABEL[heldCover]} ${p.name} üzerindeki hasarın ${reduced - delta} puanını emdi (${-delta} → ${-reduced}).`);
+          }
+          delta = reduced;
+        }
+        p.hp = Math.max(0, Math.min(maxHp, (p.hp ?? maxHp) + delta));
       }
       if (typeof patch.hp === 'number') {
         p.hp = Math.max(0, Math.min(p.maxHp || 12, patch.hp));
@@ -352,8 +401,9 @@ function applyOutboxReply(reply, fileName) {
       if (typeof patch.stress === 'number') {
         p.stress = Math.max(0, Math.min(10, patch.stress));
       }
-      if (patch.cover) {
-        p.cover = patch.cover;
+      if (validCover(patch.cover)) {
+        p.cover = patch.cover; // GM's word is final (flanked → open, reached the wall → full)
+        coverDecidedByGm.add(pid);
       }
       if (typeof patch.alive === 'boolean') {
         const wasAlive = p.alive !== false;
@@ -426,6 +476,8 @@ function applyOutboxReply(reply, fileName) {
         clockOnFail: typeof r.clockOnFail === 'string' ? r.clockOnFail : null,
         clockOnSuccess: typeof r.clockOnSuccess === 'string' ? r.clockOnSuccess : null,
         clockTicks: Math.max(1, Math.min(4, Math.round(Number(r.clockTicks) || 1))),
+        defense: Boolean(r.defense),
+        coverOnSuccess: validCover(r.coverOnSuccess),
         resolved: false,
         result: null
       };
@@ -434,6 +486,19 @@ function applyOutboxReply(reply, fileName) {
     state.pendingRolls = [];
   }
   if (!Array.isArray(state.pendingRolls)) state.pendingRolls = [];
+
+  // Cover resolution: GM patch > roll-decided (coverOnSuccess) > player's intent; always capped by the scene
+  const maxCover = sceneCoverMax(state);
+  for (const p of Object.values(state.players || {})) {
+    if (p.alive === false) {
+      p.cover = 'open';
+    } else if (!coverDecidedByGm.has(p.id)) {
+      const rollDecides = state.pendingRolls.some((r) => r.playerId === p.id && r.coverOnSuccess && !r.resolved);
+      const intent = rollDecides ? null : validCover(p.coverIntent);
+      p.cover = capCover(intent || p.cover, maxCover);
+    }
+    p.coverIntent = null;
+  }
 
   // Clocks
   applyClockPatch(state, reply.clockPatch);
@@ -726,8 +791,10 @@ const server = http.createServer(async (req, res) => {
         const bonus = Number(player?.stats?.[targetRoll.stat]) || 0;
         // The Breaking roll itself ignores stress; every other roll pays the stress penalty
         const penalty = isBreaking ? 0 : stressPenalty(player?.stress, targetRoll.stat);
+        // Cover: +2/+4 on GM-flagged defense rolls, −2 on NİŞAN rolls from full cover
+        const coverMod = coverRollMod(player?.cover, targetRoll);
         const natural = crypto.randomInt(1, 21);
-        const total = natural + bonus + penalty;
+        const total = natural + bonus + penalty + coverMod;
         const success = targetRoll.contested
           ? true
           : natural === 20 ? true : natural === 1 ? false : total >= targetRoll.dc;
@@ -744,6 +811,8 @@ const server = http.createServer(async (req, res) => {
           natural,
           bonus,
           stressPenalty: penalty,
+          coverMod,
+          cover: validCover(player?.cover) || 'open',
           total,
           success,
           rolledAt: now
@@ -758,7 +827,7 @@ const server = http.createServer(async (req, res) => {
         const isContested = r.contested;
         const isBreaking = r.kind === 'breaking';
         const badge = r.natural === 20 ? 'KRİTİK BAŞARI!' : r.natural === 1 ? 'KRİTİK HATA!' : r.success ? 'BAŞARILI' : 'BAŞARISIZ';
-        const math = `d20(${r.natural}) ${r.bonus >= 0 ? '+' : ''}${r.bonus}${r.stressPenalty ? ` ${r.stressPenalty} stres` : ''} = ${r.total}`;
+        const math = `d20(${r.natural}) ${r.bonus >= 0 ? '+' : ''}${r.bonus}${r.stressPenalty ? ` ${r.stressPenalty} stres` : ''}${r.coverMod ? ` ${r.coverMod > 0 ? '+' : ''}${r.coverMod} siper` : ''} = ${r.total}`;
         const rollLine = isContested
           ? `⚖️ İKNA ÇEKİŞMESİ: ${math} — "${r.reason}"`
           : `${isBreaking ? '💥' : '🎲'} ${math} (Zorluk ${r.dc}) → ${badge} — "${r.reason}"`;
@@ -787,6 +856,15 @@ const server = http.createServer(async (req, res) => {
             const clockId = r.success ? targetRoll.clockOnSuccess : targetRoll.clockOnFail;
             if (clockId) {
               tickClock(state, clockId, targetRoll.clockTicks || 1, `${r.playerName} · ${r.success ? 'başarı' : 'başarısızlık'}`);
+            }
+            // Dashing for cover: a successful roll puts the player in it (still capped by the scene)
+            if (targetRoll.coverOnSuccess && roller) {
+              if (r.success) {
+                roller.cover = capCover(targetRoll.coverOnSuccess, sceneCoverMax(state));
+                pushSystemFeed(state, 'SİPER', `🛡️ ${roller.name} siper aldı: ${COVER_LABEL[roller.cover]}.`);
+              } else {
+                pushSystemFeed(state, 'SİPER', `⚠️ ${roller.name} sipere ulaşamadı — ${COVER_LABEL[validCover(roller.cover) || 'open']} kaldı.`);
+              }
             }
           }
           queueBreakingRolls(state);
@@ -846,14 +924,20 @@ const server = http.createServer(async (req, res) => {
       if (body.eventType === 'player_turn' && Array.isArray(body.actions)) {
         for (const act of body.actions) {
           if (!act.text?.trim()) continue;
+          const actor = state.players?.[act.playerId];
+          const intent = validCover(actor?.coverIntent);
+          // Tell the GM (and the table) where this player is trying to move
+          act.cover = validCover(actor?.cover) || 'open';
+          act.coverIntent = intent;
+          const intentNote = intent && intent !== act.cover ? `  [🛡️ Hedef: ${COVER_LABEL[intent]}]` : '';
           state.feed.push({
             id: `act_${Date.now()}_${crypto.randomBytes(2).toString('hex')}`,
             turn: state.turnNumber || 0,
             timestamp: now,
             type: 'action',
             speaker: act.playerName || act.playerId,
-            portrait: state.players?.[act.playerId]?.portrait || null,
-            text: act.text.trim()
+            portrait: actor?.portrait || null,
+            text: act.text.trim() + intentNote
           });
         }
       }
@@ -868,6 +952,7 @@ const server = http.createServer(async (req, res) => {
         actions: body.actions || [],
         resolvedRolls: body.eventType === 'roll_result' ? state.pendingRolls : [],
         clocks: state.clocks || [],
+        coverAvailable: sceneCoverMax(state),
         rosterSnapshot: Object.values(state.players || {}).map((p) => ({
           id: p.id,
           name: p.name,
@@ -879,6 +964,7 @@ const server = http.createServer(async (req, res) => {
           stress: p.stress,
           stressTier: stressTier(p.stress),
           cover: p.cover,
+          coverIntent: validCover(p.coverIntent),
           stats: p.stats,
           statusEffects: p.statusEffects || [],
           inventory: p.inventory || [],

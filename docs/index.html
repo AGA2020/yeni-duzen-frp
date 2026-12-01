@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=2.3" />
+  <link rel="stylesheet" href="style.css?v=2.4" />
   <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 </head>
 <body>
@@ -45,7 +45,7 @@
 
       <div style="display:flex; justify-content:space-between; align-items:center; margin-top:14px; gap:8px;">
         <button id="btnSoloPreview" class="btn-ghost btn-sm">🧪 Tek Başına Önizleme / Karakter Testi</button>
-        <span class="mono" style="font-size:0.7rem; color:var(--text-muted);">v2.3 · P2P WebRTC</span>
+        <span class="mono" style="font-size:0.7rem; color:var(--text-muted);">v2.4 · P2P WebRTC</span>
       </div>
 
       <div id="entryStatus" class="entry-status"></div>
@@ -198,10 +198,12 @@
             <span class="mono" style="font-size:0.64rem; color:var(--text-muted);">tıkla → kullan</span>
           </div>
           <div id="myStatsRow" class="my-stats-row"></div>
-          <div id="coverPills" class="cover-pills" title="Mevcut siper durumun">
-            <button type="button" class="cover-pill active" data-cover="open">Açıkta (0)</button>
-            <button type="button" class="cover-pill" data-cover="half">Yarım (+2)</button>
-            <button type="button" class="cover-pill" data-cover="full">Tam (+4)</button>
+          <div id="coverInfo" class="cover-info"></div>
+          <div class="cover-pills-label">BU TUR SİPER HEDEFİ <span>(GM onaylar)</span></div>
+          <div id="coverPills" class="cover-pills">
+            <button type="button" class="cover-pill" data-cover="open">Açıkta</button>
+            <button type="button" class="cover-pill" data-cover="half">Yarım siper</button>
+            <button type="button" class="cover-pill" data-cover="full">Tam siper</button>
           </div>
           <div id="myInventoryList" class="scroll-box"></div>
         </div>
@@ -340,6 +342,6 @@
 
   <div id="toast" class="toast hidden"></div>
 
-  <script type="module" src="app.js?v=2.3"></script>
+  <script type="module" src="app.js?v=2.4"></script>
 </body>
 </html>
