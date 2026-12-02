@@ -20,7 +20,7 @@ Bu dosya OpenAI Codex ve repoda çalışan diğer kodlama ajanları için proje 
   - `docs/sync.js` — P2P durum eşitleme yardımcıları: rutin `state_sync` akışın yalnızca son 20 kaydını (`feedPatch`) taşır, oyuncu birleştirir, ıskalarsa `sync_request` ile tam durum ister; Zayıf Bağlantı Modu için medya yükleme bütçesi (token kovası).
   - `docs/changelog.js` — Yama notları listesi (`CURRENT_VERSION` en üstteki kayıttan okunur).
   - `docs/style.css` — Karanlık CRT / askeri-distopya HUD stilleri.
-  - `docs/assets/` — Karakter/NPC portreleri, sahne görselleri ve 5 adet Omni 1.2 Flash MP4 klibi (`scene_opening_convoy.mp4`, `broadcast_solberg.mp4`, `scene_resistance_hq.mp4`, `enemy_peacekeepers.mp4`, `enemy_overseer.mp4`).
+  - `docs/assets/` — Karakter/NPC portreleri, sahne görselleri ve 10 adet Omni Flash 1.2 MP4 klibi (5 temel: `scene_opening_convoy.mp4`, `broadcast_solberg.mp4`, `scene_resistance_hq.mp4`, `enemy_peacekeepers.mp4`, `enemy_overseer.mp4`; 5 modüler kriz: `crisis_blackout_lockdown.mp4`, `crisis_drone_swarm.mp4`, `crisis_tunnel_escape.mp4`, `crisis_armored_raid.mp4`, `crisis_orbital_dropship.mp4`).
 - **`bridge/`** — Harici npm paketi gerektirmeyen Node.js (v24) yerel GM köprüsü:
   - `bridge/gm-bridge.mjs` — köprünün **giriş noktası** (yalnızca başlatma: eski inbox göçü, zamanlayıcılar, `server.listen`). Çalıştırma komutu değişmedi: `node bridge/gm-bridge.mjs`. Kod `bridge/server/` modüllerinde:
     - `store.mjs`: yapılandırma, kampanya yolları, `readJsonSafe` / `writeJsonAtomic`, günlük, teşhis kaydı;

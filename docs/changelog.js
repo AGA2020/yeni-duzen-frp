@@ -3,6 +3,14 @@
 // Yeni sürüm çıkarırken: buraya kayıt ekle + index.html içindeki ?v= değerlerini güncelle.
 export const CHANGELOG = [
   {
+    version: '4.16',
+    date: '2026-12-02',
+    title: '5 Yeni Modüler Sinematik Kriz Klibi',
+    items: [
+      '🎬 Hazır Kriz Video Paketi (5×15 sn, Omni Flash 1.2): Sektör Karartması & Kilitlenme, Dron Sürüsü & Projektör Taraması, Yeraltı Metro/Tünel Kaçışı, Zırhlı Baskın & Kuşatma ve Yörünge İndirme Gemisi klipleri oyuna eklendi — hangi oynanışta olursa olsun ilgili kriz patladığında sıfır bekleme ve sıfır P2P yüküyle anında sinematik olarak oynuyor.'
+    ]
+  },
+  {
     version: '4.15',
     date: '2026-12-02',
     title: 'Kayıtlı Profiller Üst Menüye Taşındı',

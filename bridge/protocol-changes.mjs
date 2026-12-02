@@ -7,6 +7,11 @@
 // (Oyuncuya dönük yama notları docs/changelog.js'te ayrıca durur.)
 export const PROTOCOL_CHANGES = [
   {
+    version: '4.16',
+    changes: ['5 yeni 15 sn modüler kriz videosu eklendi (assets/crisis_blackout_lockdown.mp4, crisis_drone_swarm.mp4, crisis_tunnel_escape.mp4, crisis_armored_raid.mp4, crisis_orbital_dropship.mp4): ilgili kriz doğal olarak doğduğunda sıfır bekleme ile mediaType: "video" olarak kullanılabilir.'],
+    files: ['protokol/HARITA_MEDYA.md']
+  },
+  {
     version: '4.15',
     changes: ['Kural değişikliği yok: Kayıtlı Karakter Profilleri formun tepesinden lobi üst menüsündeki "💾 Profiller" penceresine taşındı.'],
     files: []
