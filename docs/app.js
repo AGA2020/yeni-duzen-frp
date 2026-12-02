@@ -4433,15 +4433,15 @@ function resolveTacticalActors(tm) {
     }
   }
 
-  // Auto-place living players that the GM hasn't positioned yet around the primary vehicle or squad anchor
+  // Auto-place living players that the GM hasn't positioned yet inside/over the primary vehicle (compact 2x3 cluster)
   const unplaced = players.filter((p) => p.alive !== false && !placedPlayerIds.has(p.id));
   if (unplaced.length > 0) {
     const vehicle = (tm?.props || []).find((pr) => pr.kind === 'vehicle');
-    const anchorX = vehicle ? Number(vehicle.x ?? 22) : 20;
-    const anchorY = vehicle ? Number(vehicle.y ?? 48) : 48;
-    const offsets = [
-      [-7.5, 0], [-2.5, -8.5], [-10.5, -8.5], [4.5, -8.5], [-7.5, 8], [2.5, 8]
-    ];
+    const anchorX = vehicle ? Number(vehicle.x ?? 21) : 20;
+    const anchorY = vehicle ? Number(vehicle.y ?? 52.5) : 48;
+    const offsets = vehicle
+      ? [[-6.8, -2.5], [-6.8, 2.5], [-1.6, -2.5], [-1.6, 2.5], [3.3, -2.8], [3.3, 2.8]]
+      : [[-6.5, -2.5], [-6.5, 2.5], [0, -2.5], [0, 2.5], [6.5, -2.5], [6.5, 2.5]];
     unplaced.forEach((pl, idx) => {
       const [ox, oy] = offsets[idx % offsets.length];
       actors.push({
@@ -4456,7 +4456,7 @@ function resolveTacticalActors(tm) {
         x: Math.max(5, Math.min(95, anchorX + ox)),
         y: Math.max(6, Math.min(60, anchorY + oy)),
         portrait: resolveMediaUrl(pl.portrait || portraitForArchetype(pl.archetypeId)),
-        note: vehicle ? `${vehicle.label} çevresinde (otomatik konum).` : 'Ekip formasyonunda.'
+        note: vehicle ? `${vehicle.label} içinde/yanında (otomatik konum).` : 'Ekip formasyonunda.'
       });
     });
   }
@@ -4513,15 +4513,36 @@ function buildTacticalMapSvgContent(tm, selectedId, large = false) {
   const actors = resolveTacticalActors(tm);
 
   const fontSize = large ? 2.05 : 2.45;
-  const tokR = large ? 2.75 : 3.2;
+  const baseTokR = large ? 2.75 : 3.2;
 
-  const clipDefs = actors
-    .filter((a) => a.portrait)
-    .map((a) => {
-      const safeId = `${clipPrefix}_${String(a.id).replace(/[^a-zA-Z0-9_-]/g, '_')}`;
-      const cx = Math.max(4, Math.min(96, Number(a.x ?? 50)));
-      const cy = Math.max(5, Math.min(61, Number(a.y ?? 33)));
-      return `<clipPath id="${safeId}"><circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${(tokR - 0.32).toFixed(2)}" /></clipPath>`;
+  // Detect crowded clusters (e.g. 5 players + Marek inside the van) so tokens shrink & labels never collide
+  const actorMeta = actors.map((a) => {
+    const cx = Math.max(4, Math.min(96, Number(a.x ?? 50)));
+    const cy = Math.max(5, Math.min(61, Number(a.y ?? 33)));
+    let nearCount = 0;
+    let hasNeighborBelow = false;
+    let hasNeighborAbove = false;
+    for (const other of actors) {
+      if (other.id === a.id) continue;
+      const ox = Math.max(4, Math.min(96, Number(other.x ?? 50)));
+      const oy = Math.max(5, Math.min(61, Number(other.y ?? 33)));
+      const dist = Math.hypot(cx - ox, cy - oy);
+      if (dist < 9.5) {
+        nearCount++;
+        if (oy > cy + 1.2) hasNeighborBelow = true;
+        if (oy < cy - 1.2) hasNeighborAbove = true;
+      }
+    }
+    const crowded = nearCount >= 1;
+    const tokR = crowded ? (large ? 2.05 : 2.2) : baseTokR;
+    return { a, cx, cy, crowded, nearCount, hasNeighborBelow, hasNeighborAbove, tokR };
+  });
+
+  const clipDefs = actorMeta
+    .filter((m) => m.a.portrait)
+    .map((m) => {
+      const safeId = `${clipPrefix}_${String(m.a.id).replace(/[^a-zA-Z0-9_-]/g, '_')}`;
+      return `<clipPath id="${safeId}"><circle cx="${m.cx.toFixed(1)}" cy="${m.cy.toFixed(1)}" r="${(m.tokR - 0.28).toFixed(2)}" /></clipPath>`;
     })
     .join('');
 
@@ -4713,9 +4734,7 @@ function buildTacticalMapSvgContent(tm, selectedId, large = false) {
       return `<path d="M ${cx.toFixed(1)} ${cy.toFixed(1)} L ${x1.toFixed(1)} ${y1.toFixed(1)} A ${len.toFixed(1)} ${len.toFixed(1)} 0 0 1 ${x2.toFixed(1)} ${y2.toFixed(1)} Z" fill="${fill}" stroke="${stroke}" stroke-width="0.26" pointer-events="none" />`;
     }).join('');
 
-  const tokensSvg = actors.map((a) => {
-    const cx = Math.max(4, Math.min(96, Number(a.x ?? 50)));
-    const cy = Math.max(5, Math.min(61, Number(a.y ?? 33)));
+  const tokensSvg = actorMeta.map(({ a, cx, cy, crowded, hasNeighborBelow, hasNeighborAbove, tokR }) => {
     const isSel = a.id === selectedId;
     const isPinged = activePing?.targetId === a.id;
     const col = a.isMe ? '#f59e0b'
@@ -4723,10 +4742,13 @@ function buildTacticalMapSvgContent(tm, selectedId, large = false) {
       : a.side === 'enemy' ? '#ef4444'
       : '#22c55e';
     const shortName = shortTacticalLabel(a.label || a.id, a.side);
-    const pillW = Math.min(30, Math.max(9.8, shortName.length * (fontSize * 0.58) + 2.8));
-    const pillH = fontSize + 1.3;
-    const lx = Math.max(pillW / 2 + 1.0, Math.min(100 - pillW / 2 - 1.0, cx));
-    const ly = cy > 55 ? cy - tokR - pillH - 1.0 : cy + tokR + 0.9;
+    const labelFs = crowded ? fontSize * 0.72 : fontSize * 0.86;
+    const pillW = Math.min(28, Math.max(7.6, shortName.length * (labelFs * 0.64) + 2.2));
+    const pillH = labelFs + 1.15;
+    const lx = Math.max(pillW / 2 + 0.8, Math.min(100 - pillW / 2 - 0.8, cx));
+    const placeAbove = (hasNeighborBelow && !hasNeighborAbove) || cy > 57;
+    const ly = placeAbove ? Math.max(2.6, cy - tokR - pillH - 0.55) : Math.min(65 - pillH, cy + tokR + 0.55);
+    const showPill = large || !crowded || a.isMe || isSel || isPinged || a.side === 'enemy';
     const safeId = `${clipPrefix}_${String(a.id).replace(/[^a-zA-Z0-9_-]/g, '_')}`;
     const pingTag = isPinged ? `📍 ${String(activePing.byName || '').split(/\s+/)[0].slice(0, 10)}` : '';
     const pingW = Math.min(30, Math.max(12, pingTag.length * (fontSize * 0.56) + 3.0));
@@ -4734,17 +4756,17 @@ function buildTacticalMapSvgContent(tm, selectedId, large = false) {
 
     return `
       <g data-tac-id="${escapeHtml(a.id)}" data-tac-label="${escapeHtml(a.label || a.id)}" style="cursor:pointer;" opacity="${a.alive === false ? '0.45' : '1'}">
-        <circle cx="${cx.toFixed(1)}" cy="${(cy + 0.5).toFixed(1)}" r="${(tokR + 0.35).toFixed(2)}" fill="rgba(0,0,0,0.52)" pointer-events="none" />
-        ${a.isMe ? `<circle class="map-pulse-ring" cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${(tokR + 2.0).toFixed(1)}" fill="none" stroke="${col}" stroke-width="0.6" />` : ''}
-        ${isPinged ? `<circle class="map-ping-ring" cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${(tokR + 3.0).toFixed(1)}" fill="rgba(56,189,248,0.18)" stroke="#38bdf8" stroke-width="0.9" />` : ''}
-        ${isSel ? `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${(tokR + 1.2).toFixed(1)}" fill="none" stroke="#ffffff" stroke-width="0.62" />` : ''}
-        <circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${tokR.toFixed(2)}" fill="#0b1320" stroke="${col}" stroke-width="0.78" />
+        <title>${escapeHtml(a.label || a.id)}${a.note ? ` — ${escapeHtml(a.note)}` : ''}</title>
+        <circle cx="${cx.toFixed(1)}" cy="${(cy + 0.45).toFixed(1)}" r="${(tokR + 0.3).toFixed(2)}" fill="rgba(0,0,0,0.52)" pointer-events="none" />
+        ${a.isMe ? `<circle class="map-pulse-ring" cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${(tokR + 1.7).toFixed(1)}" fill="none" stroke="${col}" stroke-width="0.58" />` : ''}
+        ${isPinged ? `<circle class="map-ping-ring" cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${(tokR + 2.6).toFixed(1)}" fill="rgba(56,189,248,0.18)" stroke="#38bdf8" stroke-width="0.9" />` : ''}
+        ${isSel ? `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${(tokR + 1.05).toFixed(1)}" fill="none" stroke="#ffffff" stroke-width="0.6" />` : ''}
+        <circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${tokR.toFixed(2)}" fill="#0b1320" stroke="${col}" stroke-width="${crowded ? '0.68' : '0.78'}" />
         ${a.portrait
           ? `<image href="${escapeHtml(a.portrait)}" x="${(cx - tokR).toFixed(1)}" y="${(cy - tokR).toFixed(1)}" width="${(tokR * 2).toFixed(1)}" height="${(tokR * 2).toFixed(1)}" preserveAspectRatio="xMidYMid slice" clip-path="url(#${safeId})" />`
           : renderTacticalTokenIconSvg(a, cx, cy, tokR, col, fontSize)}
         ${isPinged ? `<rect x="${(lx - pingW / 2).toFixed(1)}" y="${pingY.toFixed(1)}" width="${pingW.toFixed(1)}" height="${(fontSize + 1.4).toFixed(1)}" rx="0.9" fill="rgba(14,116,144,0.95)" stroke="#7dd3fc" stroke-width="0.3" /><text x="${lx.toFixed(1)}" y="${(pingY + fontSize + 0.45).toFixed(1)}" text-anchor="middle" fill="#f0f9ff" font-size="${(fontSize * 0.82).toFixed(2)}" font-weight="700" font-family="JetBrains Mono, monospace">${escapeHtml(pingTag)}</text>` : ''}
-        <rect x="${(lx - pillW / 2).toFixed(1)}" y="${ly.toFixed(1)}" width="${pillW.toFixed(1)}" height="${pillH.toFixed(1)}" rx="0.95" fill="rgba(4,9,16,0.92)" stroke="${isSel ? '#ffffff' : col}" stroke-width="0.34" />
-        <text x="${lx.toFixed(1)}" y="${(ly + pillH - 0.9).toFixed(1)}" text-anchor="middle" fill="${a.isMe ? '#fde68a' : '#f1f5f9'}" font-size="${(fontSize * 0.86).toFixed(2)}" font-weight="${a.isMe || isSel ? '700' : '600'}" font-family="JetBrains Mono, monospace">${escapeHtml(shortName)}</text>
+        ${showPill ? `<rect x="${(lx - pillW / 2).toFixed(1)}" y="${ly.toFixed(1)}" width="${pillW.toFixed(1)}" height="${pillH.toFixed(1)}" rx="0.85" fill="rgba(4,9,16,0.92)" stroke="${isSel ? '#ffffff' : col}" stroke-width="0.32" /><text x="${lx.toFixed(1)}" y="${(ly + pillH - 0.78).toFixed(1)}" text-anchor="middle" fill="${a.isMe ? '#fde68a' : '#f1f5f9'}" font-size="${labelFs.toFixed(2)}" font-weight="${a.isMe || isSel ? '700' : '600'}" font-family="JetBrains Mono, monospace">${escapeHtml(shortName)}</text>` : ''}
       </g>
     `;
   }).join('');

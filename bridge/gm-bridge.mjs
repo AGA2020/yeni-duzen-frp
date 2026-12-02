@@ -86,7 +86,7 @@ const GM_BRIEF = [
   'Eşya kullanımları tur gönderilirken uygulanır (actions[].itemUse); HP/stres değişimlerini tekrar ekleme.',
   'İkna Çekişmesi (contested: true, stat: "wil"): görevi/ekibi tehlikeye atan çelişkili hamlelerde (ör. sessiz geçilecek noktada çatışma açma) herkese aç; çatışma içi bireysel hamle ve planlı dağılma (ör. 2\'ye ayrılan tünel) serbesttir.',
   'Çatışma İnisiyatifi: combatPatch: { active: true, enemies: [{ id, name, agi }] } ile köprü tüm dost/düşman için 1d20+ÇEVİKLİK (eşitlikte tekrar zar) atıp combat.order oluşturur; aksiyonları yüksekten düşüğe o sırayla çöz.',
-  'Anlık Saha Krokisi: her yeni sahnede tacticalMapPatch: { replace: true, title, props, zones, tokens } kur; sonraki turlarda sadece hareket edenler için tokenMoves: { id: [x, y] } yaz.',
+  'Anlık Saha Krokisi: önemli yeni mekân/çatışmalarda 90° kuşbakışı AI battlemap üretip tacticalMapPatch: { replace: true, backdropUrl: "/media/battlemap_tX.jpg", title, props, zones, tokens } kur; aynı mekânda yeni tehdit/hareket için yalnızca tokens / tokenMoves yaz.',
   'Tekrarsız açılış: her start_campaign paketinde temel çerçeveyi (sivil örtü, Marek\'in minibüsü, 3. Bulvar → Direniş HQ & cephanelik hedefi) koru ama önceki denemelerin ilk sahne krizini/aynı ikincil NPC olayını tekrarlama; bu oturuma özel taze bir açılış engeli kur.',
   'gmNotes alanındaki uyarılar bir önceki cevabındaki hatalardır; bu cevapta düzelt.'
 ];

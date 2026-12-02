@@ -3,6 +3,15 @@
 // Yeni sürüm çıkarırken: buraya kayıt ekle + index.html içindeki ?v= değerlerini güncelle.
 export const CHANGELOG = [
   {
+    version: '3.36',
+    date: '2026-12-02',
+    title: '5–6 Kişilik Akıllı Minibüs Kümelemesi & Yeni Mekân AI Battlemap Kuralı',
+    items: [
+      '🚐 5–6 kişilik kompakt araç içi dizilim: 5 oyuncu + Marek aynı minibüsteyken portreler artık asfalta taşmadan araç üzerinde düzenli 2×3 kompakt dizilime oturur; birbirine yakın tokenlar otomatik küçülür, üst/alt satır etiketleri çakışmaz ve küçük önizlemede yalnızca önemli etiketler öne çıkar (büyük haritada hepsi tam okunur).',
+      '🗺️ Yeni çatışma/ana mekân AI battlemap kuralı: GM protokolü güncellendi — yeni büyük mekân/çatışmalarda GM yeni 90° kuşbakışı AI battlemap üretip tüm ekibe P2P aktarır; aynı mekânda yeni tehdit (ör. Uzaylı Komutan) indiğinde mevcut haritanın üzerine canlı token olarak yerleşir.'
+    ]
+  },
+  {
     version: '3.35',
     date: '2026-12-02',
     title: 'Otomatik Tekrarsız Açılış Kancası (Sıfır Ekstra Tik)',
