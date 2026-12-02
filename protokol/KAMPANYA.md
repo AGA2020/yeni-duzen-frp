@@ -48,3 +48,13 @@
   - `ghost_step` (Gölge Adım): `stealth` ve `escape` etiketli zarlarda kalıcı Avantaj (2d20↑).
   - `hardened` (Sertleşmiş): +2 Maks HP ve gelen tüm hasarlara karşı kalıcı +1 doğal Zırh (yelekle toplanır).
 - **Ekip İçi Eşya Devretme:** Oyuncular `playing` fazında envanterlerindeki eşyaları birbirine devredebilir (`POST /api/transfer-item`); devir akışta sistem mesajı olarak kaydedilir ve bir sonraki tur paketinde güncel envanter görünür.
+
+## Oturum Sonu (`eventType: "session_end"`)
+Host "🏁 Oturumu Bitir" dediğinde köprü önce tarihli bir yedek alır (`sessionEnd.savedAs`), sonra sana bu paketi yollar. `sessionEnd.beats`, son "Önceki Bölümde" özetinden bu yana yaşanan anıların listesidir.
+- **Kapanış sahnesi (`feedEntries`):** Kısa ve akılda kalan bir son yaz. Mümkünse merak uyandıran bir kanca bırak: bir telsiz anonsu, beklenmedik bir yüz, yarım kalmış bir tehdit. Yeni bir çatışma açma.
+- **`recapPatch`:** "Önceki Bölümde" için 4–6 cümle, anlatıcı üslubunda, **sırsız**. `beats` listesinden yararlan ama olduğu gibi kopyalama. `speak: true` yaz; bir sonraki oturumda seslendirilerek açılır.
+- **Yasak:** `pendingRolls` isteme, `combatPatch` açma. Masa kapanıyor.
+- **Gönderimden sonra:**
+  - arşivci alt ajanıyla `story_ledger.md` ve `npcs.json`'u güncelle,
+  - hazırlık alt ajanını `tam` modda çalıştırıp sonraki oturumun defterini hazırla (`HAZIRLIK_AJANI_PROTOKOLU.md`).
+- `check-reply` bu pakette `recapPatch` eksikse ve zar istenmişse uyarır.

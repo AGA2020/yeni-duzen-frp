@@ -53,6 +53,33 @@ export function stateSyncForPeer(prefs, state, rev) {
   return buildStateSyncMessage(state, rev, { full: !prefs?.feedPatch });
 }
 
+// ---------------- Hamle taslağı (kopma / yenileme koruması) ----------------
+export const draftStorageKey = (playerId) => `yd_draft_${playerId}`;
+
+/** Saklı taslak bu tura mı ait ve içi dolu mu? Değilse null (eski turun taslağı geri gelmez). */
+export function draftForTurn(stored, turnNumber) {
+  if (!stored || typeof stored !== 'object') return null;
+  if (stored.turn !== turnNumber) return null;
+  const text = typeof stored.text === 'string' ? stored.text : '';
+  const speech = typeof stored.speech === 'string' ? stored.speech : '';
+  if (!text.trim() && !speech.trim()) return null;
+  return { text, speech, style: typeof stored.style === 'string' ? stored.style : '' };
+}
+
+/**
+ * Bağlantı yokken basılan "Hazır" ne olacak? Yeniden bağlanınca:
+ *  'send'  → aynı tur hâlâ oynanıyor, Host'ta henüz hazır değilsin: gönder
+ *  'done'  → Host zaten hazır görüyor: bir şey yapma
+ *  'drop'  → tur ilerledi ya da faz değişti: iptal et
+ */
+export function pendingReadyAction(pending, state, playerId) {
+  if (!pending || !state) return 'drop';
+  if (state.turnNumber !== pending.turn || state.phase !== 'playing') return 'drop';
+  const me = state.players?.[playerId];
+  if (!me || me.alive === false) return 'drop';
+  return me.ready ? 'done' : 'send';
+}
+
 // ---------------- Zayıf bağlantı: yükleme bütçesi ----------------
 // Host'un medya (görsel/ses) gönderimini saniyede `bytesPerSec` ile sınırlayan token kovası.
 // Kontrol mesajları (durum, zar, ping) bu sınıra takılmaz.

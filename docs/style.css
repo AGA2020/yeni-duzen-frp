@@ -1862,6 +1862,17 @@ input:focus, textarea:focus, select:focus {
 .media-pending-pill { animation: mediaPendingPulse 1.6s ease-in-out infinite; }
 @keyframes mediaPendingPulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.45; } }
 @media (prefers-reduced-motion: reduce) { .media-pending-pill { animation: none; } }
+.session-end-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  margin-bottom: 10px;
+  border-radius: 8px;
+  background: rgba(120, 83, 15, 0.18);
+  border: 1px solid rgba(245, 158, 11, 0.35);
+}
 .lowbw-row {
   display: grid;
   gap: 4px;

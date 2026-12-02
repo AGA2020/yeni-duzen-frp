@@ -1,6 +1,6 @@
 # ANTIGRAVITY GM PROTOKOLÜ — ÇEKİRDEK (UZUN KAMPANYA & SIFIR SPOILER)
 
-**Protokol sürümü: 3.50** — Her tur paketinin `protocolVersion` alanı bu sayıyla eşleşmeli.
+**Protokol sürümü: 3.51** — Her tur paketinin `protocolVersion` alanı bu sayıyla eşleşmeli.
 - **Yeni bir sohbette:** Bu çekirdek dosyayı baştan sona oku, ardından aşağıdaki kampanya dosyalarını ve `protokol/KAMPANYA.md` dosyasını oku. Diğer ekleri (`protokol/*.md`) yalnızca **Ekler Dizini**'ndeki durumlar oluşunca oku.
 - **Aynı sohbette sürüm değişirse:** Her şeyi baştan okuma. Paketteki `protocolChanges` alanı neyin değiştiğini ve **hangi dosyaları** yeniden okuman gerektiğini söyler; yalnızca onları oku.
 
@@ -42,6 +42,7 @@ Her tur paketinin en üstünde şu alanlar bulunur:
 - `briefMode` + `gmBrief`: Paket diyeti. `"full"` paketlerde `gmBrief` kuralların tam özetini taşır. Tam özet şu durumlarda gelir: oturumun ilk paketi, protokol sürümü değiştiğinde, `start_campaign`, 12 pakette bir tazeleme ve senin istediğinde. Diğer paketler `"short"` olur ve tek satırlık bir hatırlatma taşır. Sohbetin bağlamını kaybettiysen ya da kurallardan emin değilsen cevabına `"needBrief": true` yaz; bir sonraki paket tam gelir. Ayrıntı her zaman bu dosyadadır.
 - `writingAid`: Planlama malzemesi. Gelebilecek alanlar: `quietPlayers` (son 2+ turda adı geçmeyenler → bu tur öne çıkar), `recentOpenings` (bu kalıplarla açma), `habits`, `callbacks`, `tempo`, `recapDraft`, `prep`. Boş alanlar gönderilmez. Ayrıntı: `protokol/YAZIM.md`, `prep` için `protokol/AJANLAR.md`.
 - `protocolChanges`: Yalnızca protokol sürümü bu sohbette son okuduğundan yeniyse gelir: her sürümde neyin değiştiği ve hangi dosyaları yeniden okuman gerektiği. **Tüm protokolü baştan okuma; yalnızca listelenen dosyaları oku.**
+- `eventType: "session_end"`: Host oturumu bitirdi. Paketteki `sessionEnd.directive`'i uygula: kapanış sahnesi + `recapPatch`, zar yok. Ayrıntı: `protokol/KAMPANYA.md` › Oturum Sonu.
 - `mediaJobs`: Görsel Ajanında bekleyen görsel işleri (`id`, `kind`, `claimed`, `ageSec`). Bekleyen iş yoksa gelmez. Bkz. `protokol/AJANLAR.md` › Görsel Ajanı.
 - `rosterSnapshot[].bio`: Uzun ve değişmez olduğu için yalnızca `"full"` paketlerde gelir. Mizaç (`temperament`), amaç (`motive`), statlar ve teçhizat her pakette vardır.
 - `rosterSnapshot[].loadout`: Her oyuncunun silah id'leri ve mermisi (`weapons`), avantaj sağlayan etiketleri (`advantageTags`), zırhı (`armor`) ve kullanılabilir eşyaları (`usableItems`). `weaponId` ve `tags` yazarken buradan bak.

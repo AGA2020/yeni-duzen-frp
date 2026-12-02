@@ -451,6 +451,13 @@ export function recapDraft(state, turn = state.turnNumber || 0) {
   };
 }
 
+/** Oturum sonu için: son özetten bu yana TÜM anılar (eşik/bekleme yok). */
+export function sessionBeats(state) {
+  const mem = memoryOf(state);
+  const lastRecap = typeof state.recap?.turnNumber === 'number' ? state.recap.turnNumber : null;
+  return mem.moments.filter((m) => lastRecap == null || m.turn > lastRecap).map((m) => `Tur ${m.turn} · ${m.text}`);
+}
+
 /** Tur paketindeki `writingAid` alanı: planlama için hazır malzeme. */
 export function buildWritingAid(state, { habits = [], callbacks = [], tempo = null, recap = null, prep = null } = {}) {
   const mem = memoryOf(state);

@@ -1,5 +1,5 @@
 import { AudioEngine } from './audio.js';
-import { stateSyncForPeer, applyFeedPatch, createUploadBudget } from './sync.js';
+import { stateSyncForPeer, applyFeedPatch, createUploadBudget, draftStorageKey, draftForTurn, pendingReadyAction } from './sync.js';
 
 // Shared rule modules are loaded with the same ?v= as app.js so a version bump refreshes them too
 const APP_VERSION_QS = new URL(import.meta.url).searchParams.get('v') || '';
@@ -260,6 +260,7 @@ const app = {
   whispersSentFor: new WeakMap(), // host only: conn -> last whispers JSON sent (skip unchanged resends)
   uploadBudget: null, // host only: token bucket for media uploads in weak-uplink mode
   syncStats: { patched: 0, full: 0, patchMisses: 0 }, // client only: how state_sync arrived (diagnostics/tests)
+  pendingReady: null, // client only: "Hazır" pressed while the host was unreachable -> { turn, draftAction, coverIntent }
   lastStateJson: '', // host dedup for identical back-to-back SSE + HTTP broadcasts
   lastStateRev: 0, // client latest applied stateRev
   lastSyncRequestAt: 0, // client throttle for sync_request
@@ -2663,6 +2664,24 @@ function clientNetTick() {
   }
 }
 
+// A "Hazır" pressed while offline is delivered on the first state we get back from the host
+function flushPendingReady() {
+  const pending = app.pendingReady;
+  if (!pending || app.role !== 'client') return;
+  const action = pendingReadyAction(pending, app.state, app.myPlayerId);
+  if (action === 'send') {
+    if (!sendToHost({ type: 'player_ready', playerId: app.myPlayerId, ready: true, draftAction: pending.draftAction, coverIntent: pending.coverIntent }, { silent: true })) return;
+    const me = app.state.players[app.myPlayerId];
+    me.ready = true;
+    me.draftAction = pending.draftAction;
+    showToast('✅ Bağlantı geri geldi: hazır bilgin gönderildi.');
+  } else if (action === 'drop') {
+    showToast('Tur ilerlediği için bekleyen hazır bilgin gönderilmedi; yeni turda tekrar yaz.');
+  }
+  app.pendingReady = null;
+  renderAll();
+}
+
 function handleHostMessage(msg) {
   if (!msg || !msg.type) return;
   if (msg.type === 'state_sync' && msg.state) {
@@ -2687,6 +2706,7 @@ function handleHostMessage(msg) {
     }
     app.didInitialHydrate = true;
     applyIncomingState(msg.state, null);
+    flushPendingReady();
   } else if (msg.type === 'ping') {
     // Auto-heal: if host is ahead of our state revision/phase/turn, request a fresh snapshot immediately
     const revBehind = typeof msg.rev === 'number' && msg.rev > (app.lastStateRev || 0);
@@ -4128,6 +4148,28 @@ function composeActionText() {
   return `${base}${style ? ` [Tarz: ${style}]` : ''}${speech ? `\n💬 "${speech}"` : ''}`.slice(0, 1200);
 }
 
+// Hamle taslağı tarayıcıda saklanır: kopma, yenileme ya da yeniden bağlanmada kaybolmaz
+function saveComposerDraft() {
+  if (!app.myPlayerId || !app.state) return;
+  try {
+    localStorage.setItem(draftStorageKey(app.myPlayerId), JSON.stringify({
+      turn: app.state.turnNumber ?? 0,
+      text: $('actionInput')?.value || '',
+      speech: $('speechInput')?.value || '',
+      style: selectedActionStyle(),
+      savedAt: Date.now()
+    }));
+  } catch { /* storage full / private mode */ }
+}
+
+function loadComposerDraft(turnNumber) {
+  try {
+    return draftForTurn(JSON.parse(localStorage.getItem(draftStorageKey(app.myPlayerId)) || 'null'), turnNumber);
+  } catch {
+    return null;
+  }
+}
+
 function updateComposerNudge() {
   const hint = $('composerHint');
   if (!hint) return;
@@ -4164,11 +4206,14 @@ function renderComposer() {
   if ($('speechInput')) $('speechInput').disabled = disabled || isReady;
   document.querySelectorAll('#styleChips .quick-chip').forEach((chip) => { chip.disabled = disabled || isReady; });
   if (!isReady && me && !me.draftAction && app.state.phase === 'playing' && $('actionInput').dataset.lastTurn !== String(app.state.turnNumber)) {
-    $('actionInput').value = '';
-    if ($('speechInput')) $('speechInput').value = '';
-    setActionStyle('');
+    // New turn (or a fresh page): restore this turn's saved draft if there is one, otherwise start clean
+    const saved = loadComposerDraft(app.state.turnNumber ?? 0);
+    $('actionInput').value = saved?.text || '';
+    if ($('speechInput')) $('speechInput').value = saved?.speech || '';
+    setActionStyle(saved?.style || '');
     updateComposerNudge();
     $('actionInput').dataset.lastTurn = String(app.state.turnNumber);
+    if (saved) showToast('📝 Yarım kalan hamlen geri yüklendi.');
   }
 
   const btn = $('btnToggleReady');
@@ -5282,16 +5327,31 @@ function toggleMyReady() {
     renderAll();
     if (nextReady) checkAllPlayersReadyAndSubmit();
   } else if (app.role === 'client') {
+    if (!nextReady && app.pendingReady) {
+      // Undo a "Hazır" that never reached the host
+      app.pendingReady = null;
+      renderAll();
+      showToast('Bekleyen hazır bilgin iptal edildi.');
+      return;
+    }
     if (!sendToHost({
       type: 'player_ready',
       playerId: app.myPlayerId,
       ready: nextReady,
       draftAction,
       coverIntent: me.coverIntent ?? null
-    })) {
+    }, { silent: nextReady })) {
+      if (nextReady) {
+        // Weak connection: keep the lock locally and deliver it as soon as the host is back
+        app.pendingReady = { turn: app.state.turnNumber ?? 0, draftAction, coverIntent: me.coverIntent ?? null };
+        renderAll();
+        showToast('📡 Host bağlantısı yok: hazır bilgin bağlantı gelince otomatik gönderilecek.');
+        return;
+      }
       me.ready = !nextReady;
       return;
     }
+    app.pendingReady = null;
     renderAll();
   } else {
     renderAll();
@@ -5650,6 +5710,7 @@ function bindEvents() {
   $('actionInput').addEventListener('input', (e) => {
     notifyMyTyping(Boolean(e.target.value.trim()));
     updateComposerNudge();
+    saveComposerDraft();
   });
   $('speechInput')?.addEventListener('keydown', (e) => {
     if ((e.ctrlKey && e.key === 'Enter') || e.key === 'Enter') {
@@ -5658,12 +5719,16 @@ function bindEvents() {
       else $('actionInput').focus();
     }
   });
-  $('speechInput')?.addEventListener('input', () => updateComposerNudge());
+  $('speechInput')?.addEventListener('input', () => {
+    updateComposerNudge();
+    saveComposerDraft();
+  });
   $('styleChips')?.addEventListener('click', (e) => {
     const chip = e.target.closest('.quick-chip[data-style]');
     if (!chip || chip.disabled) return;
     setActionStyle(chip.getAttribute('aria-pressed') === 'true' ? '' : chip.dataset.style);
     updateComposerNudge();
+    saveComposerDraft();
   });
   $('actionInput').addEventListener('blur', () => {
     notifyMyTyping(false);
@@ -6271,6 +6336,7 @@ function bindEvents() {
   });
   $('btnCreateSave')?.addEventListener('click', () => createCampaignSave());
   $('btnRefreshWriting')?.addEventListener('click', () => refreshWritingReport());
+  $('btnEndSession')?.addEventListener('click', () => endSession());
   $('lowBandwidthToggle')?.addEventListener('change', (e) => {
     app.lowBandwidth = Boolean(e.target.checked);
     app.uploadBudget = null;
@@ -6533,6 +6599,42 @@ async function openSavesModal() {
   $('savesModal')?.classList.remove('hidden');
   if ($('lowBandwidthToggle')) $('lowBandwidthToggle').checked = app.lowBandwidth;
   await Promise.all([refreshSavesList(), refreshWritingReport()]);
+}
+
+function writingReportMarkdown(report, save) {
+  const when = new Date().toLocaleString('tr-TR');
+  const lines = [
+    `# GM Yazım Karnesi — ${app.state?.campaignTitle || 'YENİ DÜZEN'}`,
+    '',
+    `- Tarih: ${when}`,
+    `- Tur: #${app.state?.turnNumber ?? 0}`,
+    save?.label ? `- Yedek: ${save.label}` : null,
+    '',
+    '## Özet',
+    ...(report?.lines || []).map((l) => `- ${l}`),
+    '',
+    '## Ham Sayaçlar',
+    '```json',
+    JSON.stringify({ stats: report?.stats, rates: report?.rates, timing: report?.timing }, null, 2),
+    '```'
+  ];
+  return lines.filter((l) => l !== null).join('\n');
+}
+
+async function endSession() {
+  if (app.role !== 'host' || !app.bridgeAvailable) return;
+  if (!window.confirm('Oturumu bitirmek istiyor musun?\n\nTarihli bir yedek alınacak ve GM kapanış sahnesiyle "Önceki Bölümde" özetini yazacak.')) return;
+  try {
+    const res = await bridgeFetch('/api/session/end', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+    const data = await res.json();
+    if (!res.ok || !data.ok) throw new Error(data.error || `HTTP ${res.status}`);
+    const stamp = new Date().toISOString().slice(0, 10);
+    downloadFile(writingReportMarkdown(data.report, data.save), 'text/markdown;charset=utf-8', `yeni-duzen-karne-${stamp}-tur${app.state?.turnNumber ?? 0}.md`);
+    closeSavesModal();
+    showToast(`🏁 Oturum kapanıyor. Yedek: ${data.save?.label || 'alındı'}. GM kapanışı yazıyor.`);
+  } catch (err) {
+    showToast('Oturum bitirilemedi: ' + err.message);
+  }
 }
 
 async function refreshWritingReport() {

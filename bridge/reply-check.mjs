@@ -109,6 +109,16 @@ export function checkReply(reply, state, packet = null) {
     if (jobs.length) infos.push(`${jobs.length} görsel işi Görsel Ajanına gidecek: ${jobs.map((j) => j.kind).join(', ')}.`);
   }
 
+  // Oturum sonu paketi: özet beklenir, zar istenmez
+  if (packet?.eventType === 'session_end') {
+    if (!reply.recapPatch || typeof reply.recapPatch.summary !== 'string' || !reply.recapPatch.summary.trim()) {
+      warnings.push('Oturum sonu: recapPatch.summary ("Önceki Bölümde" özeti) yazılmadı.');
+    }
+    if (Array.isArray(reply.pendingRolls) && reply.pendingRolls.length) {
+      warnings.push('Oturum sonu: pendingRolls isteme; masa kapanıyor.');
+    }
+  }
+
   // Kullanılan anılar
   const offered = new Set((packet?.writingAid?.callbacks || []).map((c) => c.id));
   for (const id of Array.isArray(reply.usedCallbacks) ? reply.usedCallbacks : []) {

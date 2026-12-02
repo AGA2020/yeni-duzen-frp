@@ -3,6 +3,16 @@
 // Yeni sürüm çıkarırken: buraya kayıt ekle + index.html içindeki ?v= değerlerini güncelle.
 export const CHANGELOG = [
   {
+    version: '3.51',
+    date: '2026-12-02',
+    title: 'Kaybolmayan Hamle Taslağı, Çevrimdışı "Hazır" & Oturumu Bitir',
+    items: [
+      '📝 Yazdığın hamle, seçtiğin tarz ve replik tarayıcında o tura ait olarak saklanıyor: bağlantı kopsa da, sayfayı yenilesen de geri geliyor. Yeni turda eski taslak geri gelmiyor.',
+      '📡 Bağlantı yokken "Hazır"a basarsan hamlen kilitleniyor ve bağlantı geri gelince otomatik gönderiliyor. Tur o arada ilerlediyse iptal ediliyor ve sana bildiriliyor.',
+      '🏁 Host için "Oturumu Bitir" (💾 Kayıtlar penceresi): tarihli yedek alınıyor, GM kapanış sahnesini ve bir sonraki oturumda seslendirilecek "Önceki Bölümde" özetini yazıyor, arşivi ve sonraki oturumun hazırlığını güncelliyor. Yazım karnesi dosya olarak iniyor.'
+    ]
+  },
+  {
     version: '3.50',
     date: '2026-12-02',
     title: 'Düzeltme: Eski Sayfası Açık Oyuncunun Akışı Boşalmıyor',

@@ -241,4 +241,69 @@ test('Uzun akışta rutin güncellemeler yalnız son kayıtları taşır; oyuncu
   await host.page.getByText(/Zayıf Bağlantı Modu açık/).waitFor({ state: 'visible' });
   await toggle.uncheck();
   assert.equal(await host.page.evaluate(() => localStorage.getItem('yd_low_bandwidth')), '0');
+
+  // Host: Oturumu Bitir → karne dosyası iner, GM'e kapanış paketi gider, masa GM'i bekler
+  const [download] = await Promise.all([
+    host.page.waitForEvent('download'),
+    host.page.locator('#btnEndSession').click()
+  ]);
+  assert.match(download.suggestedFilename(), /^yeni-duzen-karne-\d{4}-\d{2}-\d{2}-tur14\.md$/);
+  const karne = fs.readFileSync(await download.path(), 'utf8');
+  assert.match(karne, /# GM Yazım Karnesi/);
+  assert.match(karne, /Yedek: Oturum sonu/);
+  await waitFor(() => b.latestInbox()?.eventType === 'session_end', { what: 'session_end packet' });
+  await client.page.waitForFunction(() => /OTURUM SONU/.test(document.getElementById('feedList').textContent));
+});
+
+test('Yarım hamle sayfa yenilenince geri gelir; bağlantı yokken basılan "Hazır" bağlantı dönünce Host\'a ulaşır', { timeout: 150_000 }, async (t) => {
+  const hostPlayer = makePlayer('p_host3', 'Taslak Host', { locked: true });
+  const remotePlayer = makePlayer('p_client3', 'Taslak Oyuncu', { locked: true });
+  const b = await startBridge({ state: baseState({ players: { [hostPlayer.id]: hostPlayer, [remotePlayer.id]: remotePlayer } }) });
+  t.after(() => b.stop());
+  const signaling = await startSignaling();
+  t.after(() => signaling.close());
+  const hostBrowser = await chromium.launch({ channel: process.env.YD_HOST_BROWSER || 'chrome' });
+  t.after(() => hostBrowser.close());
+  const clientBrowser = await chromium.launch({ channel: process.env.YD_CLIENT_BROWSER || 'msedge' });
+  t.after(() => clientBrowser.close());
+
+  let offline = false;
+  const host = await newPlayerPage(hostBrowser, { player: hostPlayer, bridge: b, signalPort: signaling.port, isHost: true, isOffline: () => offline });
+  const client = await newPlayerPage(clientBrowser, { player: remotePlayer, bridge: b, signalPort: signaling.port });
+  await host.page.locator('#btnHostRoom').click();
+  const room = host.page.locator('#lobbyRoomBadge');
+  await room.waitFor({ state: 'visible' });
+  await client.page.locator('#inputRoomCode').fill((await room.textContent()).replace(/^ODA:\s*/, ''));
+  await client.page.locator('#btnJoinRoom').click();
+  await client.page.locator('#lobbyRoomBadge').waitFor({ state: 'visible' });
+  await host.page.locator('#btnStartCampaign').click();
+  await waitFor(() => b.latestInbox()?.eventType === 'start_campaign', { what: 'campaign start' });
+  await b.gmReply({ turnNumber: 2, phase: 'playing', tts: false });
+  await Promise.all([expectTurn(host.page, 2), expectTurn(client.page, 2)]);
+
+  // 1) Taslak: yaz, tarz seç, replik ekle → sayfayı yenile → geri gelir
+  await client.page.locator('#actionInput').fill('Taslak hamle: arka kapıya süzülüyorum');
+  await client.page.locator('#styleChips [data-style="sessiz"]').click();
+  await client.page.locator('#speechInput').fill('Sessiz olun');
+  await client.page.reload({ waitUntil: 'domcontentloaded' });
+  await expectTurn(client.page, 2);
+  await client.page.waitForFunction(() => document.getElementById('actionInput').value.startsWith('Taslak hamle'));
+  assert.equal(await client.page.locator('#speechInput').inputValue(), 'Sessiz olun');
+  assert.equal(await client.page.locator('#styleChips [data-style="sessiz"]').getAttribute('aria-pressed'), 'true');
+
+  // 2) Bağlantı kopar → oyuncu "Hazır"a basar → bağlantı döner → hazır bilgisi Host'a/köprüye ulaşır
+  offline = true;
+  await host.page.evaluate(() => window.cutTestConnections());
+  await client.page.getByText(/Host bağlantısı koptu/).waitFor({ state: 'visible', timeout: 27_000 });
+  await client.page.locator('#btnToggleReady').click();
+  await client.page.getByText(/hazır bilgin bağlantı gelince otomatik gönderilecek/).waitFor({ state: 'visible' });
+  assert.equal((await b.state()).players[remotePlayer.id].ready, false, 'bağlantı yokken Host bilmiyor');
+  offline = false;
+
+  const delivered = await waitFor(async () => {
+    const p = (await b.state()).players[remotePlayer.id];
+    return p.ready && p;
+  }, { timeout: 70_000, what: 'offline ready delivered after reconnect' });
+  assert.match(delivered.draftAction, /^Taslak hamle: arka kapıya süzülüyorum \[Tarz: sessiz\]\n💬 "Sessiz olun"$/);
+  await client.page.getByText(/hazır bilgin gönderildi/).waitFor({ state: 'visible' });
 });

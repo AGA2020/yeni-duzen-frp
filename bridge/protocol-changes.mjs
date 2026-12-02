@@ -7,6 +7,11 @@
 // (Oyuncuya dönük yama notları docs/changelog.js'te ayrıca durur.)
 export const PROTOCOL_CHANGES = [
   {
+    version: '3.51',
+    changes: ['Yeni paket türü: eventType "session_end" (Host oturumu bitirir): kapanış sahnesi + recapPatch (speak: true), zar yok; gönderimden sonra arşiv ve "tam" hazırlık.'],
+    files: ['protokol/KAMPANYA.md']
+  },
+  {
     version: '3.50',
     changes: ['Kural değişikliği yok: akış yaması yalnız yeni sürüm oyunculara gider.'],
     files: []

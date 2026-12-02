@@ -26,6 +26,9 @@
 - **Sesleri sıkıştır:** Köprü penceresinde "ffmpeg bulunamadı" uyarısı görürsen `winget install Gyan.FFmpeg` kur ve köprüyü yeniden başlat. Sıkıştırılmamış sesler ~8 kat büyüktür ve her oyuncuya senin yükleme hattından gider.
 - **Zayıf Bağlantı Modu:** Oyunda **💾 Kayıtlar** penceresinden aç. Medya gönderimi ~384 kbps ile sınırlanır (Discord'a pay kalır), anlatıcı sesleri otomatik gönderilmez; oyuncular "📥 Dinle" ile ister.
 
+### Oturumu Bitirirken
+Oyunun sonunda **💾 Kayıtlar → 🏁 Bitir** de: tarihli bir yedek alınır, GM kapanış sahnesini ve bir sonraki oturumda seslendirilecek "Önceki Bölümde" özetini yazar, arşivi ve sonraki oturumun hazırlık defterini günceller. GM'in yazım karnesi `.md` dosyası olarak iner.
+
 ### 3. Tek Başına Prova (Bot Oyuncular)
 Arkadaşlar gelmeden önce tüm sistemi (GM, Görsel Ajanı, hazırlık defteri) bot oyuncularla deneyebilirsin:
 1. Köprüyü başlat (`node bridge/gm-bridge.mjs`) ve Antigravity'de GM sohbetini aç. **Tarayıcıda Host sekmesi açma**; host'u bot aracı oynar.

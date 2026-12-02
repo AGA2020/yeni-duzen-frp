@@ -9,7 +9,7 @@ import { CURRENT_VERSION } from '../docs/changelog.js';
 import { DIAGNOSTIC_LIMIT, DIAGNOSTIC_OPERATIONS, diagnosticHistory, normalizeDiagnosticEvent } from '../docs/diagnostics.js';
 import { synthesizeTurnAudio, getTtsConfig, audioCodecInfo } from './tts.mjs';
 import { polishCharacterBio } from './bio-polish.mjs';
-import { recordActions, detectHabits, buildWritingAid, reviewReply, findPlanLeak, recordMoment, pickCallbacks, writingReport, bumpStat, parseActionExtras, tempoHint, recapDraft, prepHint, recordTiming } from './writing-aid.mjs';
+import { recordActions, detectHabits, buildWritingAid, reviewReply, findPlanLeak, recordMoment, pickCallbacks, writingReport, bumpStat, parseActionExtras, tempoHint, recapDraft, prepHint, recordTiming, sessionBeats } from './writing-aid.mjs';
 import { VALID_STATS } from './reply-check.mjs';
 import { protocolChangesSince } from './protocol-changes.mjs';
 import { normalizeMediaRequests, writeJobs, listJobs, resolveMediaFile, applyMediaResult, archiveJob, pendingSummary, clearMediaPending, JOB_TIMEOUT_MS } from './media-jobs.mjs';
@@ -2079,6 +2079,35 @@ const server = http.createServer(async (req, res) => {
       phase: state.phase || 'lobby',
       audio: audioCodecInfo().codec
     }, req);
+  }
+
+  // Oturum sonu: tarihli yedek + GM'e kapanış paketi (özet, kapanış sahnesi, arşiv, sonraki oturum hazırlığı)
+  if (req.method === 'POST' && pathname === '/api/session/end') {
+    if (!requireHostAuth()) return;
+    const state = readJsonSafe(PUBLIC_STATE_PATH, {});
+    if (state.phase !== 'playing') {
+      const why = state.phase === 'lobby' ? 'Kampanya henüz başlamadı.' : 'Önce bekleyen tur/zar bitsin (GM cevap verince tekrar dene).';
+      return sendJson(res, 409, { ok: false, error: why }, req);
+    }
+    const dateLabel = new Date().toLocaleDateString('tr-TR', { day: '2-digit', month: 'long', year: 'numeric' });
+    const save = createSnapshot(`Oturum sonu — ${dateLabel} · Tur #${state.turnNumber || 0}`);
+    const report = writingReport(state);
+    pushSystemFeed(state, 'OTURUM SONU', '🏁 Oturum kapanıyor: GM son sahneyi ve "Önceki Bölümde" özetini yazıyor.');
+    state.phase = 'gm_thinking';
+    const { inboxFile } = queueInboxPacket(state, {
+      eventType: 'session_end',
+      actions: [],
+      extra: {
+        sessionEnd: {
+          savedAs: save.label,
+          beats: sessionBeats(state),
+          directive: 'OTURUM BİTİYOR. Bu cevapta: (1) feedEntries ile kısa ve akılda kalan bir kapanış sahnesi yaz, mümkünse merak uyandıran bir son; (2) recapPatch yaz: "Önceki Bölümde" için 4–6 cümle, sırsız, anlatıcı üslubunda (beats listesindeki anlardan yararlan, olduğu gibi kopyalama); speak: true; (3) pendingRolls İSTEME, yeni çatışma açma. Gönderimden sonra: arşivci alt ajanıyla story_ledger.md ve npcs.json\'u güncelle, hazırlık alt ajanını "tam" modda çalıştırıp sonraki oturumun defterini hazırla.'
+        }
+      }
+    });
+    broadcastSSE('state_update', { state, whispersByPlayer: readJsonSafe(WHISPERS_PATH, {}) });
+    console.log(`[bridge] Session end queued (${inboxFile}); snapshot ${save.id}`);
+    return sendJson(res, 200, { ok: true, save, report, state }, req);
   }
 
   // GM yazım karnesi (oturum boyunca biriken üslup ve öneri sayaçları)
