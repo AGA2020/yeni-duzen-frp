@@ -30,7 +30,7 @@ describe('hamle kutusu: tarz & replik', () => {
     assert.equal(r.stats.actionsTotal, 2);
     assert.equal(r.rates.actionsWithStylePct, 50);
     assert.equal(r.rates.actionsWithSpeechPct, 50);
-    assert.match(r.lines.join('\n'), /%50'inde tarz/);
+    assert.match(r.lines.join('\n'), /%50'sinde tarz/);
   });
 });
 

@@ -9,7 +9,7 @@ import { CURRENT_VERSION } from '../docs/changelog.js';
 import { DIAGNOSTIC_LIMIT, DIAGNOSTIC_OPERATIONS, diagnosticHistory, normalizeDiagnosticEvent } from '../docs/diagnostics.js';
 import { synthesizeTurnAudio, getTtsConfig, audioCodecInfo } from './tts.mjs';
 import { polishCharacterBio } from './bio-polish.mjs';
-import { recordActions, detectHabits, buildWritingAid, reviewReply, findPlanLeak, recordMoment, pickCallbacks, writingReport, bumpStat, parseActionExtras, tempoHint, recapDraft, prepHint, recordTiming, sessionBeats } from './writing-aid.mjs';
+import { recordActions, detectHabits, buildWritingAid, reviewReply, findPlanLeak, recordMoment, pickCallbacks, writingReport, bumpStat, parseActionExtras, tempoHint, recapDraft, prepHint, recordTiming, sessionBeats, npcVoices, recordRoll, balanceHint } from './writing-aid.mjs';
 import { VALID_STATS } from './reply-check.mjs';
 import { protocolChangesSince } from './protocol-changes.mjs';
 import { appendStory, readStory, storyRecordFromFeed, renderStoryHtml, renderStoryMarkdown } from './story-book.mjs';
@@ -114,6 +114,7 @@ const GM_BRIEF = [
   'actions[].style (dikkatli|hızlı|sessiz|gösterişli|kurnaz) hamlenin tarzıdır: sonucu, zar zorluğunu/avantajını ve yan etkisini buna göre tart. actions[].speech karakterin ağzından çıkan replik: anlatıda yaşat, NPC\'ler buna cevap verebilir.',
   'Hazırlık defteri (campaign/gm_secret/hazirlik.md): planlarken bak. writingAid.prep sahne değişince "bu mekâna bak / defteri tazelet", tıkanınca "hazır komplikasyon kullan" der; defteri hazırlık alt ajanı yazar (HAZIRLIK_AJANI_PROTOKOLU.md), sen kullandığını [x] KULLANILDI diye işaretlersin.',
   'writingAid.tempo gelirse sahne tıkanmıştır: bu cevapta bir şey olsun ya da sahneyi kapat. writingAid.recapDraft gelirse uygun kapanışta bu anlardan kendi üslubunla recapPatch yaz.',
+  'writingAid.npcVoices: son turlarda konuşan NPC\'lerin son replikleri; aynı NPC\'yi aynı ses, kelime dağarcığı ve tavırla sürdür. writingAid.balance: son zarlar fazla kolay/zor gidiyorsa zorluk ayarı ipucu.',
   'writingAid: quietPlayers (son turlarda adı geçmeyenler → bu turda öne çıkar), recentOpenings (bu kalıplarla açma), habits (tekrar eden davranış → uygun NPC karakterin davranışına, oyuncunun kendisine değil, kendi üslubuyla takılabilir/tepki verebilir; gerilimli dram anında değil, dozunda; mümkünse mekanik bir sonuç da bağla).',
   'gmNotes alanındaki uyarılar bir önceki cevabındaki hatalardır; bu cevapta düzelt. "üslup" notları yazım kalitesi içindir.',
   'Bu tam özet oturum başında, protokol değişince ve 12 pakette bir gelir; arada tek satırlık hatırlatma gelir. Tam özete ihtiyacın olursa cevabına "needBrief": true yaz.'
@@ -1571,7 +1572,7 @@ function applyOutboxReply(reply, fileName, state) {
 }
 
 // Brief + notes go first: wait-for-turn prints this packet to the GM agent every turn
-function buildInboxPacket(state, { eventType, actions = [], resolvedRolls = [], habits = [], callbacks = [], tempo = null, recap = null, prepTurn = false, extra = {} }) {
+function buildInboxPacket(state, { eventType, actions = [], resolvedRolls = [], habits = [], callbacks = [], tempo = null, recap = null, prepTurn = false, voices = [], balance = null, extra = {} }) {
   const { mode: briefMode, protocolChanges } = takeBriefMode(state, eventType);
   const prep = prepTurn ? prepHint(state, prepStatus(), { tempo, briefFull: briefMode === 'full' }) : null;
   return {
@@ -1592,7 +1593,7 @@ function buildInboxPacket(state, { eventType, actions = [], resolvedRolls = [], 
     coverAvailable: sceneCoverMax(state),
     squadEffects: state.squadEffects || [],
     mediaJobs: pendingSummary(MEDIA_JOBS_DIR),
-    writingAid: compactWritingAid(buildWritingAid(state, { habits, callbacks, tempo, recap, prep })),
+    writingAid: compactWritingAid(buildWritingAid(state, { habits, callbacks, tempo, recap, prep, voices, balance })),
     rosterSnapshot: Object.values(state.players || {}).map((p) => ({
       id: p.id,
       name: p.name,
@@ -2601,6 +2602,7 @@ const server = http.createServer(async (req, res) => {
         // Consequences: Breaking outcome, critical-failure stress, roll-linked clocks
         const roller = state.players?.[r.playerId];
         const targetRoll = (state.pendingRolls || []).find((pr) => pr.id === r.id);
+        recordRoll(state, r);
         if (r.outOfAmmo) {
           recordMoment(state, { kind: 'empty_mag', playerIds: [r.playerId], text: `${r.playerName} kritik anda tetiğe bastı ama ${r.ammo?.name || 'silah'} tık diye boşa düştü — "${r.reason}"` });
         } else if (!isBreaking && !isContested && (r.natural === 20 || r.natural === 1)) {
@@ -2737,6 +2739,8 @@ const server = http.createServer(async (req, res) => {
       let callbacks = [];
       let tempo = null;
       let recap = null;
+      let voices = [];
+      let balance = null;
       if ((body.eventType || 'player_turn') === 'player_turn' && Array.isArray(body.actions)) {
         const turnNo = state.turnNumber || 0;
         recordActions(state, body.actions, turnNo);
@@ -2744,6 +2748,8 @@ const server = http.createServer(async (req, res) => {
         callbacks = pickCallbacks(state, turnNo);
         tempo = tempoHint(state, turnNo);
         recap = recapDraft(state, turnNo);
+        voices = npcVoices(state, turnNo);
+        balance = balanceHint(state, turnNo);
       }
 
       const { inboxFile, inboxPacket } = queueInboxPacket(state, {
@@ -2753,6 +2759,8 @@ const server = http.createServer(async (req, res) => {
         callbacks,
         tempo,
         recap,
+        voices,
+        balance,
         prepTurn: ['player_turn', 'start_campaign'].includes(body.eventType || 'player_turn'),
         resolvedRolls: body.eventType === 'roll_result' ? state.pendingRolls : [],
         extra

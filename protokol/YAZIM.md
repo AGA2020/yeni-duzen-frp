@@ -47,3 +47,17 @@ Köprü kendi çözdüğü unutulmaz anları otomatik kaydeder: doğal 20 ve do�
 
 ## Yazım Karnesi (Host)
 Köprü oturum boyunca şunları sayar: aldığın üslup notları, karşılık bulan hamle oranı, sessiz oyuncu, alışkanlık ve anı önerilerinden kullandıkların, plan sızıntısı redleri. Host bunu Oturum Kayıtları penceresinde görür (`GET /api/writing-stats`). Amaç ceza değil, eşikleri ve önerileri ayarlamaktır.
+
+## NPC Ses Hafızası (`writingAid.npcVoices`)
+Son 6 turda konuşan en fazla 3 NPC'nin son 3 repliği oyuncu turu paketlerinde gelir: `[{ speaker, lastTurn, lines }]`. Köprü yalnızca akışta zaten okunmuş replikleri tutar; gizli bilgi içermez.
+- O NPC'yi **aynı sesle** sürdür: aynı kelime dağarcığı, hitap biçimi, argo ya da resmiyet düzeyi, cümle uzunluğu, takıntılar. Marek dün "lan" diyorduysa bugün kibar bir memura dönüşmesin; tabii bunun hikâyesel bir sebebi yoksa.
+- Ses değişecekse (korku, yas, ihanet) bunu anlatıda **göster**, sessizce kaydırma.
+- Aynı NPC'nin farklı yazımları (`MAREK (SÜRÜCÜ)`, `Marek`) tek kişi sayılır. Yine de `speaker` alanında tutarlı bir yazım kullan.
+
+## Zorluk Dengesi (`writingAid.balance`)
+Köprü attığı her zarı kaydeder (ikna çekişmesi ve kırılma zarları hariç). Son 12 zarda en az 8 zar varsa ve başarı oranı **%85 ve üstü** ya da **%30 ve altıysa** pakete şu alan gelir: `{ rolls, successRate, avgDc, level: "easy" | "hard", hint }`. Aynı uyarı 5 turda bir tekrarlanır.
+- `easy`: Masa fazla rahat. Riskli hamlelerde zorluğu 2–3 artır, başarıya bedel bağla (gürültü sayacı, mermi, zaman, yaralanma), düşmana inisiyatif ver.
+- `hard`: Oyuncular sürekli başarısız. Zorluğu biraz düşür, `advantage` fırsatı ver ya da kısmi başarı anlat ("Kapı açıldı ama ses çıktı"). Nefes aldır.
+- Bu bir ölçüdür, emir değildir. Bilinçli bir çaresizlik sahnesi kuruyorsan devam et.
+- Karne zar dengesini de gösterir.
+

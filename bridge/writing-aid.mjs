@@ -17,6 +17,14 @@ const TEMPO_REPEAT = 3;       // uyarı sürerse en erken bu kadar turda bir tek
 const RECAP_MIN_MOMENTS = 3;  // özet taslağı için son özetten beri gereken anı sayısı
 const RECAP_MIN_TURNS = 6;    // ve geçmesi gereken tur sayısı
 const RECAP_REPEAT = 4;
+const NPC_LINES_KEPT = 3;       // NPC başına saklanan son replik
+const NPC_VOICE_WINDOW = 6;     // son bu kadar turda konuşan NPC'ler pakete girer
+const NPC_VOICES_MAX = 3;       // pakette en fazla bu kadar NPC
+const BALANCE_WINDOW = 12;      // zorluk dengesi için bakılan son zar sayısı
+const BALANCE_MIN_ROLLS = 8;
+const BALANCE_EASY = 0.85;
+const BALANCE_HARD = 0.3;
+const BALANCE_REPEAT = 5;
 
 const norm = (s) => String(s ?? '').toLocaleLowerCase('tr').replace(/\s+/g, ' ').trim();
 const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -72,7 +80,7 @@ export const STAT_KEYS = [
   'gmReplies', 'actionsReviewed', 'unaddressed', 'npcStage', 'repeatOpening', 'tooLong', 'planLeak', 'planField',
   'quietOffered', 'quietAnswered', 'habitsOffered', 'habitsAnswered', 'callbacksOffered', 'callbacksAnswered', 'moments',
   'tempoOffered', 'tempoAnswered', 'recapOffered', 'recapWritten', 'actionsWithStyle', 'actionsWithSpeech', 'actionsTotal',
-  'prepHints', 'prepRefreshes'
+  'prepHints', 'prepRefreshes', 'balanceHints'
 ];
 
 const isObj = (v) => v && typeof v === 'object' && !Array.isArray(v);
@@ -84,33 +92,36 @@ export function emptyWritingMemory() {
     scene: { title: null, sinceTurn: 0, lastProgressTurn: 0, signature: '', lastTempoHint: null, lastRecapHint: null },
     prep: { lastMtime: null, lastHintTurn: null, hintedScene: null },
     timings: [],
+    npcLines: {},
+    rolls: [],
+    balance: { lastHintTurn: null },
     stats: Object.fromEntries(STAT_KEYS.map((k) => [k, 0]))
   };
 }
 
+// Yazım hafızasını YERİNDE tamamlar ve hep AYNI nesneyi döndürür. (Eskiden her çağrıda yeni nesne
+// kuruluyordu; hafızayı tutan bir fonksiyon arada bumpStat çağırınca elindeki kopya kopuyor ve sonraki
+// yazımlar — ör. son açılışlar — sessizce kayboluyordu.)
 function memoryOf(state) {
-  const m = isObj(state.writingMemory) ? state.writingMemory : {};
+  if (!isObj(state.writingMemory)) state.writingMemory = {};
+  const m = state.writingMemory;
   const fresh = emptyWritingMemory();
-  const pending = isObj(m.pending) ? m.pending : {};
-  state.writingMemory = {
-    actionHistory: isObj(m.actionHistory) ? m.actionHistory : fresh.actionHistory,
-    lastMentionedTurn: isObj(m.lastMentionedTurn) ? m.lastMentionedTurn : fresh.lastMentionedTurn,
-    openings: Array.isArray(m.openings) ? m.openings : fresh.openings,
-    habitFlags: isObj(m.habitFlags) ? m.habitFlags : fresh.habitFlags,
-    moments: Array.isArray(m.moments) ? m.moments : fresh.moments,
-    pending: {
-      quiet: Array.isArray(pending.quiet) ? pending.quiet : [],
-      habits: Array.isArray(pending.habits) ? pending.habits : [],
-      callbacks: Array.isArray(pending.callbacks) ? pending.callbacks : [],
-      tempo: Boolean(pending.tempo),
-      recap: Boolean(pending.recap)
-    },
-    scene: { ...fresh.scene, ...(isObj(m.scene) ? m.scene : {}) },
-    prep: { ...fresh.prep, ...(isObj(m.prep) ? m.prep : {}) },
-    timings: Array.isArray(m.timings) ? m.timings : [],
-    stats: { ...fresh.stats, ...(isObj(m.stats) ? m.stats : {}) }
-  };
-  return state.writingMemory;
+  for (const [key, def] of Object.entries(fresh)) {
+    if (Array.isArray(def)) {
+      if (!Array.isArray(m[key])) m[key] = def;
+    } else if (isObj(def)) {
+      if (!isObj(m[key])) {
+        m[key] = def;
+      } else {
+        for (const [sub, subDef] of Object.entries(def)) {
+          const cur = m[key][sub];
+          const bad = cur === undefined || (Array.isArray(subDef) && !Array.isArray(cur));
+          if (bad) m[key][sub] = subDef;
+        }
+      }
+    }
+  }
+  return m;
 }
 
 export function bumpStat(state, key, n = 1) {
@@ -219,6 +230,19 @@ export function timingSummary(state) {
 // ================= YAZIM KARNESİ =================
 const pct = (a, b) => (b > 0 ? Math.round((a / b) * 100) : null);
 
+// Türkçe iyelik eki yüzdenin okunuşuna göre: %0'ı, %1'i, %2'si, %3'ü, %6'sı, %9'u, %10'u, %40'ı, %50'si, %100'ü
+const UNIT_SUFFIX = ['ı', 'i', 'si', 'ü', 'ü', 'i', 'sı', 'si', 'i', 'u'];
+const TENS_SUFFIX = { 1: 'u', 2: 'si', 3: 'u', 4: 'ı', 5: 'si', 6: 'ı', 7: 'i', 8: 'i', 9: 'ı' };
+export function percentTr(n, locative = false) {
+  const v = Math.round(Number(n) || 0);
+  let suf;
+  if (v % 100 === 0 && v !== 0) suf = 'ü';
+  else if (v % 10 !== 0 || v === 0) suf = UNIT_SUFFIX[Math.abs(v) % 10];
+  else suf = TENS_SUFFIX[Math.floor(Math.abs(v) / 10) % 10];
+  // bulunma hâli: %50'sinde, %10'unda, %0'ında
+  return `%${v}'${locative ? `${suf}nd${{ ı: 'a', i: 'e', u: 'a', ü: 'e' }[suf.at(-1)]}` : suf}`;
+}
+
 /** Host'a gösterilen oturum özeti: ham sayaçlar + okunabilir satırlar. */
 export function writingReport(state) {
   const mem = memoryOf(state);
@@ -227,7 +251,7 @@ export function writingReport(state) {
   const lines = [];
   lines.push(`GM ${s.gmReplies} cevap yazdı; ${styleIssues} üslup notu aldı (cevap başına ${s.gmReplies ? (styleIssues / s.gmReplies).toFixed(2) : '0'}).`);
   if (s.actionsReviewed) {
-    lines.push(`Oyuncu hamlelerinin %${pct(s.actionsReviewed - s.unaddressed, s.actionsReviewed)}'i anlatıda karşılık buldu (${s.unaddressed}/${s.actionsReviewed} karşılıksız).`);
+    lines.push(`Oyuncu hamlelerinin ${percentTr(pct(s.actionsReviewed - s.unaddressed, s.actionsReviewed))} anlatıda karşılık buldu (${s.unaddressed}/${s.actionsReviewed} karşılıksız).`);
   }
   if (s.npcStage) lines.push(`NPC repliğine sahne tasviri karıştı: ${s.npcStage} kez.`);
   if (s.repeatOpening) lines.push(`Aynı kalıpla açılan anlatı: ${s.repeatOpening} kez.`);
@@ -238,8 +262,10 @@ export function writingReport(state) {
   if (s.callbacksOffered) lines.push(`Anı önerisi: ${s.callbacksOffered} · anlatıda anılan: ${s.callbacksAnswered} (%${pct(s.callbacksAnswered, s.callbacksOffered)}).`);
   if (s.tempoOffered) lines.push(`Tempo uyarısı: ${s.tempoOffered} · ardından sahne ilerledi: ${s.tempoAnswered} (%${pct(s.tempoAnswered, s.tempoOffered)}).`);
   if (s.recapOffered) lines.push(`Özet taslağı önerisi: ${s.recapOffered} · yazılan özet: ${s.recapWritten}.`);
+  const bal = balanceSummary(state);
+  if (bal) lines.push(`Zar dengesi: son ${bal.rolls} zarın ${percentTr(bal.successRate)} başarılı, ortalama zorluk ${bal.avgDc ?? '?'}${s.balanceHints ? ` · GM'e ${s.balanceHints} denge uyarısı verildi` : ''}.`);
   if (s.prepHints) lines.push(`Hazırlık defteri hatırlatması: ${s.prepHints} · defter tazelendi: ${s.prepRefreshes} kez.`);
-  if (s.actionsTotal) lines.push(`Oyuncu hamlelerinin %${pct(s.actionsWithStyle, s.actionsTotal)}'inde tarz, %${pct(s.actionsWithSpeech, s.actionsTotal)}'inde replik vardı (${s.actionsTotal} hamle).`);
+  if (s.actionsTotal) lines.push(`Oyuncu hamlelerinin ${percentTr(pct(s.actionsWithStyle, s.actionsTotal), true)} tarz, ${percentTr(pct(s.actionsWithSpeech, s.actionsTotal), true)} replik vardı (${s.actionsTotal} hamle).`);
   const tm = timingSummary(state);
   if (tm) {
     lines.push(`GM cevap süresi: ortalama ${fmtSec(tm.avgSec * 1000)} · medyan ${fmtSec(tm.medianSec * 1000)} · en hızlı ${fmtSec(tm.minSec * 1000)} · en yavaş ${fmtSec(tm.maxSec * 1000)} (${tm.count} cevap).`);
@@ -267,6 +293,7 @@ export function writingReport(state) {
     },
     momentCount: mem.moments.length,
     timing: timingSummary(state),
+    balance: balanceSummary(state),
     lines
   };
 }
@@ -451,6 +478,83 @@ export function recapDraft(state, turn = state.turnNumber || 0) {
   };
 }
 
+// ================= NPC SES HAFIZASI =================
+// "MAREK (SÜRÜCÜ)" ile "Marek" aynı kişi: parantezli ek ve büyük/küçük harf farkı atılır.
+export function npcKey(speaker) {
+  // Türkçe büyük/küçük harf tuzağı: "TARIK", "Tarik", "Tarık" aynı anahtara düşsün (ı/İ → i)
+  return String(speaker || '').replace(/\([^)]*\)/g, '').replace(/\s+/g, ' ').trim().toLocaleLowerCase('tr').replace(/ı/g, 'i');
+}
+
+/** GM cevabındaki NPC/yayın repliklerini konuşan başına son birkaç replik olarak saklar. */
+export function rememberNpcLines(state, entries, turn = state.turnNumber || 0) {
+  const mem = memoryOf(state);
+  for (const e of entries || []) {
+    if (!['npc', 'broadcast'].includes(e?.type)) continue;
+    const key = npcKey(e.speaker);
+    const text = String(e.text || '').trim();
+    if (!key || !text) continue;
+    const rec = mem.npcLines[key] || { speaker: String(e.speaker || key).slice(0, 60), lines: [] };
+    rec.lastTurn = turn;
+    rec.lines = [...rec.lines, { turn, text: text.slice(0, 180) }].slice(-NPC_LINES_KEPT);
+    mem.npcLines[key] = rec;
+  }
+}
+
+/** Son turlarda konuşan NPC'lerin son replikleri: GM aynı sesi sürdürsün diye. */
+export function npcVoices(state, turn = state.turnNumber || 0) {
+  const mem = memoryOf(state);
+  return Object.values(mem.npcLines)
+    .filter((r) => typeof r.lastTurn === 'number' && turn - r.lastTurn <= NPC_VOICE_WINDOW && r.lines.length)
+    .sort((a, b) => b.lastTurn - a.lastTurn)
+    .slice(0, NPC_VOICES_MAX)
+    .map((r) => ({ speaker: r.speaker, lastTurn: r.lastTurn, lines: r.lines.map((l) => l.text) }));
+}
+
+// ================= ZORLUK DENGESİ =================
+/** Köprünün attığı (ikna/kırılma dışı) her zarı kaydeder. */
+export function recordRoll(state, roll, turn = state.turnNumber || 0) {
+  if (!roll || roll.contested || roll.kind === 'breaking') return;
+  const mem = memoryOf(state);
+  mem.rolls = [...mem.rolls, {
+    turn, dc: Number(roll.dc) || 0, success: Boolean(roll.success), natural: roll.natural ?? null,
+    stat: roll.stat || null, outOfAmmo: Boolean(roll.outOfAmmo)
+  }].slice(-40);
+}
+
+export function balanceSummary(state, window = BALANCE_WINDOW) {
+  const recent = memoryOf(state).rolls.slice(-window);
+  if (!recent.length) return null;
+  const successes = recent.filter((r) => r.success).length;
+  const dcs = recent.map((r) => r.dc).filter((d) => d > 0);
+  return {
+    rolls: recent.length,
+    successRate: Math.round((successes / recent.length) * 100),
+    avgDc: dcs.length ? Math.round((dcs.reduce((a, b) => a + b, 0) / dcs.length) * 10) / 10 : null
+  };
+}
+
+/** Masa fazla rahat ya da fazla zor gidiyorsa GM'e ipucu (yoksa null). Aynı uyarı 5 turda bir. */
+export function balanceHint(state, turn = state.turnNumber || 0) {
+  const mem = memoryOf(state);
+  const sum = balanceSummary(state);
+  if (!sum || sum.rolls < BALANCE_MIN_ROLLS) return null;
+  const rate = sum.successRate / 100;
+  let level = null;
+  if (rate >= BALANCE_EASY) level = 'easy';
+  else if (rate <= BALANCE_HARD) level = 'hard';
+  if (!level) return null;
+  if (mem.balance.lastHintTurn != null && turn - mem.balance.lastHintTurn < BALANCE_REPEAT) return null;
+  mem.balance.lastHintTurn = turn;
+  bumpStat(state, 'balanceHints');
+  return {
+    ...sum,
+    level,
+    hint: level === 'easy'
+      ? `Son ${sum.rolls} zarın ${percentTr(sum.successRate)} başarılı (ort. zorluk ${sum.avgDc ?? '?'}): masa fazla rahat. Riskli hamlelerde zorluğu 2–3 artır, başarıya bedel bağla (gürültü, mermi, zaman, sayaç).`
+      : `Son ${sum.rolls} zarın yalnızca ${percentTr(sum.successRate)} başarılı (ort. zorluk ${sum.avgDc ?? '?'}): oyuncular sürekli başarısız. Zorluğu biraz düşür, avantaj fırsatı ver ya da kısmi başarı anlat; nefes aldır.`
+  };
+}
+
 /** Oturum sonu için: son özetten bu yana TÜM anılar (eşik/bekleme yok). */
 export function sessionBeats(state) {
   const mem = memoryOf(state);
@@ -459,7 +563,7 @@ export function sessionBeats(state) {
 }
 
 /** Tur paketindeki `writingAid` alanı: planlama için hazır malzeme. */
-export function buildWritingAid(state, { habits = [], callbacks = [], tempo = null, recap = null, prep = null } = {}) {
+export function buildWritingAid(state, { habits = [], callbacks = [], tempo = null, recap = null, prep = null, voices = [], balance = null } = {}) {
   const mem = memoryOf(state);
   const turn = state.turnNumber || 0;
   const quietPlayers = [];
@@ -491,7 +595,9 @@ export function buildWritingAid(state, { habits = [], callbacks = [], tempo = nu
     callbacks,
     tempo,
     recapDraft: recap,
-    prep
+    prep,
+    npcVoices: voices,
+    balance
   };
 }
 
@@ -601,6 +707,7 @@ export function reviewReply(state, reply, addedEntries, { actions = [], eventTyp
     if (p && (mentionsPlayer(storyText, p) || patched.has(p.id) || rolled.has(p.id))) mem.lastMentionedTurn[p.id] = turn;
   }
   if (opening) mem.openings = [...mem.openings, opening].slice(-OPENINGS_LIMIT);
+  rememberNpcLines(state, addedEntries, turn);
 
   return notes;
 }

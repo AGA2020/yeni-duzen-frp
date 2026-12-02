@@ -3,6 +3,16 @@
 // Yeni sürüm çıkarırken: buraya kayıt ekle + index.html içindeki ?v= değerlerini güncelle.
 export const CHANGELOG = [
   {
+    version: '3.53',
+    date: '2026-12-02',
+    title: 'NPC Ses Hafızası, Zorluk Dengesi & Yazım Hafızası Düzeltmesi',
+    items: [
+      '🗣️ NPC ses hafızası: GM her turda son konuşan NPC\'lerin son repliklerini görüyor; Marek dün nasıl konuşuyorsa bugün de öyle konuşuyor, ses ancak hikâyesel bir sebeple değişiyor.',
+      '⚖️ Zorluk dengesi: köprü attığı zarları izliyor; son zarların %85\'i ve üstü başarılıysa "masa fazla rahat", %30\'u ve altı başarılıysa "oyunculara nefes aldır" diye GM\'i uyarıyor. Karnede de görünüyor.',
+      '🩹 Düzeltme: GM yazım hafızasının bazı kayıtları sessizce kayboluyordu; bu yüzden "aynı kalıpla açılış" uyarısı pratikte hiç çalışmıyordu. Artık çalışıyor. Karnedeki yüzde ekleri de düzgün Türkçe ("%50\'si", "%10\'u", "%0\'ı").'
+    ]
+  },
+  {
     version: '3.52',
     date: '2026-12-02',
     title: 'Hikâye Kitabı',

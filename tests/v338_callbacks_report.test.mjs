@@ -61,7 +61,7 @@ describe('anı bankası — saf fonksiyonlar', () => {
     assert.equal(r.stats.unaddressed, 1);
     assert.equal(r.rates.addressedPct, 50);
     assert.equal(r.rates.styleNotesPerReply, 1);
-    assert.match(r.lines.join('\n'), /%50'i anlatıda karşılık buldu/);
+    assert.match(r.lines.join('\n'), /%50'si anlatıda karşılık buldu/);
   });
 
   test('sessiz oyuncu ve alışkanlık önerilerinin karşılığı ölçülür', () => {

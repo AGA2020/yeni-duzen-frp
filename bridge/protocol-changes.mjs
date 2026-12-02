@@ -7,6 +7,11 @@
 // (Oyuncuya dönük yama notları docs/changelog.js'te ayrıca durur.)
 export const PROTOCOL_CHANGES = [
   {
+    version: '3.53',
+    changes: ['writingAid.npcVoices: son konuşan NPC\'lerin son replikleri (aynı sesi sürdür). writingAid.balance: son zarlar fazla kolay/zor ise zorluk ayarı ipucu.'],
+    files: ['protokol/YAZIM.md']
+  },
+  {
     version: '3.52',
     changes: ['Kural değişikliği yok: köprü oyuncuların gördüğü anlatıyı Hikâye Kitabı\'na da yazıyor (host indirebilir).'],
     files: []
