@@ -4,7 +4,7 @@ import { COVER_LABEL } from './character.js';
 import { $, escapeHtml, showToast } from './dom.js';
 import { STATS_META, portraitForArchetype } from './game-data.js';
 import { bridgeFetch, broadcastStateToPeers } from './host.js';
-import { PERKS_BY_ID, WEAPON_PROFICIENCIES, assignLoadoutSlots, describeRule, isProficientWithWeapon, maxStressOf, playerProficiencies, weaponTierOf } from './items.js';
+import { PERKS_BY_ID, WEAPON_PROFICIENCIES, WILLPOWER_MAX, assignLoadoutSlots, describeRule, formatMod, isProficientWithWeapon, maxStressOf, playerProficiencies, statModOf, statScoreOf, weaponTierOf, willpowerOf, willpowerTierInfo } from './items.js';
 import { resolveMediaUrl, safeSend } from './p2p-media.js';
 import { renderMap } from './panels.js';
 import { renderSquadAndSheet } from './render.js';
@@ -155,6 +155,8 @@ export function renderTeammateModal() {
 
   const pUrl = resolveMediaUrl(p.portrait || portraitForArchetype(p.archetypeId));
   const maxS = maxStressOf(p);
+  const wp = willpowerOf(p);
+  const wpInfo = willpowerTierInfo(wp);
   const myPerks = (p.perks || []).map((id) => PERKS_BY_ID[id]).filter(Boolean);
   const profKeys = playerProficiencies(p);
   const profText = profKeys.length
@@ -215,6 +217,7 @@ export function renderTeammateModal() {
         <div style="display:flex; flex-wrap:wrap; gap:5px;">
           <span class="badge ${p.hp <= 0 ? 'red' : 'green'}">HP ${p.hp}/${p.maxHp}</span>
           <span class="badge ${(p.stress ?? 0) >= 8 ? 'red' : 'amber'}">STRES ${p.stress ?? 0}/${maxS}</span>
+          <span class="badge ${wp <= 4 ? 'red' : wp <= 6 ? 'amber' : 'cyan'}" title="${escapeHtml(wpInfo.tip)}">İRADE ${wp}/${WILLPOWER_MAX}</span>
           <span class="badge">🛡️ ${COVER_LABEL[p.cover] || 'Açıkta'}</span>
           ${p.temperament ? `<span class="badge cyan">${escapeHtml(p.temperament)}</span>` : ''}
         </div>
@@ -226,8 +229,9 @@ export function renderTeammateModal() {
     </div>` : ''}
     <div class="my-stats-row" style="margin-bottom:8px;">
       ${STATS_META.map((s) => {
-        const val = p.stats?.[s.key] ?? 0;
-        return `<div class="my-stat-chip"><span class="k">${s.label}</span><span class="v">${val >= 0 ? '+' : ''}${val}</span></div>`;
+        const score = statScoreOf(p, s.key);
+        const mod = statModOf(p, s.key);
+        return `<div class="my-stat-chip" title="${escapeHtml(s.title || '')}"><span class="k">${s.label}</span><span class="v">${score} <span class="m">(${formatMod(mod)})</span></span></div>`;
       }).join('')}
     </div>
     <div class="mono" style="font-size:0.68rem; color:var(--cyan); margin-bottom:8px;">🎖️ Silah Yeterliliği: ${escapeHtml(profText)}</div>

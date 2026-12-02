@@ -1,7 +1,7 @@
 // HTTP uçları (/api/*) ve statik sunum
 // (bridge/gm-bridge.mjs'ten bölündü; giriş noktası ve zamanlayıcılar gm-bridge.mjs'te)
 import { DIAGNOSTIC_OPERATIONS } from '../../docs/diagnostics.js';
-import { PERKS_BY_ID, canFitInLoadout, hasPerk, rollAdvantage } from '../../docs/items.js';
+import { PERKS_BY_ID, STAT_KEYS, STAT_LABELS, STAT_MAX, canFitInLoadout, hasPerk, isLegacyStats, rollAdvantage, statModOf, statModifier } from '../../docs/items.js';
 import { polishCharacterBio } from '../bio-polish.mjs';
 import { VALID_STATS } from '../reply-check.mjs';
 import { appendStory, readStory, renderStoryHtml, renderStoryMarkdown } from '../story-book.mjs';
@@ -337,16 +337,18 @@ export const server = http.createServer(async (req, res) => {
         return sendJson(res, 409, { ok: false, error: 'Bekleyen bir terfi hakkın yok.', state });
       }
 
-      const STAT_LABELS = { aim: 'NİŞAN', agi: 'ÇEVİKLİK', end: 'DAYANIKLILIK', int: 'ZEKÂ', wil: 'İRADE' };
+      const legacy = isLegacyStats(player.stats);
+      const allowedStats = legacy ? VALID_STATS : STAT_KEYS;
+      const statCap = legacy ? 4 : STAT_MAX;
       const gainedNotes = [];
 
       if (promo.statPoints > 0) {
-        if (!VALID_STATS.includes(stat)) {
+        if (!allowedStats.includes(stat)) {
           return sendJson(res, 400, { ok: false, error: 'Geçerli bir stat seç.' });
         }
-        const cur = Number(player.stats?.[stat] ?? 0);
-        if (cur >= 4) {
-          return sendJson(res, 400, { ok: false, error: `${STAT_LABELS[stat]} zaten +4 sınırında.` });
+        const cur = Number(player.stats?.[stat] ?? (legacy ? 0 : 10));
+        if (cur >= statCap) {
+          return sendJson(res, 400, { ok: false, error: `${STAT_LABELS[stat] || stat} zaten ${legacy ? '+4' : statCap} sınırında.` });
         }
       }
 
@@ -361,16 +363,32 @@ export const server = http.createServer(async (req, res) => {
         }
       }
 
-      // Apply stat gain
+      // Apply stat gain (v4.0: +2 per promotion point up to 20 -> +1 D&D mod step; legacy v3.x: +1 up to +4)
       if (promo.statPoints > 0) {
         if (!player.stats) player.stats = {};
-        const nextVal = Math.min(4, Number(player.stats[stat] ?? 0) + promo.statPoints);
-        player.stats[stat] = nextVal;
-        if (stat === 'end') {
-          player.maxHp = (player.maxHp || 12) + promo.statPoints;
-          player.hp = Math.min(player.maxHp, (player.hp ?? player.maxHp) + promo.statPoints);
+        if (legacy) {
+          const nextVal = Math.min(4, Number(player.stats[stat] ?? 0) + promo.statPoints);
+          player.stats[stat] = nextVal;
+          if (stat === 'end') {
+            player.maxHp = (player.maxHp || 12) + promo.statPoints;
+            player.hp = Math.min(player.maxHp, (player.hp ?? player.maxHp) + promo.statPoints);
+          }
+          gainedNotes.push(`${STAT_LABELS[stat]} +${promo.statPoints} (${nextVal >= 0 ? '+' : ''}${nextVal})`);
+        } else {
+          const prevVal = Number(player.stats[stat] ?? 10);
+          const step = promo.statPoints * 2;
+          const nextVal = Math.min(STAT_MAX, prevVal + step);
+          player.stats[stat] = nextVal;
+          if (stat === 'end') {
+            const hpDelta = Math.max(0, statModifier(nextVal) - statModifier(prevVal));
+            if (hpDelta > 0) {
+              player.maxHp = (player.maxHp || 12) + hpDelta;
+              player.hp = Math.min(player.maxHp, (player.hp ?? player.maxHp) + hpDelta);
+            }
+          }
+          const mod = statModifier(nextVal);
+          gainedNotes.push(`${STAT_LABELS[stat]} ${prevVal}→${nextVal} (${mod >= 0 ? '+' : ''}${mod})`);
         }
-        gainedNotes.push(`${STAT_LABELS[stat]} +${promo.statPoints} (${nextVal >= 0 ? '+' : ''}${nextVal})`);
       }
 
       // Apply perk
@@ -444,8 +462,8 @@ export const server = http.createServer(async (req, res) => {
         }
         const player = state.players?.[targetRoll.playerId];
         const isBreaking = targetRoll.kind === 'breaking';
-        const perkBonus = (!isBreaking && targetRoll.stat === 'wil' && hasPerk(player, 'iron_nerves')) ? 1 : 0;
-        const bonus = (Number(player?.stats?.[targetRoll.stat]) || 0) + perkBonus;
+        const perkBonus = (!isBreaking && (targetRoll.stat === 'ctrl' || targetRoll.stat === 'wil') && hasPerk(player, 'iron_nerves')) ? 1 : 0;
+        const bonus = statModOf(player, targetRoll.stat) + perkBonus;
         // The Breaking roll itself ignores stress; every other roll pays the stress penalty
         const penalty = isBreaking ? 0 : stressPenalty(player?.stress, targetRoll.stat, player);
         // Cover: +2/+4 on GM-flagged defense rolls, −2 on NİŞAN rolls from full cover (ignored by Sharpshooter)

@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=3.55" />
+  <link rel="stylesheet" href="style.css?v=4.0" />
   <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 </head>
 <body>
@@ -46,7 +46,7 @@
       <div style="display:flex; justify-content:space-between; align-items:center; margin-top:14px; gap:8px;">
         <button id="btnSoloPreview" class="btn-ghost btn-sm">🧪 Tek Başına Önizleme / Karakter Testi</button>
         <button id="btnVersion" type="button" class="version-btn" title="Yama notlarını aç" aria-haspopup="dialog">
-          <span id="versionLabel">v3.55</span> · Yama Notları<span id="versionNewDot" class="version-new hidden">YENİ</span>
+          <span id="versionLabel">v4.0</span> · Yama Notları<span id="versionNewDot" class="version-new hidden">YENİ</span>
         </button>
       </div>
 
@@ -137,13 +137,14 @@
         <div id="archCards" class="card-grid-3"></div>
 
         <div class="panel-title" style="margin-top:6px;">
-          <span>📊 STAT DAĞILIMI (1d20 + STAT)</span>
+          <span>📊 STAT DAĞILIMI (0–20 · 10 NÖTR · D&amp;D MOD)</span>
           <div style="display:flex; align-items:center; gap:6px;">
             <button type="button" class="btn-rand-mini" data-rand-part="stats" title="Stat puanlarını rastgele dağıt">🎲</button>
-            <span id="statPointsLeft" class="badge cyan">KALAN PUAN: 4</span>
+            <span id="statPointsLeft" class="badge cyan">KALAN PUAN: 0</span>
           </div>
         </div>
         <div id="statsBuilder" class="stats-builder"></div>
+        <div class="willpower-lobby-note mono">🧠 <strong>İRADE: 10/10</strong> — Dinamik kararlılık puanı (tüm karakterler 10 başlar; mizacınla çelişen ya da travmatik anlarda düşer, düşükken KONTROL zarı gerekir).</div>
 
         <div class="field" style="margin-bottom:10px;">
           <div class="label-with-rand">
@@ -716,32 +717,32 @@
   <script type="importmap">
   {
     "imports": {
-      "./actions.js": "./actions.js?v=3.55",
-      "./audio.js": "./audio.js?v=3.55",
-      "./boot.js": "./boot.js?v=3.55",
-      "./changelog.js": "./changelog.js?v=3.55",
-      "./character.js": "./character.js?v=3.55",
-      "./composer.js": "./composer.js?v=3.55",
-      "./diagnostics.js": "./diagnostics.js?v=3.55",
-      "./dom.js": "./dom.js?v=3.55",
-      "./events.js": "./events.js?v=3.55",
-      "./game-data.js": "./game-data.js?v=3.55",
-      "./host-tools.js": "./host-tools.js?v=3.55",
-      "./host.js": "./host.js?v=3.55",
-      "./intro.js": "./intro.js?v=3.55",
-      "./items.js": "./items.js?v=3.55",
-      "./p2p-media.js": "./p2p-media.js?v=3.55",
-      "./panels.js": "./panels.js?v=3.55",
-      "./promotion.js": "./promotion.js?v=3.55",
-      "./reader.js": "./reader.js?v=3.55",
-      "./render.js": "./render.js?v=3.55",
-      "./session.js": "./session.js?v=3.55",
-      "./squad.js": "./squad.js?v=3.55",
-      "./state.js": "./state.js?v=3.55",
-      "./sync.js": "./sync.js?v=3.55"
+      "./actions.js": "./actions.js?v=4.0",
+      "./audio.js": "./audio.js?v=4.0",
+      "./boot.js": "./boot.js?v=4.0",
+      "./changelog.js": "./changelog.js?v=4.0",
+      "./character.js": "./character.js?v=4.0",
+      "./composer.js": "./composer.js?v=4.0",
+      "./diagnostics.js": "./diagnostics.js?v=4.0",
+      "./dom.js": "./dom.js?v=4.0",
+      "./events.js": "./events.js?v=4.0",
+      "./game-data.js": "./game-data.js?v=4.0",
+      "./host-tools.js": "./host-tools.js?v=4.0",
+      "./host.js": "./host.js?v=4.0",
+      "./intro.js": "./intro.js?v=4.0",
+      "./items.js": "./items.js?v=4.0",
+      "./p2p-media.js": "./p2p-media.js?v=4.0",
+      "./panels.js": "./panels.js?v=4.0",
+      "./promotion.js": "./promotion.js?v=4.0",
+      "./reader.js": "./reader.js?v=4.0",
+      "./render.js": "./render.js?v=4.0",
+      "./session.js": "./session.js?v=4.0",
+      "./squad.js": "./squad.js?v=4.0",
+      "./state.js": "./state.js?v=4.0",
+      "./sync.js": "./sync.js?v=4.0"
     }
   }
   </script>
-  <script type="module" src="app.js?v=3.55"></script>
+  <script type="module" src="app.js?v=4.0"></script>
 </body>
 </html>

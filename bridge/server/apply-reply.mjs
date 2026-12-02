@@ -1,6 +1,6 @@
 // GM cevabını oyun durumuna uygulama
 // (bridge/gm-bridge.mjs'ten bölündü; giriş noktası ve zamanlayıcılar gm-bridge.mjs'te)
-import { ROLL_TAGS, armorOf, bleedOutTurnsOf, maxStressOf } from '../../docs/items.js';
+import { ROLL_TAGS, STAT_LABELS, WILLPOWER_MAX, armorOf, bleedOutTurnsOf, maxStressOf, willpowerOf, willpowerTierInfo } from '../../docs/items.js';
 import { normalizeMediaRequests, writeJobs } from '../media-jobs.mjs';
 import { VALID_STATS } from '../reply-check.mjs';
 import { appendStory, storyRecordFromFeed } from '../story-book.mjs';
@@ -135,6 +135,25 @@ export function applyOutboxReply(reply, fileName, state) {
       if (typeof patch.stress === 'number') {
         p.stress = Math.max(0, Math.min(maxS, patch.stress));
       }
+      if (typeof patch.willpowerDelta === 'number' || typeof patch.willpower === 'number') {
+        const beforeWp = willpowerOf(p);
+        const beforeTier = willpowerTierInfo(beforeWp).tier;
+        let nextWp = beforeWp;
+        if (typeof patch.willpowerDelta === 'number') {
+          nextWp = Math.max(0, Math.min(WILLPOWER_MAX, nextWp + Math.round(patch.willpowerDelta)));
+        }
+        if (typeof patch.willpower === 'number') {
+          nextWp = Math.max(0, Math.min(WILLPOWER_MAX, Math.round(patch.willpower)));
+        }
+        p.willpower = nextWp;
+        const afterInfo = willpowerTierInfo(nextWp);
+        if (nextWp === 0 && beforeWp > 0) {
+          pushSystemFeed(state, 'İRADE · ÇÖKÜŞ', `🧠 ${p.name} iradesini tüketti (0/${WILLPOWER_MAX})! Karakter içsel dürtüsüyle ters tepki veriyor, toparlanınca 3/${WILLPOWER_MAX} olacak.`);
+          recordMoment(state, { kind: 'breaking', playerIds: [p.id], text: `${p.name} irade çöküşü yaşadı (0/10)` });
+        } else if (nextWp < beforeWp && afterInfo.tier !== beforeTier && (afterInfo.tier === 'TEREDDÜT' || afterInfo.tier === 'SARSILMIŞ')) {
+          pushSystemFeed(state, `İRADE · ${afterInfo.tier}`, `🧠 ${p.name} iradesi sarsıldı (${nextWp}/${WILLPOWER_MAX} · ${afterInfo.tier}).`);
+        }
+      }
       if (validCover(patch.cover)) {
         p.cover = patch.cover; // GM's word is final (flanked → open, reached the wall → full)
         coverDecidedByGm.add(pid);
@@ -249,12 +268,13 @@ export function applyOutboxReply(reply, fileName, state) {
         }
       }
 
+      const rollStat = r.stat || 'agi';
       state.pendingRolls.push({
         id: r.id || `roll_${Date.now()}_${crypto.randomBytes(2).toString('hex')}`,
         playerId: r.playerId,
         playerName: r.playerName || target.name || r.playerId,
-        stat: r.stat || 'aim',
-        statLabel: r.statLabel || String(r.stat || 'STAT').toUpperCase(),
+        stat: rollStat,
+        statLabel: r.statLabel || STAT_LABELS[rollStat] || String(rollStat || 'STAT').toUpperCase(),
         dc: r.contested ? 0 : Number(r.dc || 13),
         contested: Boolean(r.contested),
         reason: r.reason || 'Kritik kontrol',
@@ -519,6 +539,7 @@ export function applyOutboxReply(reply, fileName, state) {
           enemies = cp.enemies.filter((e) => e && e.name).map((e, i) => ({
             id: String(e.id || `enemy_${i + 1}`),
             name: String(e.name).slice(0, 48),
+            ...(e.ctrl !== undefined ? { ctrl: Number(e.ctrl) || 0 } : {}),
             agi: Number(e.agi) || 0,
             alive: e.alive !== false
           }));
@@ -528,7 +549,13 @@ export function applyOutboxReply(reply, fileName, state) {
             if (!e || !e.name) continue;
             const eid = String(e.id || `enemy_${enemies.length + 1}`);
             const idx = enemies.findIndex((x) => x.id === eid);
-            const clean = { id: eid, name: String(e.name).slice(0, 48), agi: Number(e.agi) || 0, alive: e.alive !== false };
+            const clean = {
+              id: eid,
+              name: String(e.name).slice(0, 48),
+              ...(e.ctrl !== undefined ? { ctrl: Number(e.ctrl) || 0 } : {}),
+              agi: Number(e.agi) || 0,
+              alive: e.alive !== false
+            };
             if (idx >= 0) enemies[idx] = clean;
             else enemies.push(clean);
           }

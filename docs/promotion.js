@@ -3,7 +3,7 @@
 import { $, escapeHtml, showToast } from './dom.js';
 import { STATS_META } from './game-data.js';
 import { bridgeFetch, bridgeUrl, broadcastStateToPeers, readHostToken, recordHostDiagnostic } from './host.js';
-import { PERKS } from './items.js';
+import { PERKS, STAT_MAX, formatMod, isLegacyStats, statModOf, statModifier, statScoreOf } from './items.js';
 import { applyIncomingState, sendToHost, setConnBanner } from './session.js';
 import { app, audio } from './state.js';
 
@@ -56,21 +56,33 @@ export function renderPromotionModal() {
     return;
   }
   const ownedPerks = new Set(me.perks || []);
-  const needStat = promo.grantStat !== false && STATS_META.some((s) => (me.stats?.[s.key] ?? 0) < 4);
+  const legacy = isLegacyStats(me.stats);
+  const statCap = legacy ? 4 : STAT_MAX;
+  const statStep = legacy ? 1 : 2;
+  const needStat = promo.grantStat !== false && STATS_META.some((s) => (legacy ? (me.stats?.[s.key] ?? 0) : statScoreOf(me, s.key)) < statCap);
   const needPerk = promo.grantPerk !== false && PERKS.some((pk) => !ownedPerks.has(pk.id));
 
   const statSection = needStat ? `
     <div class="promo-section">
-      <div class="mono promo-section-title">1. STAT ARTIR (+1 · MAKS +4)</div>
+      <div class="mono promo-section-title">1. STAT ARTIR (+${statStep} · MAKS ${legacy ? '+4' : STAT_MAX})</div>
       <div class="promo-stat-grid">
         ${STATS_META.map((s) => {
-          const cur = me.stats?.[s.key] ?? 0;
-          const maxed = cur >= 4;
+          const cur = legacy ? (me.stats?.[s.key] ?? 0) : statScoreOf(me, s.key);
+          const maxed = cur >= statCap;
           const sel = app.promoSelectedStat === s.key;
+          let valueText;
+          if (legacy) {
+            valueText = `${cur >= 0 ? '+' : ''}${cur}${maxed ? ' (MAKS)' : ` → ${cur + 1 >= 0 ? '+' : ''}${cur + 1}`}`;
+          } else {
+            const curMod = statModOf(me, s.key);
+            const next = Math.min(STAT_MAX, cur + 2);
+            const nextMod = statModifier(next);
+            valueText = `${cur} (${formatMod(curMod)})${maxed ? ' MAKS' : ` → ${next} (${formatMod(nextMod)})`}`;
+          }
           return `
             <button type="button" class="promo-stat-card ${sel ? 'selected' : ''}" data-promo-stat="${s.key}" ${maxed ? 'disabled' : ''}>
               <span class="k">${s.label}</span>
-              <span class="v">${cur >= 0 ? '+' : ''}${cur}${maxed ? ' (MAKS)' : ` → +${cur + 1}`}</span>
+              <span class="v">${valueText}</span>
             </button>
           `;
         }).join('')}

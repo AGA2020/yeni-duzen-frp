@@ -1,5 +1,6 @@
 // Anlık saha krokisi (tacticalMapPatch) & çatışma inisiyatifi
 // (bridge/gm-bridge.mjs'ten bölündü; giriş noktası ve zamanlayıcılar gm-bridge.mjs'te)
+import { isLegacyStats, statModOf, statModifier } from '../../docs/items.js';
 import { rollDie } from './rules.mjs';
 
 export function defaultOpeningTacticalMap() {
@@ -165,35 +166,41 @@ export function applyTacticalMapPatch(state, patch) {
 }
 
 // ================= COMBAT INITIATIVE ENGINE =================
-// Rolls 1d20 + AGI for every living player and active enemy.
+// v4.0: Rolls 1d20 + KONTROL modifier (ctrl) for every living player (legacy v3.x players fall back to agi)
+// and active enemy (accepts ctrl or agi, either 0–20 score or -5..+5 modifier).
 // Actors who tie on the same total automatically re-roll among themselves until strictly ordered.
 export function rollCombatInitiative(state, enemies = []) {
   const actors = [];
   for (const p of Object.values(state.players || {})) {
     if (!p || p.alive === false || p.afk) continue;
-    const agi = Number(p.stats?.agi) || 0;
+    const legacy = isLegacyStats(p.stats);
+    const mod = legacy ? statModOf(p, 'agi') : statModOf(p, 'ctrl');
     const natural = rollDie(20);
     actors.push({
       id: p.id,
       name: p.name,
       side: 'ally',
-      agi,
+      agi: mod,
+      ctrl: mod,
       natural,
-      total: natural + agi,
+      total: natural + mod,
       tiebreaks: []
     });
   }
   for (const e of Array.isArray(enemies) ? enemies : []) {
     if (!e || e.alive === false || !e.name) continue;
-    const agi = Number(e.agi) || 0;
+    const rawStat = e.ctrl ?? e.agi;
+    const num = Number(rawStat);
+    const mod = Number.isFinite(num) ? (num >= 6 ? statModifier(num) : num) : 0;
     const natural = rollDie(20);
     actors.push({
       id: String(e.id || `enemy_${actors.length + 1}`),
       name: String(e.name).slice(0, 48),
       side: 'enemy',
-      agi,
+      agi: mod,
+      ctrl: mod,
       natural,
-      total: natural + agi,
+      total: natural + mod,
       tiebreaks: []
     });
   }

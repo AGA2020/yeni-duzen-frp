@@ -5,7 +5,7 @@ import { renderComposer } from './composer.js';
 import { $, computeStats, escapeHtml, showToast } from './dom.js';
 import { ARCHETYPES, ARCH_BIO_HINTS, GENERATIONS, MAX_FREE_POINTS, PORTRAIT_PRESETS, STATS_META, TEMPERAMENTS, portraitForArchetype } from './game-data.js';
 import { broadcastStateToPeers } from './host.js';
-import { ARCHETYPE_PROFICIENCIES, PERKS_BY_ID, ROLL_TAGS, WEAPON_PROFICIENCIES, assignLoadoutSlots, bleedOutTurnsOf, describeRule, hasPerk, isProficientWithWeapon, isUsable, itemRule, maxStressOf, rollAdvantage, weaponTierOf } from './items.js';
+import { ARCHETYPE_PROFICIENCIES, PERKS_BY_ID, ROLL_TAGS, STAT_MAX_LOBBY, STAT_MIN_LOBBY, WEAPON_PROFICIENCIES, WILLPOWER_MAX, assignLoadoutSlots, bleedOutTurnsOf, describeRule, formatMod, hasPerk, isProficientWithWeapon, isUsable, itemRule, maxStressOf, rollAdvantage, statModOf, statModifier, statScoreOf, weaponTierOf, willpowerOf, willpowerTierInfo } from './items.js';
 import { resolveMediaUrl } from './p2p-media.js';
 import { renderCodex, renderMap, renderWhispers } from './panels.js';
 import { hostResolveRoll } from './promotion.js';
@@ -142,7 +142,7 @@ export function renderLobby() {
   `;
   }).join('');
 
-  // Stats builder
+  // Stats builder (v4.0: 0–20 D&D scale, 10 neutral, mod = floor((score-10)/2))
   const spent = Object.values(app.draft.alloc).reduce((acc, v) => acc + v, 0);
   const left = MAX_FREE_POINTS - spent;
   $('statPointsLeft').textContent = `KALAN PUAN: ${left}`;
@@ -150,13 +150,15 @@ export function renderLobby() {
 
   $('statsBuilder').innerHTML = STATS_META.map((s) => {
     const val = computed[s.key];
+    const mod = statModifier(val);
     return `
       <div class="stat-box" title="${escapeHtml(s.title || '')}">
         <div class="s-label">${s.label}</div>
-        <div class="s-val">${val >= 0 ? '+' : ''}${val}</div>
+        <div class="s-val">${val}</div>
+        <div class="s-mod ${mod > 0 ? 'pos' : mod < 0 ? 'neg' : ''}">${formatMod(mod)}</div>
         <div class="stat-btns">
-          <button data-stat-dec="${s.key}" ${isLocked || app.draft.alloc[s.key] <= -1 ? 'disabled' : ''}>−</button>
-          <button data-stat-inc="${s.key}" ${isLocked || left <= 0 || val >= 4 ? 'disabled' : ''}>+</button>
+          <button data-stat-dec="${s.key}" ${isLocked || val <= STAT_MIN_LOBBY ? 'disabled' : ''}>−</button>
+          <button data-stat-inc="${s.key}" ${isLocked || left <= 0 || val >= STAT_MAX_LOBBY ? 'disabled' : ''}>+</button>
         </div>
       </div>
     `;
@@ -232,6 +234,11 @@ export function renderSquadAndSheet() {
     const stCls = (p.stress ?? 0) >= 8 ? 'fill-stress-high' : 'fill-stress';
     const tier = stressTierInfo(p.stress, p);
     const tierBadge = tier ? ` <span class="stress-tier ${tier.cls}" title="${escapeHtml(tier.tip)}">${tier.label}</span>` : '';
+    const wp = willpowerOf(p);
+    const wpPct = Math.round((wp / WILLPOWER_MAX) * 100);
+    const wpInfo = willpowerTierInfo(wp);
+    const wpCls = wp <= 4 ? 'fill-hp-low' : wp <= 6 ? 'fill-hp-mid' : 'fill-wp';
+    const wpBadge = wp <= 6 ? ` <span class="stress-tier ${wpInfo.cls}" title="${escapeHtml(wpInfo.tip)}">${wpInfo.tier}</span>` : '';
     const effects = (p.statusEffects || []).map((e) => `<span class="badge red">${escapeHtml(e)}</span>`).join(' ');
     const pUrl = resolveMediaUrl(p.portrait || portraitForArchetype(p.archetypeId));
     const afkBtn = (app.role === 'host' && p.alive !== false)
@@ -264,6 +271,10 @@ export function renderSquadAndSheet() {
                 <div class="mini-bar-label"><span>STRES${tierBadge}</span><span>${p.stress ?? 0}/${maxS}</span></div>
                 <div class="mini-bar"><div class="mini-bar-fill ${stCls}" style="width:${stPct}%"></div></div>
               </div>
+              <div title="${escapeHtml(wpInfo.tip)}">
+                <div class="mini-bar-label"><span>İRADE${wpBadge}</span><span>${wp}/${WILLPOWER_MAX}</span></div>
+                <div class="mini-bar"><div class="mini-bar-fill ${wpCls}" style="width:${wpPct}%"></div></div>
+              </div>
             </div>
             ${p.alive === false ? '<div class="badge red" style="margin-top:4px;">💀 ÖLDÜ (KIA)</div>' : p.hp <= 0 ? `<div class="badge red" style="margin-top:4px;">⚠ CAN ÇEKİŞİYOR (${p.dyingTurns || bleedOutTurnsOf(p)} TUR)</div>` : ''}
             ${effects ? `<div style="display:flex; flex-wrap:wrap; gap:4px; margin-top:4px;">${effects}</div>` : ''}
@@ -288,8 +299,9 @@ export function renderSquadAndSheet() {
   `;
 
   $('myStatsRow').innerHTML = STATS_META.map((s) => {
-    const val = me.stats?.[s.key] ?? 0;
-    return `<div class="my-stat-chip" title="${escapeHtml(s.title || '')}"><span class="k">${s.label}</span><span class="v">${val >= 0 ? '+' : ''}${val}</span></div>`;
+    const score = statScoreOf(me, s.key);
+    const mod = statModOf(me, s.key);
+    return `<div class="my-stat-chip" title="${escapeHtml(s.title || '')} · Skor ${score} (${formatMod(mod)})"><span class="k">${s.label}</span><span class="v">${score} <small>(${formatMod(mod)})</small></span></div>`;
   }).join('');
 
   const perksRow = $('myPerksRow');
@@ -304,7 +316,7 @@ export function renderSquadAndSheet() {
     const hasPromo = Boolean(me.pendingPromotion && me.alive !== false);
     promoWrap.classList.toggle('hidden', !hasPromo);
     promoWrap.innerHTML = hasPromo
-      ? `<button type="button" id="btnOpenPromotion" class="promo-cta-btn">🎖️ TERFİ HAZIR — +1 Stat &amp; Uzmanlık Seç</button>`
+      ? `<button type="button" id="btnOpenPromotion" class="promo-cta-btn">🎖️ TERFİ HAZIR — +2 Stat &amp; Uzmanlık Seç</button>`
       : '';
   }
 
@@ -517,8 +529,8 @@ export function renderRollBanner() {
 
   if (myRoll) {
     const isBreaking = myRoll.kind === 'breaking';
-    const statBonus = me?.stats?.[myRoll.stat] ?? 0;
-    const perkBonus = (myRoll.stat === 'wil' && hasPerk(me, 'iron_nerves')) ? 1 : 0;
+    const statBonus = statModOf(me, myRoll.stat);
+    const perkBonus = (!isBreaking && (myRoll.stat === 'ctrl' || myRoll.stat === 'wil') && hasPerk(me, 'iron_nerves')) ? 1 : 0;
     const penalty = isBreaking ? 0 : stressPenalty(me?.stress, myRoll.stat, me);
     const coverMod = coverRollMod(me?.cover, myRoll, me);
     const bonus = statBonus + perkBonus + penalty + coverMod;
@@ -627,9 +639,9 @@ export function requestDiceRoll(rollReq) {
     const adv = rollAdvantage(rollReq, me, app.state.squadEffects);
     const dice = adv.mode ? [d20(), d20()] : [d20()];
     const natural = adv.mode === 'advantage' ? Math.max(...dice) : Math.min(...dice);
-    const bonus = me?.stats?.[rollReq.stat] ?? 0;
-    const penalty = rollReq.kind === 'breaking' ? 0 : stressPenalty(me?.stress, rollReq.stat);
-    const coverMod = coverRollMod(me?.cover, rollReq);
+    const bonus = statModOf(me, rollReq.stat);
+    const penalty = rollReq.kind === 'breaking' ? 0 : stressPenalty(me?.stress, rollReq.stat, me);
+    const coverMod = coverRollMod(me?.cover, rollReq, me);
     const total = natural + bonus + penalty + coverMod;
     const success = rollReq.contested ? true : natural === 20 ? true : natural === 1 ? false : total >= rollReq.dc;
     const result = { natural, dice, advantageMode: adv.mode, bonus, stressPenalty: penalty, coverMod, total, success, contested: rollReq.contested, dc: rollReq.dc };

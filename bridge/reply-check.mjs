@@ -1,11 +1,11 @@
 // GM cevabı için prova denetimi: köprünün cevabı uygularken yaptığı kontrollerin "kuru" kopyası.
 // Saf fonksiyon: durum kopyası üzerinde çalışır, hiçbir dosyaya yazmaz. check-reply.mjs CLI'ı bunu kullanır.
 // Köprü yine son sözü söyler; bu araç hataları cevap masaya ulaşmadan yakalamak içindir.
-import { ROLL_TAGS } from '../docs/items.js';
+import { ALL_STAT_KEYS, ROLL_TAGS } from '../docs/items.js';
 import { findPlanLeak, reviewReply } from './writing-aid.mjs';
 import { normalizeMediaRequests } from './media-jobs.mjs';
 
-export const VALID_STATS = ['aim', 'agi', 'end', 'int', 'wil'];
+export const VALID_STATS = ALL_STAT_KEYS;
 const VALID_COVER = ['none', 'half', 'full'];
 
 /**

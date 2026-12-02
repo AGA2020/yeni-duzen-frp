@@ -1,6 +1,7 @@
 // DOM yardımcıları
 // (docs/app.js'ten bölündü; ortak durum: state.js › app, DOM yardımcıları: dom.js)
 import { ARCHETYPES, GENERATIONS, STATS_META, formatCharacterName, portraitForArchetype } from './game-data.js';
+import { STAT_BASE, WILLPOWER_MAX, statModifier } from './items.js';
 import { app } from './state.js';
 
 // ================= DOM HELPERS =================
@@ -31,7 +32,7 @@ export function computeStats(genId, alloc) {
   const gen = GENERATIONS.find((g) => g.id === genId) || GENERATIONS[1];
   const out = {};
   for (const s of STATS_META) {
-    out[s.key] = (alloc[s.key] || 0) + (gen.bonuses[s.key] || 0);
+    out[s.key] = STAT_BASE + (Number(alloc?.[s.key]) || 0) + (gen.bonuses[s.key] || 0);
   }
   return out;
 }
@@ -40,7 +41,7 @@ export function buildCharacterObject() {
   const gen = GENERATIONS.find((g) => g.id === app.draft.generation) || GENERATIONS[1];
   const arch = ARCHETYPES.find((a) => a.id === app.draft.archetype) || ARCHETYPES[0];
   const stats = computeStats(app.draft.generation, app.draft.alloc);
-  const maxHp = 10 + (stats.end || 0) + (arch.hpBonus || 0);
+  const maxHp = 10 + statModifier(stats.end) + (arch.hpBonus || 0);
   const existing = app.state?.players?.[app.myPlayerId];
   const inLobby = !app.state || app.state.phase === 'lobby';
   const freshRecruit = inLobby || app.respawning;
@@ -64,6 +65,7 @@ export function buildCharacterObject() {
     hp: freshRecruit ? maxHp : (existing ? Math.min(existing.hp, maxHp) : maxHp),
     maxHp,
     stress: app.respawning ? 0 : (existing?.stress ?? 0),
+    willpower: app.respawning ? WILLPOWER_MAX : (existing?.willpower ?? WILLPOWER_MAX),
     cover: app.respawning ? 'open' : (existing?.cover || 'open'),
     statusEffects: app.respawning ? [] : (existing?.statusEffects || []),
     inventory: (!freshRecruit && sameArch && existing?.inventory?.length)

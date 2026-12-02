@@ -3,6 +3,17 @@
 // Yeni sürüm çıkarırken: buraya kayıt ekle + index.html içindeki ?v= değerlerini güncelle.
 export const CHANGELOG = [
   {
+    version: '4.0',
+    date: '2026-12-02',
+    title: '6 Stat (0–20 D&D Ölçeği) & Dinamik İrade (0–10)',
+    items: [
+      '🎲 6 Stat · 0–20 D&D Ölçeği: NİŞAN kaldırıldı; karakterler artık GÜÇ (str), ÇEVİKLİK (agi — ateşli silahlar ve kaçınma), DAYANIKLILIK (end), ZEKÂ (int), KARİZMA (cha — ikna & pazarlık) ve KONTROL (ctrl — kırılma zarı & çatışma inisiyatifi) ile kuruluyor. 10 nötr taban; her iki puanda zar modu +1 artar (12→+1, 14→+2, 16→+3, 18→+4, 20→+5).',
+      '📊 Yeni Lobi Dağılımı: Tüm statlar 10\'dan başlar, kuşağın +2/+2 bonusu ve 10 serbest puanla 6–18 aralığında kurarsın. Bölüm terfileri seçilen statı +2 artırır (maks 20).',
+      '🧠 Dinamik İrade (0–10): Her karakter 10/10 İrade ile başlar ve lobide elle değiştirilmez. Mizacınla çelişen ağır kararlar, travma veya ihanetlerde düşer: 5–6 TEREDDÜT, 1–4 SARSILMIŞ (kritik anda zor KONTROL zarı), 0 ÇÖKÜŞ (istemsiz dürtü tepkisi). HUD\'da HP ve Stres\'in yanında canlı izlenir.',
+      '💾 Eski Kayıtlarla Tam Uyum: Önceki v3.x oturum yedeği yüklendiğinde köprü 5-statlı karakterleri otomatik olarak v4.0 0–20 ölçeğine ve 10/10 İrade\'ye çevirir.'
+    ]
+  },
+  {
     version: '3.55',
     date: '2026-12-02',
     title: 'Geliştirme: Köprü Modüllere Bölündü & GitHub\'da Otomatik Testler',

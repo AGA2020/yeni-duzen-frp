@@ -1,6 +1,6 @@
 # ANTIGRAVITY GM PROTOKOLÜ — ÇEKİRDEK (UZUN KAMPANYA & SIFIR SPOILER)
 
-**Protokol sürümü: 3.55** — Her tur paketinin `protocolVersion` alanı bu sayıyla eşleşmeli.
+**Protokol sürümü: 4.0** — Her tur paketinin `protocolVersion` alanı bu sayıyla eşleşmeli.
 - **Yeni bir sohbette:** Bu çekirdek dosyayı baştan sona oku, ardından aşağıdaki kampanya dosyalarını ve `protokol/KAMPANYA.md` dosyasını oku. Diğer ekleri (`protokol/*.md`) yalnızca **Ekler Dizini**'ndeki durumlar oluşunca oku.
 - **Aynı sohbette sürüm değişirse:** Her şeyi baştan okuma. Paketteki `protocolChanges` alanı neyin değiştiğini ve **hangi dosyaları** yeniden okuman gerektiğini söyler; yalnızca onları oku.
 
@@ -50,7 +50,7 @@ Her tur paketinin en üstünde şu alanlar bulunur:
 Ek kurallar:
 - Var olmayan ya da ölü bir oyuncuya istenen zar masayı kilitleyeceği için **atlanır**.
 - Yeni bir sahne başlığı verip `coverAvailable` yazmazsan önceki sahnenin siperi **taşınmaz**, yarım siper varsayılır.
-- NİŞAN zarında `weaponId` hiç yazmazsan ve oyuncunun **tek** dolu ateşli silahı varsa köprü o silahı bağlar. Silahsız NİŞAN zarı için (bıçak fırlatmak, yumruk) açıkça `"weaponId": null` yaz.
+- Ateşli silah (`agi` + `weaponId`) zarı isterken oyuncunun ilgili silah id'sini `rosterSnapshot[].loadout.weapons` içinden ver. Silahsız/kaçınma ÇEVİKLİK zarı için `weaponId` yazma (tam siper cezası yalnızca ateşli silaha uygulanır).
 
 ## Yazım Döngüsü: Planla → Yaz → Denetle
 Her cevapta bu üç adımı izle.
@@ -85,18 +85,17 @@ Her cevapta bu üç adımı izle.
 
 ## Mekanik Kopya Kâğıdı (ayrıntı: `protokol/MEKANIK.md`)
 Köprü zarları atar ve stres, siper, zırh, avantaj, mermi ile sayaçları **kendisi uygular**. Sen yalnızca doğru alanları yazarsın.
-- **Zar isteği** (`pendingRolls[]`): `{ id, playerId, stat: aim|agi|end|int|wil, statLabel, dc, reason }`. İsteğe bağlı alanlar:
-  - `weaponId` (+ `ammoCost` seri atış; silahsız NİŞAN için `"weaponId": null`),
-  - `tags` (`bluff`, `lockpick`, `hack`, `repair`, `stealth`, `escape`),
+- **Zar isteği** (`pendingRolls[]`): `{ id, playerId, stat: str|agi|end|int|cha|ctrl, statLabel, dc, reason }`. Statlar **0–20 D&D ölçeğindedir** (10 nötr; mod `⌊(skor−10)/2⌋`, `rosterSnapshot[].statMods`). Ateşli silahlar için `stat: "agi"` + `weaponId` (+ `ammoCost`); ağır yakın dövüş `str`; ikna `cha`; kırılma/soğukkanlılık `ctrl`. İsteğe bağlı alanlar:
+  - `weaponId` (+ `ammoCost` seri atış), `tags` (`bluff`, `lockpick`, `hack`, `repair`, `stealth`, `escape`),
   - `advantage` / `disadvantage`, `defense: true` (siper bonusu), `coverOnSuccess: "half"|"full"`,
   - `clockOnFail` / `clockOnSuccess` (+ `clockTicks`).
   Zorluk ölçeği: Kolay 10 · Orta 13 · Zor 16 · Ölümcül 19. Doğal 20 her zaman başarı, doğal 1 her zaman başarısız ve +1 stres.
-- **Siper:** Her yeni sahnede `scenePatch.coverAvailable` (`none|half|full`) + `coverNote` yaz. Etkileri: yarım siper hasar −1 / savunma +2; tam siper hasar −2 / savunma +4 / NİŞAN −2. Kuşatma/patlama gibi durumlarda `playerPatches[id].ignoreCover`; zırhı delen durumlarda `ignoreArmor`.
-- **Hasar ve stres:** `playerPatches[id].hpDelta`, `stressDelta`, `statusEffectsAdd/Remove`, `inventoryAdd`, `ammoDelta`, `cover`. Stres eşikleri: 5–7 GERGİN (−1), 8–9 PANİK (−2), maks (10, DAYAN. ile 11/12) → kırılma zarı otomatik açılır. KIA (`alive: false`) olunca diğerleri +2 stres alır.
+- **Siper:** Her yeni sahnede `scenePatch.coverAvailable` (`none|half|full`) + `coverNote` yaz. Etkileri: yarım siper hasar −1 / savunma +2; tam siper hasar −2 / savunma +4 / ateşli silah (`agi`+`weaponId`) −2. Kuşatma/patlama gibi durumlarda `playerPatches[id].ignoreCover`; zırhı delen durumlarda `ignoreArmor`.
+- **Hasar, stres ve dinamik İrade (0–10):** `playerPatches[id].hpDelta`, `stressDelta`, `willpowerDelta` (veya `willpower`), `statusEffectsAdd/Remove`, `inventoryAdd`, `ammoDelta`, `cover`. Stres eşikleri: 5–7 GERGİN (`ctrl` dışı −1), 8–9 PANİK (−2), maks (10; DAYAN. 16+/18+/20 → 11/12/13) → `ctrl` Kırılma zarı otomatik açılır. KIA (`alive: false`) olunca diğerleri +2 stres alır. **İrade (0–10, sabit 10 başlar):** mizaçla çelişen karar, travma veya ihanetlerde `willpowerDelta: -1..-3` düşür; 5–6 TEREDDÜT, 1–4 SARSILMIŞ (çelişkili hamlede zor `ctrl` zarı), 0 ÇÖKÜŞ (istemsiz dürtü tepkisi oynat, ardından 3'e toparlanır).
 - **Eşya kullanımı** tur gönderilirken uygulanır (`actions[].itemUse`); sonuçlarını tekrar ekleme.
 - **Sayaç:** `clockPatch: { add: [{ id, label, kind: danger|progress, segments }], tick: { id: n }, set, remove }`. Dolunca köprü akışa yazar.
-- **İkna çekişmesi:** Ortak kararlarda ya da ekibi geri dönülmez tehlikeye atan çelişkili hamlelerde ilgili herkese `contested: true, stat: "wil"`. Bireysel hamleler serbesttir.
-- **Çatışma:** `combatPatch: { active: true, enemies: [{ id, name, agi }] }`. Köprü inisiyatif atar; aksiyonları `combat.order` sırasıyla çöz. Bitince `{ active: false }`.
+- **İkna çekişmesi:** Ortak kararlarda ya da ekibi geri dönülmez tehlikeye atan çelişkili hamlelerde ilgili herkese `contested: true, stat: "cha", statLabel: "KARİZMA"`. Bireysel hamleler serbesttir.
+- **Çatışma:** `combatPatch: { active: true, enemies: [{ id, name, ctrl }] }`. Köprü `1d20 + KONTROL modu` ile inisiyatif atar; aksiyonları `combat.order` sırasıyla çöz. Bitince `{ active: false }`.
 
 ## Sık Kullanılan Diğer Alanlar
 - **Görsel:** Kendin üretip turu bekletme. `mediaRequests: [{ kind: scene|battlemap|portrait(npcId)|image, prompt: "<oyuncuların göreceği, somut, sırsız tarif>" }]` (en fazla 3). Ayrıntı: `protokol/AJANLAR.md`.
@@ -164,8 +163,8 @@ Köprü zarları atar ve stres, siper, zırh, avantaj, mermi ile sayaçları **k
     {
       "id": "roll_t1_2",
       "playerId": "player_id_2",
-      "stat": "aim",
-      "statLabel": "NİŞAN",
+      "stat": "agi",
+      "statLabel": "ÇEVİKLİK",
       "dc": 13,
       "reason": "Dronun optiğine kısa seri",
       "weaponId": "ak47",

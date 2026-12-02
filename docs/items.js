@@ -147,13 +147,13 @@ export const PERKS = [
     id: 'iron_nerves',
     name: 'Soğukkanlı',
     icon: '🧠',
-    desc: 'İRADE zarlarına +1 ve GERGİN (5–7 stres) cezasını yok sayar.'
+    desc: 'KONTROL zarlarına +1 ve GERGİN (5–7 stres) cezasını yok sayar.'
   },
   {
     id: 'sharpshooter',
     name: 'Keskin Nişancı',
     icon: '🎯',
-    desc: 'Tam siperde NİŞAN −2 cezasını yok sayar ve Uzman Ateşli Silahlarda yeterlilik kazandırır.'
+    desc: 'Tam siperde ateşli silah −2 cezasını yok sayar ve Uzman Ateşli Silahlarda yeterlilik kazandırır.'
   },
   {
     id: 'field_medic',
@@ -235,22 +235,162 @@ export function armorOf(player) {
   return gearArmor + (hasPerk(player, 'hardened') ? 1 : 0);
 }
 
+// ================= v4.0 STAT SCALE (0–20 D&D) & DYNAMIC WILLPOWER (0–10) =================
+export const STAT_KEYS = ['str', 'agi', 'end', 'int', 'cha', 'ctrl'];
+export const LEGACY_STAT_KEYS = ['aim', 'wil'];
+export const ALL_STAT_KEYS = [...STAT_KEYS, ...LEGACY_STAT_KEYS];
+export const STAT_LABELS = {
+  str: 'GÜÇ',
+  agi: 'ÇEVİKLİK',
+  end: 'DAYANIKLILIK',
+  int: 'ZEKÂ',
+  cha: 'KARİZMA',
+  ctrl: 'KONTROL',
+  aim: 'NİŞAN',
+  wil: 'İRADE'
+};
+export const STAT_BASE = 10;
+export const STAT_MIN_LOBBY = 6;
+export const STAT_MAX_LOBBY = 18;
+export const STAT_MAX = 20;
+export const WILLPOWER_MAX = 10;
+
 /**
- * High Endurance (+3/+4) raises maximum stress capacity and bleed-out grace turns at 0 HP.
- *  - END <= 2 -> maxStress 10, bleedOut 2 turns
- *  - END == 3 -> maxStress 11, bleedOut 3 turns
- *  - END >= 4 -> maxStress 12, bleedOut 3 turns
+ * Converts a 0–20 stat score to its D&D-style roll modifier:
+ *   10/11 → 0 · 12/13 → +1 · 14/15 → +2 · 16/17 → +3 · 18/19 → +4 · 20 → +5
+ *   8/9 → -1 · 6/7 → -2 · 4/5 → -3 · 2/3 → -4 · 0/1 → -5
+ */
+export function statModifier(score) {
+  const n = Number(score);
+  if (!Number.isFinite(n)) return 0;
+  return Math.max(-5, Math.min(5, Math.floor((n - 10) / 2)));
+}
+
+export function formatMod(mod) {
+  const n = Number(mod) || 0;
+  return `${n >= 0 ? '+' : ''}${n}`;
+}
+
+/** Detects a v3.x 5-stat (-1..+4 modifier) stats object so legacy saves/tests stay compatible. */
+export function isLegacyStats(stats) {
+  if (!stats || typeof stats !== 'object') return false;
+  const hasV4 = ['str', 'cha', 'ctrl'].some((k) => typeof stats[k] === 'number');
+  if (hasV4) return false;
+  const hasLegacy = typeof stats.aim === 'number' || typeof stats.wil === 'number';
+  if (hasLegacy) return true;
+  const vals = Object.values(stats).filter((v) => typeof v === 'number');
+  return vals.length > 0 && vals.every((v) => v <= 5);
+}
+
+/** Returns the 0–20 score for a stat (migrating on the fly if stats is legacy). */
+export function statScoreOf(player, key) {
+  const stats = player?.stats;
+  if (!stats || typeof stats !== 'object') return STAT_BASE;
+  if (isLegacyStats(stats)) {
+    const migrated = migrateLegacyStats(stats);
+    const mapped = key === 'aim' ? 'agi' : key === 'wil' ? 'ctrl' : key;
+    return migrated[mapped] ?? STAT_BASE;
+  }
+  const mapped = key === 'aim' ? 'agi' : key === 'wil' ? 'ctrl' : key;
+  const v = Number(stats[mapped]);
+  return Number.isFinite(v) ? v : STAT_BASE;
+}
+
+/** Returns the roll modifier for a player's stat (handles both v4.0 0–20 scores and legacy v3.x mods). */
+export function statModOf(player, key) {
+  const stats = player?.stats;
+  if (!stats || typeof stats !== 'object') return 0;
+  if (isLegacyStats(stats)) {
+    if (typeof stats[key] === 'number') return Number(stats[key]) || 0;
+    if (key === 'str') return Number(stats.end) || 0;
+    if (key === 'cha' || key === 'ctrl') return Number(stats.wil) || 0;
+    return 0;
+  }
+  const mapped = key === 'aim' ? 'agi' : key === 'wil' ? 'ctrl' : key;
+  const raw = stats[mapped];
+  if (typeof raw !== 'number' || !Number.isFinite(raw)) return 0;
+  return statModifier(raw);
+}
+
+export function migrateLegacyStats(stats = {}) {
+  if (!isLegacyStats(stats)) {
+    const out = {};
+    for (const k of STAT_KEYS) {
+      const v = Number(stats?.[k]);
+      out[k] = Number.isFinite(v) ? Math.max(0, Math.min(STAT_MAX, Math.round(v))) : STAT_BASE;
+    }
+    return out;
+  }
+  const clamp = (v) => Math.max(STAT_MIN_LOBBY, Math.min(STAT_MAX, Math.round(v)));
+  const aim = Number(stats.aim) || 0;
+  const agi = Number(stats.agi) || 0;
+  const end = Number(stats.end) || 0;
+  const int = Number(stats.int) || 0;
+  const wil = Number(stats.wil) || 0;
+  return {
+    str: clamp(10 + Math.max(0, end) * 2),
+    agi: clamp(10 + Math.max(aim, agi) * 2),
+    end: clamp(10 + end * 2),
+    int: clamp(10 + int * 2),
+    cha: clamp(10 + wil * 2),
+    ctrl: clamp(10 + wil * 2)
+  };
+}
+
+/** Upgrades a legacy v3.x player object in-place to v4.0 6-stat (0–20) + dynamic willpower (0–10). */
+export function migrateLegacyPlayer(player) {
+  if (!player || typeof player !== 'object') return false;
+  let changed = false;
+  if (isLegacyStats(player.stats)) {
+    player.stats = migrateLegacyStats(player.stats);
+    changed = true;
+  }
+  if (typeof player.willpower !== 'number' || !Number.isFinite(player.willpower)) {
+    player.willpower = WILLPOWER_MAX;
+    changed = true;
+  }
+  return changed;
+}
+
+export function willpowerOf(player) {
+  const v = Number(player?.willpower);
+  if (!Number.isFinite(v)) return WILLPOWER_MAX;
+  return Math.max(0, Math.min(WILLPOWER_MAX, Math.round(v)));
+}
+
+export function willpowerTierInfo(wp) {
+  const w = Math.max(0, Math.min(WILLPOWER_MAX, Math.round(Number(wp ?? WILLPOWER_MAX))));
+  if (w <= 0) {
+    return { tier: 'ÇÖKÜŞ', cls: 'red', tip: 'İrade tükendi! Bu sahnede karakter içsel dürtüsüyle ters tepki verir, ardından 3\'e toparlanır.' };
+  }
+  if (w <= 4) {
+    return { tier: 'SARSILMIŞ', cls: 'red', tip: 'Mizacınla çelişen hamlede zor KONTROL zarı — başarısızlıkta donma, geri çekilme veya ters tepki.' };
+  }
+  if (w <= 6) {
+    return { tier: 'TEREDDÜT', cls: 'amber', tip: 'Mizacınla çelişen hamlelerde dezavantaj veya ek stres riski.' };
+  }
+  return { tier: 'KARARLI', cls: 'cyan', tip: 'İraden sağlam; karakterin tam kontrolünde.' };
+}
+
+/**
+ * High Endurance modifier (+3/+4/+5) raises maximum stress capacity and bleed-out grace turns at 0 HP.
+ *  - END mod <= +2 (score <= 15) -> maxStress 10, bleedOut 2 turns
+ *  - END mod == +3 (score 16–17) -> maxStress 11, bleedOut 3 turns
+ *  - END mod == +4 (score 18–19) -> maxStress 12, bleedOut 3 turns
+ *  - END mod >= +5 (score 20)    -> maxStress 13, bleedOut 4 turns
  */
 export function maxStressOf(player) {
-  const end = Number(player?.stats?.end) || 0;
-  if (end >= 4) return 12;
-  if (end >= 3) return 11;
+  const endMod = statModOf(player, 'end');
+  if (endMod >= 5) return 13;
+  if (endMod >= 4) return 12;
+  if (endMod >= 3) return 11;
   return 10;
 }
 
 export function bleedOutTurnsOf(player) {
-  const end = Number(player?.stats?.end) || 0;
-  return end >= 3 ? 3 : 2;
+  const endMod = statModOf(player, 'end');
+  if (endMod >= 5) return 4;
+  return endMod >= 3 ? 3 : 2;
 }
 
 // Short human-readable summary of what an item mechanically does

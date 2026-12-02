@@ -4,25 +4,40 @@
 
 **Ne zaman oku:** Stres/kırılma, siper, zırh, avantaj etiketleri, mermi ve silah yeterliliği, sayaçlar, ikna çekişmesi, envanter slotları veya çatışma inisiyatifi hakkında emin olmadığında. Köprü bu kuralların çoğunu kendisi uygular; çekirdekteki **Mekanik Kopya Kâğıdı** gündelik kullanım için yeterlidir.
 
+## 6 Stat (0–20 D&D Ölçeği) & Dinamik İrade (0–10)
+- **Stat Ölçeği:** `str` (`GÜÇ`), `agi` (`ÇEVİKLİK`), `end` (`DAYAN.`), `int` (`ZEKÂ`), `cha` (`KARİZMA`), `ctrl` (`KONTROL`).
+  - Nötr taban `10`; D&D zar modu `Math.floor((skor - 10) / 2)` → `6–7: −2`, `8–9: −1`, `10–11: 0`, `12–13: +1`, `14–15: +2`, `16–17: +3`, `18–19: +4`, `20: +5`.
+  - **Ateşli silahlar:** `stat: "agi"` + `weaponId` (ağır yakın dövüş `str`; ikna & pazarlık `cha`; soğukkanlılık, kırılma & inisiyatif `ctrl`).
+  - **Bölüm Terfisi:** Seçilen stat `+2` artar (maks `20`); `end` modu artarsa maksimum HP de otomatik artar.
+  - **Geriye Uyum:** Eski v3.x 5-statlı yedekler yüklendiğinde köprü karakterleri otomatik v4.0 ölçeğine dönüştürür.
+- **Dinamik İrade (`willpower`, 0–10 — tüm karakterler 10 başlar):**
+  - | İrade | Durum | Etki |
+    |---|---|---|
+    | 7–10 | KARARLI | Normal kontrol |
+    | 5–6 | TEREDDÜT | İçsel tereddüt; hikâyede zorlanma hissedilir |
+    | 1–4 | SARSILMIŞ | Mizacınla veya çıkarınla çelişen ağır eylemde zor `ctrl` zarı iste; başarısızlıkta donma, geri adım veya ters tepki oynat |
+    | 0 | ÇÖKÜŞ | Kontrol anlık kırılır; GM istemsiz dürtü tepkisini oynatır, ardından İrade `3`'e toparlanır |
+  - GM `playerPatches[id].willpowerDelta` (ör. `-2`) veya mutlak `willpower` ile değiştirir. Dinlenme, zafer veya güven anlarında `+1/+2` toparlayabilir.
+
 ## Stres Kuralları (Köprü Otomatik Uygular)
 | Stres | Durum | Etki |
 |---|---|---|
 | 0–4 | SAKİN | Yok |
-| 5–7 | GERGİN | İRADE dışındaki zarlarda −1 |
+| 5–7 | GERGİN | KONTROL (`ctrl`) dışındaki zarlarda −1 |
 | 8–9 | PANİK EŞİĞİ | Tüm zarlarda −2 |
-| 10 | KIRILMA | Köprü otomatik **Kırılma zarı** açar (İRADE, Zorluk 12, stres cezası yok) |
+| 10+ | KIRILMA | Köprü otomatik **Kırılma zarı** açar (`ctrl` / KONTROL, Zorluk 12, stres cezası yok) |
 
 - **Kırılma zarı:** Başarılıysa stres `maks - 2`'ye iner (varsayılan 8). Başarısızsa rastgele bir etki (`KIRILMA: Donma` / `Kaçış` / `Öfke` / `Kapanma`) `statusEffects`'e eklenir ve stres `maks - 4`'e iner (varsayılan 6). Bu etkiyi anlatıda oynat; geçince `statusEffectsRemove` ile kaldır.
-- **Yüksek Dayanıklılık Ödülü (`DAYAN. +3 / +4`):** `end >= 3` olan karakterlerin maksimum stres kapasitesi **11** (`end >= 4`'te **12**) ve 0 HP'de can çekişme (*bleed-out*) süresi 2 yerine **3 tur** olur. Köprü bunu otomatik uygular ve `rosterSnapshot[].maxStress` / `bleedOutTurns` içinde bildirir.
-- **Mizaç Çelişkisi (Vicdan Yükü):** Oyuncu seçtiği `temperament` (mizaç) ile açıkça çelişen ağır bir eylem yaptığında (ör. *İyicil / Koruyucu* biri masum bir sivili feda ettiğinde) oyuncunun kontrolünü zorla elinden alma; bunun yerine **+1/+2 Stres** (`stressDelta`) veya tereddüt için kısa bir **İRADE zarı** iste. Stres birikince Kırılma Anı psikolojik sonucu doğalca tetikler.
+- **Yüksek Dayanıklılık Ödülü (`DAYAN.` modu `+3 / +4 / +5`):** `end` skoru `16–17` (`+3`) → maks stres **11**, can çekişme **3 tur**; `18–19` (`+4`) → maks stres **12**, can çekişme **3 tur**; `20` (`+5`) → maks stres **13**, can çekişme **4 tur**. Köprü bunu otomatik uygular ve `rosterSnapshot[].maxStress` / `bleedOutTurns` içinde bildirir.
+- **Mizaç Çelişkisi (Vicdan Yükü & İrade Kaybı):** Oyuncu seçtiği `temperament` (mizaç) ile açıkça çelişen ağır bir eylem yaptığında (ör. *İyicil / Koruyucu* biri masum bir sivili feda ettiğinde) **`willpowerDelta: -1..-2`** ve gerekirse **+1/+2 Stres** uygula; İrade `4` veya altına düştüğünde zor bir **`ctrl` (KONTROL)** zarı iste.
 - **Otomatik stres:** Doğal 1 atan oyuncu +1 stres alır. Bir oyuncu KIA olunca (`alive: false`) ayakta kalan herkes +2 stres alır.
-- Stresi `stressDelta` ile kendin de artırabilir veya azaltabilirsin (dehşet verici sahne +1/+2; dinlenme, ağrı kesici, moral −1/−2). 10'a ulaşan herkes için Kırılma zarı otomatik açılır ve faz `awaiting_roll` olur.
-- `rosterSnapshot` içinde her oyuncunun `stressTier` alanı, `resolvedRolls` içinde her zarın `stressPenalty` alanı bulunur.
+- Stresi `stressDelta` ile kendin de artırabilir veya azaltabilirsin (dehşet verici sahne +1/+2; dinlenme, ağrı kesici, moral −1/−2). Maks strese ulaşan herkes için Kırılma zarı otomatik açılır ve faz `awaiting_roll` olur.
+- `rosterSnapshot` içinde her oyuncunun `stressTier`, `willpower`, `willpowerTier` ve `statMods` alanları; `resolvedRolls` içinde her zarın `stressPenalty` alanı bulunur.
 
 ## Siper Kuralları (Konum, Beyan Değil)
 Oyuncu siperini kendisi **seçemez**; sadece bu tur nereye geçmeye çalıştığını (`coverIntent`) beyan eder. Gerçek siperi (`cover`) köprü ve sen belirlersiniz.
 
-| Siper | Gelen hasar (`hpDelta` < 0) | Savunma zarı (`defense: true`) | NİŞAN zarı |
+| Siper | Gelen hasar (`hpDelta` < 0) | Savunma zarı (`defense: true`) | Ateşli silah (`agi` + `weaponId`) |
 |---|---|---|---|
 | Açıkta | — | — | — |
 | Yarım | −1 | +2 | — |
@@ -77,10 +92,10 @@ Baskıyı ve uzun hedefleri görünür kılmak için sahnenin altında dilimli s
 - Sayaç dolunca köprü akışa "SAYAÇ DOLDU / HEDEF TAMAMLANDI" yazar; sonucunu bir sonraki cevabında anlat. Inbox paketindeki `clocks` alanı güncel durumu gösterir. İşi biten sayacı `remove` ile kaldır.
 
 ## Özel Kural: Bireysel Özgürlük ve Kritik Çelişkilerde İkna Çekişmesi
-- **İkna Çekişmesi AÇILIR (`contested: true`, `stat: "wil"`, `statLabel: "İRADE"`):**
+- **İkna Çekişmesi AÇILIR (`contested: true`, `stat: "cha"`, `statLabel: "KARİZMA"`):**
   - Ortak / bölünemez grup kararlarında, NPC iknasında **veya görevi / tüm ekibin güvenliğini geri dönülmez biçimde tehlikeye atacak** çelişkili hamlelerde (ör. kontrol noktasından çatışmaya girmeden geçilebilecekken oyunculardan birinin silah çekip çatışma başlatmak istemesi).
-  - GM, çakışan (veya tehlike yaratan hamleye müdahil olan) tüm oyunculara `contested: true` İRADE zarı açar. Kişisel İRADE statı, stres cezası, perkler (`Çelik Sinirler`) ve varsa GM'in verdiği `advantage` / `disadvantage` köprüde otomatik uygulanır.
-  - En yüksek toplam (`1d20 + İRADE + bonus/ceza`) kararın yönünü belirler. En yüksek skorda 2+ oyuncu berabere kalırsa `gm-bridge.mjs` otomatik olarak **sadece berabere kalanlara tekrar zar** açar; tek kazanan çıkınca GM'i uyandırır.
+  - GM, çakışan (veya tehlike yaratan hamleye müdahil olan) tüm oyunculara `contested: true` KARİZMA zarı açar. Kişisel KARİZMA modu, stres cezası ve varsa GM'in verdiği `advantage` / `disadvantage` köprüde otomatik uygulanır.
+  - En yüksek toplam (`1d20 + KARİZMA modu + bonus/ceza`) kararın yönünü belirler. En yüksek skorda 2+ oyuncu berabere kalırsa `gm-bridge.mjs` otomatik olarak **sadece berabere kalanlara tekrar zar** açar; tek kazanan çıkınca GM'i uyandırır.
   - **Hikâyesel oynatım:** Kaybeden oyuncunun fevri hamlesi yapay bir "yasak" gibi değil, sahne içinde doğal biçimde çözülür (ör. kazanan takım arkadaşı son anda kolundan tutup silahı indirir ya da sert bir ikazla vazgeçirir).
 - **İkna Çekişmesi AÇILMAZ (Serbest Bireysel Hareket):**
   - Oyuncuların tek başına yapabileceği hamlelerde herkes tamamen özgürdür; ikna zarı açılmaz.
@@ -100,11 +115,11 @@ Baskıyı ve uzun hedefleri görünür kılmak için sahnenin altında dilimli s
       "active": true,
       "rerollEachRound": true,
       "enemies": [
-        { "id": "pk_1", "name": "Asayiş Çavuşu", "agi": 2 },
-        { "id": "drone_1", "name": "Tarama Dronu", "agi": 3 }
+        { "id": "pk_1", "name": "Asayiş Çavuşu", "ctrl": 14 },
+        { "id": "drone_1", "name": "Tarama Dronu", "ctrl": 16 }
       ]
     }
     ```
-  - Köprü, her çatışma raundunun başında tüm yaşayan oyuncular (`stats.agi`) ve aktif düşmanlar (`enemy.agi`) için otomatik **`1d20 + ÇEVİKLİK`** atar. Aynı sonucu alan aktörler kendi aralarında otomatik tekrar zar (`tiebreaks`) atarak kesin sıraya dizilir; sonuç `state.combat.order` ve canlı `⚡ İNİSİYATİF` şeridine yansır.
+  - Köprü, her çatışma raundunun başında tüm yaşayan oyuncular (`ctrl` modu) ve aktif düşmanlar (`enemy.ctrl`, yoksa `enemy.agi` — 6+ değerler D&D moduna çevrilir) için otomatik **`1d20 + KONTROL modu`** atar. Aynı sonucu alan aktörler kendi aralarında otomatik tekrar zar (`tiebreaks`) atarak kesin sıraya dizilir; sonuç `state.combat.order` ve canlı `⚡ İNİSİYATİF` şeridine yansır.
   - Oyuncular hamlelerini eşzamanlı yazıp kilitler (tempo düşmez), ancak GM hem oyuncu hem düşman aksiyonlarını **inbox paketindeki `combat.order` sırasına göre (en yüksekten en düşüğe)** çözümler.
   - Düşman düşünce `enemiesRemove: ["pk_1"]`, yeni düşman girince `enemiesAdd: [...]`, çatışma bitince `"combatPatch": { "active": false }` yaz.

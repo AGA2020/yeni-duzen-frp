@@ -12,6 +12,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { WILLPOWER_MAX, statModifier } from '../docs/items.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const CAMPAIGN_DIR = process.env.YD_CAMPAIGN_DIR ? path.resolve(process.env.YD_CAMPAIGN_DIR) : path.resolve(__dirname, '..', 'campaign');
@@ -52,7 +53,7 @@ const BOTS = [
   {
     id: 'bot_kartal', name: 'Kaan "Kartal" Demir', firstName: 'Kaan', callsign: 'Kartal',
     archetype: 'Eski Asker / Nişancı', archetypeId: 'veteran', generation: 'Ara Kuşak (25–34)', generationId: 'between', age: 29,
-    stats: { aim: 3, agi: 2, end: 1, int: 0, wil: 1 }, hpBonus: 2,
+    stats: { str: 14, agi: 16, end: 12, int: 10, cha: 10, ctrl: 12 }, hpBonus: 2,
     inventory: [{ id: 'bayonet', name: 'Eski Kasatura', type: 'melee' }, { id: 'bandage_1', name: 'Saha Sargı Bezi', type: 'med', uses: 1 }],
     temperament: 'Fevri, korumacı', motive: 'Kardeşini alan Asayiş birliğinden hesap sormak.',
     // Bilerek tekrar eden davranış: alışkanlık algılama ve NPC takılmasını sınar
@@ -68,7 +69,7 @@ const BOTS = [
   {
     id: 'bot_elif', name: 'Elif "Gölge" Yalın', firstName: 'Elif', callsign: 'Gölge',
     archetype: 'Yeraltı Casusu', archetypeId: 'infiltrator', generation: 'İşgal Çocuğu (18–24)', generationId: 'occupation_child', age: 22,
-    stats: { aim: 1, agi: 3, end: 0, int: 2, wil: 1 }, hpBonus: 0,
+    stats: { str: 10, agi: 16, end: 10, int: 14, cha: 12, ctrl: 12 }, hpBonus: 0,
     inventory: [{ id: 'lockpick', name: 'Maymuncuk Takımı', type: 'tool' }, { id: 'smoke', name: 'El Yapımı Duman Bombası', type: 'tool', uses: 1 }],
     temperament: 'Soğukkanlı, şüpheci', motive: 'İşgal düzeninde büyüdü; gerçek özgürlüğü görmek istiyor.',
     pool: [
@@ -81,7 +82,7 @@ const BOTS = [
   {
     id: 'bot_cem', name: 'Cem Arslan', firstName: 'Cem',
     archetype: 'Saha Doktoru', archetypeId: 'medic', generation: 'Eski Dünya (35+)', generationId: 'old_world', age: 41,
-    stats: { aim: 0, agi: 1, end: 1, int: 2, wil: 3 }, hpBonus: 0,
+    stats: { str: 10, agi: 10, end: 12, int: 14, cha: 12, ctrl: 16 }, hpBonus: 0,
     inventory: [{ id: 'medkit', name: 'Travma Çantası', type: 'med', uses: 2 }, { id: 'stim', name: 'Acil Ağrı Kesici', type: 'med', uses: 1 }],
     temperament: 'İyicil, sabırlı', motive: 'Hastanesi kapatıldı; insanları hayatta tutmak için direnişte.',
     pool: [
@@ -94,7 +95,7 @@ const BOTS = [
   {
     id: 'bot_deniz', name: 'Deniz Kara', firstName: 'Deniz',
     archetype: 'Kaçakçı / Sürücü', archetypeId: 'smuggler', generation: 'Ara Kuşak (25–34)', generationId: 'between', age: 31,
-    stats: { aim: 1, agi: 2, end: 1, int: 1, wil: 2 }, hpBonus: 1,
+    stats: { str: 12, agi: 14, end: 12, int: 12, cha: 12, ctrl: 12 }, hpBonus: 1,
     inventory: [{ id: 'fake_id', name: 'Sahte Asayiş Geçiş Kartı', type: 'tool' }, { id: 'crowbar', name: 'Çelik Levye', type: 'melee' }],
     temperament: 'Fırsatçı, esprili', motive: 'Borcunu silmek için direnişe çalışıyor.',
     // Bilerek çok kısa hamleler: kısa hamle uyarısını ve sessiz oyuncu takibini sınar
@@ -103,7 +104,7 @@ const BOTS = [
   {
     id: 'bot_nora', name: 'Nora "Röle" Aksoy', firstName: 'Nora', callsign: 'Röle',
     archetype: 'Teknisyen / Hacker', archetypeId: 'techie', generation: 'İşgal Çocuğu (18–24)', generationId: 'occupation_child', age: 24,
-    stats: { aim: 0, agi: 2, end: 0, int: 3, wil: 2 }, hpBonus: 0,
+    stats: { str: 10, agi: 14, end: 10, int: 16, cha: 12, ctrl: 12 }, hpBonus: 0,
     inventory: [{ id: 'jammer', name: 'El Yapımı Sinyal Bozucu', type: 'tool', uses: 2 }, { id: 'toolkit', name: 'Bypass & Lehim Kiti', type: 'tool' }],
     temperament: 'Meraklı, aceleci', motive: 'Uzaylı ağının nasıl çalıştığını çözmek istiyor.',
     pool: [
@@ -116,12 +117,12 @@ const BOTS = [
 ];
 
 function botCharacter(bot, isHost) {
-  const maxHp = 10 + (bot.stats.end || 0) + (bot.hpBonus || 0);
+  const maxHp = 10 + statModifier(bot.stats.end) + (bot.hpBonus || 0);
   return {
     id: bot.id, name: bot.name, firstName: bot.firstName, lastName: '', callsign: bot.callsign || '',
     age: bot.age, generation: bot.generation, generationId: bot.generationId,
     archetype: bot.archetype, archetypeId: bot.archetypeId, portrait: `assets/portrait_${bot.archetypeId}.jpg`,
-    stats: { ...bot.stats }, hp: maxHp, maxHp, stress: 0, cover: 'open', coverIntent: null, pendingUse: null,
+    stats: { ...bot.stats }, hp: maxHp, maxHp, stress: 0, willpower: WILLPOWER_MAX, cover: 'open', coverIntent: null, pendingUse: null,
     statusEffects: [], inventory: structuredClone(bot.inventory),
     temperament: bot.temperament, motive: bot.motive, bio: `[PROVA BOTU] ${bot.motive}`,
     locked: true, ready: false, draftAction: '', alive: true, dyingTurns: 0, isHost

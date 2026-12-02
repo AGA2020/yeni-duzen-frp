@@ -1,6 +1,6 @@
 // Kurallar: zar, stres/kırılma, siper, eşya kullanımı, sayaçlar, Host kadro birleştirme
 // (bridge/gm-bridge.mjs'ten bölündü; giriş noktası ve zamanlayıcılar gm-bridge.mjs'te)
-import { ROLL_TAGS, hasPerk, itemRule, maxStressOf } from '../../docs/items.js';
+import { ROLL_TAGS, hasPerk, isLegacyStats, itemRule, maxStressOf } from '../../docs/items.js';
 import { recordMoment } from '../writing-aid.mjs';
 import crypto from 'node:crypto';
 
@@ -32,7 +32,7 @@ export function stressPenalty(stress, stat, player = null) {
   const s = Number(stress) || 0;
   if (s >= 8) return -2;
   if (s >= 5) {
-    if (stat === 'wil') return 0;
+    if (stat === 'ctrl' || stat === 'wil') return 0;
     if (hasPerk(player, 'iron_nerves')) return 0;
     return -1;
   }
@@ -74,20 +74,23 @@ export function queueBreakingRolls(state) {
     if (p.alive === false || (p.hp ?? 1) <= 0 || (p.stress ?? 0) < maxS) continue;
     const already = state.pendingRolls.some((r) => r.kind === 'breaking' && r.playerId === p.id && !r.resolved);
     if (already) continue;
+    const legacy = isLegacyStats(p.stats);
+    const breakStat = legacy ? 'wil' : 'ctrl';
+    const breakLabel = legacy ? 'İRADE' : 'KONTROL';
     state.pendingRolls.push({
       id: `break_${Date.now()}_${crypto.randomBytes(2).toString('hex')}`,
       kind: 'breaking',
       playerId: p.id,
       playerName: p.name,
-      stat: 'wil',
-      statLabel: 'İRADE',
+      stat: breakStat,
+      statLabel: breakLabel,
       dc: BREAK_DC,
       contested: false,
       reason: 'KIRILMA ANI — stres sınırındasın, kendini toparlayabilecek misin?',
       resolved: false,
       result: null
     });
-    pushSystemFeed(state, 'STRES · KIRILMA ANI', `💥 ${p.name} stres sınırına (${maxS}/${maxS}) ulaştı! Kırılma zarı: İRADE, Zorluk ${BREAK_DC}.`);
+    pushSystemFeed(state, 'STRES · KIRILMA ANI', `💥 ${p.name} stres sınırına (${maxS}/${maxS}) ulaştı! Kırılma zarı: ${breakLabel}, Zorluk ${BREAK_DC}.`);
     added++;
   }
   return added;
@@ -141,7 +144,8 @@ export function coverRollMod(cover, roll, player = null) {
   if (roll.kind === 'breaking' || roll.contested) return 0;
   const c = validCover(cover) || 'open';
   if (roll.defense) return COVER_DEFENSE_BONUS[c];
-  if (roll.stat === 'aim' && c === 'full') return hasPerk(player, 'sharpshooter') ? 0 : -2;
+  const isRangedFire = roll.stat === 'aim' || (roll.stat === 'agi' && Boolean(roll.weaponId));
+  if (isRangedFire && c === 'full') return hasPerk(player, 'sharpshooter') ? 0 : -2;
   return 0;
 }
 

@@ -8,6 +8,7 @@ import { ARCHETYPES, GENERATIONS, MAX_FREE_POINTS, PORTRAIT_PRESETS, STATS_META,
 import { closeRecapModal, closeSavesModal, createCampaignSave, downloadStoryBook, endSession, exportCampaignLogMarkdown, exportHostDiagnostics, loadCampaignSave, openRecapModal, openSavesModal, refreshWritingReport, renderRecapModal, resetCampaign, togglePlayerAfk } from './host-tools.js';
 import { hostSubmitTurnToBridge, queueItemUse } from './host.js';
 import { closeIntroSequence, jumpIntroNextChapter, openIntroSequence, syncIntroOverlays } from './intro.js';
+import { STAT_MAX_LOBBY, STAT_MIN_LOBBY } from './items.js';
 import { isAudioPlayable, requestMediaFromHost, resolveMediaUrl } from './p2p-media.js';
 import { closeMapModal, openMapModal, renderCodex, renderMap, renderMapModal, renderTacticalMap, renderWhispers, renderWorldMap, syncMapSubtabUI } from './panels.js';
 import { closePromotionModal, openPromotionModal, renderPromotionModal, submitPromotionClaim } from './promotion.js';
@@ -143,14 +144,15 @@ export function bindEvents() {
       const k = inc.dataset.statInc;
       const spent = Object.values(app.draft.alloc).reduce((a, b) => a + b, 0);
       const comp = computeStats(app.draft.generation, app.draft.alloc);
-      if (spent < MAX_FREE_POINTS && comp[k] < 4) {
-        app.draft.alloc[k]++;
+      if (spent < MAX_FREE_POINTS && comp[k] < STAT_MAX_LOBBY) {
+        app.draft.alloc[k] = (app.draft.alloc[k] || 0) + 1;
         renderLobby();
       }
     } else if (dec) {
       const k = dec.dataset.statDec;
-      if (app.draft.alloc[k] > -1) {
-        app.draft.alloc[k]--;
+      const comp = computeStats(app.draft.generation, app.draft.alloc);
+      if (comp[k] > STAT_MIN_LOBBY) {
+        app.draft.alloc[k] = (app.draft.alloc[k] || 0) - 1;
         renderLobby();
       }
     }
@@ -191,7 +193,7 @@ export function bindEvents() {
       archetype: 'veteran',
       portrait: portraitForArchetype('veteran'),
       portraitManual: false,
-      alloc: { aim: 1, agi: 1, end: 1, int: 1, wil: 0 },
+      alloc: { str: 2, agi: 2, end: 2, int: 2, cha: 1, ctrl: 1 },
       temperament: '',
       bio: '',
       motive: '',
@@ -252,18 +254,23 @@ export function bindEvents() {
   const makeRandomCharName = () => `${pickRand(RAND_FIRST_NAMES)} "${pickRand(RAND_CALLSIGNS)}" ${pickRand(RAND_SURNAMES)}`;
 
   function randomizeStatsForGen(genId) {
-    const alloc = { aim: 0, agi: 0, end: 0, int: 0, wil: 0 };
+    const alloc = { str: 0, agi: 0, end: 0, int: 0, cha: 0, ctrl: 0 };
     const keys = STATS_META.map((s) => s.key);
     let points = MAX_FREE_POINTS;
-    if (Math.random() < 0.45) {
+    if (Math.random() < 0.5) {
       const flaw = pickRand(keys);
-      alloc[flaw] = -1;
-      points++;
+      const comp = computeStats(genId, alloc);
+      const drop = comp[flaw] - 2 >= STAT_MIN_LOBBY ? 2 : 0;
+      if (drop > 0) {
+        alloc[flaw] -= drop;
+        points += drop;
+      }
     }
-    while (points > 0) {
+    let guard = 0;
+    while (points > 0 && guard++ < 200) {
       const k = pickRand(keys);
       const comp = computeStats(genId, alloc);
-      if (comp[k] < 4) {
+      if (comp[k] < STAT_MAX_LOBBY) {
         alloc[k]++;
         points--;
       }

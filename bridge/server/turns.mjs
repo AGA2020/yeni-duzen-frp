@@ -1,7 +1,7 @@
 // Tur paketleri: inbox kuyruğu, outbox taraması, red & yeniden gönderim
 // (bridge/gm-bridge.mjs'ten bölündü; giriş noktası ve zamanlayıcılar gm-bridge.mjs'te)
 import { CURRENT_VERSION } from '../../docs/changelog.js';
-import { bleedOutTurnsOf, maxStressOf } from '../../docs/items.js';
+import { STAT_KEYS, WILLPOWER_MAX, bleedOutTurnsOf, maxStressOf, statModOf, willpowerOf, willpowerTierInfo } from '../../docs/items.js';
 import { pendingSummary } from '../media-jobs.mjs';
 import { buildWritingAid, bumpStat, findPlanLeak, prepHint } from '../writing-aid.mjs';
 import { applyOutboxReply } from './apply-reply.mjs';
@@ -47,10 +47,14 @@ export function buildInboxPacket(state, { eventType, actions = [], resolvedRolls
       stress: p.stress,
       maxStress: maxStressOf(p),
       stressTier: stressTier(p.stress, p),
+      willpower: willpowerOf(p),
+      willpowerMax: WILLPOWER_MAX,
+      willpowerTier: willpowerTierInfo(willpowerOf(p)).tier,
       cover: p.cover,
       coverIntent: validCover(p.coverIntent),
       afk: Boolean(p.afk),
       stats: p.stats,
+      statMods: Object.fromEntries(STAT_KEYS.map((k) => [k, statModOf(p, k)])),
       perks: p.perks || [],
       statusEffects: p.statusEffects || [],
       inventory: p.inventory || [],

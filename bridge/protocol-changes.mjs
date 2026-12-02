@@ -7,6 +7,15 @@
 // (Oyuncuya dönük yama notları docs/changelog.js'te ayrıca durur.)
 export const PROTOCOL_CHANGES = [
   {
+    version: '4.0',
+    changes: [
+      '6 Stat (0–20 D&D ölçeği, 10 nötr, mod ⌊(skor−10)/2⌋): str (GÜÇ), agi (ÇEVİKLİK — ateşli silahlar + weaponId), end (DAYAN.), int (ZEKÂ), cha (KARİZMA — ikna çekişmesi), ctrl (KONTROL — kırılma zarı & çatışma inisiyatifi).',
+      'Dinamik İrade (0–10, sabit 10 başlar): playerPatches[id].willpowerDelta / willpower ile düşür/yükselt; 5–6 TEREDDÜT, 1–4 SARSILMIŞ (çelişkili hamlede zor ctrl zarı), 0 ÇÖKÜŞ (istemsiz dürtü tepkisi, sonra 3\'e toparlanır).',
+      'Eski v3.x 5-statlı yedekler yüklendiğinde köprü karakterleri otomatik v4.0 ölçeğine dönüştürür.'
+    ],
+    files: ['GM_PROTOCOL.md', 'protokol/MEKANIK.md']
+  },
+  {
     version: '3.55',
     changes: ['Kural değişikliği yok: köprü kodu modüllere bölündü, GitHub\'da otomatik testler eklendi.'],
     files: []

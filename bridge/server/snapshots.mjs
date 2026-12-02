@@ -1,5 +1,6 @@
 // Oturum yedekleri: kaydet / yükle / Tur 0'a sıfırla
 // (bridge/gm-bridge.mjs'ten bölündü; giriş noktası ve zamanlayıcılar gm-bridge.mjs'te)
+import { migrateLegacyPlayer } from '../../docs/items.js';
 import { defaultOpeningTacticalMap } from './battle.mjs';
 import { clearGmNotes } from './gm-feedback.mjs';
 import { broadcastSSE } from './http.mjs';
@@ -190,6 +191,13 @@ export function loadSnapshot(id) {
 
   const restoredState = readJsonSafe(savedStatePath, {});
   const restoredWhispers = readJsonSafe(path.join(saveDir, 'whispers.json'), {});
+  let migratedCount = 0;
+  for (const p of Object.values(restoredState.players || {})) {
+    if (migrateLegacyPlayer(p)) migratedCount++;
+  }
+  if (migratedCount > 0) {
+    pushSystemFeed(restoredState, 'SİSTEM · v4.0', `🔄 Eski kayıttaki ${migratedCount} karakter otomatik olarak v4.0 (6 stat · 0–20 ölçeği · İrade 10/10) sistemine aktarıldı.`);
+  }
   restoredState.turnSubmissionEpoch = crypto.randomUUID();
   delete restoredState.gmSessionId;
   delete restoredState.pendingGmRequest;

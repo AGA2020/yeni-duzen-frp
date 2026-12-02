@@ -6,25 +6,25 @@ export const GENERATIONS = [
     id: 'old_world',
     label: 'Eski Dünya (35+)',
     ageDefault: 42,
-    desc: 'İşgali ve özgür dünyayı bizzat gördün. Eski mekanikleri ve eski taktikleri bilirsin.',
-    bonusText: '+1 İRADE, +1 DAYANIKLILIK',
-    bonuses: { wil: 1, end: 1 }
+    desc: 'İşgali ve özgür dünyayı bizzat gördün. Eski mekanikleri ve soğukkanlı direniş taktiklerini bilirsin.',
+    bonusText: '+2 DAYAN., +2 KONTROL',
+    bonuses: { end: 2, ctrl: 2 }
   },
   {
     id: 'between',
     label: 'Ara Kuşak (25–34)',
     ageDefault: 29,
-    desc: 'Çocukluğun enkazda geçti. Sokaklarda hayatta kalma ve doğaçlama refleksi yüksek.',
-    bonusText: '+1 ÇEVİKLİK, +1 NİŞAN',
-    bonuses: { agi: 1, aim: 1 }
+    desc: 'Çocukluğun enkazda geçti. Sokaklarda fiziksel hayatta kalma ve doğaçlama refleksi yüksek.',
+    bonusText: '+2 GÜÇ, +2 ÇEVİKLİK',
+    bonuses: { str: 2, agi: 2 }
   },
   {
     id: 'occupation_child',
     label: 'İşgal Çocuğu (18–24)',
     ageDefault: 21,
-    desc: 'İmparatorluk düzeninde büyüdün. Asayiş protokollerini ve dron sistemlerini içeriden tanırsın.',
-    bonusText: '+1 ZEKÂ, +1 ÇEVİKLİK',
-    bonuses: { int: 1, agi: 1 }
+    desc: 'İmparatorluk düzeninde büyüdün. Asayiş protokollerini, dronları ve insanları içeriden tanırsın.',
+    bonusText: '+2 ZEKÂ, +2 KARİZMA',
+    bonuses: { int: 2, cha: 2 }
   }
 ];
 
@@ -110,11 +110,12 @@ export const ARCHETYPES = [
 ];
 
 export const STATS_META = [
-  { key: 'aim', label: 'NİŞAN', title: 'Ateşli silahlar, yakın dövüş, pusu' },
-  { key: 'agi', label: 'ÇEVİKLİK', title: 'Gizlilik, siper, kaçış, refleks' },
-  { key: 'end', label: 'DAYAN.', title: 'Can (HP), kanama/şok direnci; +3/+4\'te maks stres 11/12 ve 3 tur can çekişme' },
-  { key: 'int', label: 'ZEKÂ', title: 'Teknoloji, ilk yardım, hack, araştırma' },
-  { key: 'wil', label: 'İRADE', title: 'Blöf, sosyal, panik direnci, liderlik' }
+  { key: 'str', label: 'GÜÇ', title: 'Yakın dövüş, ağır yük/kapı zorlama, fiziksel mücadele' },
+  { key: 'agi', label: 'ÇEVİKLİK', title: 'Gizlilik, siper, nişan alma, çevik yakın dövüş, kaçınma' },
+  { key: 'end', label: 'DAYAN.', title: 'Maks HP, strese direnç; 16+/18+/20\'de maks stres 11/12/13 ve 3–4 tur can çekişme' },
+  { key: 'int', label: 'ZEKÂ', title: 'Hack, ilk yardım, teknoloji, araştırma' },
+  { key: 'cha', label: 'KARİZMA', title: 'Konuşma, ikna, blöf, tehdit/gözdağı' },
+  { key: 'ctrl', label: 'KONTROL', title: 'Stres/panik direnci (kırılma zarı), inisiyatif, etrafı gözetleme & gizli şeyleri bulma' }
 ];
 
 export const PORTRAIT_PRESETS = [
@@ -178,4 +179,4 @@ export function portraitForArchetype(archId) {
 }
 
 export const PEER_PREFIX = 'yeniduzen20-';
-export const MAX_FREE_POINTS = 4;
+export const MAX_FREE_POINTS = 10;
