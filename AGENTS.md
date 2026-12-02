@@ -35,3 +35,4 @@ Bu dosya OpenAI Codex ve repoda çalışan diğer kodlama ajanları için proje 
 3. **Ortak kural kaynağı:** Yeni eşya/etiket/mekanik eklerken `docs/items.js` ve `bridge/gm-bridge.mjs` tutarlılığını koru; zar sonuçları ve yaşayan karakter stat/HP/stres/envanter değişiklikleri daima köprü yetkisindedir (tarayıcıya güvenilmez).
 4. **Test ve doğrulama:** Her değişiklikten sonra ilgili dosyalarda `node --check` ve ardından `npm test` çalıştır (tüm testler yeşil olmalı). Yeni mekanik ekliyorsan `tests/` altına test ekle.
 5. **TTS uyarısı:** `bridge/tts.mjs` Gemini 3.8 TTS kullanır; `part.text` birebir okunur (strict verbatim). Ton/rol talimatlarını asla `text` içine gömme, `part.speechMetadata` içinde tut.
+6. **Video üretim modeli:** Google Flow (`https://labs.google/fx/tools/flow`) üzerindeki güncel video modeli **Omni Flash 1.2**'dir ve tek seferde **15 saniyeye kadar** klip üretebilir (eski Veo modelini referans verme).

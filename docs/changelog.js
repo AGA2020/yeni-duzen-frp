@@ -3,6 +3,15 @@
 // Yeni sürüm çıkarırken: buraya kayıt ekle + index.html içindeki ?v= değerlerini güncelle.
 export const CHANGELOG = [
   {
+    version: '3.32',
+    date: '2026-12-02',
+    title: '57 sn Seslendirmeli Bölüm 1 Sinematik İntrosu (Uzaylı İşgali)',
+    items: [
+      '🎬 Yeni 57 saniyelik tek parça sinematik açılış filmi (intro_chapter1.mp4): Omni 1.2 Flash ile üretilen Gökyüzündeki Uzaylı Yörünge Gemisi ve Sokaktaki Uzaylı Gözetmenler sahneleriyle açılır; kısa Solberg propaganda kesiti, Yeraltı Direniş HQ ve 3. Bulvar Konvoyu ile doğrudan oyuna bağlanır.',
+      '🎙️ Gemini 3.8 Flash TTS Türkçe anlatıcı seslendirmesi + ortam ambiyansı miksi + sahneye senkron sinematik Türkçe alt yazı ve ilerleme çubuğu eklendi (Sonraki Plan ile bölümler arası anında atlanabilir).'
+    ]
+  },
+  {
     version: '3.31',
     date: '2026-12-02',
     title: 'Sabit Anlık Saha Krokisi (Canlı Taktik Battlemap)',

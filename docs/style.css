@@ -1631,14 +1631,53 @@ input:focus, textarea:focus, select:focus {
 
 .intro-caption {
   position: absolute;
-  left: 28px;
-  bottom: 24px;
-  padding: 10px 16px;
+  left: 24px;
+  top: 18px;
+  padding: 8px 14px;
   border-radius: 9px;
-  background: rgba(5, 9, 14, 0.78);
+  background: rgba(5, 9, 14, 0.72);
   border-left: 3px solid var(--amber);
   backdrop-filter: blur(8px);
   pointer-events: none;
+}
+
+.intro-subtitle {
+  position: absolute;
+  left: 50%;
+  bottom: 24px;
+  transform: translateX(-50%);
+  max-width: min(820px, 88vw);
+  padding: 10px 20px;
+  border-radius: 10px;
+  background: rgba(4, 8, 14, 0.8);
+  border: 1px solid rgba(56, 189, 248, 0.22);
+  backdrop-filter: blur(8px);
+  color: #f1f5f9;
+  font-size: clamp(0.92rem, 1.45vw, 1.12rem);
+  line-height: 1.45;
+  text-align: center;
+  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.85);
+  pointer-events: none;
+  transition: opacity 0.25s ease;
+}
+.intro-subtitle:empty {
+  opacity: 0;
+}
+
+.intro-progress-track {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 3px;
+  background: rgba(148, 163, 184, 0.2);
+  pointer-events: none;
+}
+.intro-progress-fill {
+  height: 100%;
+  width: 0%;
+  background: linear-gradient(90deg, var(--cyan), var(--amber));
+  transition: width 0.2s linear;
 }
 
 .lightbox {

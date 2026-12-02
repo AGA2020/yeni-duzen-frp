@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=3.31" />
+  <link rel="stylesheet" href="style.css?v=3.32" />
   <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 </head>
 <body>
@@ -46,7 +46,7 @@
       <div style="display:flex; justify-content:space-between; align-items:center; margin-top:14px; gap:8px;">
         <button id="btnSoloPreview" class="btn-ghost btn-sm">🧪 Tek Başına Önizleme / Karakter Testi</button>
         <button id="btnVersion" type="button" class="version-btn" title="Yama notlarını aç" aria-haspopup="dialog">
-          <span id="versionLabel">v3.31</span> · Yama Notları<span id="versionNewDot" class="version-new hidden">YENİ</span>
+          <span id="versionLabel">v3.32</span> · Yama Notları<span id="versionNewDot" class="version-new hidden">YENİ</span>
         </button>
       </div>
 
@@ -471,21 +471,23 @@
     </main>
   </section>
 
-  <!-- 30s Cinematic Chapter 1 Intro Player -->
+  <!-- 57s Cinematic Chapter 1 Narrated Intro Player -->
   <div id="introOverlay" class="intro-overlay hidden" role="dialog" aria-modal="true" aria-label="Bölüm 1 Sinematik İntro">
     <div class="intro-bar-top">
-      <span id="introStepBadge" class="mono" style="font-size:0.74rem; color:var(--cyan);">BÖLÜM 1 İNTRO · 1/2</span>
+      <span id="introStepBadge" class="mono" style="font-size:0.74rem; color:var(--cyan);">BÖLÜM 1 İNTRO · 1/5</span>
       <span class="mono" style="font-size:0.72rem; color:var(--text-muted);">YENİ DÜZEN: İŞGALİN 20. YILI</span>
     </div>
     <div class="intro-stage">
-      <video id="introVideo" playsinline></video>
+      <video id="introVideo" playsinline preload="metadata"></video>
       <div class="intro-caption">
-        <div id="introCapKicker" class="mono" style="font-size:0.74rem; color:var(--amber); letter-spacing:0.14em;">İŞGALİN 20. YILI · SEKTÖR 04</div>
-        <div id="introCapTitle" style="font-size:1.2rem; font-weight:700; margin-top:3px;">Direniş Konvoyu — 3. Bulvar İstikameti</div>
+        <div id="introCapKicker" class="mono" style="font-size:0.72rem; color:var(--amber); letter-spacing:0.14em;">İŞGALİN 20. YILI · YÖRÜNGE</div>
+        <div id="introCapTitle" style="font-size:1.05rem; font-weight:700; margin-top:2px;">Gökyüzündeki Gölge</div>
       </div>
+      <div id="introSubtitle" class="intro-subtitle"></div>
+      <div class="intro-progress-track"><div id="introProgressFill" class="intro-progress-fill"></div></div>
     </div>
     <div class="intro-bar-bottom">
-      <button id="btnIntroMute" type="button" class="btn-sm">🔇 Ses Kapalı (Aç)</button>
+      <button id="btnIntroMute" type="button" class="btn-sm">🔊 Ses Açık</button>
       <div style="display:flex; gap:8px;">
         <button id="btnIntroNext" type="button" class="btn-sm">⏭️ Sonraki Plan</button>
         <button id="btnIntroSkip" type="button" class="btn-amber btn-sm">✕ Geç (Oyuna Dön)</button>
@@ -674,6 +676,6 @@
   </div>
   <div id="toast" class="toast hidden"></div>
 
-  <script type="module" src="app.js?v=3.31"></script>
+  <script type="module" src="app.js?v=3.32"></script>
 </body>
 </html>
