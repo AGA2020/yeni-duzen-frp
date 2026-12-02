@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=3.34" />
+  <link rel="stylesheet" href="style.css?v=3.35" />
   <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 </head>
 <body>
@@ -46,7 +46,7 @@
       <div style="display:flex; justify-content:space-between; align-items:center; margin-top:14px; gap:8px;">
         <button id="btnSoloPreview" class="btn-ghost btn-sm">🧪 Tek Başına Önizleme / Karakter Testi</button>
         <button id="btnVersion" type="button" class="version-btn" title="Yama notlarını aç" aria-haspopup="dialog">
-          <span id="versionLabel">v3.34</span> · Yama Notları<span id="versionNewDot" class="version-new hidden">YENİ</span>
+          <span id="versionLabel">v3.35</span> · Yama Notları<span id="versionNewDot" class="version-new hidden">YENİ</span>
         </button>
       </div>
 
@@ -200,10 +200,6 @@
           <p style="margin:0 0 14px; font-size:0.78rem; color:var(--amber); font-family:var(--font-mono);">
             ⚠ ZOR MOD: Cephane sınırlı, uzaylı zırhı ağır, 0 HP'de 2 tur içinde kurtarılmazsan karakter kalıcı ölür.
           </p>
-          <label id="freshOpeningWrap" class="fresh-opening-toggle hidden" title="İşaretliyken GM önceki denemelerdeki açılış krizini ve aynı ikincil NPC olayını tekrarlamaz; sıfır spoiler ile yepyeni bir açılış kurar.">
-            <input type="checkbox" id="chkFreshOpening" />
-            <span>🎲 <strong>Farklı Açılış Olayı</strong> <small>(Önceki denemelerdeki ilk krizi tekrarlama)</small></span>
-          </label>
           <button id="btnStartCampaign" class="btn-amber hidden" style="width:100%; padding:11px;">
             🚐 OPERASYONU BAŞLAT (KONVOY HAREKET)
           </button>
@@ -680,6 +676,6 @@
   </div>
   <div id="toast" class="toast hidden"></div>
 
-  <script type="module" src="app.js?v=3.34"></script>
+  <script type="module" src="app.js?v=3.35"></script>
 </body>
 </html>

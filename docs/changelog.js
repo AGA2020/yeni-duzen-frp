@@ -3,6 +3,14 @@
 // Yeni sürüm çıkarırken: buraya kayıt ekle + index.html içindeki ?v= değerlerini güncelle.
 export const CHANGELOG = [
   {
+    version: '3.35',
+    date: '2026-12-02',
+    title: 'Otomatik Tekrarsız Açılış Kancası (Sıfır Ekstra Tik)',
+    items: [
+      '🎲 Lobideki ekstra onay kutusu kaldırıldı: artık her yeni kampanya başlangıcında köprü otomatik olarak taze bir openingSeed ve yönerge üretir. Temel çerçeve (sivil örtü, Marek\'in minibüsü, 3. Bulvar → Sektör 04 Direniş HQ & cephanelik hedefi) korunurken ilk sahnedeki sokak krizi ve ikincil NPC olayı her yeni başlangıçta taze kurulur.'
+    ]
+  },
+  {
     version: '3.34',
     date: '2026-12-02',
     title: 'Tekrarsız Yeni Başlangıç Seçeneği (Farklı Açılış Olayı)',

@@ -87,7 +87,7 @@ const GM_BRIEF = [
   'İkna Çekişmesi (contested: true, stat: "wil"): görevi/ekibi tehlikeye atan çelişkili hamlelerde (ör. sessiz geçilecek noktada çatışma açma) herkese aç; çatışma içi bireysel hamle ve planlı dağılma (ör. 2\'ye ayrılan tünel) serbesttir.',
   'Çatışma İnisiyatifi: combatPatch: { active: true, enemies: [{ id, name, agi }] } ile köprü tüm dost/düşman için 1d20+ÇEVİKLİK (eşitlikte tekrar zar) atıp combat.order oluşturur; aksiyonları yüksekten düşüğe o sırayla çöz.',
   'Anlık Saha Krokisi: her yeni sahnede tacticalMapPatch: { replace: true, title, props, zones, tokens } kur; sonraki turlarda sadece hareket edenler için tokenMoves: { id: [x, y] } yaz.',
-  'Tekrarsız açılış: start_campaign paketinde freshOpeningHook: true gelirse önceki denemelerin açılış krizini/aynı NPC olayını tekrarlama; sıfırdan yeni açılış karşılaşması kur.',
+  'Tekrarsız açılış: her start_campaign paketinde temel çerçeveyi (sivil örtü, Marek\'in minibüsü, 3. Bulvar → Direniş HQ & cephanelik hedefi) koru ama önceki denemelerin ilk sahne krizini/aynı ikincil NPC olayını tekrarlama; bu oturuma özel taze bir açılış engeli kur.',
   'gmNotes alanındaki uyarılar bir önceki cevabındaki hatalardır; bu cevapta düzelt.'
 ];
 
@@ -2452,9 +2452,9 @@ const server = http.createServer(async (req, res) => {
       state.phase = 'gm_thinking';
 
       const extra = {};
-      if ((body.eventType || 'player_turn') === 'start_campaign' && body.freshOpeningHook === true) {
-        extra.freshOpeningHook = true;
-        extra.openingDirective = 'TEKRARSIZ YENİ AÇILIŞ İSTENDİ: Ana çerçeveyi (sivil örtüyle Sektör 04 Direniş HQ yolculuğu) koru ama önceki denemelerde oynanan ilk tur/kontrol noktası krizini ve aynı ikincil NPC olayını KESİNLİKLE tekrarlama; sıfırdan yepyeni, sürpriz bir açılış karşılaşması, taze ikincil NPC ve farklı taktik ikilem kur.';
+      if ((body.eventType || 'player_turn') === 'start_campaign') {
+        extra.openingSeed = crypto.randomBytes(3).toString('hex');
+        extra.openingDirective = 'TEMEL ÇERÇEVEYİ KORU, İLK KRİZİ YENİLE: Ana açılış çerçevesi (sivil örtü/ateşli silah yok, Marek\'in minibüsüyle 3. Bulvar Kontrol Noktası\'ndan geçip Sektör 04 Direniş HQ\'ya ulaşma ve HQ cephaneliği hedefi) sabit kalır. Ancak kontrol noktasındaki veya yol üzerindeki ilk tur krizini ve ikincil NPC olayını önceki denemelerden tekrarlama; bu oturuma özel taze bir engel ve farklı bir taktik ikilem kur.';
       }
 
       const { inboxFile, inboxPacket } = queueInboxPacket(state, {

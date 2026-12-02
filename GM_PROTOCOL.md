@@ -1,6 +1,6 @@
 # ANTIGRAVITY GM PROTOKOLÜ (UZUN KAMPANYA & SIFIR SPOILER)
 
-**Protokol sürümü: 3.34** — Her tur paketinin `protocolVersion` alanı bu sayıyla eşleşmeli. Eşleşmiyorsa bu dosya güncellenmiş demektir. Cevap yazmadan önce baştan oku.
+**Protokol sürümü: 3.35** — Her tur paketinin `protocolVersion` alanı bu sayıyla eşleşmeli. Eşleşmiyorsa bu dosya güncellenmiş demektir. Cevap yazmadan önce baştan oku.
 
 Yeni bir sohbette GM modunu devraldığında önce **bu dosyayı (GM_PROTOCOL.md) baştan sona**, ardından **yalnızca şu 4 kampanya dosyasını** oku:
 1. `campaign/public_state.json`
@@ -276,7 +276,7 @@ Baskıyı ve uzun hedefleri görünür kılmak için sahnenin altında dilimli s
   - `defector`: `m4` (Eski Stok M4 Karabina · 20/30 mermi)
   - `infiltrator`: `silenced22` (Susturuculu .22 Tabanca · 14/20 mermi)
 - Kampanya ilerledikten sonra KIA olan bir oyuncunun çıkardığı yeni takviye karakter doğrudan imza silahıyla gelir.
-- **Tekrarsız Yeni Açılış (`freshOpeningHook: true`):** Host Lobide **"🎲 Farklı Açılış Olayı"** seçeneğini işaretleyerek yeni kampanya başlattığında `start_campaign` paketinde `freshOpeningHook: true` ve `openingDirective` gelir. Bu durumda ana çerçeveyi (sivil örtüyle Sektör 04 Direniş HQ yolculuğu) koru ama önceki denemelerde oynanan aynı açılış krizini ve aynı ikincil NPC olayını **kesinlikle tekrarlama**; sıfırdan yepyeni, sürpriz bir açılış olayı, yeni ikincil NPC'ler ve farklı bir taktik ikilem kur.
+- **Tekrarsız Yeni Açılış (Otomatik — `openingSeed` / `openingDirective`):** Her yeni `start_campaign` paketinde köprü otomatik olarak taze bir `openingSeed` ve `openingDirective` yollar. Ana açılış çerçevesi ve hedefi (**sivil örtü / ateşli silah yok, Marek'in minibüsüyle 3. Bulvar Kontrol Noktası'ndan geçip Sektör 04 Direniş HQ'ya ulaşma ve cephanelikten silahları alma**) her zaman korunur; ancak yol üzerindeki/kontrol noktasındaki **ilk tur krizi ve ikincil NPC olayı** önceki denemelerden tekrarlanmaz — her yeni başlangıçta o oturuma özel taze bir olay ve farklı bir taktik ikilem kurulur.
 
 ## Kademeli NPC Geçmişi & Dosya Sistemi (`codexAdd.npcs`)
 - Önemli NPC'lerin ayrıntılı geçmişleri yalnızca `campaign/gm_secret/npcs.json` içinde saklanır; oyunculara **oyunda gerçekten öğrendikleri** kadar açılır.

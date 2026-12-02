@@ -3148,7 +3148,6 @@ function renderLobby() {
   // Host launch button
   const canStart = app.role === 'host' || app.role === 'solo';
   $('btnStartCampaign').classList.toggle('hidden', !canStart);
-  $('freshOpeningWrap')?.classList.toggle('hidden', !canStart);
   $('waitingHostNote').classList.toggle('hidden', canStart);
   $('btnSavesLobby')?.classList.toggle('hidden', !(app.role === 'host' && app.bridgeAvailable));
   $('btnDiagnosticsLobby')?.classList.toggle('hidden', app.role !== 'host');
@@ -5513,16 +5512,12 @@ function bindEvents() {
       openIntroSequence(false);
     }
     if (app.role === 'host') {
-      const freshOpeningHook = Boolean($('chkFreshOpening')?.checked);
       hostSubmitTurnToBridge({
         eventType: 'start_campaign',
-        freshOpeningHook,
         actions: [{
           playerId: app.myPlayerId,
           playerName: 'HOST',
-          text: freshOpeningHook
-            ? 'Tüm ekip sivil örtüyle (ateşli silah yok) araçta; hedef çatışmadan kaçınarak Sektör 04 Direniş HQ\'ya sessizce ulaşmak. [TEKRARSIZ YENİ AÇILIŞ: Önceki denemelerdeki açılış krizini/olayını tekrarlama, sıfırdan farklı ve sürpriz bir açılış karşılaşması başlat.]'
-            : 'Tüm ekip sivil örtüyle (ateşli silah yok) araçta; hedef çatışmadan kaçınarak Sektör 04 Direniş HQ\'ya sessizce ulaşmak. Açılış sekansını başlat.'
+          text: 'Tüm ekip sivil örtüyle (ateşli silah yok) araçta; hedef çatışmadan kaçınarak Sektör 04 Direniş HQ\'ya sessizce ulaşmak. Açılış sekansını başlat.'
         }]
       });
     }
