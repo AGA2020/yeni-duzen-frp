@@ -3,6 +3,16 @@
 // Yeni sürüm çıkarırken: buraya kayıt ekle + index.html içindeki ?v= değerlerini güncelle.
 export const CHANGELOG = [
   {
+    version: '3.45',
+    date: '2026-12-02',
+    title: 'Hazırlık Ajanı & Hazırlık Defteri',
+    items: [
+      '📒 Hazırlık Ajanı: GM için önceden "malzeme" hazırlıyor. Olay örgüsü yazmıyor; sahnedeki NPC\'lerin istek ve korkuları, ortam ayrıntıları, olası sonraki mekânlar ve hazır görsel tarifleri, hazır komplikasyonlar, NPC replikleri ve oyuncu kancaları hazırlıyor. Oyuncular nereye giderse gitsin işe yarıyor.',
+      '⛽ Asıl hazırlık oyundan önce yapılıyor, yakıt oyun ortasında harcanmıyor. Oyun sırasında yalnızca sahne değişince GM\'in alt ajanı defteri kısaca tazeliyor.',
+      '🔔 Köprü sahne değişince GM\'e "defterde bu mekâna bak" der, sahne tıkanınca "hazır komplikasyonlardan birini kullan" der. Defterin içeriğini köprü hiç okumuyor; defter gizli GM dosyalarında kalıyor.'
+    ]
+  },
+  {
     version: '3.44',
     date: '2026-12-02',
     title: 'Alt Ajan Model Ayarı Düzeltildi (Gemini 4 Dönemi)',

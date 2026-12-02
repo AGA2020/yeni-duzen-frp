@@ -9,7 +9,7 @@ import { CURRENT_VERSION } from '../docs/changelog.js';
 import { DIAGNOSTIC_LIMIT, DIAGNOSTIC_OPERATIONS, diagnosticHistory, normalizeDiagnosticEvent } from '../docs/diagnostics.js';
 import { synthesizeTurnAudio, getTtsConfig } from './tts.mjs';
 import { polishCharacterBio } from './bio-polish.mjs';
-import { recordActions, detectHabits, buildWritingAid, reviewReply, findPlanLeak, recordMoment, pickCallbacks, writingReport, bumpStat, parseActionExtras, tempoHint, recapDraft } from './writing-aid.mjs';
+import { recordActions, detectHabits, buildWritingAid, reviewReply, findPlanLeak, recordMoment, pickCallbacks, writingReport, bumpStat, parseActionExtras, tempoHint, recapDraft, prepHint } from './writing-aid.mjs';
 import { VALID_STATS } from './reply-check.mjs';
 import { normalizeMediaRequests, writeJobs, listJobs, resolveMediaFile, applyMediaResult, archiveJob, pendingSummary, clearMediaPending, JOB_TIMEOUT_MS } from './media-jobs.mjs';
 
@@ -37,6 +37,17 @@ const LOGS_DIR = path.join(CAMPAIGN_DIR, 'logs');
 const PROCESSED_DIR = path.join(LOGS_DIR, 'processed');
 const SAVES_DIR = path.join(CAMPAIGN_DIR, 'saves');
 const GM_SECRET_DIR = path.join(CAMPAIGN_DIR, 'gm_secret');
+const PREP_PATH = path.join(GM_SECRET_DIR, 'hazirlik.md');
+
+// Hazırlık defterinin yalnız dosya bilgisi (içerik ASLA okunmaz)
+function prepStatus() {
+  try {
+    const st = fs.statSync(PREP_PATH);
+    return st.isFile() ? { exists: true, mtimeMs: st.mtimeMs } : { exists: false };
+  } catch {
+    return { exists: false };
+  }
+}
 const PUBLIC_STATE_PATH = path.join(CAMPAIGN_DIR, 'public_state.json');
 const WHISPERS_PATH = path.join(CAMPAIGN_DIR, 'whispers.json');
 const SESSION_LOG_PATH = path.join(LOGS_DIR, 'session_01.jsonl');
@@ -98,6 +109,7 @@ const GM_BRIEF = [
   'Yazım döngüsü: PLANLA (her hamleye bir sonuç, zar sonuçlarına sadakat, 1 komplikasyon, konuşan NPC ve niyeti, net bir seçimle kapanış) → YAZ → DENETLE. Plan yalnızca düşünme adımında kalır; outbox\'a, feed metnine veya fısıltıya ASLA yazılmaz (köprü sızıntıyı reddeder).',
   'writingAid.callbacks: köprünün kaydettiği eski anılar (kritik zarlar, boşa düşen tetik, kırılmalar, ölümler, dolan sayaçlar). Uygun düşerse birini NPC repliğinde veya anlatıda an; andıysan cevabına "usedCallbacks": ["<id>"] yaz. Tonu (dram/komik/zafer) gözet.',
   'actions[].style (dikkatli|hızlı|sessiz|gösterişli|kurnaz) hamlenin tarzıdır: sonucu, zar zorluğunu/avantajını ve yan etkisini buna göre tart. actions[].speech karakterin ağzından çıkan replik: anlatıda yaşat, NPC\'ler buna cevap verebilir.',
+  'Hazırlık defteri (campaign/gm_secret/hazirlik.md): planlarken bak. writingAid.prep sahne değişince "bu mekâna bak / defteri tazelet", tıkanınca "hazır komplikasyon kullan" der; defteri hazırlık alt ajanı yazar (HAZIRLIK_AJANI_PROTOKOLU.md), sen kullandığını [x] KULLANILDI diye işaretlersin.',
   'writingAid.tempo gelirse sahne tıkanmıştır: bu cevapta bir şey olsun ya da sahneyi kapat. writingAid.recapDraft gelirse uygun kapanışta bu anlardan kendi üslubunla recapPatch yaz.',
   'writingAid: quietPlayers (son turlarda adı geçmeyenler → bu turda öne çıkar), recentOpenings (bu kalıplarla açma), habits (tekrar eden davranış → uygun NPC karakterin davranışına, oyuncunun kendisine değil, kendi üslubuyla takılabilir/tepki verebilir; gerilimli dram anında değil, dozunda; mümkünse mekanik bir sonuç da bağla).',
   'gmNotes alanındaki uyarılar bir önceki cevabındaki hatalardır; bu cevapta düzelt. "üslup" notları yazım kalitesi içindir.',
@@ -1507,8 +1519,9 @@ function applyOutboxReply(reply, fileName, state) {
 }
 
 // Brief + notes go first: wait-for-turn prints this packet to the GM agent every turn
-function buildInboxPacket(state, { eventType, actions = [], resolvedRolls = [], habits = [], callbacks = [], tempo = null, recap = null, extra = {} }) {
+function buildInboxPacket(state, { eventType, actions = [], resolvedRolls = [], habits = [], callbacks = [], tempo = null, recap = null, prepTurn = false, extra = {} }) {
   const briefMode = takeBriefMode(state, eventType);
+  const prep = prepTurn ? prepHint(state, prepStatus(), { tempo, briefFull: briefMode === 'full' }) : null;
   return {
     protocolVersion: CURRENT_VERSION,
     gmNotes: takeGmNotes(),
@@ -1526,7 +1539,7 @@ function buildInboxPacket(state, { eventType, actions = [], resolvedRolls = [], 
     coverAvailable: sceneCoverMax(state),
     squadEffects: state.squadEffects || [],
     mediaJobs: pendingSummary(MEDIA_JOBS_DIR),
-    writingAid: compactWritingAid(buildWritingAid(state, { habits, callbacks, tempo, recap })),
+    writingAid: compactWritingAid(buildWritingAid(state, { habits, callbacks, tempo, recap, prep })),
     rosterSnapshot: Object.values(state.players || {}).map((p) => ({
       id: p.id,
       name: p.name,
@@ -2629,6 +2642,7 @@ const server = http.createServer(async (req, res) => {
         callbacks,
         tempo,
         recap,
+        prepTurn: ['player_turn', 'start_campaign'].includes(body.eventType || 'player_turn'),
         resolvedRolls: body.eventType === 'roll_result' ? state.pendingRolls : [],
         extra
       }, submissionId);

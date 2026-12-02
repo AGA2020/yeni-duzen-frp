@@ -19,7 +19,8 @@
 2. Tarayıcında **`http://localhost:3847`** adresini aç ve **"⚓ Online Oda Kur"** butonuna tıkla.
 3. Ekrandaki **Oda Kodunu** (ör. `DZN-4821`) veya **Davet Linkini** Discord'dan arkadaşlarına at.
 4. Antigravity sohbetine *"GM modunu başlat, `yeni-duzen-frp` kampanyasını dinle"* de ve Antigravity penceresini alta at — sıfır spoiler ile sen de oyuncu olarak oyna!
-5. *(İsteğe bağlı, önerilir)* **Görsel Ajanı:** Antigravity'de **ikinci bir sohbet** aç ve *"`GORSEL_AJAN_PROTOKOLU.md` dosyasını oku ve Görsel Ajanı olarak çalış"* de. GM görsel istediğinde bu ajan paralelde üretir; oyuncular görsel için beklemez. Açmazsan GM görselleri eskisi gibi kendisi üretir.
+5. *(İsteğe bağlı, önerilir)* **Hazırlık:** Oyundan önce Antigravity'de bir sohbete *"`HAZIRLIK_AJANI_PROTOKOLU.md` dosyasını oku ve tam hazırlık yap"* de. GM'in tur başına düşünme yükü azalır; yakıt oyun ortasında değil öncesinde harcanır. Oyun sırasında GM, sahne değişince hazırlığı kendi alt ajanıyla tazeler.
+6. *(İsteğe bağlı, önerilir)* **Görsel Ajanı:** Antigravity'de **ikinci bir sohbet** aç ve *"`GORSEL_AJAN_PROTOKOLU.md` dosyasını oku ve Görsel Ajanı olarak çalış"* de. GM görsel istediğinde bu ajan paralelde üretir; oyuncular görsel için beklemez. Açmazsan GM görselleri eskisi gibi kendisi üretir.
 
 ### 3. Uzun Kampanyada Sıfır Hafıza Şişmesi
 - Her oturumda veya yeni bir Antigravity sohbetinde sadece *"GM modunu başlat, `campaign/` klasöründen devam et"* demen yeterli.

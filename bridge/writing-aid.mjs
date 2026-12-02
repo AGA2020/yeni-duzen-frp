@@ -71,7 +71,8 @@ export function mentionsPlayer(text, player) {
 export const STAT_KEYS = [
   'gmReplies', 'actionsReviewed', 'unaddressed', 'npcStage', 'repeatOpening', 'tooLong', 'planLeak', 'planField',
   'quietOffered', 'quietAnswered', 'habitsOffered', 'habitsAnswered', 'callbacksOffered', 'callbacksAnswered', 'moments',
-  'tempoOffered', 'tempoAnswered', 'recapOffered', 'recapWritten', 'actionsWithStyle', 'actionsWithSpeech', 'actionsTotal'
+  'tempoOffered', 'tempoAnswered', 'recapOffered', 'recapWritten', 'actionsWithStyle', 'actionsWithSpeech', 'actionsTotal',
+  'prepHints', 'prepRefreshes'
 ];
 
 const isObj = (v) => v && typeof v === 'object' && !Array.isArray(v);
@@ -81,6 +82,7 @@ export function emptyWritingMemory() {
     actionHistory: {}, lastMentionedTurn: {}, openings: [], habitFlags: {},
     moments: [], pending: { quiet: [], habits: [], callbacks: [], tempo: false, recap: false },
     scene: { title: null, sinceTurn: 0, lastProgressTurn: 0, signature: '', lastTempoHint: null, lastRecapHint: null },
+    prep: { lastMtime: null, lastHintTurn: null, hintedScene: null },
     stats: Object.fromEntries(STAT_KEYS.map((k) => [k, 0]))
   };
 }
@@ -103,6 +105,7 @@ function memoryOf(state) {
       recap: Boolean(pending.recap)
     },
     scene: { ...fresh.scene, ...(isObj(m.scene) ? m.scene : {}) },
+    prep: { ...fresh.prep, ...(isObj(m.prep) ? m.prep : {}) },
     stats: { ...fresh.stats, ...(isObj(m.stats) ? m.stats : {}) }
   };
   return state.writingMemory;
@@ -191,6 +194,7 @@ export function writingReport(state) {
   if (s.callbacksOffered) lines.push(`Anı önerisi: ${s.callbacksOffered} · anlatıda anılan: ${s.callbacksAnswered} (%${pct(s.callbacksAnswered, s.callbacksOffered)}).`);
   if (s.tempoOffered) lines.push(`Tempo uyarısı: ${s.tempoOffered} · ardından sahne ilerledi: ${s.tempoAnswered} (%${pct(s.tempoAnswered, s.tempoOffered)}).`);
   if (s.recapOffered) lines.push(`Özet taslağı önerisi: ${s.recapOffered} · yazılan özet: ${s.recapWritten}.`);
+  if (s.prepHints) lines.push(`Hazırlık defteri hatırlatması: ${s.prepHints} · defter tazelendi: ${s.prepRefreshes} kez.`);
   if (s.actionsTotal) lines.push(`Oyuncu hamlelerinin %${pct(s.actionsWithStyle, s.actionsTotal)}'inde tarz, %${pct(s.actionsWithSpeech, s.actionsTotal)}'inde replik vardı (${s.actionsTotal} hamle).`);
   lines.push(`Anı bankasında ${mem.moments.length} anı var.`);
   return {
@@ -328,6 +332,52 @@ export function tempoHint(state, turn = state.turnNumber || 0) {
   };
 }
 
+// ================= HAZIRLIK DEFTERİ =================
+// Köprü defterin (campaign/gm_secret/hazirlik.md) İÇERİĞİNİ okumaz; yalnız var mı ve ne zaman
+// güncellendi bilgisine bakar. Bilgiyi GM'e "ne zaman bakmalı / ne zaman tazeletmeli" ipucu olarak verir.
+export const PREP_FILE_LABEL = 'campaign/gm_secret/hazirlik.md';
+
+/**
+ * @param {{ exists: boolean, mtimeMs?: number }} status  defterin dosya bilgisi
+ * @param {{ tempo?: object|null, briefFull?: boolean }} ctx
+ * @returns {object|null} writingAid.prep
+ */
+export function prepHint(state, status, { tempo = null, briefFull = false } = {}) {
+  const mem = memoryOf(state);
+  const turn = state.turnNumber || 0;
+  const sceneTitle = state.scene?.title || null;
+  // Defter tazelendiyse (önceki ipucundan sonra) karneye yaz
+  if (status?.exists && mem.prep.lastMtime != null && status.mtimeMs > mem.prep.lastMtime) bumpStat(state, 'prepRefreshes');
+  if (status?.exists) mem.prep.lastMtime = status.mtimeMs;
+
+  const sceneChanged = Boolean(sceneTitle) && mem.prep.hintedScene !== sceneTitle;
+  let hint = null;
+  let action = null;
+  if (!status?.exists) {
+    if (sceneChanged || briefFull) {
+      action = 'create';
+      hint = `Hazırlık defteri yok (${PREP_FILE_LABEL}). Gönderimden sonra hazırlık alt ajanını "tam" modda çıkar (HAZIRLIK_AJANI_PROTOKOLU.md).`;
+    }
+  } else if (sceneChanged) {
+    action = 'check';
+    hint = `Sahne "${sceneTitle}": planlarken defterde bu mekânın bölümüne bak (NPC istek/korkuları, ortam, hazır promptlar). Bölüm yoksa veya bayatsa gönderimden sonra hazırlık alt ajanını "sahne" modunda çıkar.`;
+  } else if (tempo) {
+    action = 'complication';
+    hint = 'Sahne tıkandı: defterdeki "Hazır Komplikasyonlar" listesinden uygun birini kullan ve [x] KULLANILDI diye işaretle.';
+  }
+  if (sceneTitle) mem.prep.hintedScene = sceneTitle;
+  if (!hint) return null;
+  mem.prep.lastHintTurn = turn;
+  bumpStat(state, 'prepHints');
+  return {
+    action,
+    file: PREP_FILE_LABEL,
+    exists: Boolean(status?.exists),
+    ageMinutes: status?.exists && status.mtimeMs ? Math.max(0, Math.round((Date.now() - status.mtimeMs) / 60000)) : null,
+    hint
+  };
+}
+
 // ================= ÖNCEKİ BÖLÜMDE TASLAĞI =================
 /** Son özetten beri yeterince anı biriktiyse recapPatch için ham taslak (yoksa null). */
 export function recapDraft(state, turn = state.turnNumber || 0) {
@@ -345,7 +395,7 @@ export function recapDraft(state, turn = state.turnNumber || 0) {
 }
 
 /** Tur paketindeki `writingAid` alanı: planlama için hazır malzeme. */
-export function buildWritingAid(state, { habits = [], callbacks = [], tempo = null, recap = null } = {}) {
+export function buildWritingAid(state, { habits = [], callbacks = [], tempo = null, recap = null, prep = null } = {}) {
   const mem = memoryOf(state);
   const turn = state.turnNumber || 0;
   const quietPlayers = [];
@@ -376,7 +426,8 @@ export function buildWritingAid(state, { habits = [], callbacks = [], tempo = nu
     habits,
     callbacks,
     tempo,
-    recapDraft: recap
+    recapDraft: recap,
+    prep
   };
 }
 

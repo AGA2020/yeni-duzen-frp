@@ -1,12 +1,13 @@
 # ANTIGRAVITY GM PROTOKOLÜ (UZUN KAMPANYA & SIFIR SPOILER)
 
-**Protokol sürümü: 3.44** — Her tur paketinin `protocolVersion` alanı bu sayıyla eşleşmeli. Eşleşmiyorsa bu dosya güncellenmiş demektir. Cevap yazmadan önce baştan oku.
+**Protokol sürümü: 3.45** — Her tur paketinin `protocolVersion` alanı bu sayıyla eşleşmeli. Eşleşmiyorsa bu dosya güncellenmiş demektir. Cevap yazmadan önce baştan oku.
 
-Yeni bir sohbette GM modunu devraldığında önce **bu dosyayı (GM_PROTOCOL.md) baştan sona**, ardından **yalnızca şu 4 kampanya dosyasını** oku:
+Yeni bir sohbette GM modunu devraldığında önce **bu dosyayı (GM_PROTOCOL.md) baştan sona**, ardından **yalnızca şu kampanya dosyalarını** oku:
 1. `campaign/public_state.json`
 2. `campaign/gm_secret/world_bible.md`
 3. `campaign/gm_secret/npcs.json`
 4. `campaign/gm_secret/story_ledger.md`
+5. `campaign/gm_secret/hazirlik.md`: hazırlık defteri, varsa (bkz. **Hazırlık Defteri**)
 
 ## Canlı Oturum Döngüsü (Otonom, Sıfır API Key)
 1. Yerel köprünün çalıştığından emin ol (`node bridge/gm-bridge.mjs`, varsayılan port `3847`, `IsDaemon: true`).
@@ -24,6 +25,7 @@ Yeni bir sohbette GM modunu devraldığında önce **bu dosyayı (GM_PROTOCOL.md
 6. **Gönderimden sonra (oyuncular okurken):**
    - Görsel istediysen ~3 sn bekleyip `node bridge/media-job.mjs list` çalıştır. İş hâlâ "bekliyor" ise Görsel Ajanı sohbeti açık değildir; bir görsel alt ajanı çıkar.
    - Sahne veya bölüm geçişi olduysa `story_ledger.md` ve `npcs.json` güncellemesini bir **arşivci alt ajanına** ver.
+   - `writingAid.prep` defteri tazelemeni söylediyse bir **hazırlık alt ajanı** çıkar (`sahne` modu; defter hiç yoksa `tam` modu).
 7. Alt ajanları beklemeden hemen `node bridge/wait-for-turn.mjs` ile sonraki turu beklemeye başla.
 
 ## Köprünün Sana Geri Bildirimi (Her Tur Paketinde)
@@ -212,6 +214,7 @@ Antigravity alt ajan çıkarabiliyor. Doğru kullanılırsa oyuncuların bekleme
 | **Görsel alt ajanı** | Gönderimden sonra, Görsel Ajanı sohbeti kapalıysa | "`GORSEL_AJAN_PROTOKOLU.md` dosyasını oku. `node bridge/wait-for-media-job.mjs --once` → üret → `media-job.mjs done` döngüsünü `MEDIA_QUEUE_EMPTY` görene kadar çalıştır, sonra bitir." Birden fazla görsel işi varsa iki alt ajan paralel çalışabilir; iş sahiplenme atomik olduğu için aynı işi ikisi alamaz. |
 | **Arşivci alt ajanı** | Sahne/bölüm geçişinden sonra | Ona bu turda ne değiştiğini kısa bir devir notuyla ver: yeni NPC'ler, açığa çıkan sırlar, verilen sözler, ölümler. "`campaign/gm_secret/story_ledger.md` ve `npcs.json` dosyalarını bu nota göre güncelle; başka dosyaya dokunma." |
 | **Özet alt ajanı** | `writingAid.recapDraft` geldiyse ve bölüm kapanıyorsa | "Şu anıları anlatıcı üslubuyla 4–6 cümlelik 'Önceki Bölümde' özetine çevir, metni bana döndür." Özeti sonraki cevabında `recapPatch` olarak **sen** gönderirsin. |
+| **Hazırlık alt ajanı** | `writingAid.prep` "tazelet/oluştur" dediğinde, gönderimden sonra | "`HAZIRLIK_AJANI_PROTOKOLU.md` dosyasını oku ve `sahne` modunda çalış. Yeni sahne: '<başlık>'. Devir notu: <oyuncular nereye yöneldi, hangi NPC sahnede, ne açığa çıktı>." Defter yoksa `tam` modu. Arşivciyle aynı anda çalışabilir; ikisi farklı dosyalara yazar. |
 | **Harita hizalama alt ajanı** | Battlemap hazır notu geldikten sonra | "`/media/<dosya>` görseline bak, şu `props`/`tokens` listesinin koordinatlarını görseldeki nesnelere hizala, düzeltilmiş listeyi döndür." Düzeltmeyi sonraki cevabında **sen** gönderirsin. |
 
 **Nasıl çıkarılır (`invoke_subagent`):**
@@ -244,6 +247,17 @@ invoke_subagent(
 - Hiçbir alt ajan oyunculara doğrudan bir şey göndermez.
 
 **Hız ölçüsü:** Alt ajan gerçekten hızlandırıyor mu? Paketin gelişinden `--send` anına kadar geçen süre kısalmıyorsa o işi alt ajana vermeyi bırak.
+
+## Hazırlık Defteri (`campaign/gm_secret/hazirlik.md`, `writingAid.prep`)
+Hazırlık Ajanı (`HAZIRLIK_AJANI_PROTOKOLU.md`) senin için **olay örgüsü değil malzeme** hazırlar: sahnedeki NPC'lerin istekleri, korkuları ve sırları; ortam ayrıntıları; olası sonraki mekânlar ve hazır görsel prompt'ları; hazır komplikasyonlar; NPC replik bankası; oyuncu kancaları; açık iplikler.
+- **Oyundan önce:** Host, oyun başlamadan ayrı bir sohbette "tam" hazırlık yaptırır. Yakıt oyun dışında harcanır.
+- **Planlarken:** Defterde şimdiki sahnenin bölümüne bak. Hazır NPC tarzları, ortam ayrıntıları ve prompt'lar düşünme süresini kısaltır. Defter bir öneridir, zorunluluk değildir. Oyuncuların hamlesi deftere uymuyorsa deftere değil masaya uy.
+- **Kullandığını işaretle:** Bir komplikasyonu kullanınca defterde `- [x] KULLANILDI` yap. Hazırlık alt ajanı sonraki tazelemede onu siler, yerine yenisini koyar.
+- **`writingAid.prep` alanı:** Köprü defterin içeriğini okumaz; yalnızca var olup olmadığına ve güncellenme zamanına bakar. Alan şu durumlarda gelir:
+  - `action: "create"`: defter yok. Gönderimden sonra `tam` modda hazırlık alt ajanı çıkar.
+  - `action: "check"`: sahne değişti. Defterde bu mekâna bak; bölüm yoksa ya da bayatsa gönderimden sonra `sahne` modda tazelet.
+  - `action: "complication"`: sahne tıkandı (tempo). Defterdeki hazır komplikasyonlardan birini kullan.
+- Defteri sen düzenleme, yalnızca `[x]` işareti koy. Defteri hazırlık ajanı yazar.
 
 ## Görsel Ajanı (`mediaRequests`, `mediaJobs`)
 Görsel üretimi yavaştır ve tur boyunca oyuncuları bekletir. Bu yüzden görseller ayrı bir Antigravity ajanına, **Görsel Ajanına**, devredilir. Görsel Ajanı kendi protokolüyle çalışır: `GORSEL_AJAN_PROTOKOLU.md`. Sen anlatıyı yazıp gönderirken o görseli paralelde üretir.
