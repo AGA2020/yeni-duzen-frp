@@ -1,0 +1,231 @@
+// Anlık saha krokisi (tacticalMapPatch) & çatışma inisiyatifi
+// (bridge/gm-bridge.mjs'ten bölündü; giriş noktası ve zamanlayıcılar gm-bridge.mjs'te)
+import { rollDie } from './rules.mjs';
+
+export function defaultOpeningTacticalMap() {
+  return {
+    title: '3. Bulvar Kontrol Noktası — Anlık Saha Krokisi',
+    scaleLabel: '1 kare ≈ 5m',
+    environment: 'street',
+    backdropUrl: 'assets/battlemap_3rd_avenue.jpg',
+    props: [
+      { id: 'road', label: '3. Bulvar Asfaltı', kind: 'road', x: 50, y: 46.5, w: 98, h: 27, desc: 'Yağmur altında ıslak ana cadde.' },
+      { id: 'van', label: 'Direniş Minibüsü', kind: 'vehicle', cover: 'half', x: 21, y: 52.5, w: 17.5, h: 8.2, desc: 'Paslı bakım minibüsü · Yarım siper.' },
+      { id: 'bus', label: 'Devrik Otobüs', kind: 'cover', cover: 'half', x: 49, y: 30.2, w: 24.5, h: 9.2, desc: 'Yol kenarındaki paslı otobüs enkazı · Yarım siper.' },
+      { id: 'barricade', label: 'Beton Barikat', kind: 'cover', cover: 'full', x: 74, y: 46, w: 7.2, h: 27.5, desc: 'Asayiş kontrol barikatı · Tam siper.' },
+      { id: 'alley', label: 'Karanlık Ara Sokak', kind: 'exit', x: 24.5, y: 12.5, w: 11, h: 22, desc: 'Kuzey yönüne sessiz kaçış geçidi.' }
+    ],
+    zones: [
+      { id: 'drone_scan', label: 'Dron Tarama Işığı', kind: 'danger', x: 52, y: 49, r: 10.5, desc: 'Kırmızı lazer tarama alanı — içine girenler fark edilir.' }
+    ],
+    tokens: [
+      { id: 'marek', label: 'Marek', side: 'npc', portrait: 'assets/npc_marek.jpg', x: 27.5, y: 52.5, note: 'Direksiyonda, motor rölantide.' },
+      { id: 'pk_guard', label: 'Asayiş Devriyesi', side: 'enemy', icon: 'guard', x: 82.5, y: 44, facing: 180, cone: 20, note: 'Barikat arkasında geçişleri denetliyor.' },
+      { id: 'pk_drone', label: 'Tarama Dronu', side: 'enemy', icon: 'drone', x: 61.5, y: 49, facing: 195, cone: 18, note: 'Alçaktan süzülerek araçları tarıyor.' }
+    ]
+  };
+}
+
+export function clampCoord(v, min, max, fallback) {
+  const n = Number(v);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.max(min, Math.min(max, Math.round(n * 10) / 10));
+}
+
+export function applyTacticalMapPatch(state, patch) {
+  if (!patch || typeof patch !== 'object') return;
+  if (patch.clear === true) {
+    state.tacticalMap = null;
+    return;
+  }
+  const base = (!patch.replace && state.tacticalMap && typeof state.tacticalMap === 'object')
+    ? {
+        title: state.tacticalMap.title || 'Anlık Saha Krokisi',
+        scaleLabel: state.tacticalMap.scaleLabel || '1 kare ≈ 5m',
+        environment: state.tacticalMap.environment || 'street',
+        backdropUrl: state.tacticalMap.backdropUrl || undefined,
+        props: Array.isArray(state.tacticalMap.props) ? state.tacticalMap.props.map((p) => ({ ...p })) : [],
+        zones: Array.isArray(state.tacticalMap.zones) ? state.tacticalMap.zones.map((z) => ({ ...z })) : [],
+        tokens: Array.isArray(state.tacticalMap.tokens) ? state.tacticalMap.tokens.map((t) => ({ ...t })) : []
+      }
+    : {
+        title: String(patch.title || state.scene?.title || 'Anlık Saha Krokisi').slice(0, 96),
+        scaleLabel: String(patch.scaleLabel || '1 kare ≈ 5m').slice(0, 32),
+        environment: String(patch.environment || 'street').slice(0, 24),
+        backdropUrl: undefined,
+        props: [],
+        zones: [],
+        tokens: []
+      };
+
+  if (typeof patch.title === 'string' && patch.title.trim()) base.title = patch.title.trim().slice(0, 96);
+  if (typeof patch.scaleLabel === 'string' && patch.scaleLabel.trim()) base.scaleLabel = patch.scaleLabel.trim().slice(0, 32);
+  if (typeof patch.environment === 'string' && patch.environment.trim()) base.environment = patch.environment.trim().slice(0, 24);
+  if (patch.backdropUrl === null || patch.backdropUrl === '') {
+    delete base.backdropUrl;
+  } else if (typeof patch.backdropUrl === 'string' && patch.backdropUrl.trim()) {
+    base.backdropUrl = patch.backdropUrl.trim().slice(0, 220);
+  }
+
+  const upsertById = (arr, item, normalize) => {
+    if (!item || typeof item !== 'object' || !item.id) return;
+    const clean = normalize(item);
+    const idx = arr.findIndex((x) => x.id === clean.id);
+    if (idx >= 0) arr[idx] = { ...arr[idx], ...clean };
+    else arr.push(clean);
+  };
+
+  if (Array.isArray(patch.props)) {
+    for (const p of patch.props) {
+      upsertById(base.props, p, (it) => ({
+        id: String(it.id).slice(0, 48),
+        label: String(it.label || it.id).slice(0, 48),
+        kind: String(it.kind || 'cover').slice(0, 20),
+        cover: it.cover || undefined,
+        x: clampCoord(it.x, 2, 98, 50),
+        y: clampCoord(it.y, 4, 62, 33),
+        w: clampCoord(it.w, 4, 96, 14),
+        h: clampCoord(it.h, 4, 58, 10),
+        desc: it.desc ? String(it.desc).slice(0, 220) : undefined
+      }));
+    }
+  }
+  if (Array.isArray(patch.propsRemove)) {
+    const rm = new Set(patch.propsRemove.map(String));
+    base.props = base.props.filter((p) => !rm.has(p.id));
+  }
+
+  if (Array.isArray(patch.zones)) {
+    for (const z of patch.zones) {
+      upsertById(base.zones, z, (it) => ({
+        id: String(it.id).slice(0, 48),
+        label: String(it.label || it.id).slice(0, 48),
+        kind: String(it.kind || 'danger').slice(0, 20),
+        x: clampCoord(it.x, 4, 96, 50),
+        y: clampCoord(it.y, 4, 62, 33),
+        r: clampCoord(it.r, 4, 34, 12),
+        desc: it.desc ? String(it.desc).slice(0, 220) : undefined
+      }));
+    }
+  }
+  if (Array.isArray(patch.zonesRemove)) {
+    const rm = new Set(patch.zonesRemove.map(String));
+    base.zones = base.zones.filter((z) => !rm.has(z.id));
+  }
+
+  if (Array.isArray(patch.tokens)) {
+    for (const t of patch.tokens) {
+      upsertById(base.tokens, t, (it) => ({
+        id: String(it.id).slice(0, 48),
+        label: String(it.label || it.id).slice(0, 40),
+        side: ['player', 'ally', 'npc', 'enemy'].includes(it.side) ? it.side : 'npc',
+        x: clampCoord(it.x, 4, 96, 50),
+        y: clampCoord(it.y, 5, 61, 33),
+        facing: Number.isFinite(Number(it.facing)) ? Number(it.facing) : undefined,
+        cone: Number.isFinite(Number(it.cone)) ? clampCoord(it.cone, 6, 40, 18) : undefined,
+        portrait: it.portrait ? String(it.portrait).slice(0, 220) : undefined,
+        icon: it.icon ? String(it.icon).slice(0, 20) : undefined,
+        note: it.note ? String(it.note).slice(0, 200) : undefined
+      }));
+    }
+  }
+
+  if (patch.tokenMoves && typeof patch.tokenMoves === 'object') {
+    for (const [tid, dest] of Object.entries(patch.tokenMoves)) {
+      if (!dest) continue;
+      const x = Array.isArray(dest) ? dest[0] : dest.x;
+      const y = Array.isArray(dest) ? dest[1] : dest.y;
+      if (!Number.isFinite(Number(x)) || !Number.isFinite(Number(y))) continue;
+      const existing = base.tokens.find((t) => t.id === tid);
+      if (existing) {
+        existing.x = clampCoord(x, 4, 96, existing.x);
+        existing.y = clampCoord(y, 5, 61, existing.y);
+        if (!Array.isArray(dest) && dest.note) existing.note = String(dest.note).slice(0, 200);
+        if (!Array.isArray(dest) && Number.isFinite(Number(dest.facing))) existing.facing = Number(dest.facing);
+      } else {
+        const player = state.players?.[tid];
+        base.tokens.push({
+          id: tid,
+          label: player?.name || (!Array.isArray(dest) && dest.label) || tid,
+          side: player ? 'player' : ((!Array.isArray(dest) && dest.side) || 'npc'),
+          x: clampCoord(x, 4, 96, 50),
+          y: clampCoord(y, 5, 61, 33),
+          note: !Array.isArray(dest) && dest.note ? String(dest.note).slice(0, 200) : undefined
+        });
+      }
+    }
+  }
+
+  if (Array.isArray(patch.tokensRemove)) {
+    const rm = new Set(patch.tokensRemove.map(String));
+    base.tokens = base.tokens.filter((t) => !rm.has(t.id));
+  }
+
+  state.tacticalMap = base;
+}
+
+// ================= COMBAT INITIATIVE ENGINE =================
+// Rolls 1d20 + AGI for every living player and active enemy.
+// Actors who tie on the same total automatically re-roll among themselves until strictly ordered.
+export function rollCombatInitiative(state, enemies = []) {
+  const actors = [];
+  for (const p of Object.values(state.players || {})) {
+    if (!p || p.alive === false || p.afk) continue;
+    const agi = Number(p.stats?.agi) || 0;
+    const natural = rollDie(20);
+    actors.push({
+      id: p.id,
+      name: p.name,
+      side: 'ally',
+      agi,
+      natural,
+      total: natural + agi,
+      tiebreaks: []
+    });
+  }
+  for (const e of Array.isArray(enemies) ? enemies : []) {
+    if (!e || e.alive === false || !e.name) continue;
+    const agi = Number(e.agi) || 0;
+    const natural = rollDie(20);
+    actors.push({
+      id: String(e.id || `enemy_${actors.length + 1}`),
+      name: String(e.name).slice(0, 48),
+      side: 'enemy',
+      agi,
+      natural,
+      total: natural + agi,
+      tiebreaks: []
+    });
+  }
+
+  // Strictly break all ties by re-rolling ONLY among tied actors
+  for (let guard = 0; guard < 10; guard++) {
+    const groups = new Map();
+    for (const a of actors) {
+      const key = `${a.total}|${a.tiebreaks.join(',')}`;
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(a);
+    }
+    let anyTied = false;
+    for (const grp of groups.values()) {
+      if (grp.length > 1) {
+        anyTied = true;
+        for (const a of grp) a.tiebreaks.push(rollDie(20));
+      }
+    }
+    if (!anyTied) break;
+  }
+
+  actors.sort((a, b) => {
+    if (b.total !== a.total) return b.total - a.total;
+    const maxLen = Math.max(a.tiebreaks.length, b.tiebreaks.length);
+    for (let i = 0; i < maxLen; i++) {
+      const av = a.tiebreaks[i] ?? 0;
+      const bv = b.tiebreaks[i] ?? 0;
+      if (bv !== av) return bv - av;
+    }
+    return a.name.localeCompare(b.name, 'tr');
+  });
+
+  return actors;
+}

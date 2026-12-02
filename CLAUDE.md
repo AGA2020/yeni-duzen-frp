@@ -10,5 +10,5 @@
 ## Hızlı Kontrol Listesi
 1. Vanilla HTML/CSS/ES module JS + sıfır npm bağımlılığı yaklaşımını koru.
 2. Değişikliklerde `docs/changelog.js` en üstüne sürüm ekle; `docs/index.html` içindeki **tüm** `?v=X.Y` değerlerini (importmap dahil) ve `#versionLabel`'ı senkron tut. Tarayıcı kodu `docs/*.js` modüllerinde; `app.js` yalnızca giriş noktası.
-3. Mekanik değişikliklerde `docs/items.js`, `bridge/gm-bridge.mjs`, `GM_PROTOCOL.md` + `protokol/*.md` tutarlılığını koru; protokol değişiminde `bridge/protocol-changes.mjs` kaydı ekle.
-4. Push öncesi `node --check` ve `npm test` çalıştırıp tüm testlerin geçtiğini doğrula.
+3. Mekanik değişikliklerde `docs/items.js`, `bridge/server/*.mjs` (kurallar: `rules.mjs`, cevap uygulama: `apply-reply.mjs`), `GM_PROTOCOL.md` + `protokol/*.md` tutarlılığını koru; protokol değişiminde `bridge/protocol-changes.mjs` kaydı ekle.
+4. Push öncesi `node --check` ve `npm test` çalıştırıp tüm testlerin geçtiğini doğrula. GitHub Actions (`.github/workflows/test.yml`) her gönderimde birim, köprü ve iki tarayıcılı P2P testlerini çalıştırır; kırmızıysa düzelt.

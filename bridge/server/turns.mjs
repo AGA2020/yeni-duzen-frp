@@ -1,0 +1,218 @@
+// Tur paketleri: inbox kuyruğu, outbox taraması, red & yeniden gönderim
+// (bridge/gm-bridge.mjs'ten bölündü; giriş noktası ve zamanlayıcılar gm-bridge.mjs'te)
+import { CURRENT_VERSION } from '../../docs/changelog.js';
+import { bleedOutTurnsOf, maxStressOf } from '../../docs/items.js';
+import { pendingSummary } from '../media-jobs.mjs';
+import { buildWritingAid, bumpStat, findPlanLeak, prepHint } from '../writing-aid.mjs';
+import { applyOutboxReply } from './apply-reply.mjs';
+import { GM_BRIEF, GM_BRIEF_SHORT, compactWritingAid, loadoutOf, noteGm, takeBriefMode, takeGmNotes } from './gm-feedback.mjs';
+import { sceneCoverMax, stressTier, validCover } from './rules.mjs';
+import { INBOX_DIR, MEDIA_JOBS_DIR, OUTBOX_DIR, PROCESSED_DIR, PUBLIC_STATE_PATH, STAGED_TURN_PATH, appendLog, prepStatus, readJsonSafe, recordBridgeDiagnostic, writeJsonAtomic } from './store.mjs';
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+
+// Brief + notes go first: wait-for-turn prints this packet to the GM agent every turn
+export function buildInboxPacket(state, { eventType, actions = [], resolvedRolls = [], habits = [], callbacks = [], tempo = null, recap = null, prepTurn = false, voices = [], balance = null, extra = {} }) {
+  const { mode: briefMode, protocolChanges } = takeBriefMode(state, eventType);
+  const prep = prepTurn ? prepHint(state, prepStatus(), { tempo, briefFull: briefMode === 'full' }) : null;
+  return {
+    protocolVersion: CURRENT_VERSION,
+    gmNotes: takeGmNotes(),
+    briefMode,
+    protocolChanges,
+    gmBrief: briefMode === 'full' ? GM_BRIEF : GM_BRIEF_SHORT(),
+    eventType,
+    ...extra,
+    turnNumber: state.turnNumber || 0,
+    submittedAt: new Date().toISOString(),
+    actions,
+    resolvedRolls,
+    clocks: state.clocks || [],
+    combat: state.combat || null,
+    tacticalMap: state.tacticalMap || null,
+    coverAvailable: sceneCoverMax(state),
+    squadEffects: state.squadEffects || [],
+    mediaJobs: pendingSummary(MEDIA_JOBS_DIR),
+    writingAid: compactWritingAid(buildWritingAid(state, { habits, callbacks, tempo, recap, prep, voices, balance })),
+    rosterSnapshot: Object.values(state.players || {}).map((p) => ({
+      id: p.id,
+      name: p.name,
+      age: p.age,
+      generation: p.generation,
+      archetype: p.archetype,
+      hp: p.hp,
+      maxHp: p.maxHp,
+      bleedOutTurns: bleedOutTurnsOf(p),
+      stress: p.stress,
+      maxStress: maxStressOf(p),
+      stressTier: stressTier(p.stress, p),
+      cover: p.cover,
+      coverIntent: validCover(p.coverIntent),
+      afk: Boolean(p.afk),
+      stats: p.stats,
+      perks: p.perks || [],
+      statusEffects: p.statusEffects || [],
+      inventory: p.inventory || [],
+      temperament: p.temperament || '',
+      motive: p.motive || '',
+      // Biyografi uzun ve değişmez: yalnız tam özetli paketlerde gönderilir
+      ...(briefMode === 'full' ? { bio: p.bio || '' } : {}),
+      loadout: loadoutOf(p)
+    }))
+  };
+}
+
+export function inboxFileName(state, suffix = '') {
+  return `turn_${Date.now()}_${String(state.turnNumber || 0).padStart(3, '0')}${suffix}.json`;
+}
+
+export function writeInboxPacket(state, inboxPacket, inboxFile = inboxFileName(state)) {
+  writeJsonAtomic(path.join(INBOX_DIR, inboxFile), inboxPacket);
+  appendLog({ kind: 'player_inbox', fileName: inboxFile, packet: inboxPacket });
+  return inboxFile;
+}
+
+export function archiveInboxPacket(inboxFile) {
+  if (!inboxFile) return;
+  try { fs.renameSync(path.join(INBOX_DIR, inboxFile), path.join(PROCESSED_DIR, inboxFile)); } catch { /* already archived */ }
+}
+
+export function publishStagedTurn(state) {
+  if (!fs.existsSync(STAGED_TURN_PATH)) return;
+  const staged = JSON.parse(fs.readFileSync(STAGED_TURN_PATH, 'utf8'));
+  const current = state ?? (fs.existsSync(PUBLIC_STATE_PATH)
+    ? JSON.parse(fs.readFileSync(PUBLIC_STATE_PATH, 'utf8'))
+    : {});
+  const request = current.pendingGmRequest;
+  const matchesRequest = request?.inboxFile === staged.inboxFile && request?.requestId === staged.packet?.requestId;
+  const matchesLegacy = !staged.packet?.requestId && typeof staged.id === 'string'
+    && current.turnSubmissions?.[staged.id] === staged.inboxFile;
+  if (typeof staged.inboxFile === 'string' && (matchesRequest || matchesLegacy)
+    && (current.turnSubmissionEpoch ?? null) === staged.epoch) {
+    if (staged.replace || !fs.existsSync(path.join(INBOX_DIR, staged.inboxFile))) {
+      writeInboxPacket(current, staged.packet, staged.inboxFile);
+      recordBridgeDiagnostic('turn_queued', current, { submissionId: staged.id });
+    }
+  }
+  fs.unlinkSync(STAGED_TURN_PATH);
+}
+
+export function queueInboxPacket(state, opts, submissionId) {
+  const previous = state.pendingGmRequest;
+  const sessionId = state.gmSessionId ??= crypto.randomUUID();
+  const requestId = crypto.randomUUID();
+  const inboxFile = inboxFileName(state, `_${requestId}`);
+  const inboxPacket = { ...buildInboxPacket(state, opts), sessionId, requestId };
+  state.pendingGmRequest = { requestId, inboxFile, submissionId, queuedAt: Date.now() };
+  // Publish after committing the state so the GM only sees a request the bridge can accept.
+  writeJsonAtomic(STAGED_TURN_PATH, { id: submissionId, epoch: state.turnSubmissionEpoch ?? null, inboxFile, packet: inboxPacket });
+  if (submissionId) {
+    state.turnSubmissions = { ...state.turnSubmissions, [submissionId]: inboxFile };
+  }
+  writeJsonAtomic(PUBLIC_STATE_PATH, state);
+  publishStagedTurn(state);
+  archiveInboxPacket(previous?.inboxFile);
+  return { inboxFile, inboxPacket };
+}
+
+export function migrateLegacyInbox() {
+  publishStagedTurn();
+  const state = readJsonSafe(PUBLIC_STATE_PATH, {});
+  if (state.gmSessionId || state.phase !== 'gm_thinking') return;
+  const inboxFile = fs.readdirSync(INBOX_DIR).filter((file) => file.endsWith('.json')).sort().at(-1);
+  if (!inboxFile) return;
+  const packet = readJsonSafe(path.join(INBOX_DIR, inboxFile), null);
+  if (!packet) return;
+  const sessionId = state.gmSessionId = crypto.randomUUID();
+  const requestId = crypto.randomUUID();
+  state.pendingGmRequest = { requestId, inboxFile };
+  // Upgrade an already queued request in place after a bridge update.
+  writeJsonAtomic(STAGED_TURN_PATH, {
+    epoch: state.turnSubmissionEpoch ?? null, inboxFile,
+    packet: { ...packet, protocolVersion: CURRENT_VERSION, sessionId, requestId }, replace: true
+  });
+  writeJsonAtomic(PUBLIC_STATE_PATH, state);
+  publishStagedTurn(state);
+}
+
+// A reply the bridge can't apply is rejected as a whole (state is only written at the very end of
+// applyOutboxReply, so nothing half-applies). Retrying it would loop forever, so it is archived and
+// the GM gets the same turn again with an error note — otherwise the table would sit in gm_thinking.
+export function archiveOutboxReply(file, label = '') {
+  fs.renameSync(path.join(OUTBOX_DIR, file), path.join(PROCESSED_DIR, `${Date.now()}_${label}${file}`));
+}
+
+export function rejectOutboxReply(file, err, state) {
+  archiveOutboxReply(file, 'rejected_');
+  const request = state.pendingGmRequest;
+  if (!request) return;
+  if (err?.planLeak) {
+    bumpStat(state, 'planLeak');
+    writeJsonAtomic(PUBLIC_STATE_PATH, state);
+  }
+  noteGm('hata', `${file} uygulanamadı (${err.message}). Bu cevaptaki HİÇBİR değişiklik işlenmedi; şemaya uygun düzeltip yeni bir dosya adıyla tekrar yaz.`);
+
+  const original = readJsonSafe(path.join(INBOX_DIR, request.inboxFile), null);
+  recordBridgeDiagnostic('gm_reply_rejected', state, { errorType: err?.name, submissionId: request.submissionId });
+  if (original) {
+    const packet = { ...original, gmNotes: takeGmNotes(), rejectedReply: file, reissuedAt: new Date().toISOString() };
+    writeInboxPacket(state, packet, request.inboxFile);
+  }
+  appendLog({ kind: 'gm_reply_rejected', fileName: file, error: err.message });
+  console.error(`[bridge] Rejected GM reply ${file}: ${err.message} — turn re-issued to the GM`);
+}
+
+export function pollOutbox() {
+  try {
+    publishStagedTurn();
+    const files = fs.readdirSync(OUTBOX_DIR).filter((f) => f.endsWith('.json')).sort();
+    for (const file of files) {
+      const fullPath = path.join(OUTBOX_DIR, file);
+      let raw;
+      try {
+        raw = fs.readFileSync(fullPath, 'utf8');
+      } catch {
+        continue;
+      }
+      if (!raw.trim()) continue;
+      let parsed;
+      try {
+        parsed = JSON.parse(raw);
+      } catch {
+        // File may still be flushing; retry next tick
+        continue;
+      }
+      const state = readJsonSafe(PUBLIC_STATE_PATH, {});
+      const request = state.pendingGmRequest;
+      if (!request || (typeof parsed?.requestId === 'string' && typeof parsed?.sessionId === 'string'
+        && (parsed.requestId !== request.requestId || parsed.sessionId !== state.gmSessionId))) {
+        archiveOutboxReply(file, 'stale_');
+        recordBridgeDiagnostic('gm_reply_stale', state);
+        continue;
+      }
+      try {
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+          throw new Error('cevap bir JSON nesnesi olmalı');
+        }
+        if (parsed.requestId !== request.requestId || parsed.sessionId !== state.gmSessionId) {
+          throw new Error('Cevapta bekleyen paketin sessionId ve requestId alanları gerekli.');
+        }
+        const leak = findPlanLeak(parsed);
+        if (leak) throw Object.assign(new Error(leak), { planLeak: true });
+        applyOutboxReply(parsed, file, state);
+      } catch (err) {
+        const current = readJsonSafe(PUBLIC_STATE_PATH, {});
+        if (current.pendingGmRequest?.requestId === request.requestId) {
+          rejectOutboxReply(file, err, current);
+          continue;
+        }
+        throw err;
+      }
+      archiveOutboxReply(file);
+    }
+  } catch (err) {
+    recordBridgeDiagnostic('outbox_failed', null, { errorType: err?.name });
+    console.error('[bridge] Outbox poll error:', err.message);
+  }
+}

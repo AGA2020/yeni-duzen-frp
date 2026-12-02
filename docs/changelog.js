@@ -3,6 +3,15 @@
 // Yeni sürüm çıkarırken: buraya kayıt ekle + index.html içindeki ?v= değerlerini güncelle.
 export const CHANGELOG = [
   {
+    version: '3.55',
+    date: '2026-12-02',
+    title: 'Geliştirme: Köprü Modüllere Bölündü & GitHub\'da Otomatik Testler',
+    items: [
+      '🧩 GM köprüsünün 129 KB\'lık tek dosyası 10 modüle ayrıldı (kurallar, GM cevabı, tur kuyruğu, yedekler, HTTP uçları…). Çalıştırma komutu aynı: node bridge/gm-bridge.mjs. Oyunda hiçbir şey değişmedi.',
+      '✅ Her GitHub gönderiminde birim testleri, köprü testleri ve iki gerçek tarayıcının P2P üzerinden oynadığı testler otomatik çalışıyor; bir ajan bir şeyi bozarsa oyun gecesinden önce kırmızı işaretle görünüyor. Gizli GM dosyalarının yanlışlıkla repoya girmesi de denetleniyor.'
+    ]
+  },
+  {
     version: '3.54',
     date: '2026-12-02',
     title: 'Geliştirme: Tarayıcı Kodu Modüllere Bölündü',

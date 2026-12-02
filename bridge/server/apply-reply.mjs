@@ -1,0 +1,714 @@
+// GM cevabını oyun durumuna uygulama
+// (bridge/gm-bridge.mjs'ten bölündü; giriş noktası ve zamanlayıcılar gm-bridge.mjs'te)
+import { ROLL_TAGS, armorOf, bleedOutTurnsOf, maxStressOf } from '../../docs/items.js';
+import { normalizeMediaRequests, writeJobs } from '../media-jobs.mjs';
+import { VALID_STATS } from '../reply-check.mjs';
+import { appendStory, storyRecordFromFeed } from '../story-book.mjs';
+import { getTtsConfig, synthesizeTurnAudio } from '../tts.mjs';
+import { bumpStat, recordMoment, recordTiming, reviewReply } from '../writing-aid.mjs';
+import { applyTacticalMapPatch, rollCombatInitiative } from './battle.mjs';
+import { noteGm } from './gm-feedback.mjs';
+import { broadcastSSE } from './http.mjs';
+import { COVER_DAMAGE_REDUCTION, COVER_LABEL, COVER_RANK, addStress, applyClockPatch, capCover, pushSystemFeed, queueBreakingRolls, sceneCoverMax, validCover } from './rules.mjs';
+import { INBOX_DIR, MEDIA_DIR, MEDIA_JOBS_DIR, PUBLIC_STATE_PATH, STORY_PATH, WHISPERS_PATH, appendLog, readJsonSafe, recordBridgeDiagnostic, writeJsonAtomic } from './store.mjs';
+import { archiveInboxPacket } from './turns.mjs';
+import crypto from 'node:crypto';
+import path from 'node:path';
+
+export function applyOutboxReply(reply, fileName, state) {
+  const whispersMap = readJsonSafe(WHISPERS_PATH, {});
+  const now = new Date().toISOString();
+  const prevSceneTitle = state.scene?.title;
+
+  const planKeys = ['plan', 'gmPlan', 'writingPlan', 'draft', 'checklist'].filter((k) => Object.hasOwn(reply, k));
+  if (reply.needBrief === true) {
+    state.gmBriefState = { ...(state.gmBriefState || {}), requested: true };
+  }
+  if (planKeys.length) {
+    bumpStat(state, 'planField');
+    noteGm('bilgi', `Cevaptaki ${planKeys.join(', ')} alanı yok sayıldı. Planı outbox'a hiç yazma; yalnızca düşünme adımında tut.`);
+  }
+
+  if (typeof reply.turnNumber === 'number') {
+    state.turnNumber = reply.turnNumber;
+  } else {
+    state.turnNumber = (state.turnNumber || 0) + 1;
+  }
+
+  if (reply.sectorPatch && typeof reply.sectorPatch === 'object') {
+    state.sector = { ...(state.sector || {}), ...reply.sectorPatch };
+  }
+
+  if (reply.scenePatch && typeof reply.scenePatch === 'object') {
+    const sp = reply.scenePatch;
+    const newScene = typeof sp.title === 'string' && sp.title !== state.scene?.title;
+    const hasCover = Object.prototype.hasOwnProperty.call(sp, 'coverAvailable');
+    state.scene = { ...(state.scene || {}), ...sp };
+    // A new location must not silently inherit the previous scene's cover
+    if (newScene && !hasCover) {
+      delete state.scene.coverAvailable;
+      delete state.scene.coverNote;
+      noteGm('uyarı', `Yeni sahne "${sp.title}" için scenePatch.coverAvailable yazılmadı; "half" (yarım siper) varsayıldı. Sahnede siper yoksa "none", sağlam siper varsa "full" yaz.`);
+    }
+    if (hasCover && sp.coverAvailable !== 'none' && !validCover(sp.coverAvailable)) {
+      noteGm('uyarı', `scenePatch.coverAvailable "${sp.coverAvailable}" geçersiz (none | half | full olmalı); "half" varsayıldı.`);
+    }
+  }
+
+  const addedFeedEntries = [];
+  if (!Array.isArray(state.feed)) state.feed = [];
+  if (Array.isArray(reply.feedEntries)) {
+    for (const item of reply.feedEntries) {
+      const entry = {
+        id: item.id || `gm_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`,
+        turn: state.turnNumber,
+        timestamp: item.timestamp || now,
+        type: item.type || 'narration',
+        speaker: item.speaker || 'GM',
+        portrait: item.portrait || null,
+        text: item.text || ''
+      };
+      state.feed.push(entry);
+      addedFeedEntries.push(entry);
+    }
+    if (state.feed.length > 90) {
+      state.feed = state.feed.slice(-90);
+    }
+  }
+
+  // Reset ready flags on all players for next turn unless explicitly kept
+  if (state.players && typeof state.players === 'object') {
+    for (const pid of Object.keys(state.players)) {
+      if (reply.keepReady !== true) {
+        state.players[pid].ready = false;
+        state.players[pid].draftAction = '';
+      }
+    }
+  }
+
+  const coverDecidedByGm = new Set();
+  if (reply.playerPatches && typeof reply.playerPatches === 'object' && state.players) {
+    for (const [pid, patch] of Object.entries(reply.playerPatches)) {
+      const p = state.players[pid];
+      if (!p) {
+        noteGm('uyarı', `playerPatches içinde bilinmeyen oyuncu id'si "${pid}" — yama uygulanmadı. Geçerli id'ler rosterSnapshot'ta.`);
+        continue;
+      }
+      if (!patch) continue;
+
+      if (typeof patch.hpDelta === 'number') {
+        const maxHp = p.maxHp || 12;
+        let delta = patch.hpDelta;
+        // Damage is soaked by the cover the player held while the enemy fired (before this reply moves them).
+        // GM bypasses it with ignoreCover for flanking, explosions, gas, etc.
+        // Armor (e.g. the vest) soaks on top of cover; GM bypasses it with ignoreArmor (armor-piercing, gas...)
+        const heldCover = validCover(p.cover) || 'open';
+        const coverSoak = patch.ignoreCover ? 0 : COVER_DAMAGE_REDUCTION[heldCover];
+        const armorSoak = patch.ignoreArmor ? 0 : armorOf(p);
+        if (delta < 0 && coverSoak + armorSoak > 0) {
+          const reduced = Math.min(0, delta + coverSoak + armorSoak);
+          if (reduced !== delta) {
+            const sources = [];
+            if (coverSoak) sources.push(COVER_LABEL[heldCover]);
+            if (armorSoak) sources.push(`zırh (−${armorSoak})`);
+            pushSystemFeed(state, 'SİPER', `🛡️ ${sources.join(' + ')} ${p.name} üzerindeki hasarın ${reduced - delta} puanını emdi (${-delta} → ${-reduced}).`);
+          }
+          delta = reduced;
+        }
+        const beforeHp = p.hp ?? maxHp;
+        p.hp = Math.max(0, Math.min(maxHp, beforeHp + delta));
+        if (beforeHp > 0 && p.hp === 0 && typeof patch.dyingTurns !== 'number' && p.alive !== false) {
+          p.dyingTurns = bleedOutTurnsOf(p);
+        }
+      }
+      if (typeof patch.hp === 'number') {
+        const beforeHp = p.hp ?? (p.maxHp || 12);
+        p.hp = Math.max(0, Math.min(p.maxHp || 12, patch.hp));
+        if (beforeHp > 0 && p.hp === 0 && typeof patch.dyingTurns !== 'number' && p.alive !== false) {
+          p.dyingTurns = bleedOutTurnsOf(p);
+        }
+      }
+      const maxS = maxStressOf(p);
+      if (typeof patch.stressDelta === 'number') {
+        p.stress = Math.max(0, Math.min(maxS, (p.stress ?? 0) + patch.stressDelta));
+      }
+      if (typeof patch.stress === 'number') {
+        p.stress = Math.max(0, Math.min(maxS, patch.stress));
+      }
+      if (validCover(patch.cover)) {
+        p.cover = patch.cover; // GM's word is final (flanked → open, reached the wall → full)
+        coverDecidedByGm.add(pid);
+      }
+      if (typeof patch.alive === 'boolean') {
+        const wasAlive = p.alive !== false;
+        p.alive = patch.alive;
+        if (wasAlive && patch.alive === false) {
+          if (!state.codex) state.codex = { npcs: [], intel: [], fallen: [] };
+          if (!Array.isArray(state.codex.fallen)) state.codex.fallen = [];
+          state.codex.fallen.push({
+            id: `kia_${Date.now()}_${crypto.randomBytes(2).toString('hex')}`,
+            name: p.name,
+            archetype: p.archetype || '',
+            generation: p.generation || '',
+            portrait: p.portrait || null,
+            turnDied: state.turnNumber,
+            cause: patch.deathCause || 'Saha operasyonunda hayatını kaybetti.'
+          });
+          // Losing a squadmate weighs on everyone still standing
+          for (const other of Object.values(state.players)) {
+            if (other.id !== pid && other.alive !== false) addStress(other, 2);
+          }
+          pushSystemFeed(state, 'STRES', `🕯️ ${p.name} düştü. Ayakta kalan herkes +2 stres aldı.`);
+          recordMoment(state, { kind: 'death', playerIds: [p.id], text: `${p.name} düştü — ${patch.deathCause || 'saha operasyonunda'}` });
+        }
+      }
+      if (typeof patch.dyingTurns === 'number') {
+        p.dyingTurns = patch.dyingTurns;
+      }
+      if (!Array.isArray(p.statusEffects)) p.statusEffects = [];
+      if (Array.isArray(patch.statusEffectsAdd)) {
+        for (const eff of patch.statusEffectsAdd) {
+          if (!p.statusEffects.includes(eff)) p.statusEffects.push(eff);
+        }
+      }
+      if (Array.isArray(patch.statusEffectsRemove)) {
+        p.statusEffects = p.statusEffects.filter((e) => !patch.statusEffectsRemove.includes(e));
+      }
+      if (!Array.isArray(p.inventory)) p.inventory = [];
+      if (patch.ammoDelta && patch.ammoDelta.itemId) {
+        const item = p.inventory.find((i) => i.id === patch.ammoDelta.itemId);
+        if (item && typeof item.ammo === 'number') {
+          item.ammo = Math.max(0, item.ammo + (patch.ammoDelta.delta || 0));
+        }
+      }
+      if (Array.isArray(patch.inventoryAdd)) {
+        for (const newItem of patch.inventoryAdd) {
+          p.inventory.push({
+            id: newItem.id || `item_${crypto.randomBytes(3).toString('hex')}`,
+            ...newItem
+          });
+        }
+      }
+      if (Array.isArray(patch.inventoryRemove)) {
+        p.inventory = p.inventory.filter((i) => !patch.inventoryRemove.includes(i.id));
+      }
+      if (Array.isArray(patch.proficienciesAdd)) {
+        if (!Array.isArray(p.proficiencies)) p.proficiencies = [];
+        for (const prof of patch.proficienciesAdd) {
+          if (typeof prof === 'string' && prof.trim() && !p.proficiencies.includes(prof.trim())) {
+            p.proficiencies.push(prof.trim());
+          }
+        }
+      }
+    }
+  }
+
+  // Pending rolls
+  if (Array.isArray(reply.pendingRolls)) {
+    state.pendingRolls = [];
+    for (const r of reply.pendingRolls) {
+      const target = state.players?.[r?.playerId];
+      const label = `Zar "${r?.id || r?.reason || '?'}"`;
+      // A roll nobody can make would freeze the table forever — drop it and tell the GM
+      if (!target) {
+        noteGm('uyarı', `${label} bilinmeyen oyuncu id'si "${r?.playerId}" için istendi ve atlandı. Geçerli id'ler rosterSnapshot'ta.`);
+        continue;
+      }
+      if (target.alive === false) {
+        noteGm('uyarı', `${label} ölü (KIA) oyuncu ${target.name} için istendi ve atlandı.`);
+        continue;
+      }
+      if (!VALID_STATS.includes(r.stat)) {
+        noteGm('uyarı', `${label}: stat "${r.stat}" geçersiz (${VALID_STATS.join(', ')}); stat bonusu 0 sayılacak.`);
+      }
+      if (!r.contested && !(Number(r.dc) > 0)) {
+        noteGm('uyarı', `${label}: "dc" (zorluk) yazılmadı; 13 varsayıldı.`);
+      }
+      let tags = Array.isArray(r.tags) ? r.tags.filter((t) => typeof t === 'string').slice(0, 6) : [];
+      const badTags = tags.filter((t) => !ROLL_TAGS[t]);
+      if (badTags.length) {
+        noteGm('uyarı', `${label}: bilinmeyen etiket(ler) ${badTags.join(', ')} yok sayıldı. Geçerli etiketler: ${Object.keys(ROLL_TAGS).join(', ')}.`);
+        tags = tags.filter((t) => ROLL_TAGS[t]);
+      }
+
+      // Weapon: explicit id > explicit null (no weapon) > auto-pick the only loaded firearm on AIM rolls
+      const firearms = (target.inventory || []).filter((i) => typeof i.ammo === 'number');
+      let weaponId = null;
+      if (typeof r.weaponId === 'string') {
+        if ((target.inventory || []).some((i) => i.id === r.weaponId)) {
+          weaponId = r.weaponId;
+        } else {
+          noteGm('uyarı', `${label}: "${r.weaponId}" ${target.name}'in envanterinde yok; mermi düşülmeyecek. Silahları: ${firearms.map((f) => f.id).join(', ') || 'yok'}.`);
+        }
+      } else if (r.weaponId === undefined && r.stat === 'aim' && !r.contested) {
+        if (firearms.length === 1) {
+          weaponId = firearms[0].id;
+          noteGm('bilgi', `${label}: weaponId yazılmadı; ${target.name}'in tek silahı "${firearms[0].id}" otomatik bağlandı. Silahsız NİŞAN zarı için "weaponId": null yaz.`);
+        } else if (firearms.length > 1) {
+          noteGm('uyarı', `${label}: ${target.name}'in birden fazla silahı var (${firearms.map((f) => f.id).join(', ')}) ama weaponId yazılmadı; mermi düşülmeyecek.`);
+        }
+      }
+
+      state.pendingRolls.push({
+        id: r.id || `roll_${Date.now()}_${crypto.randomBytes(2).toString('hex')}`,
+        playerId: r.playerId,
+        playerName: r.playerName || target.name || r.playerId,
+        stat: r.stat || 'aim',
+        statLabel: r.statLabel || String(r.stat || 'STAT').toUpperCase(),
+        dc: r.contested ? 0 : Number(r.dc || 13),
+        contested: Boolean(r.contested),
+        reason: r.reason || 'Kritik kontrol',
+        clockOnFail: typeof r.clockOnFail === 'string' ? r.clockOnFail : null,
+        clockOnSuccess: typeof r.clockOnSuccess === 'string' ? r.clockOnSuccess : null,
+        clockTicks: Math.max(1, Math.min(4, Math.round(Number(r.clockTicks) || 1))),
+        defense: Boolean(r.defense),
+        coverOnSuccess: validCover(r.coverOnSuccess),
+        tags,
+        advantage: Boolean(r.advantage),
+        disadvantage: Boolean(r.disadvantage),
+        weaponId,
+        autoWeapon: weaponId !== null && r.weaponId === undefined,
+        ammoCost: Math.max(1, Math.min(10, Math.round(Number(r.ammoCost) || 1))),
+        resolved: false,
+        result: null
+      });
+    }
+  } else if (reply.clearPendingRolls !== false) {
+    state.pendingRolls = [];
+  }
+  if (!Array.isArray(state.pendingRolls)) state.pendingRolls = [];
+
+  // Cover resolution: GM patch > roll-decided (coverOnSuccess) > player's intent; always capped by the scene
+  const maxCover = sceneCoverMax(state);
+  for (const p of Object.values(state.players || {})) {
+    if (p.alive === false) {
+      p.cover = 'open';
+    } else if (!coverDecidedByGm.has(p.id)) {
+      const rollDecides = state.pendingRolls.some((r) => r.playerId === p.id && r.coverOnSuccess && !r.resolved);
+      const intent = rollDecides ? null : validCover(p.coverIntent);
+      if (intent && COVER_RANK[intent] > COVER_RANK[maxCover]) {
+        noteGm('bilgi', `${p.name} ${COVER_LABEL[intent].toLowerCase()} hedefledi ama sahne en fazla "${maxCover}" veriyor; ${COVER_LABEL[maxCover].toLowerCase()} uygulandı. Sahnede daha iyi siper varsa scenePatch.coverAvailable'ı güncelle.`);
+      }
+      p.cover = capCover(intent || p.cover, maxCover);
+    }
+    p.coverIntent = null;
+  }
+
+  // Clocks
+  applyClockPatch(state, reply.clockPatch);
+  if (reply.clockPatch?.tick && typeof reply.clockPatch.tick === 'object') {
+    for (const id of Object.keys(reply.clockPatch.tick)) {
+      if (!(state.clocks || []).some((c) => c.id === id)) {
+        noteGm('uyarı', `clockPatch.tick: "${id}" adında sayaç yok; önce clockPatch.add ile ekle.`);
+      }
+    }
+  }
+  // Rolls linked to clocks that don't exist would tick nothing
+  for (const r of state.pendingRolls) {
+    for (const key of ['clockOnFail', 'clockOnSuccess']) {
+      if (r[key] && !(state.clocks || []).some((c) => c.id === r[key])) {
+        noteGm('uyarı', `Zar "${r.id}": ${key} "${r[key]}" adında sayaç yok; bağlantı kaldırıldı.`);
+        r[key] = null;
+      }
+    }
+  }
+
+  // Anyone pushed to 10 stress this turn must face a Breaking roll before play continues
+  const breakingAdded = queueBreakingRolls(state);
+
+  // Determine next phase
+  if (breakingAdded > 0) {
+    state.phase = 'awaiting_roll';
+  } else if (reply.phase) {
+    state.phase = reply.phase;
+  } else {
+    state.phase = state.pendingRolls.length > 0 ? 'awaiting_roll' : 'playing';
+  }
+
+  // Map patch
+  if (reply.mapPatch && state.map) {
+    if (reply.mapPatch.title) state.map.title = reply.mapPatch.title;
+    if (Array.isArray(reply.mapPatch.nodes)) {
+      state.map.nodes = reply.mapPatch.nodes;
+    }
+    if (Array.isArray(reply.mapPatch.edges)) {
+      state.map.edges = reply.mapPatch.edges;
+    }
+    if (Array.isArray(reply.mapPatch.nodeUpdates)) {
+      for (const upd of reply.mapPatch.nodeUpdates) {
+        const existing = state.map.nodes.find((n) => n.id === upd.id);
+        if (existing) {
+          Object.assign(existing, upd);
+        } else {
+          state.map.nodes.push(upd);
+        }
+      }
+    }
+  }
+
+  // Live Scene Tactical Sketch (battlemap props, zones, tokens & quick tokenMoves)
+  if (reply.tacticalMapPatch && typeof reply.tacticalMapPatch === 'object') {
+    applyTacticalMapPatch(state, reply.tacticalMapPatch);
+  }
+
+  // Global World Map patch
+  if (reply.worldMapPatch) {
+    if (!state.worldMap) state.worldMap = { sectors: [], links: [] };
+    if (Array.isArray(reply.worldMapPatch.sectors)) {
+      state.worldMap.sectors = reply.worldMapPatch.sectors;
+    }
+    if (Array.isArray(reply.worldMapPatch.links)) {
+      state.worldMap.links = reply.worldMapPatch.links;
+    }
+    if (Array.isArray(reply.worldMapPatch.sectorUpdates)) {
+      for (const upd of reply.worldMapPatch.sectorUpdates) {
+        const existing = (state.worldMap.sectors || []).find((s) => s.id === upd.id);
+        if (existing) Object.assign(existing, upd);
+        else state.worldMap.sectors.push(upd);
+      }
+    }
+  }
+
+  // Codex additions (incremental NPC dossier merging — preserves discovered facts & redacted slots)
+  if (reply.codexAdd) {
+    if (!state.codex) state.codex = { npcs: [], intel: [] };
+    if (!Array.isArray(state.codex.npcs)) state.codex.npcs = [];
+    if (!Array.isArray(state.codex.intel)) state.codex.intel = [];
+    const unlockedNpcNames = [];
+    let totalNewFacts = 0;
+
+    if (Array.isArray(reply.codexAdd.npcs)) {
+      for (const rawNpc of reply.codexAdd.npcs) {
+        if (!rawNpc || typeof rawNpc !== 'object' || !rawNpc.id) continue;
+        const idx = state.codex.npcs.findIndex((n) => n.id === rawNpc.id);
+        const existing = idx >= 0 ? state.codex.npcs[idx] : null;
+        const { factsAdd, facts: incomingFacts, unknownSlots: rawSlots, ...rest } = rawNpc;
+
+        const mergedFacts = Array.isArray(existing?.facts) ? existing.facts.map((f) => ({ ...f })) : [];
+        const addList = [
+          ...(Array.isArray(incomingFacts) ? incomingFacts : []),
+          ...(Array.isArray(factsAdd) ? factsAdd : [])
+        ];
+        let newForThisNpc = 0;
+        let newSecretForThisNpc = 0;
+        for (const f of addList) {
+          if (!f || typeof f !== 'object') continue;
+          const text = String(f.text || '').trim();
+          if (!text) continue;
+          const fid = String(f.id || `fact_${mergedFacts.length + 1}`).trim();
+          const isPublic = Boolean(f.public);
+          const cleanFact = {
+            id: fid,
+            label: f.label ? String(f.label).trim().slice(0, 48) : undefined,
+            text: text.slice(0, 420),
+            public: isPublic,
+            turn: Number.isFinite(Number(f.turn)) ? Number(f.turn) : (isPublic ? 0 : (state.turnNumber || 0))
+          };
+          if (!cleanFact.label) delete cleanFact.label;
+          const dupIdx = mergedFacts.findIndex((x) => x.id === fid || x.text === cleanFact.text);
+          if (dupIdx >= 0) {
+            mergedFacts[dupIdx] = { ...mergedFacts[dupIdx], ...cleanFact };
+          } else {
+            mergedFacts.push(cleanFact);
+            newForThisNpc++;
+            if (!isPublic) newSecretForThisNpc++;
+          }
+        }
+
+        let unknownSlots = existing?.unknownSlots;
+        if (rawSlots !== undefined && rawSlots !== null) {
+          unknownSlots = Math.max(0, Math.min(6, Math.round(Number(rawSlots) || 0)));
+        } else if (typeof unknownSlots === 'number' && newSecretForThisNpc > 0) {
+          unknownSlots = Math.max(0, unknownSlots - newSecretForThisNpc);
+        }
+
+        const mergedNpc = {
+          ...(existing || {}),
+          ...rest
+        };
+        if (mergedFacts.length > 0) mergedNpc.facts = mergedFacts;
+        if (typeof unknownSlots === 'number') mergedNpc.unknownSlots = unknownSlots;
+
+        if (idx >= 0) state.codex.npcs[idx] = mergedNpc;
+        else state.codex.npcs.push(mergedNpc);
+
+        if (!existing || newForThisNpc > 0) {
+          unlockedNpcNames.push(mergedNpc.name || mergedNpc.id);
+          totalNewFacts += Math.max(1, newForThisNpc);
+        }
+      }
+    }
+    if (Array.isArray(reply.codexAdd.intel)) {
+      for (const entry of reply.codexAdd.intel) {
+        if (!entry || typeof entry !== 'object' || !entry.id) continue;
+        const idx = state.codex.intel.findIndex((i) => i.id === entry.id);
+        if (idx >= 0) state.codex.intel[idx] = { ...state.codex.intel[idx], ...entry };
+        else {
+          state.codex.intel.push(entry);
+          totalNewFacts++;
+        }
+      }
+    }
+    if (unlockedNpcNames.length > 0 || totalNewFacts > 0) {
+      state.lastCodexUnlock = {
+        id: `codex_${Date.now()}_${crypto.randomBytes(2).toString('hex')}`,
+        names: [...new Set(unlockedNpcNames)].slice(0, 4),
+        count: totalNewFacts,
+        turn: state.turnNumber || 0
+      };
+    }
+  }
+
+  // Scene procedural SFX trigger (zero download cost on clients)
+  const VALID_SFX = new Set(['gunfire', 'explosion', 'alarm', 'plasma', 'heartbeat', 'door_breach', 'radio_burst']);
+  const sfxCue = String(reply.sfx || reply.scenePatch?.sfx || '').trim().toLowerCase();
+  if (sfxCue && VALID_SFX.has(sfxCue)) {
+    state.lastSfx = {
+      id: `sfx_${Date.now()}_${crypto.randomBytes(2).toString('hex')}`,
+      cue: sfxCue,
+      turn: state.turnNumber
+    };
+  }
+
+  // Chapter-end Promotion / Perk grant (bridge-authoritative)
+  if (reply.promotionPatch && typeof reply.promotionPatch === 'object') {
+    const promo = reply.promotionPatch;
+    const rawStatPts = promo.statPoints !== undefined ? promo.statPoints : (promo.grantStat === false ? 0 : 1);
+    const rawPerks = promo.perks !== undefined ? promo.perks : (promo.grantPerk === false ? 0 : 1);
+    const statPoints = Math.max(0, Math.min(2, Math.round(Number(rawStatPts))));
+    const perks = Math.max(0, Math.min(1, Math.round(Number(rawPerks))));
+    const reason = String(promo.reason || `Bölüm Terfisi (Tur #${state.turnNumber})`).slice(0, 120);
+    const allIds = Object.keys(state.players || {});
+    const targetIds = (Array.isArray(promo.playerIds) && promo.playerIds.length && !promo.playerIds.includes('all'))
+      ? promo.playerIds
+      : allIds;
+    let granted = 0;
+    for (const pid of targetIds) {
+      const p = state.players?.[pid];
+      if (!p || p.alive === false) continue;
+      if (statPoints === 0 && perks === 0) continue;
+      p.pendingPromotion = {
+        id: `promo_${Date.now()}_${crypto.randomBytes(2).toString('hex')}`,
+        reason,
+        statPoints,
+        perks,
+        grantStat: statPoints > 0,
+        grantPerk: perks > 0
+      };
+      granted++;
+    }
+    if (granted > 0) {
+      pushSystemFeed(state, 'TERFİ & UZMANLIK', `🎖️ ${reason} — ${granted} direnişçi için terfi seçimi açıldı!`);
+    }
+  }
+
+  // Combat Initiative tracker (bridge-rolled 1d20 + AGI with automatic tiebreakers)
+  const cp = reply.combatPatch && typeof reply.combatPatch === 'object' ? reply.combatPatch : null;
+  if (cp && cp.active === false) {
+    if (state.combat?.active) {
+      pushSystemFeed(state, 'ÇATIŞMA SONU', '🏁 Çatışma sona erdi; inisiyatif sırası kapatıldı.');
+    }
+    state.combat = null;
+  } else {
+    const startingCombat = Boolean(cp && cp.active === true && !state.combat?.active);
+    const ongoingCombat = Boolean(state.combat?.active || (cp && cp.active === true));
+    if (ongoingCombat) {
+      let enemies = Array.isArray(state.combat?.enemies) ? state.combat.enemies.map((e) => ({ ...e })) : [];
+      if (cp) {
+        if (Array.isArray(cp.enemies)) {
+          enemies = cp.enemies.filter((e) => e && e.name).map((e, i) => ({
+            id: String(e.id || `enemy_${i + 1}`),
+            name: String(e.name).slice(0, 48),
+            agi: Number(e.agi) || 0,
+            alive: e.alive !== false
+          }));
+        }
+        if (Array.isArray(cp.enemiesAdd)) {
+          for (const e of cp.enemiesAdd) {
+            if (!e || !e.name) continue;
+            const eid = String(e.id || `enemy_${enemies.length + 1}`);
+            const idx = enemies.findIndex((x) => x.id === eid);
+            const clean = { id: eid, name: String(e.name).slice(0, 48), agi: Number(e.agi) || 0, alive: e.alive !== false };
+            if (idx >= 0) enemies[idx] = clean;
+            else enemies.push(clean);
+          }
+        }
+        if (Array.isArray(cp.enemiesRemove)) {
+          const rm = new Set(cp.enemiesRemove.map(String));
+          enemies = enemies.filter((e) => !rm.has(e.id));
+        }
+      }
+      const rerollEachRound = cp && typeof cp.rerollEachRound === 'boolean'
+        ? cp.rerollEachRound
+        : (state.combat?.rerollEachRound ?? true);
+      const shouldRoll = startingCombat
+        || Boolean(cp?.reroll)
+        || (rerollEachRound && state.phase === 'playing' && (!cp || cp.reroll !== false));
+
+      const round = startingCombat ? 1 : (shouldRoll ? (state.combat?.round || 1) + 1 : (state.combat?.round || 1));
+      const order = shouldRoll
+        ? rollCombatInitiative(state, enemies)
+        : (state.combat?.order || rollCombatInitiative(state, enemies));
+
+      state.combat = {
+        active: true,
+        round,
+        rerollEachRound,
+        enemies,
+        order
+      };
+
+      if (shouldRoll && order.length > 0) {
+        const line = order.map((a, i) => {
+          const tb = a.tiebreaks?.length ? ` [TB:${a.tiebreaks.join('/')}]` : '';
+          const icon = a.side === 'enemy' ? '🔴' : '🟢';
+          return `${i + 1}. ${icon} ${a.name} (${a.total}${tb})`;
+        }).join(' → ');
+        pushSystemFeed(state, `İNİSİYATİF · RAUNT #${round}`, `⚡ ${line}`);
+      }
+    }
+  }
+
+  // Session Recap ("Önceki Bölümde...") patch
+  if (reply.recapPatch && typeof reply.recapPatch === 'object') {
+    state.recap = {
+      ...(state.recap || {}),
+      title: reply.recapPatch.title || state.recap?.title || `Önceki Bölümde (Tur #${state.turnNumber})`,
+      summary: typeof reply.recapPatch.summary === 'string' ? reply.recapPatch.summary : (state.recap?.summary || ''),
+      audioUrl: reply.recapPatch.audioUrl ?? state.recap?.audioUrl ?? null,
+      turnNumber: state.turnNumber,
+      updatedAt: now
+    };
+  }
+
+  // Private whispers (strictly keyed per playerId)
+  const dispatchedWhispers = [];
+  if (Array.isArray(reply.whispers)) {
+    for (const w of reply.whispers) {
+      if (!w.playerId || !w.text) continue;
+      if (!Array.isArray(whispersMap[w.playerId])) whispersMap[w.playerId] = [];
+      const whisperObj = {
+        id: w.id || `wh_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`,
+        turn: state.turnNumber,
+        timestamp: now,
+        from: w.from || 'GİZLİ KANAL',
+        text: w.text
+      };
+      whispersMap[w.playerId].push(whisperObj);
+      dispatchedWhispers.push({ playerId: w.playerId, whisper: whisperObj });
+    }
+  }
+
+  // Görsel Ajanı işleri: GM görseli kendisi üretmez, kuyruğa ısmarlar
+  if (reply.mediaRequests != null) {
+    const { jobs, problems } = normalizeMediaRequests(reply.mediaRequests, state);
+    for (const msg of problems) noteGm('uyarı', msg);
+    writeJobs(MEDIA_JOBS_DIR, jobs);
+    for (const job of jobs) {
+      if (job.kind === 'scene' && state.scene) state.scene.mediaPending = job.id;
+      if (job.kind === 'battlemap' && state.tacticalMap) state.tacticalMap.backdropPending = job.id;
+    }
+  }
+
+  const request = state.pendingGmRequest;
+  // Writing review: style notes for the GM's next packet + spotlight/opening memory
+  const requestPacket = request?.inboxFile ? readJsonSafe(path.join(INBOX_DIR, request.inboxFile), null) : null;
+  for (const note of reviewReply(state, reply, addedFeedEntries, {
+    actions: Array.isArray(requestPacket?.actions) ? requestPacket.actions : [],
+    eventType: requestPacket?.eventType
+  })) noteGm(note.level, note.text);
+  if (typeof request?.queuedAt === 'number') {
+    recordTiming(state, {
+      ms: Date.now() - request.queuedAt,
+      eventType: requestPacket?.eventType,
+      media: Array.isArray(reply.mediaRequests) && reply.mediaRequests.length > 0,
+      rejected: Boolean(requestPacket?.rejectedReply)
+    });
+  }
+  delete state.pendingGmRequest;
+  writeJsonAtomic(PUBLIC_STATE_PATH, state);
+  writeJsonAtomic(WHISPERS_PATH, whispersMap);
+
+  // Hikâye Kitabı: cevap başarıyla uygulandıktan sonra (reddedilen cevap kitaba girmez)
+  try {
+    const story = [];
+    const sp = reply.scenePatch;
+    if (sp && typeof sp.title === 'string' && sp.title.trim() && sp.title !== prevSceneTitle) {
+      story.push({ turn: state.turnNumber, kind: 'scene', title: sp.title.trim().slice(0, 120), subtitle: typeof sp.subtitle === 'string' ? sp.subtitle.slice(0, 160) : undefined });
+    }
+    if (reply.recapPatch && typeof reply.recapPatch.summary === 'string' && reply.recapPatch.summary.trim()) {
+      story.push({ turn: state.turnNumber, kind: 'recap', title: state.recap?.title, text: reply.recapPatch.summary.trim().slice(0, 4000) });
+    }
+    for (const e of addedFeedEntries) {
+      const r = storyRecordFromFeed(e, state.turnNumber);
+      if (r) story.push(r);
+    }
+    appendStory(STORY_PATH, story);
+  } catch (err) {
+    console.warn('[story] Hikâye kitabına yazılamadı:', err.message);
+  }
+  appendLog({ kind: 'gm_reply', fileName, turnNumber: state.turnNumber, reply });
+
+  recordBridgeDiagnostic('gm_reply_applied', state, { submissionId: request.submissionId });
+  archiveInboxPacket(request.inboxFile);
+
+  broadcastSSE('state_update', { state, whispersByPlayer: whispersMap, dispatchedWhispers });
+  console.log(`[bridge] Applied GM reply (${fileName}) -> Turn #${state.turnNumber} (${state.phase})`);
+
+  // Non-blocking Gemini TTS narration (text appears immediately; BG3 narrator audio streams ~2-4s later)
+  const speakable = addedFeedEntries.filter((e) =>
+    (e.type === 'narration' || e.type === 'npc' || e.type === 'broadcast') && e.text?.trim()
+  );
+  if (speakable.length > 0 && reply.tts !== false && getTtsConfig().enabled) {
+    const anchorId = speakable[0].id;
+    const stem = `tts_t${String(state.turnNumber || 0).padStart(3, '0')}_${Date.now()}`;
+    synthesizeTurnAudio(speakable, MEDIA_DIR, stem)
+      .then((res) => {
+        if (!res) return;
+        const freshState = readJsonSafe(PUBLIC_STATE_PATH, null);
+        if (!freshState || freshState.gmSessionId !== state.gmSessionId || !Array.isArray(freshState.feed)) return;
+        const target = freshState.feed.find((e) => e.id === anchorId);
+        if (!target) return;
+        target.audioUrl = res.url;
+        target.audioFilter = res.filter;
+        writeJsonAtomic(PUBLIC_STATE_PATH, freshState);
+        broadcastSSE('state_update', {
+          state: freshState,
+          whispersByPlayer: readJsonSafe(WHISPERS_PATH, {}),
+          audioReady: { entryId: anchorId, url: res.url, filter: res.filter }
+        });
+        console.log(`[tts] Ready (${res.model}, ${Math.round(res.bytes / 1024)} KB) -> ${res.url}`);
+      })
+      .catch((err) => {
+        recordBridgeDiagnostic('tts_failed', state, { errorType: err?.name });
+        console.warn(`[tts] Skipped for Turn #${state.turnNumber}:`, err.message);
+      });
+  }
+
+  // Optional Gemini TTS for "Önceki Bölümde..." recap when GM sets recapPatch.speak = true
+  if (reply.recapPatch?.speak && reply.recapPatch?.summary?.trim() && getTtsConfig().enabled) {
+    const recapStem = `tts_recap_t${String(state.turnNumber || 0).padStart(3, '0')}_${Date.now()}`;
+    synthesizeTurnAudio(
+      [{ type: 'narration', speaker: 'ANLATICI', text: reply.recapPatch.summary.trim() }],
+      MEDIA_DIR,
+      recapStem
+    )
+      .then((res) => {
+        if (!res) return;
+        const freshState = readJsonSafe(PUBLIC_STATE_PATH, null);
+        if (freshState?.gmSessionId !== state.gmSessionId || freshState?.recap?.updatedAt !== state.recap.updatedAt) return;
+        freshState.recap.audioUrl = res.url;
+        writeJsonAtomic(PUBLIC_STATE_PATH, freshState);
+        broadcastSSE('state_update', {
+          state: freshState,
+          whispersByPlayer: readJsonSafe(WHISPERS_PATH, {}),
+          recapAudioReady: { url: res.url }
+        });
+        console.log(`[tts] Recap ready (${Math.round(res.bytes / 1024)} KB) -> ${res.url}`);
+      })
+      .catch((err) => {
+        recordBridgeDiagnostic('tts_failed', state, { errorType: err?.name });
+        console.warn('[tts] Recap skipped:', err.message);
+      });
+  }
+}

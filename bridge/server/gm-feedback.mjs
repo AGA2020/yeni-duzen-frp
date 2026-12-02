@@ -1,0 +1,117 @@
+// GM geri bildirimi: notlar, kural özeti (brief), paket diyeti, teçhizat özeti
+// (bridge/gm-bridge.mjs'ten bölündü; giriş noktası ve zamanlayıcılar gm-bridge.mjs'te)
+import { CURRENT_VERSION } from '../../docs/changelog.js';
+import { ROLL_TAGS, armorOf, assignLoadoutSlots, isProficientWithWeapon, itemRule, playerProficiencies, weaponTierOf } from '../../docs/items.js';
+import { protocolChangesSince } from '../protocol-changes.mjs';
+import { LOGS_DIR, readJsonSafe, writeJsonAtomic } from './store.mjs';
+import path from 'node:path';
+
+// ================= GM FEEDBACK =================
+// The GM is an AI agent: it only knows what it reads. Every inbox packet therefore carries a short
+// rules brief, each player's loadout, and notes about mistakes the bridge caught (or fixed) in the
+// GM's previous reply. Notes are private to the GM (logs/ is git-ignored, never sent to players).
+export const GM_NOTES_PATH = path.join(LOGS_DIR, 'gm_notes.json');
+export let gmNotes = readJsonSafe(GM_NOTES_PATH, []);
+
+export function noteGm(level, text) {
+  gmNotes.push({ level, text });
+  if (gmNotes.length > 25) gmNotes = gmNotes.slice(-25);
+  writeJsonAtomic(GM_NOTES_PATH, gmNotes);
+}
+
+// Yedek yükleme / sıfırlamada notları temizler (gmNotes yalnız bu modülden atanır)
+export function clearGmNotes() {
+  gmNotes = [];
+  writeJsonAtomic(GM_NOTES_PATH, gmNotes);
+}
+
+export function takeGmNotes() {
+  const notes = gmNotes;
+  gmNotes = [];
+  writeJsonAtomic(GM_NOTES_PATH, gmNotes);
+  return notes;
+}
+
+export const GM_BRIEF = [
+  `Protokol v${CURRENT_VERSION}. Yeni sohbetteysen GM_PROTOCOL.md çekirdeğini + protokol/KAMPANYA.md'yi oku; diğer ekleri (protokol/*.md) yalnız Ekler Dizini'ndeki durumlarda. Aynı sohbette sürüm değiştiyse yalnız protocolChanges.reread dosyalarını oku.`,
+  'Zarları köprü atar: sen yalnızca pendingRolls iste. resolvedRolls içindeki sonuçlara stres, siper, avantaj ve mermi zaten uygulanmıştır; tekrar uygulama.',
+  'Ateş zarı: "weaponId" (+ seri atış için "ammoCost"). Tek dolu silahı olan oyuncuda köprü silahı kendisi seçer; silahsız NİŞAN zarı için "weaponId": null yaz.',
+  `Avantaj etiketleri ("tags"): ${Object.keys(ROLL_TAGS).join(', ')}. GM avantajı: "advantage": true / "disadvantage": true.`,
+  'Siper: her yeni sahnede scenePatch.coverAvailable (none|half|full) + coverNote yaz. Savunma zarı: "defense": true. Sipere koşma: "coverOnSuccess".',
+  'Hasar: playerPatches.hpDelta (siper ve zırh otomatik düşer; kuşatma/patlama için ignoreCover / ignoreArmor).',
+  'Stres: stressDelta (maks strese [10; DAYAN. +3→11, +4→12] ulaşınca kırılma zarı otomatik açılır; mizaç çelişkisinde +1/+2 stres veya tereddüt İRADE zarı iste). Sayaçlar: clockPatch (add/tick/set/remove); zara clockOnFail / clockOnSuccess bağla.',
+  'Eşya kullanımları tur gönderilirken uygulanır (actions[].itemUse); HP/stres değişimlerini tekrar ekleme.',
+  'İkna Çekişmesi (contested: true, stat: "wil"): görevi/ekibi tehlikeye atan çelişkili hamlelerde (ör. sessiz geçilecek noktada çatışma açma) herkese aç; çatışma içi bireysel hamle ve planlı dağılma (ör. 2\'ye ayrılan tünel) serbesttir.',
+  'Çatışma İnisiyatifi: combatPatch: { active: true, enemies: [{ id, name, agi }] } ile köprü tüm dost/düşman için 1d20+ÇEVİKLİK (eşitlikte tekrar zar) atıp combat.order oluşturur; aksiyonları yüksekten düşüğe o sırayla çöz.',
+  'Anlık Saha Krokisi: önemli yeni mekân/çatışmalarda tacticalMapPatch: { replace: true, title, props, zones, tokens } kur ve 90° kuşbakışı battlemap\'i mediaRequests ile Görsel Ajanına ısmarla (hazır olunca köprü backdropUrl\'e kendisi yerleştirir); aynı mekânda yeni tehdit/hareket için yalnızca tokens / tokenMoves yaz.',
+  'Alt ajanlar: invoke_subagent(TypeName: "self", Workspace: "inherit" — ASLA "branch", Model: "inherit"). Alt ajanlar senin kotandan harcar: seyrek çıkar, prompt\'u kısa tut. Yalnız kritik yolun DIŞINDA kullan. Görsel üretimi, arşiv (story_ledger/npcs.json), özet taslağı ve battlemap hizalaması → alt ajan; turun anlatısı, mekanik kararlar ve outbox gönderimi → daima sen. Gönderimden sonra alt ajanları beklemeden wait-for-turn\'ü yeniden başlat.',
+  'Görseller: kendin üretip turu bekletme. mediaRequests: [{ kind: "scene" | "battlemap" | "portrait" (npcId ile) | "image", prompt: "oyuncuların göreceği, somut, sırsız tarif" }] yaz (en fazla 3). Ayrı Görsel Ajanı paralelde üretir; hazır olunca köprü yerleştirir ve sana "bilgi" notu düşer. mediaJobs alanı bekleyen işleri gösterir; iş sahiplenilmiyorsa (claimed: false) görsel alt ajanı çıkar.',
+  'Tekrarsız açılış: her start_campaign paketinde temel çerçeveyi (sivil örtü, Marek\'in minibüsü, 3. Bulvar → Direniş HQ & cephanelik hedefi) koru ama önceki denemelerin ilk sahne krizini/aynı ikincil NPC olayını tekrarlama; bu oturuma özel taze bir açılış engeli kur.',
+  'Prova: cevabı önce campaign/outbox/drafts/ içine yaz, sonra `node bridge/check-reply.mjs campaign/outbox/drafts/<dosya>.json --send` çalıştır. Hata varsa gönderilmez; uyarı/üslup notlarını düzeltip tekrar çalıştır.',
+  'Yazım döngüsü: PLANLA (her hamleye bir sonuç, zar sonuçlarına sadakat, 1 komplikasyon, konuşan NPC ve niyeti, net bir seçimle kapanış) → YAZ → DENETLE. Plan yalnızca düşünme adımında kalır; outbox\'a, feed metnine veya fısıltıya ASLA yazılmaz (köprü sızıntıyı reddeder).',
+  'writingAid.callbacks: köprünün kaydettiği eski anılar (kritik zarlar, boşa düşen tetik, kırılmalar, ölümler, dolan sayaçlar). Uygun düşerse birini NPC repliğinde veya anlatıda an; andıysan cevabına "usedCallbacks": ["<id>"] yaz. Tonu (dram/komik/zafer) gözet.',
+  'actions[].style (dikkatli|hızlı|sessiz|gösterişli|kurnaz) hamlenin tarzıdır: sonucu, zar zorluğunu/avantajını ve yan etkisini buna göre tart. actions[].speech karakterin ağzından çıkan replik: anlatıda yaşat, NPC\'ler buna cevap verebilir.',
+  'Hazırlık defteri (campaign/gm_secret/hazirlik.md): planlarken bak. writingAid.prep sahne değişince "bu mekâna bak / defteri tazelet", tıkanınca "hazır komplikasyon kullan" der; defteri hazırlık alt ajanı yazar (HAZIRLIK_AJANI_PROTOKOLU.md), sen kullandığını [x] KULLANILDI diye işaretlersin.',
+  'writingAid.tempo gelirse sahne tıkanmıştır: bu cevapta bir şey olsun ya da sahneyi kapat. writingAid.recapDraft gelirse uygun kapanışta bu anlardan kendi üslubunla recapPatch yaz.',
+  'writingAid.npcVoices: son turlarda konuşan NPC\'lerin son replikleri; aynı NPC\'yi aynı ses, kelime dağarcığı ve tavırla sürdür. writingAid.balance: son zarlar fazla kolay/zor gidiyorsa zorluk ayarı ipucu.',
+  'writingAid: quietPlayers (son turlarda adı geçmeyenler → bu turda öne çıkar), recentOpenings (bu kalıplarla açma), habits (tekrar eden davranış → uygun NPC karakterin davranışına, oyuncunun kendisine değil, kendi üslubuyla takılabilir/tepki verebilir; gerilimli dram anında değil, dozunda; mümkünse mekanik bir sonuç da bağla).',
+  'gmNotes alanındaki uyarılar bir önceki cevabındaki hatalardır; bu cevapta düzelt. "üslup" notları yazım kalitesi içindir.',
+  'Bu tam özet oturum başında, protokol değişince ve 12 pakette bir gelir; arada tek satırlık hatırlatma gelir. Tam özete ihtiyacın olursa cevabına "needBrief": true yaz.'
+];
+
+// Paket diyeti: tam brief yalnızca gerektiğinde, arada tek satır. Boş writingAid alanları gönderilmez.
+export const BRIEF_REFRESH_EVERY = 12;
+export const GM_BRIEF_SHORT = () => [
+  `Protokol v${CURRENT_VERSION} · kurallar değişmedi (tam özet bu oturumda gönderildi). PLANLA → YAZ → DENETLE: taslağı campaign/outbox/drafts/ içine yaz, \`node bridge/check-reply.mjs <taslak> --send\` ile gönder. Tam özet için "needBrief": true.`
+];
+
+export function takeBriefMode(state, eventType) {
+  const session = state.gmSessionId || '-';
+  const key = `${session}:${CURRENT_VERSION}`;
+  const bs = state.gmBriefState && typeof state.gmBriefState === 'object' ? state.gmBriefState : {};
+  const full = bs.key !== key || bs.requested === true || eventType === 'start_campaign'
+    || (Number(bs.sinceFull) || 0) >= BRIEF_REFRESH_EVERY - 1;
+  // Aynı oturumda protokol sürümü değiştiyse: GM'e yalnız aradaki değişiklikleri ver (tam dosyayı değil)
+  const prevVersion = typeof bs.version === 'string' ? bs.version
+    : (typeof bs.key === 'string' && bs.key.includes(':') ? bs.key.slice(bs.key.lastIndexOf(':') + 1) : null);
+  const sameSession = typeof bs.key === 'string' && bs.key.startsWith(`${session}:`);
+  const protocolChanges = sameSession ? protocolChangesSince(prevVersion, CURRENT_VERSION) : undefined;
+  state.gmBriefState = { key, version: CURRENT_VERSION, sinceFull: full ? 0 : (Number(bs.sinceFull) || 0) + 1, requested: false };
+  return { mode: full ? 'full' : 'short', protocolChanges };
+}
+
+export function compactWritingAid(aid) {
+  const out = {};
+  for (const [k, v] of Object.entries(aid || {})) {
+    if (v == null || (Array.isArray(v) && !v.length) || k === 'reminder') continue;
+    out[k] = v;
+  }
+  return Object.keys(out).length ? out : undefined;
+}
+
+export function loadoutOf(p) {
+  const inv = p.inventory || [];
+  const slots = assignLoadoutSlots(inv);
+  return {
+    weapons: inv
+      .filter((i) => typeof i.ammo === 'number' || i.type === 'weapon')
+      .map((i) => ({
+        id: i.id,
+        name: i.name,
+        ammo: i.ammo,
+        tier: weaponTierOf(i) || 'simple',
+        proficient: isProficientWithWeapon(p, i)
+      })),
+    proficiencies: playerProficiencies(p),
+    slots: {
+      primary: slots.primary?.id || null,
+      sidearm: slots.sidearm?.id || null,
+      equipmentUsed: slots.equipment.filter(Boolean).length,
+      equipmentMax: 3,
+      overflow: slots.overflow.length
+    },
+    advantageTags: [...new Set(inv.flatMap((i) => itemRule(i)?.advantageTags || []))],
+    armor: armorOf(p),
+    usableItems: inv.filter((i) => itemRule(i)?.use && i.uses > 0).map((i) => ({ id: i.id, name: i.name, uses: i.uses }))
+  };
+}

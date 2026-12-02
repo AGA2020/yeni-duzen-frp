@@ -15,14 +15,25 @@ Bu dosya OpenAI Codex ve repoda çalışan diğer kodlama ajanları için proje 
 - **`docs/`** — GitHub Pages (`https://aga2020.github.io/yeni-duzen-frp/`) üzerinden yayınlanan tamamen statik, **sıfır npm bağımlılıklı** (vanilla HTML/CSS/ES module JS) çok oyunculu FRP arayüzü:
   - `docs/index.html` — Giriş, Lobi & Karakter Oluşturucu, 3 kolonlu Taktiksel HUD, 30 sn Bölüm 1 Sinematik İntro, Önceki Bölümde (Recap) ve Host Oturum Kayıtları modalları.
   - `docs/app.js` — yalnızca giriş noktası (`init()`); kod konulara göre modüllerde: `state.js` (ortak `app` durumu, ses motoru, oyuncu kimliği), `dom.js`, `game-data.js`, `character.js`, `p2p-media.js`, `host.js`, `session.js` (bağlanma, `handleHostMessage`), `squad.js`, `promotion.js`, `render.js`, `reader.js`, `composer.js`, `panels.js` (fısıltı/harita/saha krokisi/dosya), `actions.js`, `events.js` (`bindEvents`), `intro.js`, `host-tools.js` (kayıtlar, karne, hikâye kitabı, oturum sonu), `boot.js` (`init`, yama notları). Modüller birbirini **sürümsüz göreli yolla** (`'./state.js'`) içe aktarır; sürümü `index.html`'deki **importmap** verir. Yeni modül eklersen importmap'e de ekle (`tests/v354_modules.test.mjs` denetler; eksik içe aktarmayı da yakalar). Hiçbir modül `app.js`'i içe aktarmaz.
-  - `docs/items.js` — Hem `docs/app.js` hem `bridge/gm-bridge.mjs` tarafından ortak kullanılan eşya kuralları, zırh, avantaj etiketleri (`ROLL_TAGS`) ve kullanım tanımları.
+  - `docs/items.js` — Hem tarayıcı modülleri hem köprü (`bridge/server/rules.mjs` vb.) tarafından ortak kullanılan eşya kuralları, zırh, avantaj etiketleri (`ROLL_TAGS`) ve kullanım tanımları.
   - `docs/audio.js` — Web Audio API ortam ambiyansı, perküsif SFX, ayrı Ortam/Anlatıcı ses mikseri, otomatik ortam kısma (auto-ducking) ve Telsiz (`radio`) / Megafon (`broadcast`) DSP filtreleri.
   - `docs/sync.js` — P2P durum eşitleme yardımcıları: rutin `state_sync` akışın yalnızca son 20 kaydını (`feedPatch`) taşır, oyuncu birleştirir, ıskalarsa `sync_request` ile tam durum ister; Zayıf Bağlantı Modu için medya yükleme bütçesi (token kovası).
   - `docs/changelog.js` — Yama notları listesi (`CURRENT_VERSION` en üstteki kayıttan okunur).
   - `docs/style.css` — Karanlık CRT / askeri-distopya HUD stilleri.
   - `docs/assets/` — Karakter/NPC portreleri, sahne görselleri ve 5 adet Omni 1.2 Flash MP4 klibi (`scene_opening_convoy.mp4`, `broadcast_solberg.mp4`, `scene_resistance_hq.mp4`, `enemy_peacekeepers.mp4`, `enemy_overseer.mp4`).
 - **`bridge/`** — Harici npm paketi gerektirmeyen Node.js (v24) yerel GM köprüsü:
-  - `bridge/gm-bridge.mjs` — `http://localhost:3847` üzerinde `docs/` ve `/media/` statik sunumu; `/api/health`, `/api/state`, `/api/events` (SSE), `/api/sync-players`, `/api/turn`, `/api/whisper`, `/api/saves*` uçları; sunucu-yetkili zarlar (`crypto.randomInt`), siper/zırh/stres/kırılma/sayaç/eşya kuralları ve `campaign/outbox/` izleyici.
+  - `bridge/gm-bridge.mjs` — köprünün **giriş noktası** (yalnızca başlatma: eski inbox göçü, zamanlayıcılar, `server.listen`). Çalıştırma komutu değişmedi: `node bridge/gm-bridge.mjs`. Kod `bridge/server/` modüllerinde:
+    - `store.mjs`: yapılandırma, kampanya yolları, `readJsonSafe` / `writeJsonAtomic`, günlük, teşhis kaydı;
+    - `http.mjs`: SSE, CORS, host yetkisi, `sendJson`, statik sunum;
+    - `rules.mjs`: sunucu-yetkili zar (`crypto.randomInt`), stres/kırılma, siper, eşya kullanımı, sayaçlar, Host kadro birleştirme;
+    - `battle.mjs`: saha krokisi ve inisiyatif;
+    - `gm-feedback.mjs`: GM notları (`noteGm` / `clearGmNotes`), kural özeti ve paket diyeti;
+    - `apply-reply.mjs`: GM cevabının uygulanması;
+    - `turns.mjs`: inbox/outbox kuyruğu ve red;
+    - `snapshots.mjs`: kaydet/yükle/sıfırla;
+    - `media-poll.mjs`: Görsel Ajanı teslimatları;
+    - `routes.mjs`: tüm `/api/*` uçları.
+    Modül değişkenlerine başka modülden **atama yapılamaz** (ES modülleri); paylaşılan değişkeni sahibi olan modüldeki bir fonksiyonla değiştir (ör. `clearGmNotes()`). `tests/v355_bridge_modules.test.mjs` eksik içe aktarmayı ve boyutu denetler.
   - `bridge/tts.mjs` — Gemini 3.8 Flash TTS (`speechMetadata` ile saf metin, sıfır prompt kaçağı, 24 kHz PCM → WAV) motoru. `YD_CAMPAIGN_DIR` veya `YD_DISABLE_TTS=1` ayarlıysa otomatik kapanır (testler çevrimdışı çalışır).
   - `bridge/writing-aid.mjs` — GM yazım döngüsü yardımcıları (saf fonksiyonlar): tur paketindeki `writingAid` (sessiz oyuncular, son açılışlar, tekrar eden hamle alışkanlıkları), cevap sonrası "üslup" notları, plan/taslak sızıntısı reddi, anı bankası (`writingAid.callbacks`), tempo uyarısı (`writingAid.tempo`), "Önceki Bölümde" taslağı (`writingAid.recapDraft`), hamle tarz/replik ayrıştırma (`actions[].style` / `speech`) ve host yazım karnesi (`GET /api/writing-stats`).
   - `bridge/reply-check.mjs` + `bridge/check-reply.mjs` — GM prova aracı: taslak cevabı (`campaign/outbox/drafts/`) köprünün şema/üslup kurallarıyla kuru çalıştırır, `--send` ile hatasızsa outbox'a taşır. Köprüdeki doğrulama değişirse `reply-check.mjs` de güncellenmeli.
@@ -37,9 +48,10 @@ Bu dosya OpenAI Codex ve repoda çalışan diğer kodlama ajanları için proje 
 - **`GM_PROTOCOL.md`** (çekirdek) + **`protokol/*.md`** (ekler: MEKANIK, YAZIM, AJANLAR, HARITA_MEDYA, KAMPANYA) — Antigravity GM protokolü. Çekirdek yalnızca her tur gereken kuralları taşır; ayrıntılar eklerde. Mekanik değiştirdiğinde ilgili eki (ve gerekirse çekirdekteki Mekanik Kopya Kâğıdı'nı) güncel tut. Her sürümde `bridge/protocol-changes.mjs` en üstüne kayıt ekle (GM yalnız `files` listesindeki dosyaları yeniden okur; protokol değişmediyse `files: []`); çekirdek başlığındaki sürüm, bu kayıt ve `docs/changelog.js` aynı olmalı (testle denetlenir).
 
 ## Geliştirme & Kalite Kuralları
+- **CI:** `.github/workflows/test.yml` her gönderimde Node 22/24'te `npm test` ve iki tarayıcılı P2P testlerini çalıştırır, gizli dosyaların repoya girmediğini denetler. main'e gönderdikten sonra Actions sekmesinde yeşil olduğunu kontrol et.
 1. **Sıfır bağımlılık:** `docs/` ve `bridge/` içinde harici npm paketi veya build adımı ekleme.
 2. **Sürüm senkronu:** `docs/` veya mekanik değişikliklerinde `docs/changelog.js` en üstüne yeni sürüm ekle ve `docs/index.html` içindeki `?v=X.Y` ile `#versionLabel` değerlerini aynı sürüme çek.
-3. **Ortak kural kaynağı:** Yeni eşya/etiket/mekanik eklerken `docs/items.js` ve `bridge/gm-bridge.mjs` tutarlılığını koru; zar sonuçları ve yaşayan karakter stat/HP/stres/envanter değişiklikleri daima köprü yetkisindedir (tarayıcıya güvenilmez).
+3. **Ortak kural kaynağı:** Yeni eşya/etiket/mekanik eklerken `docs/items.js` ve `bridge/server/rules.mjs` (+ `apply-reply.mjs`) tutarlılığını koru; zar sonuçları ve yaşayan karakter stat/HP/stres/envanter değişiklikleri daima köprü yetkisindedir (tarayıcıya güvenilmez).
 4. **Test ve doğrulama:** Her değişiklikten sonra ilgili dosyalarda `node --check` ve ardından `npm test` çalıştır (tüm testler yeşil olmalı). Yeni mekanik ekliyorsan `tests/` altına test ekle.
 5. **TTS uyarısı:** `bridge/tts.mjs` Gemini 3.8 TTS kullanır; `part.text` birebir okunur (strict verbatim). Ton/rol talimatlarını asla `text` içine gömme, `part.speechMetadata` içinde tut.
 6. **Video üretim modeli:** Google Flow (`https://labs.google/fx/tools/flow`) üzerindeki güncel video modeli **Omni Flash 1.2**'dir ve tek seferde **15 saniyeye kadar** klip üretebilir (eski Veo modelini referans verme).

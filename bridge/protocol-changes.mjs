@@ -7,6 +7,11 @@
 // (Oyuncuya dönük yama notları docs/changelog.js'te ayrıca durur.)
 export const PROTOCOL_CHANGES = [
   {
+    version: '3.55',
+    changes: ['Kural değişikliği yok: köprü kodu modüllere bölündü, GitHub\'da otomatik testler eklendi.'],
+    files: []
+  },
+  {
     version: '3.54',
     changes: ['Kural değişikliği yok: tarayıcı kodu modüllere bölündü.'],
     files: []
