@@ -3,6 +3,16 @@
 // Yeni sürüm çıkarırken: buraya kayıt ekle + index.html içindeki ?v= değerlerini güncelle.
 export const CHANGELOG = [
   {
+    version: '3.43',
+    date: '2026-12-02',
+    title: 'Alt Ajan Kurulumu Antigravity\'nin Gerçek Araçlarına Göre Netleşti',
+    items: [
+      '🧭 GM protokolü artık alt ajanları Antigravity\'nin invoke_subagent aracıyla, doğru ayarlarla çıkarıyor: aynı klasörde çalışma (inherit) ve hafif işler için hızlı model.',
+      '🛡️ Önemli tuzak kapatıldı: ayrı git kopyasında (branch) çalışan bir alt ajan kampanya dosyalarını göremezdi; bu mod artık açıkça yasak.',
+      '🔁 Alt ajan raporu ile yeni tur aynı anda gelirse önce tur cevaplanıyor; oyuncular alt ajan yüzünden beklemiyor.'
+    ]
+  },
+  {
     version: '3.42',
     date: '2026-12-02',
     title: 'GM Alt Ajanları: Kritik Yolun Dışında Paralel İş',

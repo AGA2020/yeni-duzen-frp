@@ -1,6 +1,6 @@
 # ANTIGRAVITY GM PROTOKOLÜ (UZUN KAMPANYA & SIFIR SPOILER)
 
-**Protokol sürümü: 3.42** — Her tur paketinin `protocolVersion` alanı bu sayıyla eşleşmeli. Eşleşmiyorsa bu dosya güncellenmiş demektir. Cevap yazmadan önce baştan oku.
+**Protokol sürümü: 3.43** — Her tur paketinin `protocolVersion` alanı bu sayıyla eşleşmeli. Eşleşmiyorsa bu dosya güncellenmiş demektir. Cevap yazmadan önce baştan oku.
 
 Yeni bir sohbette GM modunu devraldığında önce **bu dosyayı (GM_PROTOCOL.md) baştan sona**, ardından **yalnızca şu 4 kampanya dosyasını** oku:
 1. `campaign/public_state.json`
@@ -213,6 +213,21 @@ Antigravity alt ajan çıkarabiliyor. Doğru kullanılırsa oyuncuların bekleme
 | **Arşivci alt ajanı** | Sahne/bölüm geçişinden sonra | Ona bu turda ne değiştiğini kısa bir devir notuyla ver: yeni NPC'ler, açığa çıkan sırlar, verilen sözler, ölümler. "`campaign/gm_secret/story_ledger.md` ve `npcs.json` dosyalarını bu nota göre güncelle; başka dosyaya dokunma." |
 | **Özet alt ajanı** | `writingAid.recapDraft` geldiyse ve bölüm kapanıyorsa | "Şu anıları anlatıcı üslubuyla 4–6 cümlelik 'Önceki Bölümde' özetine çevir, metni bana döndür." Özeti sonraki cevabında `recapPatch` olarak **sen** gönderirsin. |
 | **Harita hizalama alt ajanı** | Battlemap hazır notu geldikten sonra | "`/media/<dosya>` görseline bak, şu `props`/`tokens` listesinin koordinatlarını görseldeki nesnelere hizala, düzeltilmiş listeyi döndür." Düzeltmeyi sonraki cevabında **sen** gönderirsin. |
+
+**Nasıl çıkarılır (`invoke_subagent`):**
+```
+invoke_subagent(
+  TypeName: "self",          // senin araçlarını devralır (dosya yazma, komut, image-generator)
+  Role: "Görsel Alt Ajanı",
+  Prompt: "<tablodaki görev tanımı + gerekli devir notu>",
+  Workspace: "inherit",      // ŞART: aynı klasörde çalışır
+  Model: "flash"             // görsel/arşiv/özet için yeterli ve hızlı; harita hizalama için "inherit"
+)
+```
+- **`Workspace: "branch"` KULLANMA.** Branch ayrı bir git çalışma kopyası açar. `campaign/` (media, media_jobs, gm_secret, public_state) git'e girmediği için o kopyada bu dosyalar **yoktur**; alt ajan boş bir dünyada çalışır ve sonucu kaybolur.
+- **Bekleme.** Alt ajanı çıkardıktan sonra hemen `wait-for-turn.mjs`'i yeniden başlat. Alt ajan bitince Antigravity seni raporla uyandırır. O sırada yeni tur paketi gelmişse **önce turu cevapla**; alt ajanın raporu (özet metni, hizalanmış koordinatlar) bir sonraki cevabına girer.
+- **Prompt'a gerekenleri koy.** Alt ajan senin sohbetini görmez. Görsel alt ajanına yalnızca "protokolü oku, kuyruğu boşalt" demek yeter. Arşivciye devir notunu, özet alt ajanına anı listesini, hizalayıcıya `props`/`tokens` listesini ve görsel yolunu prompt'un içinde ver.
+- **`invoke_subagent` yoksa** (sürüm ya da plan kısıtı): görsel için ikinci bir sohbette Görsel Ajanı çalıştır, o da yoksa görseli kendin üret. Arşivi ise sahne geçişinde kendin yap.
 
 **Alt ajana VERİLMEYECEK işler:**
 - **Turun anlatısı ve NPC replikleri.** Tek kalem kuralı: alt ajanı başlatmak zaman alır, bağlamı yeniden kurulur ve üslup dağılır. Yazıyı daima sen yazarsın.
