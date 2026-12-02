@@ -7,6 +7,11 @@
 // (Oyuncuya dönük yama notları docs/changelog.js'te ayrıca durur.)
 export const PROTOCOL_CHANGES = [
   {
+    version: '3.52',
+    changes: ['Kural değişikliği yok: köprü oyuncuların gördüğü anlatıyı Hikâye Kitabı\'na da yazıyor (host indirebilir).'],
+    files: []
+  },
+  {
     version: '3.51',
     changes: ['Yeni paket türü: eventType "session_end" (Host oturumu bitirir): kapanış sahnesi + recapPatch (speak: true), zar yok; gönderimden sonra arşiv ve "tam" hazırlık.'],
     files: ['protokol/KAMPANYA.md']

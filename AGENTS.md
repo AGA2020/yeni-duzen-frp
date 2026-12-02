@@ -29,6 +29,7 @@ Bu dosya OpenAI Codex ve repoda çalışan diğer kodlama ajanları için proje 
   - `bridge/media-jobs.mjs` + `bridge/wait-for-media-job.mjs` + `bridge/media-job.mjs` — Görsel Ajanı iş kuyruğu (`campaign/media_jobs/`, git-ignored, tarayıcıya sunulmaz): GM `mediaRequests` yazar, ayrı Antigravity ajanı (`GORSEL_AJAN_PROTOKOLU.md`) üretip teslim eder, köprü sahneye/battlemap'e/portreye yerleştirir.
   - Hazırlık Ajanı (`HAZIRLIK_AJANI_PROTOKOLU.md`) gizli `campaign/gm_secret/hazirlik.md` defterini yazar; köprü yalnızca dosyanın var olup olmadığına ve mtime'ına bakar (`prepStatus`, `writingAid.prep`), içeriğini asla okumaz.
   - `bridge/sim-players.mjs` — Bot oyuncularla tek başına prova (`--yeni` önce "Prova öncesi (otomatik)" yedeği alır, `--geri-yukle` döner). Host anahtarını köprünün açılışta yazdığı `campaign/logs/host_token` (0600, git-ignored, sunulmaz) dosyasından okur.
+  - `bridge/story-book.mjs` — Hikâye Kitabı: oyuncuların gördüğü anlatı `campaign/logs/story.jsonl`'a eklenir (yalnız narration/npc/broadcast/action + sahne, özet, oturum sonu; fısıltı ASLA; reddedilen GM cevabı girmez), yedeklerle taşınır, sıfırlamada arşivlenir; `GET /api/story?format=html|md|json` (host).
   - `bridge/wait-for-turn.mjs` — Antigravity GM'ini yeni oyuncu turu geldiğinde uyandıran dinleyici.
 - **`tests/`** — Node.js yerleşik test koşucusu (`npm test` → `node --test "tests/*.test.mjs"`):
   - `tests/bridge.e2e.test.mjs`, `tests/items.test.mjs`, `tests/saves_afk.test.mjs`, `tests/helpers.mjs`.

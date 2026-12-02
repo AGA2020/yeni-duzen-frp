@@ -12,6 +12,7 @@ import { polishCharacterBio } from './bio-polish.mjs';
 import { recordActions, detectHabits, buildWritingAid, reviewReply, findPlanLeak, recordMoment, pickCallbacks, writingReport, bumpStat, parseActionExtras, tempoHint, recapDraft, prepHint, recordTiming, sessionBeats } from './writing-aid.mjs';
 import { VALID_STATS } from './reply-check.mjs';
 import { protocolChangesSince } from './protocol-changes.mjs';
+import { appendStory, readStory, storyRecordFromFeed, renderStoryHtml, renderStoryMarkdown } from './story-book.mjs';
 import { normalizeMediaRequests, writeJobs, listJobs, resolveMediaFile, applyMediaResult, archiveJob, pendingSummary, clearMediaPending, JOB_TIMEOUT_MS } from './media-jobs.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -52,6 +53,7 @@ function prepStatus() {
 const PUBLIC_STATE_PATH = path.join(CAMPAIGN_DIR, 'public_state.json');
 const WHISPERS_PATH = path.join(CAMPAIGN_DIR, 'whispers.json');
 const SESSION_LOG_PATH = path.join(LOGS_DIR, 'session_01.jsonl');
+const STORY_PATH = path.join(LOGS_DIR, 'story.jsonl'); // Hikâye Kitabı: yalnız oyuncuların gördüğü anlatı
 const DIAGNOSTICS_PATH = path.join(LOGS_DIR, 'host_diagnostics.json');
 
 for (const dir of [DOCS_DIR, MEDIA_DIR, INBOX_DIR, OUTBOX_DIR, DRAFTS_DIR, MEDIA_JOBS_DIR, LOGS_DIR, PROCESSED_DIR, SAVES_DIR]) {
@@ -873,6 +875,7 @@ function serveStaticFile(res, baseDir, relPath, req = res?._req) {
 function applyOutboxReply(reply, fileName, state) {
   const whispersMap = readJsonSafe(WHISPERS_PATH, {});
   const now = new Date().toISOString();
+  const prevSceneTitle = state.scene?.title;
 
   const planKeys = ['plan', 'gmPlan', 'writingPlan', 'draft', 'checklist'].filter((k) => Object.hasOwn(reply, k));
   if (reply.needBrief === true) {
@@ -1482,6 +1485,25 @@ function applyOutboxReply(reply, fileName, state) {
   delete state.pendingGmRequest;
   writeJsonAtomic(PUBLIC_STATE_PATH, state);
   writeJsonAtomic(WHISPERS_PATH, whispersMap);
+
+  // Hikâye Kitabı: cevap başarıyla uygulandıktan sonra (reddedilen cevap kitaba girmez)
+  try {
+    const story = [];
+    const sp = reply.scenePatch;
+    if (sp && typeof sp.title === 'string' && sp.title.trim() && sp.title !== prevSceneTitle) {
+      story.push({ turn: state.turnNumber, kind: 'scene', title: sp.title.trim().slice(0, 120), subtitle: typeof sp.subtitle === 'string' ? sp.subtitle.slice(0, 160) : undefined });
+    }
+    if (reply.recapPatch && typeof reply.recapPatch.summary === 'string' && reply.recapPatch.summary.trim()) {
+      story.push({ turn: state.turnNumber, kind: 'recap', title: state.recap?.title, text: reply.recapPatch.summary.trim().slice(0, 4000) });
+    }
+    for (const e of addedFeedEntries) {
+      const r = storyRecordFromFeed(e, state.turnNumber);
+      if (r) story.push(r);
+    }
+    appendStory(STORY_PATH, story);
+  } catch (err) {
+    console.warn('[story] Hikâye kitabına yazılamadı:', err.message);
+  }
   appendLog({ kind: 'gm_reply', fileName, turnNumber: state.turnNumber, reply });
 
   recordBridgeDiagnostic('gm_reply_applied', state, { submissionId: request.submissionId });
@@ -1888,6 +1910,7 @@ function createSnapshot(rawLabel = '', { auto = false } = {}) {
   writeJsonAtomic(path.join(saveDir, 'public_state.json'), state);
   writeJsonAtomic(path.join(saveDir, 'whispers.json'), whispers);
   copyDirSafe(GM_SECRET_DIR, path.join(saveDir, 'gm_secret'));
+  if (fs.existsSync(STORY_PATH)) fs.copyFileSync(STORY_PATH, path.join(saveDir, 'story.jsonl'));
 
   const meta = {
     id,
@@ -1957,6 +1980,9 @@ function loadSnapshot(id) {
   if (fs.existsSync(savedSecretDir)) {
     copyDirSafe(savedSecretDir, GM_SECRET_DIR);
   }
+  // Hikâye kitabı yedekle birlikte döner (eski yedeklerde yoksa mevcut kitaba dokunulmaz)
+  const savedStory = path.join(saveDir, 'story.jsonl');
+  if (fs.existsSync(savedStory)) fs.copyFileSync(savedStory, STORY_PATH);
   clearJsonDir(INBOX_DIR);
   clearJsonDir(OUTBOX_DIR);
   gmNotes = [];
@@ -1976,6 +2002,10 @@ function resetCampaignToTurn0() {
   const fresh = createFreshTurn0State(cur);
   fresh.turnSubmissionEpoch = crypto.randomUUID();
   writeJsonAtomic(PUBLIC_STATE_PATH, fresh);
+  // Yeni kampanya yeni kitapla başlar; eskisi hem yedekte hem arşivde kalır
+  if (fs.existsSync(STORY_PATH)) {
+    try { fs.renameSync(STORY_PATH, path.join(LOGS_DIR, `story_archived_${Date.now()}.jsonl`)); } catch { /* yok */ }
+  }
   writeJsonAtomic(WHISPERS_PATH, {});
   clearJsonDir(INBOX_DIR);
   clearJsonDir(OUTBOX_DIR);
@@ -2105,9 +2135,29 @@ const server = http.createServer(async (req, res) => {
         }
       }
     });
+    try {
+      appendStory(STORY_PATH, [{ turn: state.turnNumber || 0, kind: 'session', text: `Oturum sonu — ${dateLabel} · Tur #${state.turnNumber || 0}` }]);
+    } catch { /* kitap isteğe bağlı */ }
     broadcastSSE('state_update', { state, whispersByPlayer: readJsonSafe(WHISPERS_PATH, {}) });
     console.log(`[bridge] Session end queued (${inboxFile}); snapshot ${save.id}`);
     return sendJson(res, 200, { ok: true, save, report, state }, req);
+  }
+
+  // Hikâye Kitabı (yalnız oyuncuların gördüğü anlatı): ?format=html | md | json
+  if (req.method === 'GET' && pathname === '/api/story') {
+    if (!requireHostAuth()) return;
+    const state = readJsonSafe(PUBLIC_STATE_PATH, {});
+    const records = readStory(STORY_PATH);
+    const format = url.searchParams.get('format') || 'html';
+    const title = state.campaignTitle || 'YENİ DÜZEN: İŞGALİN 20. YILI';
+    if (format === 'json') return sendJson(res, 200, { ok: true, count: records.length, records }, req);
+    const isMd = format === 'md';
+    res.writeHead(200, {
+      'Content-Type': isMd ? 'text/markdown; charset=utf-8' : 'text/html; charset=utf-8',
+      'Cache-Control': 'no-store',
+      ...corsHeaders(req)
+    });
+    return res.end(isMd ? renderStoryMarkdown(records, { title }) : renderStoryHtml(records, { title }));
   }
 
   // GM yazım karnesi (oturum boyunca biriken üslup ve öneri sayaçları)
@@ -2708,6 +2758,15 @@ const server = http.createServer(async (req, res) => {
         extra
       }, submissionId);
 
+      if (inboxPacket.eventType === 'player_turn') {
+        try {
+          appendStory(STORY_PATH, (body.actions || [])
+            .filter((a) => a?.text?.trim() && !/^\(.*\)$/s.test(a.text.trim()))
+            .map((a) => ({ turn: state.turnNumber || 0, kind: 'action', speaker: String(a.playerName || a.playerId || '').slice(0, 80), text: a.text.trim().slice(0, 1200) })));
+        } catch (err) {
+          console.warn('[story] Hamleler kitaba yazılamadı:', err.message);
+        }
+      }
       broadcastSSE('state_update', { state, whispersByPlayer: readJsonSafe(WHISPERS_PATH, {}) });
       console.log(`[bridge] Queued ${inboxFile} (${inboxPacket.eventType}) for Antigravity GM`);
       return sendJson(res, 200, { ok: true, queued: inboxFile, roll: rolled, state });

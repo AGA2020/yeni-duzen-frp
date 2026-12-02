@@ -6337,6 +6337,7 @@ function bindEvents() {
   $('btnCreateSave')?.addEventListener('click', () => createCampaignSave());
   $('btnRefreshWriting')?.addEventListener('click', () => refreshWritingReport());
   $('btnEndSession')?.addEventListener('click', () => endSession());
+  $('btnDownloadStory')?.addEventListener('click', () => downloadStoryBook());
   $('lowBandwidthToggle')?.addEventListener('change', (e) => {
     app.lowBandwidth = Boolean(e.target.checked);
     app.uploadBudget = null;
@@ -6621,6 +6622,19 @@ function writingReportMarkdown(report, save) {
   return lines.filter((l) => l !== null).join('\n');
 }
 
+async function downloadStoryBook() {
+  if (app.role !== 'host' || !app.bridgeAvailable) return;
+  try {
+    const res = await bridgeFetch('/api/story?format=html', { cache: 'no-store' });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const html = await res.text();
+    downloadFile(html, 'text/html;charset=utf-8', `yeni-duzen-hikaye-${new Date().toISOString().slice(0, 10)}-tur${app.state?.turnNumber ?? 0}.html`);
+    showToast('📖 Hikâye kitabı indirildi.');
+  } catch (err) {
+    showToast('Hikâye kitabı indirilemedi: ' + err.message);
+  }
+}
+
 async function endSession() {
   if (app.role !== 'host' || !app.bridgeAvailable) return;
   if (!window.confirm('Oturumu bitirmek istiyor musun?\n\nTarihli bir yedek alınacak ve GM kapanış sahnesiyle "Önceki Bölümde" özetini yazacak.')) return;
@@ -6631,7 +6645,7 @@ async function endSession() {
     const stamp = new Date().toISOString().slice(0, 10);
     downloadFile(writingReportMarkdown(data.report, data.save), 'text/markdown;charset=utf-8', `yeni-duzen-karne-${stamp}-tur${app.state?.turnNumber ?? 0}.md`);
     closeSavesModal();
-    showToast(`🏁 Oturum kapanıyor. Yedek: ${data.save?.label || 'alındı'}. GM kapanışı yazıyor.`);
+    showToast(`🏁 Oturum kapanıyor. Yedek: ${data.save?.label || 'alındı'}. GM kapanışı yazınca 📖 Hikâye Kitabı'nı da indirebilirsin.`);
   } catch (err) {
     showToast('Oturum bitirilemedi: ' + err.message);
   }

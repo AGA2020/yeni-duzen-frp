@@ -252,6 +252,17 @@ test('Uzun akışta rutin güncellemeler yalnız son kayıtları taşır; oyuncu
   assert.match(karne, /# GM Yazım Karnesi/);
   assert.match(karne, /Yedek: Oturum sonu/);
   await waitFor(() => b.latestInbox()?.eventType === 'session_end', { what: 'session_end packet' });
+
+  // Host: Hikâye Kitabı iner ve bu oturumun anlatısını içerir
+  await host.page.locator('#btnSavesHud').click();
+  const [book] = await Promise.all([
+    host.page.waitForEvent('download'),
+    host.page.locator('#btnDownloadStory').click()
+  ]);
+  assert.match(book.suggestedFilename(), /^yeni-duzen-hikaye-\d{4}-\d{2}-\d{2}-tur14\.html$/);
+  const bookHtml = fs.readFileSync(await book.path(), 'utf8');
+  assert.match(bookHtml, /Yeni kayıt T14-3/);
+  assert.match(bookHtml, /Oturum sonu/);
   await client.page.waitForFunction(() => /OTURUM SONU/.test(document.getElementById('feedList').textContent));
 });
 

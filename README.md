@@ -27,6 +27,8 @@
 - **Zayıf Bağlantı Modu:** Oyunda **💾 Kayıtlar** penceresinden aç. Medya gönderimi ~384 kbps ile sınırlanır (Discord'a pay kalır), anlatıcı sesleri otomatik gönderilmez; oyuncular "📥 Dinle" ile ister.
 
 ### Oturumu Bitirirken
+Kampanyanın tüm anlatısı (akış yalnızca son 90 kaydı gösterir) **💾 Kayıtlar → 📖 İndir** ile bölüm bölüm bir HTML kitap olarak iner; fısıltı ve gizli bilgi içermez.
+
 Oyunun sonunda **💾 Kayıtlar → 🏁 Bitir** de: tarihli bir yedek alınır, GM kapanış sahnesini ve bir sonraki oturumda seslendirilecek "Önceki Bölümde" özetini yazar, arşivi ve sonraki oturumun hazırlık defterini günceller. GM'in yazım karnesi `.md` dosyası olarak iner.
 
 ### 3. Tek Başına Prova (Bot Oyuncular)

@@ -3,6 +3,16 @@
 // Yeni sürüm çıkarırken: buraya kayıt ekle + index.html içindeki ?v= değerlerini güncelle.
 export const CHANGELOG = [
   {
+    version: '3.52',
+    date: '2026-12-02',
+    title: 'Hikâye Kitabı',
+    items: [
+      '📖 Akış yalnızca son 90 kaydı gösterdiği için eski anlatılar kayboluyordu. Artık köprü kampanyanın başından beri oyuncuların gördüğü tüm anlatıyı (sahne başlıkları, anlatı, NPC replikleri, oyuncu hamleleri, "Önceki Bölümde" özetleri, oturum sonları) ayrıca saklıyor.',
+      '📥 Host, 💾 Kayıtlar penceresinden tek tıkla bölüm bölüm, içindekiler tablolu, okunaklı bir HTML kitap indirebiliyor. Fısıltılar ve gizli bilgiler kitaba hiç girmiyor; Discord\'da gönül rahatlığıyla paylaşılabilir.',
+      '💾 Kitap yedeklerle birlikte taşınıyor: yeni kampanya boş kitapla başlıyor, eski yedek yüklenince o yedeğin kitabı geri geliyor.'
+    ]
+  },
+  {
     version: '3.51',
     date: '2026-12-02',
     title: 'Kaybolmayan Hamle Taslağı, Çevrimdışı "Hazır" & Oturumu Bitir',
