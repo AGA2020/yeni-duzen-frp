@@ -6496,7 +6496,8 @@ async function refreshWritingReport() {
       badge('Karşılanan hamle', r.addressedPct, r.addressedPct >= 90 ? 'cyan' : 'amber'),
       badge('Sahneye alınan sessiz oyuncu', r.quietAnsweredPct),
       badge('NPC tepkisi', r.habitsAnsweredPct),
-      badge('Kullanılan anı', r.callbacksAnsweredPct)
+      badge('Kullanılan anı', r.callbacksAnsweredPct),
+      data.timing ? `<span class="badge ${data.timing.avgSec <= 90 ? 'cyan' : 'amber'}">Ort. GM cevabı: ${escapeHtml(String(data.timing.avgSec))} sn</span>` : ''
     ].join('');
     el.innerHTML = `
       ${rates ? `<div class="writing-report-rates">${rates}</div>` : ''}

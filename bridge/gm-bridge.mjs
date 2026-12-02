@@ -9,7 +9,7 @@ import { CURRENT_VERSION } from '../docs/changelog.js';
 import { DIAGNOSTIC_LIMIT, DIAGNOSTIC_OPERATIONS, diagnosticHistory, normalizeDiagnosticEvent } from '../docs/diagnostics.js';
 import { synthesizeTurnAudio, getTtsConfig } from './tts.mjs';
 import { polishCharacterBio } from './bio-polish.mjs';
-import { recordActions, detectHabits, buildWritingAid, reviewReply, findPlanLeak, recordMoment, pickCallbacks, writingReport, bumpStat, parseActionExtras, tempoHint, recapDraft, prepHint } from './writing-aid.mjs';
+import { recordActions, detectHabits, buildWritingAid, reviewReply, findPlanLeak, recordMoment, pickCallbacks, writingReport, bumpStat, parseActionExtras, tempoHint, recapDraft, prepHint, recordTiming } from './writing-aid.mjs';
 import { VALID_STATS } from './reply-check.mjs';
 import { protocolChangesSince } from './protocol-changes.mjs';
 import { normalizeMediaRequests, writeJobs, listJobs, resolveMediaFile, applyMediaResult, archiveJob, pendingSummary, clearMediaPending, JOB_TIMEOUT_MS } from './media-jobs.mjs';
@@ -1456,6 +1456,14 @@ function applyOutboxReply(reply, fileName, state) {
     actions: Array.isArray(requestPacket?.actions) ? requestPacket.actions : [],
     eventType: requestPacket?.eventType
   })) noteGm(note.level, note.text);
+  if (typeof request?.queuedAt === 'number') {
+    recordTiming(state, {
+      ms: Date.now() - request.queuedAt,
+      eventType: requestPacket?.eventType,
+      media: Array.isArray(reply.mediaRequests) && reply.mediaRequests.length > 0,
+      rejected: Boolean(requestPacket?.rejectedReply)
+    });
+  }
   delete state.pendingGmRequest;
   writeJsonAtomic(PUBLIC_STATE_PATH, state);
   writeJsonAtomic(WHISPERS_PATH, whispersMap);
@@ -1617,7 +1625,7 @@ function queueInboxPacket(state, opts, submissionId) {
   const requestId = crypto.randomUUID();
   const inboxFile = inboxFileName(state, `_${requestId}`);
   const inboxPacket = { ...buildInboxPacket(state, opts), sessionId, requestId };
-  state.pendingGmRequest = { requestId, inboxFile, submissionId };
+  state.pendingGmRequest = { requestId, inboxFile, submissionId, queuedAt: Date.now() };
   // Publish after committing the state so the GM only sees a request the bridge can accept.
   writeJsonAtomic(STAGED_TURN_PATH, { id: submissionId, epoch: state.turnSubmissionEpoch ?? null, inboxFile, packet: inboxPacket });
   if (submissionId) {
@@ -2681,6 +2689,13 @@ const server = http.createServer(async (req, res) => {
 
 server.listen(PORT, '127.0.0.1', () => {
   recordBridgeDiagnostic('bridge_started');
+  // Yerel araçlar (sim-players) için: yalnız bu kullanıcının okuyabileceği, git-ignored, tarayıcıya sunulmayan dosya
+  try {
+    fs.writeFileSync(path.join(LOGS_DIR, 'host_token'), `${HOST_TOKEN}\n${PORT}\n`, { mode: 0o600 });
+    fs.chmodSync(path.join(LOGS_DIR, 'host_token'), 0o600);
+  } catch (err) {
+    console.warn('[bridge] host_token dosyası yazılamadı:', err.message);
+  }
   console.log(`\n==================================================`);
   console.log(`  YENİ DÜZEN FRP — ANTIGRAVITY GM KÖPRÜSÜ HAZIR`);
   console.log(`  Host Yetkili Adres:   http://localhost:${PORT}/#host_token=${encodeURIComponent(HOST_TOKEN)}`);

@@ -83,6 +83,7 @@ export function emptyWritingMemory() {
     moments: [], pending: { quiet: [], habits: [], callbacks: [], tempo: false, recap: false },
     scene: { title: null, sinceTurn: 0, lastProgressTurn: 0, signature: '', lastTempoHint: null, lastRecapHint: null },
     prep: { lastMtime: null, lastHintTurn: null, hintedScene: null },
+    timings: [],
     stats: Object.fromEntries(STAT_KEYS.map((k) => [k, 0]))
   };
 }
@@ -106,6 +107,7 @@ function memoryOf(state) {
     },
     scene: { ...fresh.scene, ...(isObj(m.scene) ? m.scene : {}) },
     prep: { ...fresh.prep, ...(isObj(m.prep) ? m.prep : {}) },
+    timings: Array.isArray(m.timings) ? m.timings : [],
     stats: { ...fresh.stats, ...(isObj(m.stats) ? m.stats : {}) }
   };
   return state.writingMemory;
@@ -172,6 +174,48 @@ export function pickCallbacks(state, turn = state.turnNumber || 0, limit = CALLB
   }));
 }
 
+// ================= GM CEVAP SÜRESİ =================
+const TIMINGS_LIMIT = 60;
+const TIMING_MAX_MS = 2 * 60 * 60 * 1000; // 2 saatten uzunu (masa ara verdi) ölçüme katma
+
+/** Paketin kuyruğa girmesinden cevabın uygulanmasına kadar geçen süreyi kaydeder. */
+export function recordTiming(state, { ms, eventType, media = false, rejected = false }) {
+  if (!Number.isFinite(ms) || ms < 0 || ms > TIMING_MAX_MS) return;
+  const mem = memoryOf(state);
+  mem.timings = [...mem.timings, { turn: state.turnNumber || 0, ms: Math.round(ms), eventType: eventType || null, media: Boolean(media), rejected: Boolean(rejected) }].slice(-TIMINGS_LIMIT);
+}
+
+const secs = (ms) => Math.round(ms / 1000);
+const avg = (list) => (list.length ? list.reduce((a, b) => a + b, 0) / list.length : null);
+const fmtSec = (ms) => {
+  const s = secs(ms);
+  return s >= 90 ? `${Math.floor(s / 60)} dk ${s % 60} sn` : `${s} sn`;
+};
+
+export function timingSummary(state) {
+  const t = memoryOf(state).timings;
+  if (!t.length) return null;
+  const all = t.map((x) => x.ms);
+  const sorted = [...all].sort((a, b) => a - b);
+  const median = sorted[Math.floor(sorted.length / 2)];
+  const withMedia = t.filter((x) => x.media).map((x) => x.ms);
+  const withoutMedia = t.filter((x) => !x.media).map((x) => x.ms);
+  const last5 = all.slice(-5);
+  const first5 = all.slice(0, Math.min(5, Math.max(0, all.length - 5)));
+  return {
+    count: all.length,
+    avgSec: secs(avg(all)),
+    medianSec: secs(median),
+    minSec: secs(sorted[0]),
+    maxSec: secs(sorted.at(-1)),
+    withMediaAvgSec: withMedia.length ? secs(avg(withMedia)) : null,
+    withoutMediaAvgSec: withoutMedia.length ? secs(avg(withoutMedia)) : null,
+    last5AvgSec: secs(avg(last5)),
+    first5AvgSec: first5.length ? secs(avg(first5)) : null,
+    rejectedReplies: t.filter((x) => x.rejected).length
+  };
+}
+
 // ================= YAZIM KARNESİ =================
 const pct = (a, b) => (b > 0 ? Math.round((a / b) * 100) : null);
 
@@ -196,6 +240,18 @@ export function writingReport(state) {
   if (s.recapOffered) lines.push(`Özet taslağı önerisi: ${s.recapOffered} · yazılan özet: ${s.recapWritten}.`);
   if (s.prepHints) lines.push(`Hazırlık defteri hatırlatması: ${s.prepHints} · defter tazelendi: ${s.prepRefreshes} kez.`);
   if (s.actionsTotal) lines.push(`Oyuncu hamlelerinin %${pct(s.actionsWithStyle, s.actionsTotal)}'inde tarz, %${pct(s.actionsWithSpeech, s.actionsTotal)}'inde replik vardı (${s.actionsTotal} hamle).`);
+  const tm = timingSummary(state);
+  if (tm) {
+    lines.push(`GM cevap süresi: ortalama ${fmtSec(tm.avgSec * 1000)} · medyan ${fmtSec(tm.medianSec * 1000)} · en hızlı ${fmtSec(tm.minSec * 1000)} · en yavaş ${fmtSec(tm.maxSec * 1000)} (${tm.count} cevap).`);
+    if (tm.withMediaAvgSec != null && tm.withoutMediaAvgSec != null) {
+      lines.push(`Görsel isteyen turlarda ortalama ${fmtSec(tm.withMediaAvgSec * 1000)}, istemeyenlerde ${fmtSec(tm.withoutMediaAvgSec * 1000)}.`);
+    }
+    if (tm.first5AvgSec != null) {
+      const diff = tm.last5AvgSec - tm.first5AvgSec;
+      lines.push(`Eğilim: ilk cevaplar ortalama ${fmtSec(tm.first5AvgSec * 1000)}, son 5 cevap ${fmtSec(tm.last5AvgSec * 1000)} (${diff <= 0 ? 'hızlandı' : 'yavaşladı'}).`);
+    }
+    if (tm.rejectedReplies) lines.push(`Reddedilip yeniden yazılan cevaplı tur: ${tm.rejectedReplies}.`);
+  }
   lines.push(`Anı bankasında ${mem.moments.length} anı var.`);
   return {
     stats: { ...s },
@@ -210,6 +266,7 @@ export function writingReport(state) {
       styleNotesPerReply: s.gmReplies ? Number((styleIssues / s.gmReplies).toFixed(2)) : 0
     },
     momentCount: mem.moments.length,
+    timing: timingSummary(state),
     lines
   };
 }

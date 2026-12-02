@@ -22,7 +22,20 @@
 5. *(İsteğe bağlı, önerilir)* **Hazırlık:** Oyundan önce Antigravity'de bir sohbete *"`HAZIRLIK_AJANI_PROTOKOLU.md` dosyasını oku ve tam hazırlık yap"* de. GM'in tur başına düşünme yükü azalır; yakıt oyun ortasında değil öncesinde harcanır. Oyun sırasında GM, sahne değişince hazırlığı kendi alt ajanıyla tazeler.
 6. *(İsteğe bağlı, önerilir)* **Görsel Ajanı:** Antigravity'de **ikinci bir sohbet** aç ve *"`GORSEL_AJAN_PROTOKOLU.md` dosyasını oku ve Görsel Ajanı olarak çalış"* de. GM görsel istediğinde bu ajan paralelde üretir; oyuncular görsel için beklemez. Açmazsan GM görselleri eskisi gibi kendisi üretir.
 
-### 3. Uzun Kampanyada Sıfır Hafıza Şişmesi
+### 3. Tek Başına Prova (Bot Oyuncular)
+Arkadaşlar gelmeden önce tüm sistemi (GM, Görsel Ajanı, hazırlık defteri) bot oyuncularla deneyebilirsin:
+1. Köprüyü başlat (`node bridge/gm-bridge.mjs`) ve Antigravity'de GM sohbetini aç. **Tarayıcıda Host sekmesi açma**; host'u bot aracı oynar.
+2. Ayrı bir terminalde:
+   ```bash
+   node bridge/sim-players.mjs --yeni --oyuncu 3 --tur 8
+   ```
+   Mevcut kampanya önce **"Prova öncesi (otomatik)"** adıyla yedeklenir. Ardından 3 botla yeni bir kampanya başlar. Botlar her tur farklı tipte hamleler gönderir (uzun/kısa, tarzlı, replikli, bilerek tekrar eden "ateş") ve zarlarını atar. GM'in anlatısı terminale akar; sonunda yazım karnesi ve GM cevap süreleri basılır.
+3. Gerçek kampanyana dönmek için:
+   ```bash
+   node bridge/sim-players.mjs --geri-yukle
+   ```
+
+### 4. Uzun Kampanyada Sıfır Hafıza Şişmesi
 - Her oturumda veya yeni bir Antigravity sohbetinde sadece *"GM modunu başlat, `campaign/` klasöründen devam et"* demen yeterli.
 - Tüm hafıza sohbet penceresinde değil, diskteki `public_state.json`, `gm_secret/world_bible.md`, `gm_secret/npcs.json` ve `gm_secret/story_ledger.md` dosyalarında yaşar.
 

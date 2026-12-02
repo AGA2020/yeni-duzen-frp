@@ -3,6 +3,15 @@
 // Yeni sürüm çıkarırken: buraya kayıt ekle + index.html içindeki ?v= değerlerini güncelle.
 export const CHANGELOG = [
   {
+    version: '3.47',
+    date: '2026-12-02',
+    title: 'GM Cevap Süresi Ölçümü & Bot Oyuncularla Prova',
+    items: [
+      '⏱️ Yazım karnesi artık GM\'in her turda ne kadar sürede cevap verdiğini gösteriyor: ortalama, medyan, en hızlı/en yavaş, görsel isteyen turlarla istemeyenlerin farkı ve oturum içindeki eğilim. Alt ajanların ve hazırlık defterinin gerçekten hızlandırıp hızlandırmadığı artık sayıyla görülüyor.',
+      '🤖 Bot oyuncularla tek başına prova: tek komutla 1–5 bot masaya oturuyor, her tur farklı tipte hamle gönderiyor ve zarlarını atıyor. GM\'in anlatısı terminale akıyor, sonunda karne basılıyor. Gerçek kampanya önce otomatik yedekleniyor, tek komutla geri dönülüyor.'
+    ]
+  },
+  {
     version: '3.46',
     date: '2026-12-02',
     title: 'GM Protokol Diyeti: Çekirdek + Ekler, Değişiklik Özeti',

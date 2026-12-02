@@ -7,6 +7,11 @@
 // (Oyuncuya dönük yama notları docs/changelog.js'te ayrıca durur.)
 export const PROTOCOL_CHANGES = [
   {
+    version: '3.47',
+    changes: ['Kural değişikliği yok: köprü artık GM cevap süresini ölçüp host karnesine yazıyor; bot oyunculu prova aracı eklendi.'],
+    files: []
+  },
+  {
     version: '3.46',
     changes: [
       'Protokol çekirdek + ekler olarak bölündü: GM_PROTOCOL.md artık yalnızca her tur gereken kuralları ve bir Mekanik Kopya Kâğıdı taşır; ayrıntılar protokol/ klasöründe (MEKANIK, YAZIM, AJANLAR, HARITA_MEDYA, KAMPANYA).',
