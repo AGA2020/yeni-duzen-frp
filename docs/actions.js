@@ -1,0 +1,113 @@
+// Karakter eşitleme & hamle/hazır
+// (docs/app.js'ten bölündü; ortak durum: state.js › app, DOM yardımcıları: dom.js)
+import { applyCharacterRules } from './character.js';
+import { composeActionText } from './composer.js';
+import { $, buildCharacterObject, showToast } from './dom.js';
+import { broadcastStateToPeers, checkAllPlayersReadyAndSubmit, hostApplyCharacter, hostDispatchPlayerWhisper, hostPersistPlayers } from './host.js';
+import { renderAll } from './render.js';
+import { sendToHost } from './session.js';
+import { notifyMyTyping } from './squad.js';
+import { app } from './state.js';
+
+// ================= SYNC MY CHARACTER / ACTIONS =================
+export function pushMyCharacterUpdate() {
+  const charObj = buildCharacterObject();
+  localStorage.setItem('yd_char_name', charObj.name);
+  if (!app.state.players) app.state.players = {};
+
+  if (app.role === 'host') {
+    const result = hostApplyCharacter(app.myPlayerId, charObj);
+    if (!result.ok) {
+      showToast(`Karakter reddedildi: ${result.error}`);
+      return false;
+    }
+    broadcastStateToPeers();
+  } else {
+    // Same rules the host enforces; the host's next state_sync is authoritative anyway
+    const result = applyCharacterRules(app.myPlayerId, charObj, app.state);
+    if (!result.ok) {
+      showToast(`Karakter reddedildi: ${result.error}`);
+      return false;
+    }
+    app.state.players[app.myPlayerId] = result.player;
+    if (app.role === 'client') sendToHost({ type: 'update_character', character: charObj });
+  }
+  renderAll();
+  return true;
+}
+
+export function sendPlayerWhisper() {
+  const toPlayerId = $('whisperTargetSelect').value;
+  const text = $('whisperInput').value.trim();
+  if (!toPlayerId || !text) return;
+  const me = app.state?.players?.[app.myPlayerId];
+  const target = app.state?.players?.[toPlayerId];
+  const payload = {
+    type: 'player_whisper',
+    fromPlayerId: app.myPlayerId,
+    fromName: me?.name || 'Direnişçi',
+    toPlayerId,
+    toName: target?.name || toPlayerId,
+    text
+  };
+  $('whisperInput').value = '';
+  if (app.role === 'host') {
+    hostDispatchPlayerWhisper(payload);
+  } else if (app.role === 'client' && !sendToHost(payload)) {
+    $('whisperInput').value = text;
+    return;
+  }
+  showToast(`🤫 ${payload.toName} kişisine gizli fısıltı gönderildi.`);
+}
+
+export function toggleMyReady() {
+  const me = app.state.players?.[app.myPlayerId];
+  if (!me) return;
+  const nextReady = !me.ready;
+  const draftAction = composeActionText();
+  if (nextReady && !draftAction) {
+    showToast('Önce bu tur ne yapacağını kısaca yaz!');
+    $('actionInput').focus();
+    return;
+  }
+  me.ready = nextReady;
+  me.draftAction = draftAction;
+  if (nextReady) notifyMyTyping(false);
+
+  if (app.role === 'host') {
+    hostPersistPlayers();
+    broadcastStateToPeers();
+    renderAll();
+    if (nextReady) checkAllPlayersReadyAndSubmit();
+  } else if (app.role === 'client') {
+    if (!nextReady && app.pendingReady) {
+      // Undo a "Hazır" that never reached the host
+      app.pendingReady = null;
+      renderAll();
+      showToast('Bekleyen hazır bilgin iptal edildi.');
+      return;
+    }
+    if (!sendToHost({
+      type: 'player_ready',
+      playerId: app.myPlayerId,
+      ready: nextReady,
+      draftAction,
+      coverIntent: me.coverIntent ?? null
+    }, { silent: nextReady })) {
+      if (nextReady) {
+        // Weak connection: keep the lock locally and deliver it as soon as the host is back
+        app.pendingReady = { turn: app.state.turnNumber ?? 0, draftAction, coverIntent: me.coverIntent ?? null };
+        renderAll();
+        showToast('📡 Host bağlantısı yok: hazır bilgin bağlantı gelince otomatik gönderilecek.');
+        return;
+      }
+      me.ready = !nextReady;
+      return;
+    }
+    app.pendingReady = null;
+    renderAll();
+  } else {
+    renderAll();
+    showToast('Önizleme modunda hamle yerel kaydedildi.');
+  }
+}

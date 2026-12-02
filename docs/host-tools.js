@@ -1,0 +1,355 @@
+// Host araçları: AFK, özet, kayıtlar, karne, hikâye kitabı, oturum sonu, dışa aktarım
+// (docs/app.js'ten bölündü; ortak durum: state.js › app, DOM yardımcıları: dom.js)
+import { diagnosticHistory } from './diagnostics.js';
+import { $, buildCharacterObject, escapeHtml, showToast } from './dom.js';
+import { bridgeFetch, broadcastStateToPeers, checkAllPlayersReadyAndSubmit, hostDiagnostics, hostPersistPlayers } from './host.js';
+import { isAudioPlayable } from './p2p-media.js';
+import { renderAll, showLobbyScreen } from './render.js';
+import { applyIncomingState } from './session.js';
+import { app, audio } from './state.js';
+
+export function togglePlayerAfk(playerId) {
+  if (app.role !== 'host' || !app.state?.players?.[playerId]) return;
+  const p = app.state.players[playerId];
+  if (p.alive === false) return;
+  p.afk = !p.afk;
+  if (p.afk) p.ready = false;
+  hostPersistPlayers(p.afk ? `⏸ ${p.name} geçici olarak AFK işaretlendi.` : `▶ ${p.name} tekrar masaya döndü.`);
+  broadcastStateToPeers();
+  renderAll();
+  checkAllPlayersReadyAndSubmit();
+}
+
+export function openRecapModal() {
+  renderRecapModal();
+  $('recapModal')?.classList.remove('hidden');
+}
+
+export function closeRecapModal() {
+  $('recapModal')?.classList.add('hidden');
+}
+
+export function renderRecapModal() {
+  const body = $('recapModalBody');
+  if (!body || !app.state) return;
+  const st = app.state;
+  const recap = st.recap;
+  const sec = st.sector || {};
+  const clocks = (st.clocks || []).map((c) => `<span class="badge ${c.kind === 'danger' ? 'red' : 'cyan'}">${escapeHtml(c.label)} ${c.filled}/${c.segments}</span>`).join(' ');
+
+  if (recap?.summary) {
+    const playing = audio.narrationId === '__recap__';
+    const hasAudio = Boolean(recap.audioUrl);
+    const playable = hasAudio && isAudioPlayable(recap.audioUrl);
+    const loading = hasAudio && !playable && (app.requestedMedia.has(recap.audioUrl) || app.incomingChunks.has(recap.audioUrl));
+    const audioBtn = hasAudio
+      ? `<button type="button" class="btn-amber btn-sm" data-play-recap-audio="1" ${loading ? 'disabled' : ''}>${playing ? '⏹ Özeti Durdur' : (playable ? '🎙️ Sesli Özeti Dinle' : loading ? '⏳ Ses İndiriliyor...' : '📥 Sesli Özeti İndir & Dinle')}</button>`
+      : '';
+    body.innerHTML = `
+      <div class="recap-hero">
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap;">
+          <div class="recap-headline">${escapeHtml(recap.title || 'Önceki Bölümde...')}</div>
+          ${audioBtn}
+        </div>
+        <div class="mono" style="font-size:0.72rem; color:var(--text-dim);">
+          ${escapeHtml(sec.name || 'Sektör 04')} · TUR #${st.turnNumber || 0} · ${escapeHtml(sec.threatLabel || '')}
+        </div>
+        <div class="recap-text">${escapeHtml(recap.summary)}</div>
+        ${clocks ? `<div style="display:flex; flex-wrap:wrap; gap:6px;">${clocks}</div>` : ''}
+      </div>
+    `;
+    return;
+  }
+
+  // Fallback auto-recap from the latest story turns
+  const recentNarratives = (st.feed || [])
+    .filter((e) => (e.type === 'narration' || e.type === 'npc' || e.type === 'broadcast') && e.text)
+    .slice(-5);
+  body.innerHTML = `
+    <div class="recap-hero">
+      <div class="recap-headline">Son Gelişmeler · Tur #${st.turnNumber || 0}</div>
+      <div class="mono" style="font-size:0.72rem; color:var(--text-dim);">
+        ${escapeHtml(sec.name || 'Sektör 04')} (${escapeHtml(sec.timeOfDay || '')}) · ${escapeHtml(st.scene?.title || '')}
+      </div>
+      ${clocks ? `<div style="display:flex; flex-wrap:wrap; gap:6px;">${clocks}</div>` : ''}
+      ${recentNarratives.length
+        ? `<div class="recap-auto-list">${recentNarratives.map((e) => `
+            <div class="recap-auto-item">
+              <div class="mono" style="font-size:0.68rem; color:var(--amber); margin-bottom:3px;">${escapeHtml(e.speaker || 'GM')}${e.turn ? ` · T#${e.turn}` : ''}</div>
+              <div>${escapeHtml(e.text)}</div>
+            </div>
+          `).join('')}</div>`
+        : '<div class="mono" style="color:var(--text-muted); font-size:0.8rem;">Henüz kaydedilmiş bir hikâye özeti yok. Oturum ilerledikçe GM veya sistem burayı güncelleyecek.</div>'}
+    </div>
+  `;
+}
+
+export async function openSavesModal() {
+  if (app.role !== 'host' || !app.bridgeAvailable) {
+    showToast('Kayıt yönetimi yalnızca yerel köprüye bağlı Host tarafından kullanılabilir.');
+    return;
+  }
+  $('savesModal')?.classList.remove('hidden');
+  if ($('lowBandwidthToggle')) $('lowBandwidthToggle').checked = app.lowBandwidth;
+  await Promise.all([refreshSavesList(), refreshWritingReport()]);
+}
+
+export function writingReportMarkdown(report, save) {
+  const when = new Date().toLocaleString('tr-TR');
+  const lines = [
+    `# GM Yazım Karnesi — ${app.state?.campaignTitle || 'YENİ DÜZEN'}`,
+    '',
+    `- Tarih: ${when}`,
+    `- Tur: #${app.state?.turnNumber ?? 0}`,
+    save?.label ? `- Yedek: ${save.label}` : null,
+    '',
+    '## Özet',
+    ...(report?.lines || []).map((l) => `- ${l}`),
+    '',
+    '## Ham Sayaçlar',
+    '```json',
+    JSON.stringify({ stats: report?.stats, rates: report?.rates, timing: report?.timing }, null, 2),
+    '```'
+  ];
+  return lines.filter((l) => l !== null).join('\n');
+}
+
+export async function downloadStoryBook() {
+  if (app.role !== 'host' || !app.bridgeAvailable) return;
+  try {
+    const res = await bridgeFetch('/api/story?format=html', { cache: 'no-store' });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const html = await res.text();
+    downloadFile(html, 'text/html;charset=utf-8', `yeni-duzen-hikaye-${new Date().toISOString().slice(0, 10)}-tur${app.state?.turnNumber ?? 0}.html`);
+    showToast('📖 Hikâye kitabı indirildi.');
+  } catch (err) {
+    showToast('Hikâye kitabı indirilemedi: ' + err.message);
+  }
+}
+
+export async function endSession() {
+  if (app.role !== 'host' || !app.bridgeAvailable) return;
+  if (!window.confirm('Oturumu bitirmek istiyor musun?\n\nTarihli bir yedek alınacak ve GM kapanış sahnesiyle "Önceki Bölümde" özetini yazacak.')) return;
+  try {
+    const res = await bridgeFetch('/api/session/end', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+    const data = await res.json();
+    if (!res.ok || !data.ok) throw new Error(data.error || `HTTP ${res.status}`);
+    const stamp = new Date().toISOString().slice(0, 10);
+    downloadFile(writingReportMarkdown(data.report, data.save), 'text/markdown;charset=utf-8', `yeni-duzen-karne-${stamp}-tur${app.state?.turnNumber ?? 0}.md`);
+    closeSavesModal();
+    showToast(`🏁 Oturum kapanıyor. Yedek: ${data.save?.label || 'alındı'}. GM kapanışı yazınca 📖 Hikâye Kitabı'nı da indirebilirsin.`);
+  } catch (err) {
+    showToast('Oturum bitirilemedi: ' + err.message);
+  }
+}
+
+export async function refreshWritingReport() {
+  const el = $('writingReport');
+  if (!el) return;
+  el.innerHTML = '<div class="mono" style="font-size:0.72rem; color:var(--text-muted);">Karne yükleniyor...</div>';
+  try {
+    const res = await bridgeFetch('/api/writing-stats', { cache: 'no-store' });
+    const data = await res.json();
+    if (!res.ok || !data.ok) throw new Error(data.error || `HTTP ${res.status}`);
+    const r = data.rates || {};
+    const badge = (label, value, cls = 'cyan') => (value == null ? '' : `<span class="badge ${cls}">${escapeHtml(label)}: %${value}</span>`);
+    const rates = [
+      badge('Karşılanan hamle', r.addressedPct, r.addressedPct >= 90 ? 'cyan' : 'amber'),
+      badge('Sahneye alınan sessiz oyuncu', r.quietAnsweredPct),
+      badge('NPC tepkisi', r.habitsAnsweredPct),
+      badge('Kullanılan anı', r.callbacksAnsweredPct),
+      data.timing ? `<span class="badge ${data.timing.avgSec <= 90 ? 'cyan' : 'amber'}">Ort. GM cevabı: ${escapeHtml(String(data.timing.avgSec))} sn</span>` : ''
+    ].join('');
+    el.innerHTML = `
+      ${rates ? `<div class="writing-report-rates">${rates}</div>` : ''}
+      <ul>${(data.lines || []).map((l) => `<li>${escapeHtml(l)}</li>`).join('')}</ul>
+    `;
+  } catch (err) {
+    el.innerHTML = `<div class="mono" style="font-size:0.72rem; color:#fca5a5;">Karne okunamadı: ${escapeHtml(err.message)}</div>`;
+  }
+}
+
+export function closeSavesModal() {
+  $('savesModal')?.classList.add('hidden');
+}
+
+export async function refreshSavesList() {
+  const listEl = $('savesList');
+  if (!listEl) return;
+  listEl.innerHTML = '<div class="mono" style="font-size:0.76rem; color:var(--text-muted);">Kayıtlar yükleniyor...</div>';
+  try {
+    const res = await bridgeFetch('/api/saves', { cache: 'no-store' });
+    const data = await res.json();
+    const saves = data.saves || [];
+    if (!saves.length) {
+      listEl.innerHTML = '<div class="mono" style="font-size:0.76rem; color:var(--text-muted); padding:10px 0;">Henüz alınmış bir oturum yedeği yok. Yukarıdan ilk yedeğini alabilirsin.</div>';
+      return;
+    }
+    listEl.innerHTML = saves.map((s) => {
+      const dt = s.createdAt ? new Date(s.createdAt).toLocaleString('tr-TR', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
+      const playersStr = (s.playerNames || []).length ? ` · ${s.playerNames.join(', ')}` : '';
+      return `
+        <div class="save-item">
+          <div class="save-item-meta">
+            <div class="save-item-title">
+              <span>${escapeHtml(s.label || s.id)}</span>
+              ${s.auto ? '<span class="badge">OTO</span>' : '<span class="badge cyan">KAYIT</span>'}
+              <span class="badge amber">TUR #${s.turnNumber ?? 0}</span>
+            </div>
+            <div class="save-item-sub">${escapeHtml(dt)} · ${escapeHtml(s.sectorName || '')}${escapeHtml(playersStr)}</div>
+          </div>
+          <button type="button" class="btn-sm" data-load-save="${escapeHtml(s.id)}">↺ Yükle</button>
+        </div>
+      `;
+    }).join('');
+  } catch (err) {
+    listEl.innerHTML = `<div class="mono" style="font-size:0.76rem; color:#fca5a5;">Kayıtlar okunamadı: ${escapeHtml(err.message)}</div>`;
+  }
+}
+
+export async function createCampaignSave() {
+  const input = $('saveLabelInput');
+  const label = input?.value?.trim() || '';
+  try {
+    const res = await bridgeFetch('/api/saves/create', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ label })
+    });
+    const data = await res.json();
+    if (!res.ok || !data.ok) throw new Error(data.error || 'Kayıt alınamadı.');
+    if (input) input.value = '';
+    showToast(`💾 Yedek alındı: ${data.save?.label || 'OK'}`);
+    await refreshSavesList();
+  } catch (err) {
+    showToast('Yedek hatası: ' + err.message);
+  }
+}
+
+export async function loadCampaignSave(saveId) {
+  if (!saveId) return;
+  const ok = window.confirm('Bu kaydı yüklemek istediğine emin misin? Mevcut durum önce otomatik yedeklenecek ve tüm oyuncular yüklenen kayda geçecek.');
+  if (!ok) return;
+  try {
+    const res = await bridgeFetch('/api/saves/load', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: saveId })
+    });
+    const data = await res.json();
+    if (!res.ok || !data.ok) throw new Error(data.error || 'Kayıt yüklenemedi.');
+    if (data.state) {
+      app.playedAudioIds.clear();
+      app.playedSfxIds.clear();
+      app.seenCodexUnlockIds.clear();
+      app.unreadCodex = false;
+      applyIncomingState(data.state, app.whispersByPlayer);
+      broadcastStateToPeers();
+    }
+    closeSavesModal();
+    showToast(`↺ Kayıt yüklendi (Tur #${data.state?.turnNumber ?? 0}).`);
+  } catch (err) {
+    showToast('Yükleme hatası: ' + err.message);
+  }
+}
+
+export async function resetCampaign() {
+  const ok = window.confirm('Kampanyayı tertemiz Tur #0 lobisine sıfırlamak istediğine emin misin? (Mevcut durum otomatik yedeklenir.)');
+  if (!ok) return;
+  try {
+    const res = await bridgeFetch('/api/saves/reset', { method: 'POST' });
+    const data = await res.json();
+    if (!res.ok || !data.ok) throw new Error(data.error || 'Sıfırlanamadı.');
+    if (data.state) {
+      app.playedAudioIds.clear();
+      app.playedSfxIds.clear();
+      app.seenCodexUnlockIds.clear();
+      app.unreadCodex = false;
+      audio.stopNarration();
+      data.state.players = { [app.myPlayerId]: buildCharacterObject() };
+      applyIncomingState(data.state, {});
+      hostPersistPlayers();
+      broadcastStateToPeers();
+      showLobbyScreen();
+    }
+    closeSavesModal();
+    showToast('🔄 Yeni kampanya (Tur #0) başlatıldı; eski durum otomatik yedeklendi.');
+  } catch (err) {
+    showToast('Sıfırlama hatası: ' + err.message);
+  }
+}
+
+export async function exportHostDiagnostics() {
+  if (app.role !== 'host' && (app.role || (!hostDiagnostics.length && !app.hostToken))) return;
+  let bridgeStatus = 'unavailable';
+  let bridgeEvents = [];
+  if (app.bridgeAvailable) {
+    try {
+      const res = await bridgeFetch('/api/diagnostics', { cache: 'no-store', signal: AbortSignal.timeout(2500) });
+      if (res.ok) {
+        const result = await res.json();
+        if (result.ok && Array.isArray(result.events)) {
+          bridgeEvents = diagnosticHistory(result.events, 'bridge');
+          bridgeStatus = 'included';
+        }
+      } else if (res.status === 401) {
+        bridgeStatus = 'unauthorized';
+      }
+    } catch { /* browser history can still be exported */ }
+  }
+
+  const exportedAt = new Date().toISOString();
+  const report = {
+    formatVersion: 1,
+    exportedAt,
+    bridgeStatus,
+    timeline: [...hostDiagnostics, ...bridgeEvents].sort((a, b) => a.at.localeCompare(b.at))
+  };
+  downloadFile(JSON.stringify(report, null, 2), 'application/json;charset=utf-8',
+    `yeni-duzen-teknik-rapor-${exportedAt.replace(/[:.]/g, '-')}.json`);
+  showToast(bridgeStatus === 'included' ? 'Teknik rapor indirildi.' : 'Tarayıcı raporu indirildi. Köprü kayıtları alınamadı.');
+}
+
+export function downloadFile(content, mimeType, filename) {
+  const blob = new Blob([content], { type: mimeType });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+export function exportCampaignLogMarkdown() {
+  if (!app.state) return;
+  const st = app.state;
+  const lines = [];
+  lines.push(`# ${st.campaignTitle || 'YENİ DÜZEN: İŞGALİN 20. YILI'}`);
+  lines.push(`- **Sektör:** ${st.sector?.name || '-'} (${st.sector?.region || ''})`);
+  lines.push(`- **Tur:** #${st.turnNumber || 0} · **Tarih:** ${new Date().toLocaleString('tr-TR')}`);
+  lines.push('');
+  lines.push('## Ekip');
+  for (const p of Object.values(st.players || {})) {
+    const status = p.alive === false ? 'KIA (ÖLDÜ)' : `HP ${p.hp}/${p.maxHp}, Stres ${p.stress ?? 0}/10`;
+    lines.push(`- **${p.name}** (${p.archetype} · ${p.generation}) — ${status}`);
+  }
+  if (st.codex?.fallen?.length) {
+    lines.push('');
+    lines.push('## Kayıplar (KIA)');
+    for (const f of st.codex.fallen) {
+      lines.push(`- **${f.name}** (${f.archetype}, Tur #${f.turnDied ?? '?'}): ${f.cause || ''}`);
+    }
+  }
+  lines.push('');
+  lines.push('## Operasyon Günlüğü');
+  for (const e of st.feed || []) {
+    const t = typeof e.turn === 'number' && e.turn > 0 ? `[T#${e.turn}] ` : '';
+    lines.push(`### ${t}${e.speaker || 'GM'}`);
+    lines.push(e.text || '');
+    lines.push('');
+  }
+  downloadFile(lines.join('\n'), 'text/markdown;charset=utf-8', `yeni-duzen-gunluk-tur-${st.turnNumber || 0}.md`);
+  showToast('📥 Kampanya günlüğü (.md) indirildi!');
+}

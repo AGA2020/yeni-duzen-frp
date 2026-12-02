@@ -1,0 +1,1064 @@
+// Olay bağlama (bindEvents)
+// (docs/app.js'ten bölündü; ortak durum: state.js › app, DOM yardımcıları: dom.js)
+import { pushMyCharacterUpdate, sendPlayerWhisper, toggleMyReady } from './actions.js';
+import { validateAlloc } from './character.js';
+import { composeActionText, saveComposerDraft, setActionStyle, updateComposerNudge } from './composer.js';
+import { $, computeStats, escapeHtml, showToast } from './dom.js';
+import { ARCHETYPES, GENERATIONS, MAX_FREE_POINTS, PORTRAIT_PRESETS, STATS_META, TEMPERAMENTS, formatCharacterName, portraitForArchetype, splitCharacterName } from './game-data.js';
+import { closeRecapModal, closeSavesModal, createCampaignSave, downloadStoryBook, endSession, exportCampaignLogMarkdown, exportHostDiagnostics, loadCampaignSave, openRecapModal, openSavesModal, refreshWritingReport, renderRecapModal, resetCampaign, togglePlayerAfk } from './host-tools.js';
+import { hostSubmitTurnToBridge, queueItemUse } from './host.js';
+import { closeIntroSequence, jumpIntroNextChapter, openIntroSequence, syncIntroOverlays } from './intro.js';
+import { isAudioPlayable, requestMediaFromHost, resolveMediaUrl } from './p2p-media.js';
+import { closeMapModal, openMapModal, renderCodex, renderMap, renderMapModal, renderTacticalMap, renderWhispers, renderWorldMap, syncMapSubtabUI } from './panels.js';
+import { closePromotionModal, openPromotionModal, renderPromotionModal, submitPromotionClaim } from './promotion.js';
+import { closeLogModal, closeNpcModal, getStoryEntries, jumpVnLatest, openLogModal, openNpcModal, renderFeed, requestBioPolish, stepVn } from './reader.js';
+import { renderLobby, renderSquadAndSheet, showGameScreen, showLobbyScreen } from './render.js';
+import { leaveOrCloseRoom, sendToHost, startClientMode, startHostMode, startSoloPreview } from './session.js';
+import { closeTeammateModal, notifyMyTyping, openTeammateModal, sendMapPing, transferItemToTeammate } from './squad.js';
+import { app, audio } from './state.js';
+
+// ================= WIRE UP EVENTS =================
+export function bindEvents() {
+  $('btnHostRoom').addEventListener('click', () => startHostMode());
+  $('btnJoinRoom').addEventListener('click', () => startClientMode($('inputRoomCode').value));
+  $('inputRoomCode').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') startClientMode($('inputRoomCode').value);
+  });
+  $('btnSoloPreview').addEventListener('click', () => startSoloPreview());
+
+  $('btnCopyRoomCode').addEventListener('click', () => {
+    navigator.clipboard?.writeText(app.roomCode);
+    showToast(`Oda kodu kopyalandı: ${app.roomCode}`);
+  });
+  $('btnHudRoomCopy').addEventListener('click', () => {
+    navigator.clipboard?.writeText(app.roomCode);
+    showToast(`Oda kodu kopyalandı: ${app.roomCode}`);
+  });
+  $('btnCopyInviteLink').addEventListener('click', () => {
+    const base = location.hostname === 'localhost' || location.hostname === '127.0.0.1'
+      ? `https://aga2020.github.io/yeni-duzen-frp/?room=${app.roomCode}`
+      : `${location.origin}${location.pathname}?room=${app.roomCode}`;
+    navigator.clipboard?.writeText(base);
+    showToast('Davet linki kopyalandı!');
+  });
+
+  $('btnEnterGameView').addEventListener('click', () => showGameScreen());
+  $('btnBackToLobby').addEventListener('click', () => showLobbyScreen());
+  $('btnLeaveRoomLobby')?.addEventListener('click', () => leaveOrCloseRoom());
+  $('btnLeaveRoomHud')?.addEventListener('click', () => leaveOrCloseRoom());
+
+  const toggleFullscreen = () => {
+    if (!document.fullscreenElement) {
+      document.documentElement.requestFullscreen?.().catch(() => {});
+    } else {
+      document.exitFullscreen?.().catch(() => {});
+    }
+  };
+  $('btnFullscreenLobby')?.addEventListener('click', toggleFullscreen);
+  $('btnFullscreenHud')?.addEventListener('click', toggleFullscreen);
+  document.addEventListener('fullscreenchange', () => {
+    const isFs = Boolean(document.fullscreenElement);
+    const label = isFs ? '🗗' : '⛶';
+    const title = isFs ? 'Tam ekrandan çık' : 'Tam ekran aç';
+    for (const id of ['btnFullscreenLobby', 'btnFullscreenHud']) {
+      if ($(id)) {
+        $(id).textContent = label;
+        $(id).title = title;
+      }
+    }
+  });
+
+  // Character builder delegation
+  const syncDraftFullName = () => {
+    app.draft.name = formatCharacterName(app.draft.firstName, app.draft.lastName, app.draft.callsign);
+  };
+  $('charFirstName')?.addEventListener('input', (e) => {
+    app.draft.firstName = e.target.value;
+    syncDraftFullName();
+  });
+  $('charLastName')?.addEventListener('input', (e) => {
+    app.draft.lastName = e.target.value;
+    syncDraftFullName();
+  });
+  $('charCallsign')?.addEventListener('input', (e) => {
+    app.draft.callsign = e.target.value;
+    syncDraftFullName();
+  });
+  $('charAge').addEventListener('input', (e) => {
+    const age = Number(e.target.value);
+    app.draft.age = age;
+    if (!app.draft.locked && Number.isFinite(age) && age >= 18) {
+      const matchedGen = age >= 35 ? 'old_world' : age >= 25 ? 'between' : 'occupation_child';
+      if (matchedGen !== app.draft.generation) {
+        app.draft.generation = matchedGen;
+        renderLobby();
+      }
+    }
+  });
+  $('charBio').addEventListener('input', (e) => { app.draft.bio = e.target.value; });
+  $('charMotive')?.addEventListener('input', (e) => { app.draft.motive = e.target.value; });
+  $('temperamentChips')?.addEventListener('click', (e) => {
+    if (app.draft.locked) return;
+    const chip = e.target.closest('[data-temp]');
+    if (!chip) return;
+    app.draft.temperament = app.draft.temperament === chip.dataset.temp ? '' : chip.dataset.temp;
+    renderLobby();
+  });
+
+  $('genCards').addEventListener('click', (e) => {
+    if (app.draft.locked) return;
+    const card = e.target.closest('[data-gen]');
+    if (!card) return;
+    app.draft.generation = card.dataset.gen;
+    const g = GENERATIONS.find((x) => x.id === app.draft.generation);
+    if (g) app.draft.age = g.ageDefault;
+    renderLobby();
+  });
+
+  $('portraitStrip').addEventListener('click', (e) => {
+    if (app.draft.locked) return;
+    const btn = e.target.closest('[data-portrait]');
+    if (!btn) return;
+    app.draft.portrait = btn.dataset.portrait;
+    app.draft.portraitManual = true;
+    renderLobby();
+  });
+
+  $('archCards').addEventListener('click', (e) => {
+    if (app.draft.locked) return;
+    const card = e.target.closest('[data-arch]');
+    if (!card) return;
+    app.draft.archetype = card.dataset.arch;
+    if (!app.draft.portraitManual) {
+      app.draft.portrait = portraitForArchetype(app.draft.archetype);
+    }
+    renderLobby();
+  });
+
+  $('statsBuilder').addEventListener('click', (e) => {
+    if (app.draft.locked) return;
+    const inc = e.target.closest('[data-stat-inc]');
+    const dec = e.target.closest('[data-stat-dec]');
+    if (inc) {
+      const k = inc.dataset.statInc;
+      const spent = Object.values(app.draft.alloc).reduce((a, b) => a + b, 0);
+      const comp = computeStats(app.draft.generation, app.draft.alloc);
+      if (spent < MAX_FREE_POINTS && comp[k] < 4) {
+        app.draft.alloc[k]++;
+        renderLobby();
+      }
+    } else if (dec) {
+      const k = dec.dataset.statDec;
+      if (app.draft.alloc[k] > -1) {
+        app.draft.alloc[k]--;
+        renderLobby();
+      }
+    }
+  });
+
+  $('btnLockChar').addEventListener('click', () => {
+    syncDraftFullName();
+    if (!app.draft.firstName?.trim() && !app.draft.name?.trim()) {
+      showToast('Karakterine en azından bir isim yaz!');
+      $('charFirstName')?.focus();
+      return;
+    }
+    app.draft.locked = true;
+    const wasRespawn = app.respawning;
+    if (!pushMyCharacterUpdate()) {
+      app.draft.locked = false;
+      renderLobby();
+      return;
+    }
+    if (wasRespawn) {
+      app.respawning = false;
+      showGameScreen();
+      showToast('Yeni direnişçi hazır — takviye olarak oyuna döndün!');
+    } else {
+      showToast('Karakter kilitlendi!');
+    }
+  });
+
+  $('btnCreateReplacement').addEventListener('click', () => {
+    app.respawning = true;
+    app.draft = {
+      firstName: '',
+      lastName: '',
+      callsign: '',
+      name: '',
+      age: 26,
+      generation: 'between',
+      archetype: 'veteran',
+      portrait: portraitForArchetype('veteran'),
+      portraitManual: false,
+      alloc: { aim: 1, agi: 1, end: 1, int: 1, wil: 0 },
+      temperament: '',
+      bio: '',
+      motive: '',
+      locked: false
+    };
+    showLobbyScreen();
+    renderLobby();
+    showToast('Yeni çaylak direnişçini oluştur ve kilitle!');
+  });
+
+  $('btnSendWhisper').addEventListener('click', () => sendPlayerWhisper());
+  $('whisperInput').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') sendPlayerWhisper();
+  });
+
+  $('btnUnlockChar').addEventListener('click', () => {
+    app.draft.locked = false;
+    pushMyCharacterUpdate();
+  });
+
+  const RAND_FIRST_NAMES = ['Kaan', 'Ece', 'Mert', 'Selin', 'Bora', 'Deniz', 'Arda', 'Zeynep', 'Emre', 'Defne', 'Tuna', 'Irmak', 'Volkan', 'Nehir', 'Ozan'];
+  const RAND_CALLSIGNS = ['Pas', 'Kıvılcım', 'Gölge', 'Çekiç', 'Frekans', 'Kuzgun', 'Barut', 'Sinyal', 'Kırık', 'Vardiya', 'Kül', 'Şimşek', 'Pusu'];
+  const RAND_SURNAMES = ['Demir', 'Kaya', 'Aksoy', 'Yılmaz', 'Arslan', 'Çelik', 'Kurt', 'Şahin', 'Koç', 'Aydın', 'Öztürk', 'Karaca'];
+  const RAND_BIOS_BY_ARCH = {
+    veteran: [
+      'Eski savunma birliğinde görev yaptım; teslimiyet emrinden sonra silahımı gömüp sektörde saklandım.',
+      'İşgalin ilk yıllarında barikat tuttum, yıllarca enkaz altında hayatta kalanları eğittim.'
+    ],
+    smuggler: [
+      'Kontrol noktalarından ilaç ve eski yedek parça geçirerek yıllarca hayatta kaldım.',
+      'Karaborsa kuryeliği yaparken Sektör 04\'ün bütün arka sokaklarını ve kör kameralarını öğrendim.'
+    ],
+    medic: [
+      'Resmi kliniklerde sivillere yapılan ayrımı görünce yeraltı revirlerine geçtim.',
+      'Eski bir acil servis asistanıyım; yıllardır paslı bodrumlarda mermi çıkarıp hayat kurtarıyorum.'
+    ],
+    techie: [
+      'Eski belediye şebeke bakım ekibindeydim, Sektör 04 tünellerini ve kamera hatlarını ezbere bilirim.',
+      'Hurdalıklardan topladığım devrelerle tarama dronlarını kör eden sinyal bozucular yapıyorum.'
+    ],
+    defector: [
+      'Asayiş akademisinde iki yıl okudum, kliniklerin arkasında gördüğüm şeyden sonra kaçtım.',
+      'İmparatorluk devriyesinde telsiz subayıydım; masum bir mahalleyi mühürleme emrini reddedip firar ettim.'
+    ],
+    infiltrator: [
+      'Kilitli depolardan erzak ve arşiv kaydı çalarak büyüdüm; gölgede kalmak benim tek kuralım.',
+      'Yıllarca bilgi tacirlerine çalıştım, kimin kime sattığını herkesten önce duyarım.'
+    ]
+  };
+  const RAND_MOTIVES = [
+    'Kardeşim yörünge sevkiyat listesine alındı; onu bulmadan durmayacağım.',
+    'Başkan Solberg\'in dev ekranlardaki yalanlarına daha fazla seyirci kalamam.',
+    'Eski dünyadan geriye kalan onurumu ve mahallemi geri almak için buradayım.',
+    'İşbirlikçilerin bana açtığı borcu ödetmek istiyorum; merhamet aramıyorum.',
+    'Bu şehirde özgür nefes alabilecek bir gelecek bırakmadan ölmeyeceğim.'
+  ];
+  const pickRand = (arr) => arr[Math.floor(Math.random() * arr.length)];
+  const makeRandomCharName = () => `${pickRand(RAND_FIRST_NAMES)} "${pickRand(RAND_CALLSIGNS)}" ${pickRand(RAND_SURNAMES)}`;
+
+  function randomizeStatsForGen(genId) {
+    const alloc = { aim: 0, agi: 0, end: 0, int: 0, wil: 0 };
+    const keys = STATS_META.map((s) => s.key);
+    let points = MAX_FREE_POINTS;
+    if (Math.random() < 0.45) {
+      const flaw = pickRand(keys);
+      alloc[flaw] = -1;
+      points++;
+    }
+    while (points > 0) {
+      const k = pickRand(keys);
+      const comp = computeStats(genId, alloc);
+      if (comp[k] < 4) {
+        alloc[k]++;
+        points--;
+      }
+    }
+    return alloc;
+  }
+
+  function randomizeCharPart(part) {
+    if (app.draft.locked) return;
+    if (part === 'all' || part === 'name') {
+      app.draft.firstName = pickRand(RAND_FIRST_NAMES);
+      app.draft.lastName = pickRand(RAND_SURNAMES);
+      app.draft.callsign = Math.random() < 0.7 ? pickRand(RAND_CALLSIGNS) : '';
+      syncDraftFullName();
+    }
+    if (part === 'all' || part === 'gen') {
+      const gen = pickRand(GENERATIONS);
+      const ageRange = gen.id === 'old_world' ? [36, 56] : gen.id === 'between' ? [25, 34] : [18, 24];
+      app.draft.generation = gen.id;
+      app.draft.age = ageRange[0] + Math.floor(Math.random() * (ageRange[1] - ageRange[0] + 1));
+      // Keep stats valid if new generation pushed any stat over +4
+      if (validateAlloc(app.draft.generation, app.draft.alloc)) {
+        app.draft.alloc = randomizeStatsForGen(app.draft.generation);
+      }
+    }
+    if (part === 'all' || part === 'arch') {
+      const arch = pickRand(ARCHETYPES);
+      app.draft.archetype = arch.id;
+      if (part === 'all' || !app.draft.portraitManual) {
+        app.draft.portrait = portraitForArchetype(arch.id);
+        app.draft.portraitManual = false;
+      }
+    }
+    if (part === 'portrait') {
+      const others = PORTRAIT_PRESETS.filter((p) => p.url !== app.draft.portrait);
+      const chosen = pickRand(others.length ? others : PORTRAIT_PRESETS);
+      app.draft.portrait = chosen.url;
+      app.draft.portraitManual = true;
+    }
+    if (part === 'all' || part === 'stats') {
+      app.draft.alloc = randomizeStatsForGen(app.draft.generation);
+    }
+    if (part === 'all' || part === 'temperament') {
+      const others = TEMPERAMENTS.filter((t) => t.label !== app.draft.temperament);
+      app.draft.temperament = pickRand(others.length ? others : TEMPERAMENTS).label;
+    }
+    if (part === 'all' || part === 'bio') {
+      const pool = RAND_BIOS_BY_ARCH[app.draft.archetype] || RAND_BIOS_BY_ARCH.veteran;
+      const others = pool.filter((b) => b !== app.draft.bio);
+      app.draft.bio = pickRand(others.length ? others : pool);
+    }
+    if (part === 'all' || part === 'motive') {
+      const others = RAND_MOTIVES.filter((m) => m !== app.draft.motive);
+      app.draft.motive = pickRand(others.length ? others : RAND_MOTIVES);
+    }
+    renderLobby();
+    audio.playDiceRoll();
+    if (part === 'all') showToast('🎲 Rastgele direnişçi oluşturuldu!');
+  }
+
+  $('btnRandomizeChar').addEventListener('click', () => randomizeCharPart('all'));
+  $('lobbyScreen')?.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-rand-part]');
+    if (!btn || btn.disabled) return;
+    randomizeCharPart(btn.dataset.randPart);
+  });
+
+  $('btnStartCampaign').addEventListener('click', () => {
+    const allPlayers = Object.values(app.state?.players || {});
+    const unlockedOthers = allPlayers.filter((p) => p.id !== app.myPlayerId && !p.locked);
+    const totalCount = Math.max(1, allPlayers.length);
+    const confirmMsg = unlockedOthers.length > 0
+      ? `⚠ ${unlockedOthers.length} oyuncu henüz karakterini kilitlemedi (${unlockedOthers.map((p) => p.name).join(', ')}).\n\nYine de operasyonu başlatmak istediğine emin misin?`
+      : `Tüm ekip hazır (${totalCount}/${totalCount}). Operasyonu başlatmak istediğine emin misin?`;
+    if (!window.confirm(confirmMsg)) return;
+
+    if (!app.draft.locked) {
+      app.draft.locked = true;
+      pushMyCharacterUpdate();
+    }
+    showGameScreen();
+    if ((app.state?.turnNumber || 0) <= 1 && !sessionStorage.getItem('yd_intro_played')) {
+      openIntroSequence(false);
+    }
+    if (app.role === 'host') {
+      hostSubmitTurnToBridge({
+        eventType: 'start_campaign',
+        actions: [{
+          playerId: app.myPlayerId,
+          playerName: 'HOST',
+          text: 'Tüm ekip sivil örtüyle (ateşli silah yok) araçta; hedef çatışmadan kaçınarak Sektör 04 Direniş HQ\'ya sessizce ulaşmak. Açılış sekansını başlat.'
+        }]
+      });
+    }
+  });
+
+  // HUD controls
+  $('btnToggleReady').addEventListener('click', () => toggleMyReady());
+  $('actionInput').addEventListener('keydown', (e) => {
+    if (e.ctrlKey && e.key === 'Enter') toggleMyReady();
+  });
+  $('actionInput').addEventListener('input', (e) => {
+    notifyMyTyping(Boolean(e.target.value.trim()));
+    updateComposerNudge();
+    saveComposerDraft();
+  });
+  $('speechInput')?.addEventListener('keydown', (e) => {
+    if ((e.ctrlKey && e.key === 'Enter') || e.key === 'Enter') {
+      e.preventDefault();
+      if (e.ctrlKey) toggleMyReady();
+      else $('actionInput').focus();
+    }
+  });
+  $('speechInput')?.addEventListener('input', () => {
+    updateComposerNudge();
+    saveComposerDraft();
+  });
+  $('styleChips')?.addEventListener('click', (e) => {
+    const chip = e.target.closest('.quick-chip[data-style]');
+    if (!chip || chip.disabled) return;
+    setActionStyle(chip.getAttribute('aria-pressed') === 'true' ? '' : chip.dataset.style);
+    updateComposerNudge();
+    saveComposerDraft();
+  });
+  $('actionInput').addEventListener('blur', () => {
+    notifyMyTyping(false);
+  });
+
+  $('btnForceSubmitTurn').addEventListener('click', () => {
+    if (app.role !== 'host') return;
+    const me = app.state.players?.[app.myPlayerId];
+    if (me && $('actionInput').value.trim()) {
+      me.draftAction = composeActionText();
+      me.ready = true;
+    }
+    const players = Object.values(app.state.players || {}).filter((p) => p.alive !== false);
+    const actions = players.map((p) => ({
+      playerId: p.id,
+      playerName: p.name,
+      cover: p.cover,
+      coverIntent: p.coverIntent ?? null,
+      text: p.draftAction || '(Pozisyonunu koruyor / bekliyor)'
+    }));
+    hostSubmitTurnToBridge({ eventType: 'player_turn', actions });
+  });
+
+  // Click inventory item -> insert into action composer
+  $('myInventoryList').addEventListener('click', (e) => {
+    // Item use controls (Kullan → pick target → queued for this turn)
+    const openBtn = e.target.closest('[data-use-open]');
+    const targetBtn = e.target.closest('[data-use-target]');
+    const giveOpenBtn = e.target.closest('[data-give-open]');
+    const giveTargetBtn = e.target.closest('[data-give-target]');
+    if (openBtn) {
+      app.givePickerFor = null;
+      app.usePickerFor = openBtn.dataset.useOpen;
+      renderSquadAndSheet();
+      return;
+    }
+    if (targetBtn) {
+      app.usePickerFor = null;
+      queueItemUse(targetBtn.dataset.useItem, targetBtn.dataset.useTarget);
+      return;
+    }
+    if (e.target.closest('[data-use-close]')) {
+      app.usePickerFor = null;
+      renderSquadAndSheet();
+      return;
+    }
+    if (e.target.closest('[data-use-cancel]')) {
+      queueItemUse(null, null);
+      return;
+    }
+    if (giveOpenBtn) {
+      app.usePickerFor = null;
+      app.givePickerFor = giveOpenBtn.dataset.giveOpen;
+      renderSquadAndSheet();
+      return;
+    }
+    if (giveTargetBtn) {
+      app.givePickerFor = null;
+      transferItemToTeammate(giveTargetBtn.dataset.giveItem, giveTargetBtn.dataset.giveTarget);
+      return;
+    }
+    if (e.target.closest('[data-give-close]')) {
+      app.givePickerFor = null;
+      renderSquadAndSheet();
+      return;
+    }
+    const card = e.target.closest('[data-inv-name]');
+    if (!card) return;
+    const input = $('actionInput');
+    if (input.disabled) return;
+    const name = card.dataset.invName;
+    const type = card.dataset.invType;
+    const snippet = type === 'weapon'
+      ? `${name} ile ateş ediyorum: `
+      : `${name} kullanıyorum: `;
+    input.value = input.value.trim() ? `${input.value.trim()} ${snippet}` : snippet;
+    input.focus();
+  });
+
+  // In-game Profile Editor Modal (Name, Bio, Portrait)
+  function renderProfilePortraitStrip() {
+    const strip = $('profilePortraitStrip');
+    if (!strip) return;
+    const active = app.profilePortraitDraft || PORTRAIT_PRESETS[0].url;
+    strip.innerHTML = PORTRAIT_PRESETS.map((pt) => `
+      <button type="button" class="portrait-opt ${active === pt.url ? 'selected' : ''}" data-profile-portrait="${pt.url}" title="${escapeHtml(pt.label)}">
+        <img src="${pt.url}" alt="${escapeHtml(pt.label)}" />
+      </button>
+    `).join('');
+  }
+
+  function openProfileModal() {
+    const me = app.state?.players?.[app.myPlayerId];
+    if (!me) return;
+    $('profileNameInput').value = me.name || app.draft.name || '';
+    if ($('profileTemperamentInput')) $('profileTemperamentInput').value = me.temperament || app.draft.temperament || '';
+    $('profileBioInput').value = me.bio || app.draft.bio || '';
+    if ($('profileMotiveInput')) $('profileMotiveInput').value = me.motive || app.draft.motive || '';
+    app.profilePortraitDraft = me.portrait || portraitForArchetype(me.archetypeId);
+    renderProfilePortraitStrip();
+    $('profileModal')?.classList.remove('hidden');
+    $('profileNameInput')?.focus();
+  }
+
+  function closeProfileModal() {
+    $('profileModal')?.classList.add('hidden');
+  }
+
+  function saveProfileModal() {
+    const name = ($('profileNameInput')?.value || '').trim().slice(0, 64);
+    if (!name) {
+      showToast('Karakterine bir ad/kod adı yaz!');
+      $('profileNameInput')?.focus();
+      return;
+    }
+    const split = splitCharacterName(name);
+    const bio = ($('profileBioInput')?.value || '').trim().slice(0, 600);
+    const temperament = ($('profileTemperamentInput')?.value || '').trim().slice(0, 48);
+    const motive = ($('profileMotiveInput')?.value || '').trim().slice(0, 220);
+    app.draft.name = name;
+    app.draft.firstName = split.firstName;
+    app.draft.lastName = split.lastName;
+    app.draft.callsign = split.callsign;
+    app.draft.temperament = temperament;
+    app.draft.bio = bio;
+    app.draft.motive = motive;
+    if (app.profilePortraitDraft) {
+      app.draft.portrait = app.profilePortraitDraft;
+      app.draft.portraitManual = true;
+    }
+    try { localStorage.setItem('yd_char_name', name); } catch { /* ignore */ }
+    if (pushMyCharacterUpdate()) {
+      closeProfileModal();
+      showToast('✓ Karakter profili güncellendi!');
+    }
+  }
+
+  $('btnEditProfile')?.addEventListener('click', openProfileModal);
+  $('btnCloseProfile')?.addEventListener('click', closeProfileModal);
+  $('btnCancelProfile')?.addEventListener('click', closeProfileModal);
+  $('btnSaveProfile')?.addEventListener('click', saveProfileModal);
+  $('btnRandProfileName')?.addEventListener('click', () => {
+    $('profileNameInput').value = makeRandomCharName();
+    audio.playDiceRoll();
+  });
+  $('profilePortraitStrip')?.addEventListener('click', (e) => {
+    const opt = e.target.closest('[data-profile-portrait]');
+    if (!opt) return;
+    app.profilePortraitDraft = opt.dataset.profilePortrait;
+    renderProfilePortraitStrip();
+  });
+  $('profileModal')?.addEventListener('click', (e) => {
+    if (e.target === $('profileModal')) closeProfileModal();
+  });
+  $('profileNameInput')?.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') saveProfileModal();
+  });
+
+  async function handleBioPolishClick({ textareaId, btnId, undoBtnId, undoKey, onApply }) {
+    const ta = $(textareaId);
+    const btn = $(btnId);
+    const undoBtn = $(undoBtnId);
+    if (!ta || !btn) return;
+    const raw = ta.value.trim();
+    if (!raw) {
+      showToast('Önce biyografi kutusuna en az birkaç kelime yaz!');
+      ta.focus();
+      return;
+    }
+    const prevText = btn.textContent;
+    btn.disabled = true;
+    btn.textContent = '✨ Yazılıyor...';
+    const me = app.state?.players?.[app.myPlayerId];
+    const gen = GENERATIONS.find((g) => g.id === (me?.generationId || app.draft.generation));
+    const arch = ARCHETYPES.find((a) => a.id === (me?.archetypeId || app.draft.archetype));
+    const isProfile = textareaId === 'profileBioInput';
+    const res = await requestBioPolish({
+      name: (isProfile ? $('profileNameInput')?.value : formatCharacterName($('charFirstName')?.value, $('charLastName')?.value, $('charCallsign')?.value)) || me?.name || app.draft.name,
+      age: me?.age || app.draft.age,
+      generation: gen?.label || me?.generation || '',
+      archetype: arch?.label || me?.archetype || '',
+      temperament: (isProfile ? $('profileTemperamentInput')?.value : app.draft.temperament) || me?.temperament || '',
+      motive: (isProfile ? $('profileMotiveInput')?.value : $('charMotive')?.value) || me?.motive || app.draft.motive || '',
+      bio: raw
+    });
+    btn.disabled = false;
+    btn.textContent = prevText;
+    if (!res?.ok || !res.bio) {
+      showToast(res?.error || 'Biyografi zenginleştirilemedi.');
+      return;
+    }
+    app[undoKey] = raw;
+    undoBtn?.classList.remove('hidden');
+    ta.value = res.bio;
+    onApply?.(res.bio);
+    showToast('✨ Biyografi evren lore\'una uyarlandı! Beğenmezsen ↺ ile geri alabilirsin.');
+  }
+
+  $('btnPolishCharBio')?.addEventListener('click', () => {
+    if (app.draft.locked) return;
+    handleBioPolishClick({
+      textareaId: 'charBio',
+      btnId: 'btnPolishCharBio',
+      undoBtnId: 'btnUndoCharBio',
+      undoKey: 'charBioUndo',
+      onApply: (bio) => { app.draft.bio = bio; }
+    });
+  });
+  $('btnUndoCharBio')?.addEventListener('click', () => {
+    if (app.draft.locked || app.charBioUndo === null) return;
+    $('charBio').value = app.charBioUndo;
+    app.draft.bio = app.charBioUndo;
+    app.charBioUndo = null;
+    $('btnUndoCharBio')?.classList.add('hidden');
+  });
+
+  $('btnPolishProfileBio')?.addEventListener('click', () => {
+    handleBioPolishClick({
+      textareaId: 'profileBioInput',
+      btnId: 'btnPolishProfileBio',
+      undoBtnId: 'btnUndoProfileBio',
+      undoKey: 'profileBioUndo'
+    });
+  });
+  $('btnUndoProfileBio')?.addEventListener('click', () => {
+    if (app.profileBioUndo === null) return;
+    $('profileBioInput').value = app.profileBioUndo;
+    app.profileBioUndo = null;
+    $('btnUndoProfileBio')?.classList.add('hidden');
+  });
+
+  // Visual Novel Stage Controls, Log Modal & Clickable NPC Popups
+  $('btnVnPrev')?.addEventListener('click', () => stepVn(-1));
+  $('btnVnNext')?.addEventListener('click', () => stepVn(1));
+  $('btnVnLatest')?.addEventListener('click', () => jumpVnLatest());
+  $('vnText')?.addEventListener('click', (e) => {
+    if (e.target.closest('[data-npc-id], button, a')) return;
+    if (window.getSelection?.().toString()) return;
+    const entries = getStoryEntries();
+    if (app.vnIndex < entries.length - 1) stepVn(1);
+  });
+  $('btnOpenLog')?.addEventListener('click', openLogModal);
+  $('btnCloseLog')?.addEventListener('click', closeLogModal);
+  $('logModal')?.addEventListener('click', (e) => {
+    if (e.target === $('logModal')) closeLogModal();
+  });
+  $('btnCloseNpc')?.addEventListener('click', closeNpcModal);
+  $('npcModal')?.addEventListener('click', (e) => {
+    if (e.target === $('npcModal')) closeNpcModal();
+  });
+
+  // Teammate Loadout Inspector Modal
+  $('btnCloseTeammate')?.addEventListener('click', closeTeammateModal);
+  $('teammateModal')?.addEventListener('click', (e) => {
+    if (e.target === $('teammateModal')) closeTeammateModal();
+  });
+
+  // Map Tactical Ping & Battlemap Action button delegation
+  document.addEventListener('click', (e) => {
+    const pingBtn = e.target.closest('[data-ping-mode]');
+    if (pingBtn) {
+      e.stopPropagation();
+      sendMapPing(pingBtn.dataset.pingMode, pingBtn.dataset.pingTarget, pingBtn.dataset.pingLabel);
+      return;
+    }
+    const tacActionBtn = e.target.closest('[data-tac-action]');
+    if (tacActionBtn) {
+      e.stopPropagation();
+      const input = $('actionInput');
+      if (!input || input.disabled) {
+        showToast('Şu an hamle yazılamıyor.');
+        return;
+      }
+      const snippet = tacActionBtn.dataset.tacAction || '';
+      input.value = input.value.trim() ? `${input.value.trim()} ${snippet}` : snippet;
+      closeMapModal();
+      input.focus();
+      notifyMyTyping(true);
+      return;
+    }
+  });
+
+  // Promotion Modal
+  $('promoAlertWrap')?.addEventListener('click', (e) => {
+    if (e.target.closest('#btnOpenPromotion')) openPromotionModal();
+  });
+  $('btnClosePromotion')?.addEventListener('click', closePromotionModal);
+  $('promotionModal')?.addEventListener('click', (e) => {
+    if (e.target === $('promotionModal')) closePromotionModal();
+  });
+  $('promotionModalBody')?.addEventListener('click', (e) => {
+    const statBtn = e.target.closest('[data-promo-stat]');
+    if (statBtn && !statBtn.disabled) {
+      app.promoSelectedStat = statBtn.dataset.promoStat;
+      renderPromotionModal();
+      return;
+    }
+    const perkBtn = e.target.closest('[data-promo-perk]');
+    if (perkBtn && !perkBtn.disabled) {
+      app.promoSelectedPerk = perkBtn.dataset.promoPerk;
+      renderPromotionModal();
+      return;
+    }
+    if (e.target.closest('#btnCancelPromotion')) {
+      closePromotionModal();
+      return;
+    }
+    if (e.target.closest('#btnConfirmPromotion')) {
+      submitPromotionClaim();
+    }
+  });
+  document.addEventListener('click', (e) => {
+    const npcBtn = e.target.closest('[data-npc-id]');
+    if (npcBtn && npcBtn.dataset.npcId && !e.target.closest('[data-play-video]')) {
+      e.stopPropagation();
+      openNpcModal(npcBtn.dataset.npcId);
+      return;
+    }
+    const vidBtn = e.target.closest('#npcModal [data-play-video]');
+    if (vidBtn) {
+      closeNpcModal();
+      const url = resolveMediaUrl(vidBtn.dataset.playVideo);
+      $('lightboxImg').classList.add('hidden');
+      $('lightboxVideo').classList.remove('hidden');
+      $('lightboxVideo').src = url;
+      $('lightboxVideo').muted = false;
+      audio.applyVideoVolumes();
+      $('lightboxVideo').play().catch(() => {});
+      $('lightbox').classList.remove('hidden');
+    }
+  });
+  document.addEventListener('keydown', (e) => {
+    const tag = document.activeElement?.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+    if ($('gameScreen')?.classList.contains('hidden')) return;
+    const anyModalOpen = ['logModal', 'npcModal', 'promotionModal', 'teammateModal', 'mapModal', 'profileModal', 'recapModal', 'savesModal', 'patchNotes', 'lightbox', 'introOverlay']
+      .some((id) => $(id) && !$(id).classList.contains('hidden'));
+    if (anyModalOpen) return;
+    if (e.key === 'ArrowRight' || e.key === ' ') {
+      const entries = getStoryEntries();
+      if (app.vnIndex < entries.length - 1) {
+        e.preventDefault();
+        stepVn(1);
+      }
+    } else if (e.key === 'ArrowLeft') {
+      if (app.vnIndex > 0) {
+        e.preventDefault();
+        stepVn(-1);
+      }
+    }
+  });
+
+  $('btnStagePlayPause').addEventListener('click', () => {
+    const vid = $('stageVideo');
+    if (vid.paused) {
+      vid.play().catch(() => {});
+      $('btnStagePlayPause').textContent = '⏸️';
+    } else {
+      vid.pause();
+      $('btnStagePlayPause').textContent = '▶️';
+    }
+  });
+
+  $('btnStageMute').addEventListener('click', () => {
+    const vid = $('stageVideo');
+    vid.muted = !vid.muted;
+    audio.applyVideoVolumes();
+    $('btnStageMute').textContent = vid.muted ? '🔇 Klip Sesi' : '🔊 Klip Sesi';
+  });
+
+  $('tabCodex').addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-play-video]');
+    if (!btn) return;
+    const url = resolveMediaUrl(btn.dataset.playVideo);
+    $('lightboxImg').classList.add('hidden');
+    $('lightboxVideo').classList.remove('hidden');
+    $('lightboxVideo').src = url;
+    $('lightboxVideo').muted = false;
+    $('lightboxVideo').play().catch(() => {});
+    $('lightbox').classList.remove('hidden');
+  });
+
+  // Tabs
+  document.querySelectorAll('.tab-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.tab-btn').forEach((b) => b.classList.remove('active'));
+      btn.classList.add('active');
+      app.activeTab = btn.dataset.tab;
+      $('tabWhispers').classList.toggle('hidden', app.activeTab !== 'whispers');
+      $('tabMap').classList.toggle('hidden', app.activeTab !== 'map');
+      $('tabCodex').classList.toggle('hidden', app.activeTab !== 'codex');
+      if (app.activeTab === 'whispers') {
+        app.unreadWhispers = 0;
+        renderWhispers();
+      } else if (app.activeTab === 'map') {
+        app.unreadMapPing = false;
+        renderMap();
+      } else if (app.activeTab === 'codex') {
+        app.unreadCodex = false;
+        renderCodex();
+      }
+    });
+  });
+
+  // Map click, pinned tactical controls, modal expand & local/world subtab toggle
+  $('btnExpandTactical')?.addEventListener('click', () => openMapModal('tactical'));
+  $('btnToggleTactical')?.addEventListener('click', () => {
+    const tm = app.state?.tacticalMap || null;
+    const currentlyCollapsed = app.tacticalCollapsed !== null ? app.tacticalCollapsed : !tm;
+    app.tacticalCollapsed = !currentlyCollapsed;
+    renderTacticalMap();
+  });
+  $('btnExpandMap')?.addEventListener('click', () => openMapModal(app.mapMode));
+  $('btnCloseMap')?.addEventListener('click', closeMapModal);
+  $('mapModal')?.addEventListener('click', (e) => {
+    if (e.target === $('mapModal')) closeMapModal();
+  });
+
+  const handleTacticalItemPick = (e) => {
+    const tacEl = e.target.closest('[data-tac-id]');
+    if (!tacEl) return;
+    app.selectedTacticalItem = tacEl.dataset.tacId;
+    renderTacticalMap();
+    renderMapModal();
+  };
+  const handleLocalNodePick = (e) => {
+    const nodeEl = e.target.closest('[data-node]');
+    if (!nodeEl) return;
+    app.selectedMapNode = nodeEl.dataset.node;
+    renderMap();
+  };
+  const handleWorldSectorPick = (e) => {
+    const secEl = e.target.closest('[data-world-sector]');
+    if (!secEl) return;
+    app.selectedWorldSector = secEl.dataset.worldSector;
+    renderWorldMap();
+    renderMapModal();
+  };
+  $('tacticalMapSvg')?.addEventListener('click', handleTacticalItemPick);
+  $('mapSvg').addEventListener('click', handleLocalNodePick);
+  $('worldMapSvg').addEventListener('click', handleWorldSectorPick);
+  $('mapModalSvg')?.addEventListener('click', (e) => {
+    handleTacticalItemPick(e);
+    handleLocalNodePick(e);
+    handleWorldSectorPick(e);
+  });
+  const handleMapRightClickPing = (e) => {
+    const tacEl = e.target.closest('[data-tac-id]');
+    if (tacEl) {
+      e.preventDefault();
+      sendMapPing('tactical', tacEl.dataset.tacId, tacEl.dataset.tacLabel || tacEl.dataset.tacId);
+      return;
+    }
+    const localEl = e.target.closest('[data-node]');
+    if (localEl) {
+      e.preventDefault();
+      sendMapPing('local', localEl.dataset.node, localEl.dataset.nodeLabel || localEl.dataset.node);
+      return;
+    }
+    const worldEl = e.target.closest('[data-world-sector]');
+    if (worldEl) {
+      e.preventDefault();
+      sendMapPing('world', worldEl.dataset.worldSector, worldEl.dataset.sectorLabel || worldEl.dataset.worldSector);
+    }
+  };
+  $('tacticalMapSvg')?.addEventListener('contextmenu', handleMapRightClickPing);
+  $('mapSvg').addEventListener('contextmenu', handleMapRightClickPing);
+  $('worldMapSvg').addEventListener('contextmenu', handleMapRightClickPing);
+  $('mapModalSvg')?.addEventListener('contextmenu', handleMapRightClickPing);
+  $('mapModalNodeList')?.addEventListener('click', (e) => {
+    handleTacticalItemPick(e);
+    handleLocalNodePick(e);
+    handleWorldSectorPick(e);
+  });
+
+  document.querySelectorAll('[data-map-mode]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      app.mapMode = btn.dataset.mapMode;
+      syncMapSubtabUI();
+      if (app.state) renderMap();
+    });
+  });
+
+  document.querySelectorAll('[data-modal-map-mode]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      app.modalMapMode = btn.dataset.modalMapMode;
+      syncMapSubtabUI();
+      renderMapModal();
+    });
+  });
+
+  // Audio & 3-Channel Split Mixer & TTS
+  const syncMixerUI = () => {
+    const aSlider = $('audioVolSlider');
+    const nSlider = $('narrationVolSlider');
+    const vSlider = $('videoVolSlider');
+    if (aSlider) aSlider.value = String(audio.ambientVolume);
+    if (nSlider) nSlider.value = String(audio.narrationVolume);
+    if (vSlider) vSlider.value = String(audio.videoVolume);
+    if ($('ambientVolPct')) $('ambientVolPct').textContent = `${Math.round(audio.ambientVolume * 100)}%`;
+    if ($('narrationVolPct')) $('narrationVolPct').textContent = `${Math.round(audio.narrationVolume * 100)}%`;
+    if ($('videoVolPct')) $('videoVolPct').textContent = `${Math.round(audio.videoVolume * 100)}%`;
+    audio.applyVideoVolumes();
+  };
+  syncMixerUI();
+  $('btnAudioToggle').addEventListener('click', () => {
+    const on = audio.toggle();
+    $('btnAudioToggle').textContent = on ? '🔊' : '🔇';
+    if (on && app.state?.sector?.ambientMood) {
+      audio.setMood(app.state.sector.ambientMood);
+    }
+  });
+  $('btnMixerToggle')?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    $('audioMixerPop')?.classList.toggle('hidden');
+  });
+  $('audioMixerPop')?.addEventListener('click', (e) => e.stopPropagation());
+  document.addEventListener('click', () => $('audioMixerPop')?.classList.add('hidden'));
+  $('audioVolSlider').addEventListener('input', (e) => {
+    audio.setAmbientVolume(e.target.value);
+    syncMixerUI();
+  });
+  $('narrationVolSlider')?.addEventListener('input', (e) => {
+    audio.setNarrationVolume(e.target.value);
+    syncMixerUI();
+  });
+  $('videoVolSlider')?.addEventListener('input', (e) => {
+    audio.setVideoVolume(e.target.value);
+    syncMixerUI();
+  });
+  $('btnTtsToggle').addEventListener('click', () => {
+    audio.ttsEnabled = !audio.ttsEnabled;
+    if (!audio.ttsEnabled) audio.stopNarration();
+    $('btnTtsToggle').textContent = audio.ttsEnabled ? '🎙️ Anlatıcı: ON' : '🔇 Anlatıcı: OFF';
+    if (app.role === 'client') {
+      sendToHost({ type: 'client_prefs', ttsEnabled: audio.ttsEnabled }, { silent: true });
+    }
+  });
+  $('btnStopNarration')?.addEventListener('click', () => audio.stopNarration());
+  audio.onNarrationChange = (_entryId, playing) => {
+    $('btnStopNarration')?.classList.toggle('hidden', !playing);
+    if (app.state) renderFeed();
+    if ($('recapModal') && !$('recapModal').classList.contains('hidden')) renderRecapModal();
+  };
+  const handleAudioPlayBtn = (e) => {
+    const btn = e.target.closest('[data-play-audio]');
+    if (!btn) return;
+    const id = btn.dataset.playAudio;
+    if (audio.narrationId === id) {
+      audio.stopNarration();
+      return;
+    }
+    const entry = (app.state?.feed || []).find((it) => it.id === id);
+    if (!entry?.audioUrl) return;
+    if (!isAudioPlayable(entry.audioUrl)) {
+      requestMediaFromHost(entry.audioUrl, { id, filter: entry.audioFilter || 'clean' });
+      return;
+    }
+    app.playedAudioIds.add(id);
+    audio.playNarrationAudio(id, resolveMediaUrl(entry.audioUrl), entry.audioFilter || 'clean');
+  };
+  $('feedList')?.addEventListener('click', handleAudioPlayBtn);
+  $('vnDialogueBox')?.addEventListener('click', handleAudioPlayBtn);
+
+  // Host AFK toggle & Teammate Loadout Inspector on squad cards
+  $('hudSquadList')?.addEventListener('click', (e) => {
+    const inspectBtn = e.target.closest('[data-inspect-player]');
+    if (inspectBtn) {
+      openTeammateModal(inspectBtn.dataset.inspectPlayer);
+      return;
+    }
+    const btn = e.target.closest('[data-toggle-afk]');
+    if (!btn) return;
+    togglePlayerAfk(btn.dataset.toggleAfk);
+  });
+
+  // Recap ("Önceki Bölümde...") Modal
+  $('btnRecap')?.addEventListener('click', () => openRecapModal());
+  $('btnCloseRecap')?.addEventListener('click', () => closeRecapModal());
+  $('recapModal')?.addEventListener('click', (e) => {
+    if (e.target === $('recapModal')) closeRecapModal();
+  });
+  $('recapModalBody')?.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-play-recap-audio]');
+    if (!btn) return;
+    const recapUrl = app.state?.recap?.audioUrl;
+    if (!recapUrl) return;
+    if (audio.narrationId === '__recap__') {
+      audio.stopNarration();
+      return;
+    }
+    if (!isAudioPlayable(recapUrl)) {
+      requestMediaFromHost(recapUrl, { id: '__recap__', filter: 'clean' });
+      return;
+    }
+    audio.playNarrationAudio('__recap__', resolveMediaUrl(recapUrl), 'clean');
+  });
+
+  // Saves / Reset Modal (Host only)
+  $('btnSavesLobby')?.addEventListener('click', () => openSavesModal());
+  $('btnSavesHud')?.addEventListener('click', () => openSavesModal());
+  $('btnCloseSaves')?.addEventListener('click', () => closeSavesModal());
+  $('savesModal')?.addEventListener('click', (e) => {
+    if (e.target === $('savesModal')) closeSavesModal();
+  });
+  $('btnCreateSave')?.addEventListener('click', () => createCampaignSave());
+  $('btnRefreshWriting')?.addEventListener('click', () => refreshWritingReport());
+  $('btnEndSession')?.addEventListener('click', () => endSession());
+  $('btnDownloadStory')?.addEventListener('click', () => downloadStoryBook());
+  $('lowBandwidthToggle')?.addEventListener('change', (e) => {
+    app.lowBandwidth = Boolean(e.target.checked);
+    app.uploadBudget = null;
+    try { localStorage.setItem('yd_low_bandwidth', app.lowBandwidth ? '1' : '0'); } catch { /* ignore */ }
+    showToast(app.lowBandwidth
+      ? '📶 Zayıf Bağlantı Modu açık: medya yavaş ve sınırlı gider, sesler istenince gönderilir.'
+      : '📶 Zayıf Bağlantı Modu kapalı: medya tam hızla, sesler otomatik gönderilir.');
+  });
+  $('btnResetCampaign')?.addEventListener('click', () => resetCampaign());
+  $('savesList')?.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-load-save]');
+    if (!btn) return;
+    loadCampaignSave(btn.dataset.loadSave);
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      $('audioMixerPop')?.classList.add('hidden');
+      if ($('recapModal') && !$('recapModal').classList.contains('hidden')) closeRecapModal();
+      if ($('savesModal') && !$('savesModal').classList.contains('hidden')) closeSavesModal();
+      if ($('profileModal') && !$('profileModal').classList.contains('hidden')) closeProfileModal();
+      if ($('logModal') && !$('logModal').classList.contains('hidden')) closeLogModal();
+      if ($('npcModal') && !$('npcModal').classList.contains('hidden')) closeNpcModal();
+      if ($('promotionModal') && !$('promotionModal').classList.contains('hidden')) closePromotionModal();
+      if ($('teammateModal') && !$('teammateModal').classList.contains('hidden')) closeTeammateModal();
+      if ($('mapModal') && !$('mapModal').classList.contains('hidden')) closeMapModal();
+    }
+  });
+
+  // Lightbox
+  $('btnExpandMedia').addEventListener('click', () => {
+    const sc = app.state?.scene || {};
+    const resolved = resolveMediaUrl(sc.mediaUrl || 'assets/scene_opening_convoy.jpg');
+    const isVideo = sc.mediaType === 'video' || /\.(mp4|webm)(\?|$)/i.test(resolved);
+    $('lightboxImg').classList.toggle('hidden', isVideo);
+    $('lightboxVideo').classList.toggle('hidden', !isVideo);
+    if (isVideo) $('lightboxVideo').src = resolved;
+    else $('lightboxImg').src = resolved;
+    $('lightbox').classList.remove('hidden');
+  });
+  $('lightbox').addEventListener('click', () => {
+    $('lightbox').classList.add('hidden');
+    $('lightboxVideo').pause();
+  });
+
+  // 30s Chapter 1 Cinematic Intro + Campaign Log Export
+  $('btnPlayIntro')?.addEventListener('click', () => openIntroSequence(false));
+  $('btnExportLog')?.addEventListener('click', () => exportCampaignLogMarkdown());
+  for (const id of ['btnDiagnosticsEntry', 'btnDiagnosticsLobby', 'btnDiagnosticsHud']) {
+    $(id)?.addEventListener('click', exportHostDiagnostics);
+  }
+  $('btnIntroSkip')?.addEventListener('click', () => closeIntroSequence());
+  $('btnIntroNext')?.addEventListener('click', () => jumpIntroNextChapter());
+  $('btnIntroMute')?.addEventListener('click', () => {
+    const vid = $('introVideo');
+    if (!vid) return;
+    vid.muted = !vid.muted;
+    $('btnIntroMute').textContent = vid.muted ? '🔇 Ses Kapalı (Aç)' : '🔊 Ses Açık';
+  });
+  $('introVideo')?.addEventListener('timeupdate', () => syncIntroOverlays());
+  $('introVideo')?.addEventListener('ended', () => closeIntroSequence());
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && $('introOverlay') && !$('introOverlay').classList.contains('hidden')) {
+      closeIntroSequence();
+    }
+  });
+}

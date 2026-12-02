@@ -7,6 +7,11 @@
 // (Oyuncuya dönük yama notları docs/changelog.js'te ayrıca durur.)
 export const PROTOCOL_CHANGES = [
   {
+    version: '3.54',
+    changes: ['Kural değişikliği yok: tarayıcı kodu modüllere bölündü.'],
+    files: []
+  },
+  {
     version: '3.53',
     changes: ['writingAid.npcVoices: son konuşan NPC\'lerin son replikleri (aynı sesi sürdür). writingAid.balance: son zarlar fazla kolay/zor ise zorluk ayarı ipucu.'],
     files: ['protokol/YAZIM.md']

@@ -3,6 +3,15 @@
 // Yeni sürüm çıkarırken: buraya kayıt ekle + index.html içindeki ?v= değerlerini güncelle.
 export const CHANGELOG = [
   {
+    version: '3.54',
+    date: '2026-12-02',
+    title: 'Geliştirme: Tarayıcı Kodu Modüllere Bölündü',
+    items: [
+      '🧩 Oyunun 302 KB\'lık tek tarayıcı dosyası konularına göre 18 modüle ayrıldı (bağlantı, hamle kutusu, paneller, çizimler, host araçları…). Oyunda hiçbir şey değişmedi; ama bundan sonraki her geliştirme daha hızlı, daha az AI yakıtıyla ve daha az hata riskiyle yapılacak.',
+      '🛡️ Modüller tek sürüm numarasıyla birlikte yükleniyor; güncellemeden sonra eski ve yeni dosyaların karışması önlendi. Testler eksik bir içe aktarmayı ya da sürüm uyumsuzluğunu yayından önce yakalıyor.'
+    ]
+  },
+  {
     version: '3.53',
     date: '2026-12-02',
     title: 'NPC Ses Hafızası, Zorluk Dengesi & Yazım Hafızası Düzeltmesi',

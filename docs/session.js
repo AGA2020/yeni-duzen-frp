@@ -1,0 +1,848 @@
+// Bağlantı durumu & oturum (Host/oyuncu bağlanma, durum eşitleme)
+// (docs/app.js'ten bölündü; ortak durum: state.js › app, DOM yardımcıları: dom.js)
+import { validateAlloc } from './character.js';
+import { $, buildCharacterObject, generateRoomCode, showToast } from './dom.js';
+import { PEER_PREFIX, formatCharacterName, splitCharacterName } from './game-data.js';
+import { renderRecapModal } from './host-tools.js';
+import { bridgeFetch, bumpHostStateRev, defaultOfflineState, handleClientMessage, hostPersistPlayers, readHostToken, recordHostDiagnostic } from './host.js';
+import { closeIntroSequence, openIntroSequence } from './intro.js';
+import { hostMaybeCompleteAudioCue, isAudioMediaKey, isAudioPlayable, resolveMediaUrl, safeSend, tryAutoPlayLatestNarration } from './p2p-media.js';
+import { renderCodex, renderWhispers } from './panels.js';
+import { closePromotionModal, connectHostSSE } from './promotion.js';
+import { getStoryEntries, renderFeed } from './reader.js';
+import { enterRoomUI, finishDiceSpin, renderAll, renderSquadAndSheet, renderStage, showGameScreen, showLobbyScreen } from './render.js';
+import { applyMapPing, closeTeammateModal, hostSetTyping } from './squad.js';
+import { app, audio, loadHostPlayerSecrets } from './state.js';
+import { applyFeedPatch, pendingReadyAction } from './sync.js';
+
+// ================= CONNECTION STATUS / SESSION =================
+// sessionStorage survives a refresh of the SAME tab only, so a reload drops you back into your
+// room automatically while a brand-new tab still shows the entry screen.
+export const SESSION_KEY = 'yd_session';
+export function saveNetSession(data) {
+  try { sessionStorage.setItem(SESSION_KEY, JSON.stringify(data)); } catch { /* ignore */ }
+}
+export function loadNetSession() {
+  try { return JSON.parse(sessionStorage.getItem(SESSION_KEY) || 'null'); } catch { return null; }
+}
+export function clearNetSession() {
+  try { sessionStorage.removeItem(SESSION_KEY); } catch { /* ignore */ }
+}
+
+// kind: 'warn' (reconnecting) | 'ok' (brief "back online") | null (hide)
+export function setConnBanner(kind, text = '', action = null) {
+  const el = $('connBanner');
+  if (!el) return;
+  clearTimeout(app.connBannerTimer);
+  if (!kind) {
+    el.classList.add('hidden');
+    return;
+  }
+  el.className = `conn-banner ${kind}`;
+  $('connBannerText').textContent = text;
+  const btn = $('connBannerAction');
+  if (action) {
+    btn.textContent = action.label;
+    btn.onclick = action.fn;
+    btn.classList.remove('hidden');
+  } else {
+    btn.onclick = null;
+    btn.classList.add('hidden');
+  }
+  if (kind === 'ok') app.connBannerTimer = setTimeout(() => el.classList.add('hidden'), 3500);
+}
+
+// Clients: send to the host, or say plainly that it did not go through.
+export function sendToHost(msg, { silent = false } = {}) {
+  if (safeSend(app.hostConn, msg)) {
+    return true;
+  }
+  if (!silent && app.role === 'client') showToast('Host bağlantısı yok — yeniden bağlanınca tekrar dene.');
+  return false;
+}
+
+export function requestStateSync(force = false) {
+  if (app.role !== 'client' || !app.hostConn?.open) return;
+  const now = Date.now();
+  if (!force && now - (app.lastSyncRequestAt || 0) < 2000) return;
+  app.lastSyncRequestAt = now;
+  sendToHost({ type: 'sync_request' }, { silent: true });
+}
+
+export const HOST_PING_MS = 5000;
+export const HOST_SILENCE_MS = 20000; // no message from the host for this long = dead connection
+export const HOST_ID_RETRIES = 20; // ~60s to win back our room code after a host refresh
+export const CLIENT_RETRY_DELAYS = [1000, 2000, 4000, 7000, 10000];
+export const CLIENT_FIRST_JOIN_TRIES = 3; // a wrong code should not spin forever
+
+export async function startHostMode() {
+  $('entryStatus').textContent = 'Oda oluşturuluyor...';
+  app.role = 'host';
+  recordHostDiagnostic('host_start');
+  app.playerSecrets = loadHostPlayerSecrets();
+  app.roomCode = localStorage.getItem('yd_last_host_code') || generateRoomCode();
+  localStorage.setItem('yd_last_host_code', app.roomCode);
+  saveNetSession({ role: 'host' });
+
+  if (app.bridgeAvailable) {
+    app.hostToken = readHostToken();
+    if (!app.hostToken) {
+      const entered = window.prompt('Yerel GM köprüsü için Host Yetki Anahtarını gir (köprü terminalinde yazar; terminaldeki #host_token linkiyle tek tıkla da açabilirsin):');
+      if (entered && entered.trim()) {
+        app.hostToken = entered.trim();
+        try { sessionStorage.setItem('yd_host_token', app.hostToken); } catch { /* ignore */ }
+      }
+    }
+    try {
+      const res = await bridgeFetch('/api/state?relay=1', { cache: 'no-store' });
+      const data = await res.json();
+      if (res.status === 401) {
+        recordHostDiagnostic('host_auth_rejected');
+        try { sessionStorage.removeItem('yd_host_token'); } catch { /* ignore */ }
+        app.hostToken = '';
+        app.role = null;
+        clearNetSession();
+        $('entryStatus').textContent = 'Host yetki anahtarı geçersiz veya girilmedi. Köprü terminalindeki Host Yetkili Adresi veya anahtarı kullan.';
+        showToast('Host yetki anahtarı doğrulanamadı.');
+        return;
+      }
+      if (!data.state) recordHostDiagnostic('host_state_unavailable');
+      app.state = data.state || defaultOfflineState();
+      app.whispersByPlayer = data.whispersByPlayer || {};
+      app.myWhispers = app.whispersByPlayer[app.myPlayerId] || [];
+    } catch (err) {
+      recordHostDiagnostic('host_state_unavailable', { errorType: err?.name });
+      app.state = defaultOfflineState();
+    }
+  } else {
+    recordHostDiagnostic('host_state_unavailable');
+    app.state = defaultOfflineState();
+  }
+
+  // Ensure Host's own character slot exists if previously saved
+  if (app.state.players?.[app.myPlayerId]) {
+    hydrateDraftFromPlayer(app.state.players[app.myPlayerId]);
+  } else {
+    app.state.players[app.myPlayerId] = buildCharacterObject();
+    await hostPersistPlayers();
+  }
+  connectHostSSE();
+
+  if (typeof window.Peer === 'undefined') {
+    recordHostDiagnostic('p2p_signaling_error');
+    $('entryStatus').textContent = 'PeerJS yüklenemedi; yerel modda devam ediliyor.';
+    enterRoomUI();
+    return;
+  }
+
+  app.hostIdRetries = 0;
+  hostStartPeer(app.roomCode);
+
+  // Heartbeat: keeps clients' watchdogs quiet and heals a lost signaling link
+  clearInterval(app.netTimer);
+  app.netTimer = setInterval(hostNetTick, HOST_PING_MS);
+}
+
+export function hostInRoomUI() {
+  if ($('lobbyScreen').classList.contains('hidden') && $('gameScreen').classList.contains('hidden')) {
+    enterRoomUI();
+  }
+}
+
+export function hostStartPeer(code) {
+  const peer = new window.Peer(PEER_PREFIX + code);
+  app.peer = peer;
+
+  peer.on('open', () => {
+    if (app.peer !== peer) return;
+    const firstOpen = !app.hostOnline;
+    app.hostOnline = true;
+    recordHostDiagnostic('host_ready');
+    app.hostIdRetries = 0;
+    app.roomCode = code;
+    localStorage.setItem('yd_last_host_code', code);
+    $('entryStatus').textContent = '';
+    hostInRoomUI();
+    renderAll();
+    if (firstOpen) {
+      setConnBanner(null);
+      showToast(`Oda açıldı: ${code}`);
+    } else {
+      setConnBanner('ok', `🔌 Oda ${code} yeniden yayında.`);
+    }
+  });
+
+  peer.on('connection', (conn) => {
+    const isMediaChannel = conn.label === 'yd-media' || conn.metadata?.kind === 'media';
+    if (isMediaChannel) {
+      conn.on('open', () => {
+        const prev = app.clientMediaConns.get(conn.peer);
+        if (prev && prev !== conn) {
+          try { prev.close(); } catch { /* ignore */ }
+        }
+        app.clientMediaConns.set(conn.peer, conn);
+      });
+      const cleanupMedia = () => {
+        if (app.clientMediaConns.get(conn.peer) === conn) app.clientMediaConns.delete(conn.peer);
+      };
+      conn.on('close', cleanupMedia);
+      conn.on('error', cleanupMedia);
+      return;
+    }
+
+    conn.on('open', () => {
+      app.clientConns.set(conn.peer, conn);
+      recordHostDiagnostic('p2p_open');
+      bumpHostStateRev();
+      safeSend(conn, { type: 'state_sync', rev: app.stateRev, state: app.state });
+    });
+    conn.on('data', (msg) => handleClientMessage(conn, msg));
+    const cleanupCtrl = (error) => {
+      if (app.clientConns.get(conn.peer) === conn) {
+        app.clientConns.delete(conn.peer);
+        recordHostDiagnostic('p2p_closed', { errorType: error?.type || error?.name });
+      }
+      const pid = app.peerToPlayer.get(conn.peer);
+      app.peerToPlayer.delete(conn.peer);
+      if (pid && app.playerToPeer.get(pid) === conn.peer) app.playerToPeer.delete(pid);
+      if (pid) hostSetTyping(pid, false);
+      app.peerMediaState.delete(conn.peer);
+      app.peerMediaReady.delete(conn.peer);
+      app.peerPrefs.delete(conn.peer);
+      hostMaybeCompleteAudioCue();
+      const mediaConn = app.clientMediaConns.get(conn.peer);
+      if (mediaConn) {
+        app.clientMediaConns.delete(conn.peer);
+        try { mediaConn.close(); } catch { /* ignore */ }
+      }
+    };
+    conn.on('close', cleanupCtrl);
+    conn.on('error', cleanupCtrl);
+  });
+
+  peer.on('disconnected', () => {
+    if (app.peer !== peer || peer.destroyed) return;
+    recordHostDiagnostic('p2p_signaling_disconnected');
+    // Open games keep running over the existing data channels; only new joins wait for this
+    setConnBanner('warn', 'Sinyal sunucusuyla bağlantı koptu — yeniden deneniyor. Masadakiler oynamaya devam edebilir.');
+  });
+
+  peer.on('error', (err) => {
+    if (app.peer !== peer) return;
+    recordHostDiagnostic('p2p_signaling_error', { errorType: err?.type });
+    if (err.type === 'unavailable-id') {
+      // After a refresh the server can hold our old id for a while: wait it out so players
+      // that are auto-reconnecting find us again under the SAME code.
+      try { peer.destroy(); } catch { /* ignore */ }
+      app.hostIdRetries = (app.hostIdRetries || 0) + 1;
+      hostInRoomUI();
+      $('entryStatus').textContent = '';
+      if (app.hostIdRetries <= HOST_ID_RETRIES) {
+        setConnBanner('warn', `Oda kodu ${code} geri alınıyor… (deneme ${app.hostIdRetries}/${HOST_ID_RETRIES})`, {
+          label: 'Yeni kod al',
+          fn: () => hostSwitchToFreshCode()
+        });
+        clearTimeout(app.hostRetryTimer);
+        app.hostRetryTimer = setTimeout(() => {
+          app.hostRetryTimer = null;
+          if (app.peer === peer) hostStartPeer(code);
+        }, 3000);
+      } else {
+        hostSwitchToFreshCode();
+      }
+      return;
+    }
+    if (err.type === 'peer-unavailable') return;
+    $('entryStatus').textContent = `Ağ uyarısı (${err.type}) — yerel host aktif.`;
+    hostInRoomUI();
+  });
+}
+
+export function hostSwitchToFreshCode() {
+  clearTimeout(app.hostRetryTimer);
+  app.hostRetryTimer = null;
+  try { app.peer?.destroy(); } catch { /* ignore */ }
+  const fresh = generateRoomCode();
+  app.hostIdRetries = 0;
+  app.hostOnline = false;
+  showToast(`Eski oda kodu alınamadı — yeni kod: ${fresh}. Oyunculara bu kodu ilet.`);
+  hostStartPeer(fresh);
+}
+
+export function hostNetTick() {
+  if (app.role !== 'host') return;
+  const pingMsg = {
+    type: 'ping',
+    rev: app.stateRev,
+    phase: app.state?.phase || 'lobby',
+    turn: app.state?.turnNumber ?? 0
+  };
+  for (const conn of app.clientConns.values()) {
+    if (conn.open) safeSend(conn, pingMsg);
+  }
+  const peer = app.peer;
+  if (!peer || app.hostRetryTimer) return;
+  if (peer.destroyed) {
+    if (app.hostOnline) hostStartPeer(app.roomCode);
+  } else if (peer.disconnected) {
+    try { peer.reconnect(); } catch { /* ignore */ }
+  }
+}
+
+export function startClientMode(rawCode) {
+  const code = rawCode.trim().toUpperCase();
+  if (!code) {
+    $('entryStatus').textContent = 'Lütfen geçerli bir oda kodu gir (ör. DZN-4821).';
+    return;
+  }
+  if (typeof window.Peer === 'undefined') {
+    $('entryStatus').textContent = 'PeerJS kütüphanesi yüklenemedi. İnternet bağlantısını kontrol et.';
+    return;
+  }
+
+  app.role = 'client';
+  app.roomCode = code;
+  app.joinRejected = false;
+  app.everConnected = false;
+  app.reconnectAttempt = 0;
+  localStorage.setItem('yd_last_join_code', code);
+  $('entryStatus').textContent = `${code} odasına bağlanılıyor...`;
+
+  clientConnect();
+  clearInterval(app.netTimer);
+  app.netTimer = setInterval(clientNetTick, 3000);
+}
+
+// Opens (or reuses) our signaling peer, then dials the host.
+export function clientConnect() {
+  if (app.role !== 'client' || app.joinRejected) return;
+  const old = app.peer;
+  if (old && !old.destroyed && old.open) {
+    clientDialHost(old);
+    return;
+  }
+  try { old?.destroy(); } catch { /* ignore */ }
+  const peer = new window.Peer();
+  app.peer = peer;
+  peer.on('open', () => {
+    // 'open' fires again after peer.reconnect(); dial only if we are not already talking
+    if (app.peer === peer && !app.hostConn) clientDialHost(peer);
+  });
+  peer.on('error', (err) => {
+    if (app.peer !== peer) return;
+    if (err.type === 'peer-unavailable') {
+      // The host's id is not registered (yet): drop the half-open dial and retry
+      if (app.hostConn && !app.hostConn.open) {
+        try { app.hostConn.close(); } catch { /* ignore */ }
+        app.hostConn = null;
+      }
+    }
+    clientRetry(err.type);
+  });
+}
+
+export function clientOpenMediaChannel(peer) {
+  if (!peer || peer.destroyed || app.role !== 'client' || app.joinRejected) return;
+  try { app.hostMediaConn?.close(); } catch { /* ignore */ }
+  const mConn = peer.connect(PEER_PREFIX + app.roomCode, {
+    label: 'yd-media',
+    reliable: true,
+    metadata: { kind: 'media', playerId: app.myPlayerId }
+  });
+  app.hostMediaConn = mConn;
+  mConn.on('data', (msg) => {
+    if (app.hostMediaConn !== mConn) return;
+    app.lastHostMsgAt = Date.now();
+    handleHostMessage(msg);
+  });
+  const onMediaClose = () => {
+    if (app.hostMediaConn === mConn) app.hostMediaConn = null;
+  };
+  mConn.on('close', onMediaClose);
+  mConn.on('error', onMediaClose);
+}
+
+export function clientDialHost(peer) {
+  if (app.hostConn) return;
+  const conn = peer.connect(PEER_PREFIX + app.roomCode, { label: 'yd-control', reliable: true });
+  app.hostConn = conn;
+  const dialTimer = setTimeout(() => {
+    if (app.hostConn === conn && !conn.open) {
+      app.hostConn = null;
+      try { conn.close(); } catch { /* ignore */ }
+      clientRetry('timeout');
+    }
+  }, 10000);
+
+  conn.on('open', () => {
+    clearTimeout(dialTimer);
+    if (app.hostConn !== conn) return;
+    const isReconnect = app.everConnected;
+    app.everConnected = true;
+    app.reconnectAttempt = 0;
+    app.lastStateRev = 0;
+    app.lastHostMsgAt = Date.now();
+    app.requestedMedia.clear();
+    app.incomingChunks.clear();
+    saveNetSession({ role: 'client', code: app.roomCode });
+    $('entryStatus').textContent = '';
+    safeSend(conn, {
+      type: 'hello',
+      playerId: app.myPlayerId,
+      secret: app.mySecret,
+      ttsEnabled: audio.ttsEnabled,
+      caps: { feedPatch: 1 }, // this client can merge feed-tail state_sync messages
+      character: buildCharacterObject()
+    });
+    // Open a dedicated media channel so large audio/image chunks NEVER block control packets
+    clientOpenMediaChannel(peer);
+    if (isReconnect) {
+      setConnBanner('ok', '🔌 Host\'a yeniden bağlandın.');
+    } else {
+      setConnBanner(null);
+      enterRoomUI();
+      showToast(`Odaya bağlandın: ${app.roomCode}`);
+    }
+  });
+
+  conn.on('data', (msg) => {
+    if (app.hostConn !== conn) return;
+    app.lastHostMsgAt = Date.now();
+    handleHostMessage(msg);
+  });
+
+  const onDrop = () => {
+    clearTimeout(dialTimer);
+    if (app.hostConn !== conn) return;
+    app.hostConn = null;
+    try { app.hostMediaConn?.close(); } catch { /* ignore */ }
+    app.hostMediaConn = null;
+    app.requestedMedia.clear();
+    app.incomingChunks.clear();
+    if (app.joinRejected) return;
+    if (app.rollingNow) {
+      finishDiceSpin({ ok: false, error: 'Bağlantı koptu. Zar atıldıysa sonucu bağlanınca görürsün; atılmadıysa tekrar dene.' });
+    }
+    clientRetry('close');
+  };
+  conn.on('close', onDrop);
+  conn.on('error', onDrop);
+}
+
+export function clientRetry(reason) {
+  if (app.role !== 'client' || app.joinRejected || app.reconnectTimer) return;
+  if (app.hostConn?.open) return;
+  const attempt = ++app.reconnectAttempt;
+  if (!app.everConnected && attempt > CLIENT_FIRST_JOIN_TRIES) {
+    // Never got in: most likely a wrong code or the host is not up — stop and say so
+    clearInterval(app.netTimer);
+    try { app.peer?.destroy(); } catch { /* ignore */ }
+    app.peer = null;
+    app.hostConn = null;
+    app.role = null;
+    clearNetSession();
+    setConnBanner(null);
+    $('entryStatus').textContent = reason === 'peer-unavailable'
+      ? `${app.roomCode} odası bulunamadı. Kodu ve Host'un odayı açtığını kontrol et.`
+      : `Bağlantı kurulamadı (${reason}). Oda kodunu ve Host'un açık olduğunu kontrol et.`;
+    return;
+  }
+  const delay = CLIENT_RETRY_DELAYS[Math.min(attempt - 1, CLIENT_RETRY_DELAYS.length - 1)];
+  if (app.everConnected) {
+    setConnBanner('warn', `Host bağlantısı koptu — yeniden bağlanılıyor (deneme ${attempt})…`);
+  } else {
+    $('entryStatus').textContent = `${app.roomCode} odasına bağlanılıyor… (deneme ${attempt + 1}/${CLIENT_FIRST_JOIN_TRIES + 1})`;
+  }
+  app.reconnectTimer = setTimeout(() => {
+    app.reconnectTimer = null;
+    clientConnect();
+  }, delay);
+}
+
+// Watchdog: a host that vanished without closing (sleep, network switch, crash) goes quiet.
+export function clientNetTick() {
+  if (app.role !== 'client' || app.joinRejected) return;
+  const conn = app.hostConn;
+  if (conn?.open && Date.now() - (app.lastHostMsgAt || 0) > HOST_SILENCE_MS) {
+    app.hostConn = null;
+    try { conn.close(); } catch { /* ignore */ }
+    clientRetry('silence');
+    return;
+  }
+  // Signaling dropped but the data channel may be fine: just re-register quietly
+  const peer = app.peer;
+  if (peer && !peer.destroyed && peer.disconnected) {
+    try { peer.reconnect(); } catch { /* ignore */ }
+  }
+}
+
+// A "Hazır" pressed while offline is delivered on the first state we get back from the host
+export function flushPendingReady() {
+  const pending = app.pendingReady;
+  if (!pending || app.role !== 'client') return;
+  const action = pendingReadyAction(pending, app.state, app.myPlayerId);
+  if (action === 'send') {
+    if (!sendToHost({ type: 'player_ready', playerId: app.myPlayerId, ready: true, draftAction: pending.draftAction, coverIntent: pending.coverIntent }, { silent: true })) return;
+    const me = app.state.players[app.myPlayerId];
+    me.ready = true;
+    me.draftAction = pending.draftAction;
+    showToast('✅ Bağlantı geri geldi: hazır bilgin gönderildi.');
+  } else if (action === 'drop') {
+    showToast('Tur ilerlediği için bekleyen hazır bilgin gönderilmedi; yeni turda tekrar yaz.');
+  }
+  app.pendingReady = null;
+  renderAll();
+}
+
+export function handleHostMessage(msg) {
+  if (!msg || !msg.type) return;
+  if (msg.type === 'state_sync' && msg.state) {
+    if (msg.feedPatch) {
+      // Routine update carries only the feed tail: merge it into our feed, or ask for a full snapshot
+      const merged = app.state ? applyFeedPatch(app.state.feed, msg.feedPatch) : null;
+      if (!merged) {
+        app.syncStats.patchMisses += 1;
+        requestStateSync(); // throttled; the 5 s ping also notices the missed revision
+        return;
+      }
+      app.syncStats.patched += 1;
+      msg = { ...msg, state: { ...msg.state, feed: merged } };
+    } else {
+      app.syncStats.full += 1;
+    }
+    if (typeof msg.rev === 'number') {
+      app.lastStateRev = Math.max(app.lastStateRev || 0, msg.rev);
+    }
+    if (!app.didInitialHydrate && msg.state.players?.[app.myPlayerId]?.locked) {
+      hydrateDraftFromPlayer(msg.state.players[app.myPlayerId]);
+    }
+    app.didInitialHydrate = true;
+    applyIncomingState(msg.state, null);
+    flushPendingReady();
+  } else if (msg.type === 'ping') {
+    // Auto-heal: if host is ahead of our state revision/phase/turn, request a fresh snapshot immediately
+    const revBehind = typeof msg.rev === 'number' && msg.rev > (app.lastStateRev || 0);
+    const phaseMismatch = msg.phase && app.state && msg.phase !== app.state.phase;
+    const turnMismatch = typeof msg.turn === 'number' && app.state && msg.turn !== (app.state.turnNumber ?? 0);
+    if (revBehind || phaseMismatch || turnMismatch) {
+      requestStateSync();
+    }
+  } else if (msg.type === 'whispers_sync' && Array.isArray(msg.whispers)) {
+    const prevLen = app.myWhispers.length;
+    app.myWhispers = msg.whispers;
+    if (msg.whispers.length > prevLen) {
+      app.unreadWhispers += msg.whispers.length - prevLen;
+      audio.playWhisperPing();
+      showToast('📡 Yeni gizli fısıltı geldi!');
+    }
+    renderWhispers();
+  } else if (msg.type === 'roll_outcome') {
+    finishDiceSpin(msg);
+  } else if (msg.type === 'typing_sync' && Array.isArray(msg.typingIds)) {
+    app.typingActiveIds = new Set(msg.typingIds.filter((id) => typeof id === 'string'));
+    if (app.state) renderSquadAndSheet();
+  } else if (msg.type === 'map_ping' && msg.ping?.targetId) {
+    if (msg.ping.byId !== app.myPlayerId) applyMapPing(msg.ping);
+  } else if (msg.type === 'host_notice' && msg.text) {
+    showToast(String(msg.text));
+  } else if (msg.type === 'join_rejected') {
+    exitToEntryScreen(`Host bağlantıyı reddetti: ${msg.reason || 'bilinmeyen neden'}`);
+  } else if (msg.type === 'room_closed') {
+    exitToEntryScreen(msg.reason || 'Host odayı kapattı.');
+  } else if (msg.type === 'polish_bio_result' && msg.requestId) {
+    const resolver = app.pendingBioPolish.get(msg.requestId);
+    if (resolver) {
+      app.pendingBioPolish.delete(msg.requestId);
+      resolver(msg);
+    }
+  } else if (msg.type === 'audio_cue' && msg.entryId && msg.url) {
+    clearTimeout(app.clientCueFallbackTimer);
+    app.clientCueFallbackTimer = null;
+    const introOpen = $('introOverlay') && !$('introOverlay').classList.contains('hidden');
+    if (!audio.ttsEnabled || introOpen || app.playedAudioIds.has(msg.entryId)) return;
+    if (isAudioPlayable(msg.url)) {
+      app.lateAudioCue = null;
+      app.playedAudioIds.add(msg.entryId);
+      audio.playNarrationAudio(msg.entryId, resolveMediaUrl(msg.url), msg.filter || 'clean');
+    } else {
+      // Our last chunk is still landing: play immediately as soon as it completes
+      app.lateAudioCue = { entryId: msg.entryId, url: msg.url, filter: msg.filter || 'clean' };
+    }
+  } else if (msg.type === 'media_error' && msg.key) {
+    app.requestedMedia.delete(msg.key);
+    app.incomingChunks.delete(msg.key);
+    if (app.pendingPlayAudio?.url === msg.key) app.pendingPlayAudio = null;
+    renderFeed();
+    if ($('recapModal') && !$('recapModal').classList.contains('hidden')) renderRecapModal();
+    showToast('Ses dosyası Hosttan alınamadı.');
+  } else if (msg.type === 'media_chunk' && msg.key && Number.isInteger(msg.idx) && msg.total > 0) {
+    let entry = app.incomingChunks.get(msg.key);
+    if (!entry || entry.total !== msg.total) {
+      entry = { total: msg.total, mime: msg.mime || '', parts: new Array(msg.total), received: 0 };
+      app.incomingChunks.set(msg.key, entry);
+    }
+    if (entry.parts[msg.idx] === undefined) {
+      entry.parts[msg.idx] = msg.data;
+      entry.received += 1;
+    }
+    if (entry.received === entry.total) {
+      let resolvedSrc = '';
+      if (typeof entry.parts[0] === 'string') {
+        resolvedSrc = entry.parts.join('');
+      } else {
+        const mime = entry.mime || (isAudioMediaKey(msg.key) ? 'audio/wav' : 'application/octet-stream');
+        const blob = new Blob(entry.parts, { type: mime });
+        resolvedSrc = URL.createObjectURL(blob);
+      }
+      const prevSrc = app.mediaCache.get(msg.key);
+      if (typeof prevSrc === 'string' && prevSrc.startsWith('blob:') && prevSrc !== resolvedSrc) {
+        try { URL.revokeObjectURL(prevSrc); } catch { /* ignore */ }
+      }
+      app.mediaCache.set(msg.key, resolvedSrc);
+      app.incomingChunks.delete(msg.key);
+      app.requestedMedia.delete(msg.key);
+      renderStage();
+      renderCodex();
+      renderFeed();
+      if ($('recapModal') && !$('recapModal').classList.contains('hidden')) renderRecapModal();
+      if (app.pendingPlayAudio?.url === msg.key) {
+        const pending = app.pendingPlayAudio;
+        app.pendingPlayAudio = null;
+        app.playedAudioIds.add(pending.id);
+        audio.playNarrationAudio(pending.id, resolvedSrc, pending.filter || 'clean');
+      } else {
+        if (isAudioMediaKey(msg.key)) {
+          sendToHost({ type: 'media_ready', key: msg.key }, { silent: true });
+        }
+        tryAutoPlayLatestNarration();
+      }
+    }
+  }
+}
+
+export function exitToEntryScreen(statusMessage = '') {
+  recordHostDiagnostic('host_closed');
+  app.joinRejected = true;
+  clearInterval(app.netTimer);
+  app.netTimer = null;
+  clearTimeout(app.reconnectTimer);
+  app.reconnectTimer = null;
+  clearTimeout(app.hostRetryTimer);
+  app.hostRetryTimer = null;
+  try { app.sse?.close(); } catch { /* ignore */ }
+  app.sse = null;
+  try { app.hostConn?.close(); } catch { /* ignore */ }
+  app.hostConn = null;
+  try { app.hostMediaConn?.close(); } catch { /* ignore */ }
+  app.hostMediaConn = null;
+  for (const conn of app.clientConns.values()) {
+    try { conn.close(); } catch { /* ignore */ }
+  }
+  for (const conn of app.clientMediaConns.values()) {
+    try { conn.close(); } catch { /* ignore */ }
+  }
+  app.clientConns.clear();
+  app.clientMediaConns.clear();
+  app.peerMediaState.clear();
+  app.peerMediaReady.clear();
+  app.peerPrefs.clear();
+  if (app.pendingAudioCue) {
+    clearTimeout(app.pendingAudioCue.timer);
+    app.pendingAudioCue = null;
+  }
+  clearTimeout(app.clientCueFallbackTimer);
+  app.clientCueFallbackTimer = null;
+  app.lateAudioCue = null;
+  app.playerToPeer.clear();
+  app.peerToPlayer.clear();
+  app.requestedMedia.clear();
+  app.incomingChunks.clear();
+  app.pendingPlayAudio = null;
+  app.lastStateRev = 0;
+  try { app.peer?.destroy(); } catch { /* ignore */ }
+  app.peer = null;
+  app.role = null;
+  app.turnSubmission = null;
+  app.hostOnline = false;
+  app.everConnected = false;
+  app.didInitialHydrate = false;
+  app.roomCode = '';
+  clearNetSession();
+  setConnBanner(null);
+  audio.stopNarration();
+  app.playedAudioIds.clear();
+  app.playedSfxIds.clear();
+  app.seenCodexUnlockIds.clear();
+  app.unreadCodex = false;
+  if (app.activeMapPing?.timer) clearTimeout(app.activeMapPing.timer);
+  app.activeMapPing = null;
+  app.unreadMapPing = false;
+  app.inspectedPlayerId = null;
+  closeTeammateModal();
+  for (const t of app.typingPeers.values()) clearTimeout(t);
+  app.typingPeers.clear();
+  app.typingActiveIds.clear();
+  clearTimeout(app.myTypingTimer);
+  app.myTypingTimer = null;
+  app.givePickerFor = null;
+  closePromotionModal();
+  closeIntroSequence();
+  $('lobbyScreen').classList.add('hidden');
+  $('gameScreen').classList.add('hidden');
+  $('entryScreen').classList.remove('hidden');
+  try { $('entryBgVideo')?.play().catch(() => {}); } catch { /* ignore */ }
+  $('entryStatus').textContent = statusMessage;
+}
+
+export function leaveOrCloseRoom() {
+  if (app.role === 'host') {
+    const ok = window.confirm('Odayı kapatmak istediğine emin misin? Bağlı tüm oyuncuların bağlantısı kesilecek.');
+    if (!ok) return;
+    for (const conn of app.clientConns.values()) {
+      safeSend(conn, { type: 'room_closed', reason: 'Host odayı kapattı.' });
+    }
+    try { localStorage.removeItem('yd_last_host_code'); } catch { /* ignore */ }
+    setTimeout(() => {
+      exitToEntryScreen('Oda kapatıldı. Yeni oda kurabilir veya başka bir odaya katılabilirsin.');
+      showToast('🚪 Oda kapatıldı.');
+    }, 120);
+  } else if (app.role === 'client') {
+    exitToEntryScreen('Odadan ayrıldın.');
+    showToast('🚪 Odadan ayrıldın.');
+  } else {
+    exitToEntryScreen('');
+  }
+}
+
+export function startSoloPreview() {
+  app.role = 'solo';
+  app.roomCode = 'DEMO-01';
+  app.state = defaultOfflineState();
+  app.state.players[app.myPlayerId] = buildCharacterObject();
+  enterRoomUI();
+  showToast('Önizleme modu açıldı.');
+}
+
+export function hydrateDraftFromPlayer(p) {
+  if (!p) return;
+  const split = splitCharacterName(p.name || '');
+  app.draft.firstName = p.firstName || split.firstName || app.draft.firstName;
+  app.draft.lastName = p.lastName || split.lastName || app.draft.lastName;
+  app.draft.callsign = p.callsign || split.callsign || '';
+  app.draft.name = p.name || formatCharacterName(app.draft.firstName, app.draft.lastName, app.draft.callsign);
+  app.draft.age = p.age || app.draft.age;
+  if (p.generationId) app.draft.generation = p.generationId;
+  if (p.archetypeId) app.draft.archetype = p.archetypeId;
+  if (p.portrait) app.draft.portrait = p.portrait;
+  if (p.alloc && !validateAlloc(p.generationId, p.alloc)) app.draft.alloc = { ...p.alloc };
+  app.draft.temperament = p.temperament || '';
+  app.draft.bio = p.bio || '';
+  app.draft.motive = p.motive || '';
+  app.draft.locked = Boolean(p.locked);
+}
+
+export function applyIncomingState(newState, whispersMap) {
+  if (!newState) return;
+  const submission = app.turnSubmission;
+  if (submission && (newState.turnSubmissions?.[submission.id] || newState.phase !== submission.phase
+    || (newState.turnNumber || 0) !== submission.turnNumber
+    || (newState.turnSubmissionEpoch ?? null) !== submission.epoch)) {
+    app.turnSubmission = null;
+  }
+  const isFirstSnapshot = !app.state;
+  const prevPhase = app.state?.phase;
+  const prevFeedLen = app.state?.feed?.length || 0;
+  const prevStoryCount = isFirstSnapshot ? 0 : getStoryEntries(app.state).length;
+  const prevTacticalTitle = app.state?.tacticalMap?.title || null;
+  app.state = newState;
+  if (!isFirstSnapshot && newState.tacticalMap && newState.tacticalMap.title !== prevTacticalTitle) {
+    app.tacticalCollapsed = null;
+  }
+
+  const newStoryCount = getStoryEntries(newState).length;
+  if (isFirstSnapshot || app.vnIndex < 0) {
+    app.vnIndex = Math.max(0, newStoryCount - 1);
+  } else if (newStoryCount > prevStoryCount) {
+    // Jump cleanly to the first new narrative/NPC block of the fresh turn so the player reads in order
+    app.vnIndex = prevStoryCount;
+  } else if (app.vnIndex >= newStoryCount) {
+    app.vnIndex = Math.max(0, newStoryCount - 1);
+  }
+  app.lastStoryCount = newStoryCount;
+
+  if (isFirstSnapshot) {
+    for (const e of newState.feed || []) {
+      if (e.audioUrl) app.playedAudioIds.add(e.id);
+    }
+    if (newState.lastSfx?.id) {
+      app.playedSfxIds.add(newState.lastSfx.id);
+    }
+    if (newState.lastCodexUnlock?.id) {
+      app.seenCodexUnlockIds.add(newState.lastCodexUnlock.id);
+    }
+  } else {
+    if (newState.lastSfx?.id && newState.lastSfx?.cue && !app.playedSfxIds.has(newState.lastSfx.id)) {
+      app.playedSfxIds.add(newState.lastSfx.id);
+      audio.playSceneSfx(newState.lastSfx.cue);
+    }
+    if (newState.lastCodexUnlock?.id && !app.seenCodexUnlockIds.has(newState.lastCodexUnlock.id)) {
+      app.seenCodexUnlockIds.add(newState.lastCodexUnlock.id);
+      if (app.activeTab !== 'codex') app.unreadCodex = true;
+      const names = (newState.lastCodexUnlock.names || []).join(', ');
+      showToast(names ? `📁 Dosya güncellendi: ${names}` : '📁 Dosya (Codex) güncellendi!');
+    }
+  }
+
+  if (newState.phase !== 'playing' && app.typingActiveIds.size > 0) {
+    for (const t of app.typingPeers.values()) clearTimeout(t);
+    app.typingPeers.clear();
+    app.typingActiveIds.clear();
+  }
+
+  if (whispersMap && app.role === 'host') {
+    app.whispersByPlayer = whispersMap;
+    const mine = whispersMap[app.myPlayerId] || [];
+    if (mine.length > app.myWhispers.length) {
+      app.unreadWhispers += mine.length - app.myWhispers.length;
+      audio.playWhisperPing();
+      showToast('📡 Yeni gizli fısıltı geldi!');
+    }
+    app.myWhispers = mine;
+  }
+
+  // Auto-transition between lobby and game when campaign starts or resets
+  if (newState.phase !== 'lobby' && !$('lobbyScreen').classList.contains('hidden')) {
+    showGameScreen();
+    if ((newState.turnNumber || 0) <= 1 && !sessionStorage.getItem('yd_intro_played')) {
+      openIntroSequence(true);
+    }
+  } else if (newState.phase === 'lobby' && !$('gameScreen').classList.contains('hidden')) {
+    showLobbyScreen();
+  }
+
+  // Audio mood & notifications
+  if (newState.sector?.ambientMood) {
+    audio.setMood(newState.sector.ambientMood);
+  }
+
+  const newFeed = newState.feed || [];
+  if (newFeed.length > prevFeedLen && prevPhase === 'gm_thinking' && newState.phase !== 'gm_thinking') {
+    audio.playTurnNotify();
+  }
+
+  // Never let a client stay stuck spinning on a roll that the host already resolved or moved past
+  if (app.rollingNow) {
+    const myPending = (newState.pendingRolls || []).find((r) => r.id === app.rollingRollId);
+    if (myPending?.resolved && myPending.result) {
+      finishDiceSpin({ ok: true, roll: myPending.result });
+    } else if (newState.phase !== 'awaiting_roll' || !myPending) {
+      clearInterval(app.diceSpinTimer);
+      clearTimeout(app.diceTimeout);
+      app.rollingNow = false;
+      app.rollingRollId = null;
+    }
+  }
+
+  renderAll();
+  tryAutoPlayLatestNarration();
+}

@@ -1,0 +1,702 @@
+// Ekran geçişleri & ana çizimler
+// (docs/app.js'ten bölündü; ortak durum: state.js › app, DOM yardımcıları: dom.js)
+import { COVER_EFFECT, COVER_LABEL, coverRollMod, stressPenalty, stressTierInfo } from './character.js';
+import { renderComposer } from './composer.js';
+import { $, computeStats, escapeHtml, showToast } from './dom.js';
+import { ARCHETYPES, ARCH_BIO_HINTS, GENERATIONS, MAX_FREE_POINTS, PORTRAIT_PRESETS, STATS_META, TEMPERAMENTS, portraitForArchetype } from './game-data.js';
+import { broadcastStateToPeers } from './host.js';
+import { ARCHETYPE_PROFICIENCIES, PERKS_BY_ID, ROLL_TAGS, WEAPON_PROFICIENCIES, assignLoadoutSlots, bleedOutTurnsOf, describeRule, hasPerk, isProficientWithWeapon, isUsable, itemRule, maxStressOf, rollAdvantage, weaponTierOf } from './items.js';
+import { resolveMediaUrl } from './p2p-media.js';
+import { renderCodex, renderMap, renderWhispers } from './panels.js';
+import { hostResolveRoll } from './promotion.js';
+import { renderFeed } from './reader.js';
+import { applyIncomingState, requestStateSync, sendToHost } from './session.js';
+import { renderTeammateModal } from './squad.js';
+import { app, audio } from './state.js';
+
+// ================= SCREEN SWITCHING =================
+export function enterRoomUI() {
+  $('entryScreen').classList.add('hidden');
+  try { $('entryBgVideo')?.pause(); } catch { /* ignore */ }
+  if (app.state && app.state.phase !== 'lobby') {
+    showGameScreen();
+  } else {
+    showLobbyScreen();
+  }
+  renderAll();
+}
+
+export function showLobbyScreen() {
+  $('entryScreen').classList.add('hidden');
+  $('gameScreen').classList.add('hidden');
+  $('lobbyScreen').classList.remove('hidden');
+}
+
+export function showGameScreen() {
+  $('entryScreen').classList.add('hidden');
+  $('lobbyScreen').classList.add('hidden');
+  $('gameScreen').classList.remove('hidden');
+}
+
+// ================= RENDERERS =================
+export function renderAll() {
+  if (!app.state) return;
+  renderLobby();
+  renderHudTop();
+  renderSquadAndSheet();
+  renderStage();
+  renderInitiative();
+  renderClocks();
+  renderRollBanner();
+  renderFeed();
+  renderComposer();
+  renderWhispers();
+  renderMap();
+  renderCodex();
+  renderTeammateModal();
+}
+
+export function renderLobby() {
+  $('lobbyRoomBadge').textContent = `ODA: ${app.roomCode}`;
+  $('btnEnterGameView').classList.toggle('hidden', app.state.phase === 'lobby' && app.role !== 'solo');
+  if ($('btnLeaveRoomLobby')) {
+    $('btnLeaveRoomLobby').textContent = app.role === 'host' ? '🚪 Odayı Kapat' : app.role === 'client' ? '🚪 Odadan Ayrıl' : '🚪 Çık';
+  }
+  if ($('btnLeaveRoomHud')) {
+    $('btnLeaveRoomHud').title = app.role === 'host' ? 'Odayı Kapat' : 'Odadan Ayrıl';
+  }
+
+  // Form inputs
+  if ($('charFirstName') && document.activeElement !== $('charFirstName')) $('charFirstName').value = app.draft.firstName || '';
+  if ($('charLastName') && document.activeElement !== $('charLastName')) $('charLastName').value = app.draft.lastName || '';
+  if ($('charCallsign') && document.activeElement !== $('charCallsign')) $('charCallsign').value = app.draft.callsign || '';
+  if (document.activeElement !== $('charAge')) $('charAge').value = app.draft.age;
+  if (document.activeElement !== $('charBio')) $('charBio').value = app.draft.bio;
+  if ($('charMotive') && document.activeElement !== $('charMotive')) $('charMotive').value = app.draft.motive || '';
+
+  const curArch = ARCHETYPES.find((a) => a.id === app.draft.archetype) || ARCHETYPES[0];
+  if ($('charBio')) {
+    $('charBio').placeholder = ARCH_BIO_HINTS[curArch.id] || 'Sınıfınla bağlantılı kısa geçmişin...';
+  }
+  if ($('charBioArchHint')) {
+    $('charBioArchHint').textContent = `(${curArch.label} ile bağlantılı)`;
+  }
+
+  const isLocked = app.draft.locked;
+  $('charLockBadge').textContent = isLocked ? 'KİLİTLENDİ ✓' : 'DÜZENLENİYOR';
+  $('charLockBadge').className = isLocked ? 'badge green' : 'badge amber';
+  $('btnLockChar').classList.toggle('hidden', isLocked);
+  // A living character's build is frozen once the campaign starts (only the GM can change it)
+  const meNow = app.state.players?.[app.myPlayerId];
+  const buildEditable = app.state.phase === 'lobby' || app.respawning || !meNow || meNow.alive === false;
+  $('btnUnlockChar').classList.toggle('hidden', !isLocked || !buildEditable);
+  $('btnRandomizeChar').disabled = isLocked;
+  $('lobbyScreen')?.querySelectorAll('.btn-rand-mini').forEach((b) => { b.disabled = isLocked; });
+  if ($('charFirstName')) $('charFirstName').disabled = isLocked;
+  if ($('charLastName')) $('charLastName').disabled = isLocked;
+  if ($('charCallsign')) $('charCallsign').disabled = isLocked;
+  $('charAge').disabled = isLocked;
+  $('charBio').disabled = isLocked;
+  if ($('charMotive')) $('charMotive').disabled = isLocked;
+
+  if ($('temperamentChips')) {
+    $('temperamentChips').innerHTML = TEMPERAMENTS.map((t) => `
+      <button type="button" class="temp-chip ${app.draft.temperament === t.label ? 'selected' : ''}" data-temp="${escapeHtml(t.label)}" ${isLocked ? 'disabled' : ''}>
+        ${t.icon} ${escapeHtml(t.label)}
+      </button>
+    `).join('');
+  }
+
+  // Portrait picker
+  const activePortrait = app.draft.portrait || portraitForArchetype(app.draft.archetype);
+  $('charPortraitPreview').src = resolveMediaUrl(activePortrait);
+  $('portraitStrip').innerHTML = PORTRAIT_PRESETS.map((pt) => `
+    <button type="button" class="portrait-opt ${activePortrait === pt.url ? 'selected' : ''}" data-portrait="${pt.url}" title="${escapeHtml(pt.label)}" ${isLocked ? 'disabled' : ''}>
+      <img src="${pt.url}" alt="${escapeHtml(pt.label)}" />
+    </button>
+  `).join('');
+
+  // Generation cards
+  $('genCards').innerHTML = GENERATIONS.map((g) => `
+    <div class="choice-card ${app.draft.generation === g.id ? 'selected' : ''}" data-gen="${g.id}">
+      <div class="c-title">${escapeHtml(g.label)}</div>
+      <div class="c-sub">${escapeHtml(g.desc)}</div>
+      <div class="c-bonus">${escapeHtml(g.bonusText)}</div>
+    </div>
+  `).join('');
+
+  // Archetype cards
+  $('archCards').innerHTML = ARCHETYPES.map((a) => {
+    const profKeys = ARCHETYPE_PROFICIENCIES[a.id] || [];
+    const profText = profKeys.length
+      ? `Basit + ${profKeys.map((k) => WEAPON_PROFICIENCIES[k] || k).join(', ')}`
+      : 'Yalnızca Basit Silahlar';
+    return `
+    <div class="choice-card ${app.draft.archetype === a.id ? 'selected' : ''}" data-arch="${a.id}">
+      <div class="c-title">${escapeHtml(a.label)}</div>
+      <div class="c-sub">${escapeHtml(a.desc)}</div>
+      <div class="c-bonus">${escapeHtml(a.gearText)}</div>
+      ${a.hqWeaponText ? `<div class="c-hq">🏛️ HQ Cephaneliği: ${escapeHtml(a.hqWeaponText)}</div>` : ''}
+      <div class="c-prof">🎖️ Yeterlilik: ${escapeHtml(profText)}</div>
+    </div>
+  `;
+  }).join('');
+
+  // Stats builder
+  const spent = Object.values(app.draft.alloc).reduce((acc, v) => acc + v, 0);
+  const left = MAX_FREE_POINTS - spent;
+  $('statPointsLeft').textContent = `KALAN PUAN: ${left}`;
+  const computed = computeStats(app.draft.generation, app.draft.alloc);
+
+  $('statsBuilder').innerHTML = STATS_META.map((s) => {
+    const val = computed[s.key];
+    return `
+      <div class="stat-box" title="${escapeHtml(s.title || '')}">
+        <div class="s-label">${s.label}</div>
+        <div class="s-val">${val >= 0 ? '+' : ''}${val}</div>
+        <div class="stat-btns">
+          <button data-stat-dec="${s.key}" ${isLocked || app.draft.alloc[s.key] <= -1 ? 'disabled' : ''}>−</button>
+          <button data-stat-inc="${s.key}" ${isLocked || left <= 0 || val >= 4 ? 'disabled' : ''}>+</button>
+        </div>
+      </div>
+    `;
+  }).join('');
+
+  // Connected roster
+  const players = Object.values(app.state.players || {});
+  const lockedCount = players.filter((p) => p.locked).length;
+  $('lobbyCountBadge').textContent = `${lockedCount}/${players.length} KİLİTLİ`;
+  $('lobbyRosterList').innerHTML = players.length === 0
+    ? '<div class="mono" style="font-size:0.78rem; color:var(--text-dim);">Henüz bağlı oyuncu yok.</div>'
+    : players.map((p) => {
+      const pUrl = resolveMediaUrl(p.portrait || portraitForArchetype(p.archetypeId));
+      return `
+      <div class="roster-card ${p.locked ? 'locked' : ''}">
+        <div style="display:flex; align-items:center; gap:10px; min-width:0;">
+          <img class="avatar-sm" src="${escapeHtml(pUrl)}" alt="" />
+          <div style="min-width:0;">
+            <div style="font-weight:700; font-size:0.88rem;">
+              ${escapeHtml(p.name)} ${p.id === app.myPlayerId ? '<span class="badge cyan">SEN</span>' : ''}
+            </div>
+            <div style="font-size:0.74rem; color:var(--text-dim);">
+              ${escapeHtml(p.archetype)} · ${escapeHtml(p.generation)} (${p.age}) · HP ${p.maxHp}${p.temperament ? ` · ${escapeHtml(p.temperament)}` : ''}
+            </div>
+          </div>
+        </div>
+        <span class="badge ${p.locked ? 'green' : 'amber'}">${p.locked ? 'HAZIR ✓' : 'SEÇİYOR...'}</span>
+      </div>
+    `;
+    }).join('');
+
+  // Host launch button
+  const canStart = app.role === 'host' || app.role === 'solo';
+  $('btnStartCampaign').classList.toggle('hidden', !canStart);
+  $('waitingHostNote').classList.toggle('hidden', canStart);
+  $('btnSavesLobby')?.classList.toggle('hidden', !(app.role === 'host' && app.bridgeAvailable));
+  $('btnDiagnosticsLobby')?.classList.toggle('hidden', app.role !== 'host');
+}
+
+export function renderHudTop() {
+  const sec = app.state.sector || {};
+  $('hudSectorName').textContent = sec.name || 'Sektör 04';
+  $('hudSectorSub').textContent = `${sec.region || ''} · ${sec.timeOfDay || ''}`;
+  $('hudTurnBadge').textContent = `TUR #${app.state.turnNumber || 0}`;
+  $('btnHudRoomCopy').textContent = app.roomCode || '---';
+  $('btnSavesHud')?.classList.toggle('hidden', !(app.role === 'host' && app.bridgeAvailable));
+  $('btnDiagnosticsHud')?.classList.toggle('hidden', app.role !== 'host');
+
+  const lvl = Math.max(1, Math.min(5, Number(sec.threatLevel || 1)));
+  $('threatLabel').textContent = sec.threatLabel || 'GÖZETİM';
+  const cls = lvl >= 4 ? 'on-high' : lvl >= 3 ? 'on-mid' : 'on-low';
+  $('threatPips').innerHTML = [1, 2, 3, 4, 5]
+    .map((n) => `<span class="threat-pip ${n <= lvl ? cls : ''}"></span>`)
+    .join('');
+}
+
+export function renderSquadAndSheet() {
+  const players = Object.values(app.state.players || {});
+  const alivePlayers = players.filter((p) => p.alive !== false);
+  const activePlayers = alivePlayers.filter((p) => !p.afk);
+  const afkCount = alivePlayers.length - activePlayers.length;
+  const readyCount = activePlayers.filter((p) => p.ready).length;
+  $('readyCounterBadge').textContent = `${readyCount}/${activePlayers.length} HAZIR${afkCount ? ` · ${afkCount} AFK` : ''}`;
+
+  const coverMap = { open: 'Açıkta', half: 'Yarım siper', full: 'Tam siper' };
+  const coverShort = { open: 'Açık', half: 'Yarım', full: 'Tam' };
+
+  $('hudSquadList').innerHTML = players.map((p) => {
+    const hpPct = Math.round(((p.hp ?? 10) / (p.maxHp || 12)) * 100);
+    const hpCls = hpPct >= 65 ? 'fill-hp-high' : hpPct >= 35 ? 'fill-hp-mid' : 'fill-hp-low';
+    const maxS = maxStressOf(p);
+    const stPct = Math.min(100, Math.round(((p.stress ?? 0) / maxS) * 100));
+    const stCls = (p.stress ?? 0) >= 8 ? 'fill-stress-high' : 'fill-stress';
+    const tier = stressTierInfo(p.stress, p);
+    const tierBadge = tier ? ` <span class="stress-tier ${tier.cls}" title="${escapeHtml(tier.tip)}">${tier.label}</span>` : '';
+    const effects = (p.statusEffects || []).map((e) => `<span class="badge red">${escapeHtml(e)}</span>`).join(' ');
+    const pUrl = resolveMediaUrl(p.portrait || portraitForArchetype(p.archetypeId));
+    const afkBtn = (app.role === 'host' && p.alive !== false)
+      ? `<button type="button" class="btn-afk-mini" data-toggle-afk="${escapeHtml(p.id)}" title="${p.afk ? 'Oyuncuyu tekrar aktif yap' : 'Masadan kalkan oyuncuyu AFK işaretle (hazır kilidini bekletmez)'}">${p.afk ? '▶ Dön' : '⏸ AFK'}</button>`
+      : '';
+    const inspectBtn = `<button type="button" class="btn-inspect-mini" data-inspect-player="${escapeHtml(p.id)}" title="Karakter detayını ve 5 slotluk teçhizatını incele">🎒</button>`;
+    return `
+      <div class="squad-member ${p.id === app.myPlayerId ? 'is-me' : ''} ${p.hp <= 0 ? 'is-dying' : ''} ${p.afk ? 'is-afk' : ''}">
+        <div style="display:flex; gap:9px; align-items:flex-start;">
+          <img class="avatar-squad" src="${escapeHtml(pUrl)}" alt="" />
+          <div style="flex:1; min-width:0;">
+            <div class="sm-head">
+              <span class="sm-name">${escapeHtml(p.name)}</span>
+              <div style="display:flex; gap:4px; align-items:center; flex-wrap:wrap; justify-content:flex-end;">
+                <span class="badge" title="${escapeHtml(COVER_EFFECT[p.cover] || COVER_EFFECT.open)}">🛡️ ${coverMap[p.cover] || 'Açıkta'}${p.coverIntent ? ` → ${coverShort[p.coverIntent]}` : ''}</span>
+                ${p.pendingUse ? '<span class="badge cyan" title="Bu tur bir eşya kullanacak">🎒</span>' : ''}
+                ${p.pendingPromotion ? '<span class="badge amber" title="Bölüm sonu terfisi hazır!">🎖️</span>' : ''}
+                ${(app.state.phase === 'playing' && !p.ready && !p.afk && p.alive !== false && app.typingActiveIds.has(p.id)) ? '<span class="badge typing-badge">✍️ Yazıyor...</span>' : ''}
+                ${p.afk ? '<span class="badge amber">⏸ AFK</span>' : (p.ready ? '<span class="badge green">HAZIR ✓</span>' : '')}
+                ${inspectBtn}
+                ${afkBtn}
+              </div>
+            </div>
+            <div class="bars-row">
+              <div>
+                <div class="mini-bar-label"><span>HP</span><span>${p.hp}/${p.maxHp}</span></div>
+                <div class="mini-bar"><div class="mini-bar-fill ${hpCls}" style="width:${hpPct}%"></div></div>
+              </div>
+              <div>
+                <div class="mini-bar-label"><span>STRES${tierBadge}</span><span>${p.stress ?? 0}/${maxS}</span></div>
+                <div class="mini-bar"><div class="mini-bar-fill ${stCls}" style="width:${stPct}%"></div></div>
+              </div>
+            </div>
+            ${p.alive === false ? '<div class="badge red" style="margin-top:4px;">💀 ÖLDÜ (KIA)</div>' : p.hp <= 0 ? `<div class="badge red" style="margin-top:4px;">⚠ CAN ÇEKİŞİYOR (${p.dyingTurns || bleedOutTurnsOf(p)} TUR)</div>` : ''}
+            ${effects ? `<div style="display:flex; flex-wrap:wrap; gap:4px; margin-top:4px;">${effects}</div>` : ''}
+          </div>
+        </div>
+      </div>
+    `;
+  }).join('');
+
+  const me = app.state.players?.[app.myPlayerId];
+  if (!me) return;
+  // Cover is read-only: updated dynamically by the GM/bridge based on player actions
+  const myCover = me.cover || 'open';
+  const coverBadgeCls = myCover === 'full' ? 'green' : myCover === 'half' ? 'cyan' : '';
+  const sceneNote = app.state.scene?.coverNote ? `<span class="cover-scene">${escapeHtml(app.state.scene.coverNote)}</span>` : '';
+  $('coverInfo').innerHTML = `
+    <span style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
+      <span>🛡️ SİPER DURUMU</span>
+      <span class="badge ${coverBadgeCls}" title="${escapeHtml(COVER_EFFECT[myCover] || '')}">${COVER_LABEL[myCover]}</span>
+    </span>
+    ${sceneNote}
+  `;
+
+  $('myStatsRow').innerHTML = STATS_META.map((s) => {
+    const val = me.stats?.[s.key] ?? 0;
+    return `<div class="my-stat-chip" title="${escapeHtml(s.title || '')}"><span class="k">${s.label}</span><span class="v">${val >= 0 ? '+' : ''}${val}</span></div>`;
+  }).join('');
+
+  const perksRow = $('myPerksRow');
+  if (perksRow) {
+    const myPerks = (me.perks || []).map((id) => PERKS_BY_ID[id]).filter(Boolean);
+    perksRow.classList.toggle('hidden', myPerks.length === 0);
+    perksRow.innerHTML = myPerks.map((pk) => `<span class="perk-chip" title="${escapeHtml(pk.desc)}">${pk.icon} ${escapeHtml(pk.name)}</span>`).join('');
+  }
+
+  const promoWrap = $('promoAlertWrap');
+  if (promoWrap) {
+    const hasPromo = Boolean(me.pendingPromotion && me.alive !== false);
+    promoWrap.classList.toggle('hidden', !hasPromo);
+    promoWrap.innerHTML = hasPromo
+      ? `<button type="button" id="btnOpenPromotion" class="promo-cta-btn">🎖️ TERFİ HAZIR — +1 Stat &amp; Uzmanlık Seç</button>`
+      : '';
+  }
+
+  const canAct = me.alive !== false && (me.hp ?? 1) > 0;
+  const canGive = canAct && app.state.phase === 'playing';
+  const teammates = Object.values(app.state.players || {}).filter((p) => p.id !== me.id && p.alive !== false && (p.hp ?? 1) > 0);
+  const pending = me.pendingUse || null;
+  const nameOf = (id) => (id === me.id ? 'Kendim' : app.state.players?.[id]?.name || '?');
+  const renderInvItemCard = (item, slotTag = '') => {
+    let badge = '';
+    const wTier = weaponTierOf(item);
+    let tierBadge = '';
+    if (wTier === 'expert') {
+      const okProf = isProficientWithWeapon(me, item);
+      tierBadge = okProf
+        ? '<span class="badge cyan" title="Uzman silah — yeterliliğin var">★ UZMAN ✓</span>'
+        : '<span class="badge red" title="Uzman silah — yeterliliğin yok! Kullanırken Dezavantaj (2d20↓) alırsın">⚠ UZMAN (YETERSİZ)</span>';
+    } else if (wTier === 'simple') {
+      tierBadge = '<span class="badge" title="Basit silah — herkes cezasız kullanabilir">BASİT</span>';
+    }
+    if (typeof item.ammo === 'number') {
+      const low = item.ammo <= 4;
+      badge = `<span class="badge ${low ? 'red' : 'amber'}">${item.ammo}${item.maxAmmo ? '/' + item.maxAmmo : ''} MERMİ</span>`;
+    } else if (typeof item.uses === 'number') {
+      badge = `<span class="badge cyan">${item.uses} KULLANIM</span>`;
+    }
+    const badgesHtml = [tierBadge, badge].filter(Boolean).join(' ');
+    const rule = itemRule(item);
+    const ruleText = describeRule(item);
+    const id = escapeHtml(item.id);
+    const usableNow = isUsable(item) && canAct;
+    const giveableNow = canGive && teammates.length > 0 && pending?.itemId !== item.id;
+    let actionRow = '';
+
+    if (usableNow && pending?.itemId === item.id) {
+      actionRow = `<div class="inv-use queued">✓ Bu tur kullanılacak → <strong>${escapeHtml(nameOf(pending.targetId))}</strong>
+        <button type="button" class="inv-use-btn" data-use-cancel="1">İptal</button></div>`;
+    } else if (usableNow && app.usePickerFor === item.id) {
+      const targets = rule.target === 'any'
+        ? Object.values(app.state.players || {}).filter((p) => p.alive !== false && ((p.hp ?? 1) > 0 || rule.revive))
+        : [me];
+      actionRow = `<div class="inv-use">Hedef:
+        ${targets.map((p) => `<button type="button" class="inv-use-btn target" data-use-item="${id}" data-use-target="${escapeHtml(p.id)}">${escapeHtml(nameOf(p.id))}${(p.hp ?? 1) <= 0 ? ' ⚠' : ''}</button>`).join('')}
+        <button type="button" class="inv-use-btn ghost" data-use-close="1">Vazgeç</button></div>`;
+    } else if (giveableNow && app.givePickerFor === item.id) {
+      actionRow = `<div class="inv-use">Kime ver:
+        ${teammates.map((p) => `<button type="button" class="inv-use-btn target" data-give-item="${id}" data-give-target="${escapeHtml(p.id)}">${escapeHtml(p.name)}</button>`).join('')}
+        <button type="button" class="inv-use-btn ghost" data-give-close="1">Vazgeç</button></div>`;
+    } else if (usableNow || giveableNow) {
+      const useIcon = item.type === 'med' ? '🩹' : '⚡';
+      actionRow = `<div class="inv-use">
+        ${usableNow ? `<button type="button" class="inv-use-btn" data-use-open="${id}">${useIcon} Kullan</button>` : ''}
+        ${giveableNow ? `<button type="button" class="inv-use-btn inv-give-btn" data-give-open="${id}" title="Bu eşyayı takım arkadaşına ver">🤝 Ver</button>` : ''}
+      </div>`;
+    }
+    return `
+      <div class="inv-item" data-inv-name="${escapeHtml(item.name)}" data-inv-type="${escapeHtml(item.type || '')}" title="Aksiyona eklemek için tıkla">
+        ${slotTag ? `<div class="inv-slot-tag">${slotTag}</div>` : ''}
+        <div class="inv-head">
+          <span>${escapeHtml(item.name)}</span>
+          <div style="display:flex; gap:4px; align-items:center; flex-wrap:wrap;">${badgesHtml}</div>
+        </div>
+        ${item.desc ? `<div class="inv-desc">${escapeHtml(item.desc)}</div>` : ''}
+        ${ruleText ? `<div class="inv-rule">⚙ ${escapeHtml(ruleText)}</div>` : ''}
+        ${actionRow}
+      </div>
+    `;
+  };
+
+  const renderEmptySlot = (slotTag, hint) => `
+    <div class="inv-slot-empty">
+      <span class="inv-slot-tag">${slotTag}</span>
+      <span class="inv-slot-hint">${escapeHtml(hint)}</span>
+    </div>
+  `;
+
+  const slots = assignLoadoutSlots(me.inventory || []);
+  const sections = [
+    slots.primary ? renderInvItemCard(slots.primary, '1 · ANA SİLAH') : renderEmptySlot('1 · ANA SİLAH', 'Boş — Herhangi bir silah takılabilir'),
+    slots.sidearm ? renderInvItemCard(slots.sidearm, '2 · YAN SİLAH') : renderEmptySlot('2 · YAN SİLAH', 'Boş — Tabanca veya küçük yakın dövüş'),
+    ...slots.equipment.map((eq, i) => (
+      eq ? renderInvItemCard(eq, `${i + 3} · EKİPMAN`) : renderEmptySlot(`${i + 3} · EKİPMAN`, 'Boş ekipman slotu')
+    ))
+  ];
+  if (slots.armor.length) {
+    sections.push(`<div class="inv-subhead">🛡️ GİYİLEN ZIRH</div>`, ...slots.armor.map((it) => renderInvItemCard(it)));
+  }
+  if (slots.intel.length) {
+    sections.push(`<div class="inv-subhead">📄 BELGELER &amp; İSTİHBARAT</div>`, ...slots.intel.map((it) => renderInvItemCard(it)));
+  }
+  if (slots.overflow.length) {
+    sections.push(`<div class="inv-subhead warn">⚠ FAZLA YÜK (SLOT DIŞI)</div>`, ...slots.overflow.map((it) => renderInvItemCard(it)));
+  }
+  $('myInventoryList').innerHTML = sections.join('');
+}
+
+export function renderStage() {
+  const sc = app.state.scene || {};
+  $('stageTitle').textContent = sc.title || 'Sektör 04';
+  $('stageSubtitle').textContent = sc.subtitle || '';
+  $('stageCard').className = `stage-card vn-stage atmo-${sc.atmosphere || 'rain'}`;
+  $('stageMediaPending')?.classList.toggle('hidden', !sc.mediaPending);
+
+  const resolved = resolveMediaUrl(sc.mediaUrl || 'assets/scene_opening_convoy.jpg');
+  const isVideo = sc.mediaType === 'video' || /\.(mp4|webm)(\?|$)/i.test(resolved);
+
+  if (isVideo) {
+    $('stageImage').classList.add('hidden');
+    $('stageVideo').classList.remove('hidden');
+    $('btnStageMute').classList.remove('hidden');
+    $('btnStagePlayPause').classList.remove('hidden');
+    if (app.lastMediaUrl !== resolved) {
+      $('stageVideo').src = resolved;
+      audio.applyVideoVolumes();
+      $('stageVideo').play().catch(() => {});
+      $('btnStagePlayPause').textContent = '⏸️';
+      app.lastMediaUrl = resolved;
+    }
+  } else {
+    $('stageVideo').classList.add('hidden');
+    $('btnStageMute').classList.add('hidden');
+    $('btnStagePlayPause').classList.add('hidden');
+    try { $('stageVideo').pause(); } catch { /* ignore */ }
+    $('stageImage').classList.remove('hidden');
+    if (app.lastMediaUrl !== resolved) {
+      $('stageImage').style.opacity = '0.2';
+      $('stageImage').src = resolved;
+      $('stageImage').onload = () => { $('stageImage').style.opacity = '1'; };
+      app.lastMediaUrl = resolved;
+    }
+  }
+}
+
+// Segmented pie for a progress/danger clock
+export function clockSvg(clock) {
+  const n = clock.segments;
+  const r = 20;
+  const c = 22;
+  const wedges = [];
+  for (let i = 0; i < n; i++) {
+    const a0 = (i / n) * Math.PI * 2 - Math.PI / 2;
+    const a1 = ((i + 1) / n) * Math.PI * 2 - Math.PI / 2;
+    const x0 = c + r * Math.cos(a0);
+    const y0 = c + r * Math.sin(a0);
+    const x1 = c + r * Math.cos(a1);
+    const y1 = c + r * Math.sin(a1);
+    const large = a1 - a0 > Math.PI ? 1 : 0;
+    wedges.push(`<path class="clock-seg ${i < clock.filled ? 'on' : ''}" d="M${c},${c} L${x0.toFixed(2)},${y0.toFixed(2)} A${r},${r} 0 ${large} 1 ${x1.toFixed(2)},${y1.toFixed(2)} Z" />`);
+  }
+  return `<svg class="clock-pie" viewBox="0 0 44 44" aria-hidden="true">${wedges.join('')}</svg>`;
+}
+
+export function renderInitiative() {
+  const strip = $('initiativeStrip');
+  if (!strip) return;
+  const combat = app.state?.combat;
+  const order = combat?.active && Array.isArray(combat.order) ? combat.order : [];
+  strip.classList.toggle('hidden', order.length === 0);
+  if (!order.length) return;
+  strip.innerHTML = `
+    <span class="init-label mono">⚡ İNİSİYATİF · R#${combat.round || 1}</span>
+    <div class="init-pills">
+      ${order.map((a, idx) => {
+        const isMe = a.id === app.myPlayerId;
+        const tbTip = a.tiebreaks?.length ? ` · Beraberlik bozma: ${a.tiebreaks.join(', ')}` : '';
+        const tip = `d20(${a.natural}) ${a.agi >= 0 ? '+' : ''}${a.agi} ÇEVİKLİK = ${a.total}${tbTip}`;
+        return `<span class="init-pill ${a.side === 'enemy' ? 'enemy' : 'ally'} ${isMe ? 'is-me' : ''}" title="${escapeHtml(tip)}">
+          <span class="init-rank">${idx + 1}</span>
+          <span class="init-name">${escapeHtml(a.name)}</span>
+          <span class="init-val mono">${a.total}${a.tiebreaks?.length ? '*' : ''}</span>
+        </span>`;
+      }).join('')}
+    </div>
+  `;
+}
+
+export function renderClocks() {
+  const strip = $('clockStrip');
+  if (!strip) return;
+  const clocks = app.state.clocks || [];
+  strip.classList.toggle('hidden', clocks.length === 0);
+  strip.innerHTML = clocks.map((cl) => {
+    const full = cl.filled >= cl.segments;
+    const kindLabel = cl.kind === 'progress' ? 'HEDEF' : 'TEHLİKE';
+    return `
+      <div class="clock-card ${cl.kind} ${full ? 'full' : ''}" title="${escapeHtml(cl.desc || cl.label)}">
+        ${clockSvg(cl)}
+        <div style="min-width:0;">
+          <div class="clock-kind">${kindLabel}${full ? (cl.kind === 'progress' ? ' · TAMAM' : ' · DOLDU') : ''}</div>
+          <div class="clock-label">${escapeHtml(cl.label)}</div>
+          <div class="clock-count">${cl.filled}/${cl.segments}</div>
+        </div>
+      </div>
+    `;
+  }).join('');
+}
+
+export function renderRollBanner() {
+  if (app.rollingNow) return; // keep the live dice animation on screen until it lands
+  const pending = (app.state.pendingRolls || []).filter((r) => !r.resolved);
+  const banner = $('rollBanner');
+  if (pending.length === 0) {
+    banner.classList.add('hidden');
+    return;
+  }
+  banner.classList.remove('hidden');
+
+  const myRoll = pending.find((r) => r.playerId === app.myPlayerId);
+  const me = app.state.players?.[app.myPlayerId];
+
+  if (myRoll) {
+    const isBreaking = myRoll.kind === 'breaking';
+    const statBonus = me?.stats?.[myRoll.stat] ?? 0;
+    const perkBonus = (myRoll.stat === 'wil' && hasPerk(me, 'iron_nerves')) ? 1 : 0;
+    const penalty = isBreaking ? 0 : stressPenalty(me?.stress, myRoll.stat, me);
+    const coverMod = coverRollMod(me?.cover, myRoll, me);
+    const bonus = statBonus + perkBonus + penalty + coverMod;
+    const sign = (n) => (n >= 0 ? '+' : '') + n;
+    const adv = rollAdvantage(myRoll, me, app.state.squadEffects);
+    const tagNames = (myRoll.tags || []).map((t) => ROLL_TAGS[t] || t);
+    const weapon = myRoll.weaponId ? (me?.inventory || []).find((i) => i.id === myRoll.weaponId) : null;
+    const cost = myRoll.ammoCost ?? 1;
+    const empty = weapon && typeof weapon.ammo === 'number' && weapon.ammo < cost;
+    const kindTag = myRoll.defense ? ' · 🛡️ SAVUNMA' : '';
+    const headerText = isBreaking
+      ? `💥 KIRILMA ANI · ZORLUK ${myRoll.dc}`
+      : myRoll.contested
+        ? '⚖️ İKNA ÇEKİŞMESİ · EN YÜKSEK KAZANIR (EŞİTLİKTE TEKRAR ZAR)'
+        : `🎲 GM ZAR İSTEĞİ · ZORLUK ${myRoll.dc}`;
+    const linked = !myRoll.contested && (myRoll.clockOnFail || myRoll.clockOnSuccess)
+      ? (app.state.clocks || []).find((c) => c.id === (myRoll.clockOnFail || myRoll.clockOnSuccess))
+      : null;
+    const metaChips = [
+      `${escapeHtml(myRoll.statLabel)} ${sign(statBonus)}`,
+      perkBonus ? `<span style="color:#86efac;">🧠 Çelik Sinirler +${perkBonus}</span>` : '',
+      penalty ? `<span style="color:#fca5a5;">Stres ${penalty}</span>` : '',
+      coverMod ? `<span style="color:${coverMod > 0 ? '#86efac' : '#fca5a5'};">${COVER_LABEL[me?.cover] || ''} ${sign(coverMod)}</span>` : '',
+      adv.mode ? `<span style="color:${adv.mode === 'advantage' ? '#86efac' : '#fca5a5'};">${adv.mode === 'advantage' ? '🎯 Avantaj' : '⛔ Dezavantaj'} (${escapeHtml(adv.sources.join(', '))})</span>` : (tagNames.length ? `Etiket: ${escapeHtml(tagNames.join(', '))}` : ''),
+      weapon && typeof weapon.ammo === 'number' ? `<span style="color:${empty ? '#fca5a5' : 'var(--text-dim)'};">🔫 ${escapeHtml(weapon.name)} ${weapon.ammo}${empty ? ' (BOŞ)' : `→${weapon.ammo - cost}`}</span>` : '',
+      linked ? `⏱️ ${myRoll.clockOnFail ? 'Hata' : 'Başarı'}→${escapeHtml(linked.label)} +${myRoll.clockTicks || 1}` : '',
+      myRoll.coverOnSuccess ? `🛡️ Başarı→${COVER_LABEL[myRoll.coverOnSuccess]}` : ''
+    ].filter(Boolean).join(' · ');
+    const diceLabel = adv.mode ? `2d20${adv.mode === 'advantage' ? '↑' : '↓'}` : '1d20';
+    const rollBtnText = empty ? '🔫 BOŞ TETİK' : `🎲 ZARI AT (${diceLabel} ${sign(bonus)})`;
+    banner.classList.toggle('breaking', isBreaking);
+    banner.innerHTML = `
+      <div class="roll-banner-main">
+        <div id="liveDiceBox" class="dice-box">d20</div>
+        <div class="roll-banner-info">
+          <div class="roll-banner-top">
+            <span class="mono" style="font-size:0.7rem; color:var(--amber); font-weight:700;">${headerText}${kindTag}</span>
+            <span class="roll-banner-reason">${escapeHtml(myRoll.reason)}</span>
+          </div>
+          <div class="mono roll-banner-meta">${metaChips}</div>
+        </div>
+      </div>
+      <button id="btnRollNow" class="btn-amber btn-sm" ${app.rollingNow ? 'disabled' : ''}>${rollBtnText}</button>
+    `;
+    $('btnRollNow').onclick = () => requestDiceRoll(myRoll);
+  } else {
+    banner.classList.remove('breaking');
+    const names = pending.map((r) => `${r.playerName} (${r.statLabel})`).join(', ');
+    // The host can roll for someone who stepped away — the bridge still rolls, so it stays fair
+    const hostButtons = app.role === 'host'
+      ? `<div class="roll-for-others">${pending.map((r) => `
+          <button type="button" class="btn-ghost btn-sm" data-roll-for="${escapeHtml(r.id)}" data-roll-player="${escapeHtml(r.playerId)}" title="Oyuncu masada değilse zarını köprü onun yerine atar">🎲 ${escapeHtml(r.playerName)} yerine at</button>
+        `).join('')}</div>`
+      : '';
+    banner.innerHTML = `
+      <div class="mono" style="font-size:0.82rem; color:var(--amber);">
+        🎲 ZAR BEKLENİYOR: <strong>${escapeHtml(names)}</strong>
+      </div>
+      ${hostButtons}
+    `;
+    banner.querySelectorAll('[data-roll-for]').forEach((btn) => {
+      btn.onclick = () => hostRollFor(btn.dataset.rollPlayer, btn.dataset.rollFor, btn);
+    });
+  }
+}
+
+export async function hostRollFor(playerId, rollId, btn) {
+  if (app.role !== 'host') return;
+  if (btn) btn.disabled = true;
+  const { state, ...outcome } = await hostResolveRoll(playerId, rollId);
+  if (!outcome.ok) {
+    showToast(outcome.error || 'Zar atılamadı.');
+    if (btn) btn.disabled = false;
+  } else {
+    const r = outcome.roll;
+    showToast(`🎲 ${r.playerName} yerine atıldı: ${r.outOfAmmo ? 'şarjör boş' : `${r.natural} → ${r.total}`}`);
+  }
+  if (state) {
+    applyIncomingState(state, app.whispersByPlayer);
+    broadcastStateToPeers();
+  }
+}
+
+// Dice are never rolled in a player's browser: the client asks the host, the host asks the
+// local GM bridge (crypto RNG + stats from the host's state), and the result comes back here
+// only to land the animation.
+export function requestDiceRoll(rollReq) {
+  if (app.rollingNow) return;
+  app.rollingRollId = rollReq.id;
+  startDiceSpin();
+
+  if (app.role === 'host') {
+    hostResolveRoll(app.myPlayerId, rollReq.id).then(({ state, ...outcome }) => {
+      finishDiceSpin(outcome);
+      if (state) {
+        applyIncomingState(state, app.whispersByPlayer);
+        broadcastStateToPeers();
+      }
+    });
+  } else if (app.role === 'client' && app.hostConn?.open) {
+    sendToHost({ type: 'roll_request', rollId: rollReq.id });
+  } else if (app.role === 'solo') {
+    // Offline preview only: nothing is at stake, roll locally
+    const me = app.state.players?.[app.myPlayerId];
+    const d20 = () => 1 + Math.floor(Math.random() * 20);
+    const adv = rollAdvantage(rollReq, me, app.state.squadEffects);
+    const dice = adv.mode ? [d20(), d20()] : [d20()];
+    const natural = adv.mode === 'advantage' ? Math.max(...dice) : Math.min(...dice);
+    const bonus = me?.stats?.[rollReq.stat] ?? 0;
+    const penalty = rollReq.kind === 'breaking' ? 0 : stressPenalty(me?.stress, rollReq.stat);
+    const coverMod = coverRollMod(me?.cover, rollReq);
+    const total = natural + bonus + penalty + coverMod;
+    const success = rollReq.contested ? true : natural === 20 ? true : natural === 1 ? false : total >= rollReq.dc;
+    const result = { natural, dice, advantageMode: adv.mode, bonus, stressPenalty: penalty, coverMod, total, success, contested: rollReq.contested, dc: rollReq.dc };
+    const target = app.state.pendingRolls.find((r) => r.id === rollReq.id);
+    if (target) { target.resolved = true; target.result = result; }
+    setTimeout(() => finishDiceSpin({ ok: true, roll: result }), 500);
+  } else {
+    finishDiceSpin({ ok: false, error: 'Host bağlantısı yok — zar atılamadı.' });
+  }
+}
+
+export function startDiceSpin() {
+  app.rollingNow = true;
+  audio.playDiceRoll();
+  const box = $('liveDiceBox');
+  if (box) box.classList.add('rolling');
+  const btn = $('btnRollNow');
+  if (btn) btn.disabled = true;
+  clearInterval(app.diceSpinTimer);
+  app.diceSpinTimer = setInterval(() => {
+    const b = $('liveDiceBox');
+    if (b) b.textContent = String(1 + Math.floor(Math.random() * 20));
+  }, 65);
+  clearTimeout(app.diceTimeout);
+  app.diceTimeout = setTimeout(() => {
+    requestStateSync(true);
+    finishDiceSpin({ ok: false, error: 'Hosttan zar sonucu gelmedi, durum yenileniyor…' });
+  }, 12000);
+}
+
+export function finishDiceSpin(outcome) {
+  if (!app.rollingNow) return;
+  clearInterval(app.diceSpinTimer);
+  clearTimeout(app.diceTimeout);
+  const box = $('liveDiceBox');
+  if (box) box.classList.remove('rolling');
+
+  if (!outcome?.ok || !outcome.roll) {
+    if (box) box.textContent = 'd20';
+    app.rollingNow = false;
+    app.rollingRollId = null;
+    showToast(outcome?.error || 'Zar atılamadı.');
+    renderRollBanner();
+    return;
+  }
+
+  const r = outcome.roll;
+  if (r.outOfAmmo) {
+    if (box) box.textContent = '∅';
+    audio.playRollResult(1, false);
+    showToast(`🔫 Şarjör boş — ${r.ammo?.name || 'silah'} ateş almadı.`);
+  } else {
+    if (box) box.textContent = String(r.natural);
+    audio.playRollResult(r.natural, r.success);
+    const diceText = r.advantageMode && r.dice?.length === 2
+      ? `2d20${r.advantageMode === 'advantage' ? '↑' : '↓'} (${r.dice.join(', ')}) → ${r.natural}`
+      : `${r.natural}`;
+    const math = `${diceText} ${r.bonus >= 0 ? '+' : ''}${r.bonus}${r.stressPenalty ? ` ${r.stressPenalty} stres` : ''}${r.coverMod ? ` ${r.coverMod > 0 ? '+' : ''}${r.coverMod} siper` : ''} = ${r.total}`;
+    showToast(r.breakEffect
+      ? `💥 ${math} → ${r.breakEffect}`
+      : r.contested
+        ? `🎲 ${math}`
+        : `🎲 ${math} (Zorluk ${r.dc}) → ${r.success ? 'BAŞARILI' : 'BAŞARISIZ'}`);
+  }
+  setTimeout(() => {
+    app.rollingNow = false;
+    app.rollingRollId = null;
+    renderRollBanner();
+  }, 1200);
+}
