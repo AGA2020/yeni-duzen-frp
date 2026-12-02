@@ -292,14 +292,13 @@ test('Yarım hamle sayfa yenilenince geri gelir; bağlantı yokken basılan "Haz
   await b.gmReply({ turnNumber: 2, phase: 'playing', tts: false });
   await Promise.all([expectTurn(host.page, 2), expectTurn(client.page, 2)]);
 
-  // 1) Taslak: yaz, tarz seç, replik ekle → sayfayı yenile → geri gelir
-  await client.page.locator('#actionInput').fill('Taslak hamle: arka kapıya süzülüyorum');
+  // 1) Taslak: yaz, tarz seç, tırnakla replik ekle → sayfayı yenile → geri gelir
+  await client.page.locator('#actionInput').fill('Taslak hamle: arka kapıya süzülüyorum "Sessiz olun"');
   await client.page.locator('#styleChips [data-style="sessiz"]').click();
-  await client.page.locator('#speechInput').fill('Sessiz olun');
   await client.page.reload({ waitUntil: 'domcontentloaded' });
   await expectTurn(client.page, 2);
   await client.page.waitForFunction(() => document.getElementById('actionInput').value.startsWith('Taslak hamle'));
-  assert.equal(await client.page.locator('#speechInput').inputValue(), 'Sessiz olun');
+  assert.equal(await client.page.locator('#actionInput').inputValue(), 'Taslak hamle: arka kapıya süzülüyorum "Sessiz olun"');
   assert.equal(await client.page.locator('#styleChips [data-style="sessiz"]').getAttribute('aria-pressed'), 'true');
 
   // 2) Bağlantı kopar → oyuncu "Hazır"a basar → bağlantı döner → hazır bilgisi Host'a/köprüye ulaşır
@@ -315,6 +314,6 @@ test('Yarım hamle sayfa yenilenince geri gelir; bağlantı yokken basılan "Haz
     const p = (await b.state()).players[remotePlayer.id];
     return p.ready && p;
   }, { timeout: 70_000, what: 'offline ready delivered after reconnect' });
-  assert.match(delivered.draftAction, /^Taslak hamle: arka kapıya süzülüyorum \[Tarz: sessiz\]\n💬 "Sessiz olun"$/);
+  assert.match(delivered.draftAction, /^Taslak hamle: arka kapıya süzülüyorum "Sessiz olun" \[Tarz: sessiz\]$/);
   await client.page.getByText(/hazır bilgin gönderildi/).waitFor({ state: 'visible' });
 });

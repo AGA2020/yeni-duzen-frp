@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=4.9" />
+  <link rel="stylesheet" href="style.css?v=4.10" />
   <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 </head>
 <body>
@@ -47,7 +47,7 @@
       <div style="display:flex; justify-content:space-between; align-items:center; margin-top:14px; gap:8px;">
         <button id="btnSoloPreview" class="btn-ghost btn-sm">🧪 Tek Başına Önizleme / Karakter Testi</button>
         <button id="btnVersion" type="button" class="version-btn" title="Yama notlarını aç" aria-haspopup="dialog">
-          <span id="versionLabel">v4.9</span> · Yama Notları<span id="versionNewDot" class="version-new hidden">YENİ</span>
+          <span id="versionLabel">v4.10</span> · Yama Notları<span id="versionNewDot" class="version-new hidden">YENİ</span>
         </button>
       </div>
 
@@ -388,13 +388,12 @@
               <button type="button" class="quick-chip" data-style="kurnaz" aria-pressed="false">🦊 Kurnaz</button>
             </div>
             <div class="composer-row">
-              <textarea id="actionInput" placeholder="Ne yapıyorsun, nasıl ve neden? (ör: Minibüsün arkasından sürünüp nöbetçinin telsiz kablosunu kesiyorum, alarm vermeden geçmeliyiz.)"></textarea>
+              <textarea id="actionInput" placeholder="Ne yapıyorsun, nasıl ve neden? Replik için tırnak kullanabilirsin (ör: Minibüsün arkasından sürünüp &quot;Kimse kıpırdamasın!&quot; diye fısıldıyorum.)"></textarea>
               <div style="display:flex; flex-direction:column; gap:5px;">
                 <button id="btnToggleReady" class="btn-primary" style="min-width:136px;">✓ Hazır / Kilitle</button>
                 <button id="btnForceSubmitTurn" class="btn-amber btn-sm hidden">📤 Turu Gönder</button>
               </div>
             </div>
-            <input id="speechInput" class="speech-input" type="text" maxlength="160" autocomplete="off" placeholder="💬 Karakterin ağzından (isteğe bağlı): &quot;Kimse kıpırdamasın!&quot;" aria-label="Karakterin söylediği replik (isteğe bağlı)" />
             <div class="composer-foot">
               <span id="composerHint">Herkes "Hazır" dediğinde tur otomatik olarak Antigravity GM'e iletilir.</span>
               <span class="mono" style="font-size:0.68rem;">Ctrl+Enter = Hazır</span>
@@ -818,32 +817,32 @@
   <script type="importmap">
   {
     "imports": {
-      "./actions.js": "./actions.js?v=4.9",
-      "./audio.js": "./audio.js?v=4.9",
-      "./boot.js": "./boot.js?v=4.9",
-      "./changelog.js": "./changelog.js?v=4.9",
-      "./character.js": "./character.js?v=4.9",
-      "./composer.js": "./composer.js?v=4.9",
-      "./diagnostics.js": "./diagnostics.js?v=4.9",
-      "./dom.js": "./dom.js?v=4.9",
-      "./events.js": "./events.js?v=4.9",
-      "./game-data.js": "./game-data.js?v=4.9",
-      "./host-tools.js": "./host-tools.js?v=4.9",
-      "./host.js": "./host.js?v=4.9",
-      "./intro.js": "./intro.js?v=4.9",
-      "./items.js": "./items.js?v=4.9",
-      "./p2p-media.js": "./p2p-media.js?v=4.9",
-      "./panels.js": "./panels.js?v=4.9",
-      "./promotion.js": "./promotion.js?v=4.9",
-      "./reader.js": "./reader.js?v=4.9",
-      "./render.js": "./render.js?v=4.9",
-      "./session.js": "./session.js?v=4.9",
-      "./squad.js": "./squad.js?v=4.9",
-      "./state.js": "./state.js?v=4.9",
-      "./sync.js": "./sync.js?v=4.9"
+      "./actions.js": "./actions.js?v=4.10",
+      "./audio.js": "./audio.js?v=4.10",
+      "./boot.js": "./boot.js?v=4.10",
+      "./changelog.js": "./changelog.js?v=4.10",
+      "./character.js": "./character.js?v=4.10",
+      "./composer.js": "./composer.js?v=4.10",
+      "./diagnostics.js": "./diagnostics.js?v=4.10",
+      "./dom.js": "./dom.js?v=4.10",
+      "./events.js": "./events.js?v=4.10",
+      "./game-data.js": "./game-data.js?v=4.10",
+      "./host-tools.js": "./host-tools.js?v=4.10",
+      "./host.js": "./host.js?v=4.10",
+      "./intro.js": "./intro.js?v=4.10",
+      "./items.js": "./items.js?v=4.10",
+      "./p2p-media.js": "./p2p-media.js?v=4.10",
+      "./panels.js": "./panels.js?v=4.10",
+      "./promotion.js": "./promotion.js?v=4.10",
+      "./reader.js": "./reader.js?v=4.10",
+      "./render.js": "./render.js?v=4.10",
+      "./session.js": "./session.js?v=4.10",
+      "./squad.js": "./squad.js?v=4.10",
+      "./state.js": "./state.js?v=4.10",
+      "./sync.js": "./sync.js?v=4.10"
     }
   }
   </script>
-  <script type="module" src="app.js?v=4.9"></script>
+  <script type="module" src="app.js?v=4.10"></script>
 </body>
 </html>

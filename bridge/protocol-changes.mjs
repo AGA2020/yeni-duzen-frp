@@ -7,6 +7,11 @@
 // (Oyuncuya dönük yama notları docs/changelog.js'te ayrıca durur.)
 export const PROTOCOL_CHANGES = [
   {
+    version: '4.10',
+    changes: ['Kural değişikliği yok: ayrı replik kutusu kaldırılıp ana sahne görseli ferahlatıldı (tırnak içi sözler otomatik actions[].speech olarak ayıklanıyor) ve Tim Durumu 3\'lü bar etiketleri (HP / STR / İRD) rahatlatıldı.'],
+    files: []
+  },
+  {
     version: '4.9',
     changes: ['Otomatik oturum ön hazırlığı: GM oturumu açıp wait-for-turn.mjs\'i başlattığında hazirlik.md yoksa, 12+ saat eskiyse veya Tur 0 ise oyuncudan ekstra prompt beklemeden arka planda hazırlık alt ajanını ("tam" mod) kendisi çıkarır.'],
     files: ['GM_PROTOCOL.md', 'protokol/AJANLAR.md']

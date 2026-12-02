@@ -18,6 +18,7 @@ describe('hamle kutusu: tarz & replik', () => {
     assert.deepEqual(parseActionExtras('Koşuyorum [Tarz: uçarak]'), { style: null, speech: null });
     assert.deepEqual(parseActionExtras('Sadece bekliyorum.'), { style: null, speech: null });
     assert.deepEqual(parseActionExtras('💬 “Eğilin!”'), { style: null, speech: 'Eğilin!' });
+    assert.deepEqual(parseActionExtras('Kapıya yaslanıp "Sessiz olun!" diye fısıldıyorum.'), { style: null, speech: 'Sessiz olun!' });
   });
 
   test('tarz/replik kullanımı karneye yazılır', () => {

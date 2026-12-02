@@ -310,7 +310,8 @@ export function parseActionExtras(text) {
   const raw = String(text ?? '');
   const styleMatch = raw.match(/\[Tarz:\s*([^\]\n]{1,24})\]/u);
   const style = styleMatch ? norm(styleMatch[1]) : null;
-  const speechMatch = raw.match(/💬\s*["“]([^"”\n]{1,200})["”]/u);
+  const speechMatch = raw.match(/💬\s*["“]([^"”\n]{1,200})["”]/u)
+    || raw.match(/["“]([^"”\n]{2,200})["”]/u);
   const speech = speechMatch ? speechMatch[1].trim() : null;
   return {
     style: style && ACTION_STYLES.includes(style) ? style : null,

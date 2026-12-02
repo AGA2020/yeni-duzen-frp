@@ -845,10 +845,12 @@ input:focus, textarea:focus, select:focus {
 .mini-bar-label {
   display: flex;
   justify-content: space-between;
+  gap: 3px;
   font-family: var(--font-mono);
-  font-size: 0.66rem;
+  font-size: 0.62rem;
   color: var(--text-dim);
   margin-bottom: 2px;
+  white-space: nowrap;
 }
 
 .mini-bar {

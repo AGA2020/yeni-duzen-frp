@@ -3,6 +3,15 @@
 // Yeni sürüm çıkarırken: buraya kayıt ekle + index.html içindeki ?v= değerlerini güncelle.
 export const CHANGELOG = [
   {
+    version: '4.10',
+    date: '2026-12-02',
+    title: 'Daha Ferah Sahne Görseli & Sıkışmayan Tim Barları',
+    items: [
+      '🖼️ Daha Büyük Sahne Görseli: Alttaki ayrı "Karakterin ağzından" replik kutusu kaldırıldı — sahne görseli ferahladı; ana hamle kutusunun içine tırnakla yazdığın sözler ("Kimse kıpırdamasın!") otomatik replik olarak algılanıyor.',
+      '📊 Temiz Tim Barları: Sol paneldeki 3\'lü bar etiketleri dar ekranlarda sayılarla bitişmeyecek şekilde HP / STR / İRD olarak sadeleştirildi; stres ve irade durum rozetleri barların altına temizce taşındı.'
+    ]
+  },
+  {
     version: '4.9',
     date: '2026-12-02',
     title: 'GM Otomatik Oturum Ön Hazırlığı',

@@ -291,21 +291,21 @@ export function renderSquadAndSheet() {
               </div>
             </div>
             <div class="bars-row">
-              <div>
+              <div title="Sağlık Puanı: ${p.hp}/${p.maxHp}">
                 <div class="mini-bar-label"><span>HP</span><span>${p.hp}/${p.maxHp}</span></div>
                 <div class="mini-bar"><div class="mini-bar-fill ${hpCls}" style="width:${hpPct}%"></div></div>
               </div>
-              <div>
-                <div class="mini-bar-label"><span>STRES${tierBadge}</span><span>${p.stress ?? 0}/${maxS}</span></div>
+              <div title="Stres: ${p.stress ?? 0}/${maxS}${tier ? ` · ${tier.tip}` : ''}">
+                <div class="mini-bar-label"><span>STR</span><span>${p.stress ?? 0}/${maxS}</span></div>
                 <div class="mini-bar"><div class="mini-bar-fill ${stCls}" style="width:${stPct}%"></div></div>
               </div>
-              <div title="${escapeHtml(wpInfo.tip)}">
-                <div class="mini-bar-label"><span>İRADE${wpBadge}</span><span>${wp}/${WILLPOWER_MAX}</span></div>
+              <div title="İrade: ${wp}/${WILLPOWER_MAX} · ${escapeHtml(wpInfo.tip)}">
+                <div class="mini-bar-label"><span>İRD</span><span>${wp}/${WILLPOWER_MAX}</span></div>
                 <div class="mini-bar"><div class="mini-bar-fill ${wpCls}" style="width:${wpPct}%"></div></div>
               </div>
             </div>
             ${p.alive === false ? '<div class="badge red" style="margin-top:4px;">💀 ÖLDÜ (KIA)</div>' : p.hp <= 0 ? `<div class="badge red" style="margin-top:4px;">⚠ CAN ÇEKİŞİYOR (${p.dyingTurns || bleedOutTurnsOf(p)} TUR)</div>` : ''}
-            ${effects ? `<div style="display:flex; flex-wrap:wrap; gap:4px; margin-top:4px;">${effects}</div>` : ''}
+            ${(tierBadge || wpBadge || effects) ? `<div style="display:flex; flex-wrap:wrap; gap:4px; margin-top:4px;">${[tierBadge, wpBadge, effects].filter(Boolean).join(' ')}</div>` : ''}
           </div>
         </div>
       </div>
