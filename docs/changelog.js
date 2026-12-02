@@ -3,6 +3,15 @@
 // Yeni sürüm çıkarırken: buraya kayıt ekle + index.html içindeki ?v= değerlerini güncelle.
 export const CHANGELOG = [
   {
+    version: '4.17',
+    date: '2026-12-02',
+    title: 'Yeni Sınıf (Eşkıya) & Tüm 7 Sınıf İçin İmza Pasif Yetenekler',
+    items: [
+      '👊 Yeni Sınıf — Eşkıya / Kabadayı: GÜÇ + KARİZMA odaklı, Demir Muşta ve HQ\'da Kesik Namlu Çifte ile gelen 7. sınıf (özel portresiyle). Sivillere ve düşük seviye insan düşmanlara gözdağı/tehdit zarlarında otomatik Avantaj (2d20↑) kazanır.',
+      '✦ İmza Sınıf Pasifleri (Köprü Otomatik Uygular): Sıhhiye ilk yardım zarlarında stresten hiç etkilenmez (+1 bonus) · Gazi basit, uzman ateşli ve uzaylı dahil tüm silahlara tam yeterli · Sokak Çocuğu kilit açmada doğuştan Avantaj ve el çabukluğu/gizlilikte +1 · Hacker eşyasız bile hack/tamirde Avantaj · Kaçakçı blöf/kaçışta +1 · Firari Asayiş blöfte +1.'
+    ]
+  },
+  {
     version: '4.16',
     date: '2026-12-02',
     title: '5 Yeni Modüler Sinematik Kriz Klibi',

@@ -3969,3 +3969,20 @@ input:focus, textarea:focus, select:focus {
   color: #fecaca !important;
   border-color: rgba(239, 68, 68, 0.45) !important;
 }
+
+/* ================= ARCHETYPE PASSIVES (v4.17) ================= */
+.c-passive {
+  font-size: 0.72rem;
+  line-height: 1.38;
+  color: #fde68a;
+  background: rgba(245, 158, 11, 0.1);
+  border: 1px solid rgba(245, 158, 11, 0.3);
+  border-radius: 6px;
+  padding: 4px 7px;
+  margin: 6px 0 5px;
+}
+.perk-chip.is-class-passive {
+  border-color: rgba(245, 158, 11, 0.55);
+  background: rgba(245, 158, 11, 0.14);
+  color: #fde68a;
+}

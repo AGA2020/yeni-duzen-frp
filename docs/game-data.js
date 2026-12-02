@@ -32,16 +32,31 @@ export const GENERATIONS = [
 export const ARCHETYPES = [
   {
     id: 'veteran',
-    label: 'Eski Asker / Nişancı',
-    desc: 'Çatışma tecrübesi yüksek. Eski dünya tüfeklerine hâkim.',
+    label: 'Gazi / Eski Asker',
+    desc: 'Çatışma tecrübesi yüksek. Eski dünya tüfeklerine ve siper disiplinine hâkim.',
     gearText: 'Kasatura · Sargı Bezi (Ateşli silah yok)',
     hqWeaponText: 'AK-47 (24 mermi)',
-    primaryStats: ['agi', 'end'],
-    statPriority: ['agi', 'end', 'str', 'ctrl', 'int', 'cha'],
+    primaryStats: ['agi', 'ctrl'],
+    statPriority: ['agi', 'ctrl', 'end', 'str', 'int', 'cha'],
     hpBonus: 2,
     hqWeapon: { id: 'ak47', name: 'Yıpranmış AK-47', type: 'weapon', ammo: 24, maxAmmo: 30, desc: '7.62mm eski dünya tüfeği. İnsan asayişe ölümcül, ağır uzaylı zırhına karşı zayıf.' },
     inventory: [
       { id: 'bayonet', name: 'Eski Kasatura', type: 'melee', desc: 'Sessiz yakın dövüş ve acil alet.' },
+      { id: 'bandage_1', name: 'Saha Sargı Bezi', type: 'med', uses: 1, desc: 'Kanamayı durdurur ve +2 HP verir.' }
+    ]
+  },
+  {
+    id: 'outlaw',
+    label: 'Eşkıya / Kabadayı',
+    desc: 'Yeraltı sokaklarının sert yüzü. Yakın kavgada yıkıcı, gözdağında acımasız.',
+    gearText: 'Demir Muşta · Sargı Bezi (Ateşli silah yok)',
+    hqWeaponText: 'Kesik Namlu Çifte (8 fişek)',
+    primaryStats: ['str', 'cha'],
+    statPriority: ['str', 'cha', 'end', 'agi', 'ctrl', 'int'],
+    hpBonus: 2,
+    hqWeapon: { id: 'sawed_off', name: 'Kesik Namlu Çifte', type: 'weapon', ammo: 8, maxAmmo: 10, desc: 'Basit ama yakın mesafede korkutucu, kaba eski dünya av tüfeği.' },
+    inventory: [
+      { id: 'knuckles', name: 'Demir Muşta', type: 'melee', desc: 'Yakın kavgada kemik kıran ağır pirinç/demir muşta.' },
       { id: 'bandage_1', name: 'Saha Sargı Bezi', type: 'med', uses: 1, desc: 'Kanamayı durdurur ve +2 HP verir.' }
     ]
   },
@@ -62,12 +77,12 @@ export const ARCHETYPES = [
   },
   {
     id: 'medic',
-    label: 'Saha Doktoru',
-    desc: 'Ağır yaraları ve uzaylı silahı yanıklarını hayatta tutabilen nadir insanlardan.',
+    label: 'Sıhhiye / Saha Doktoru',
+    desc: 'Ağır yaraları ve uzaylı silahı yanıklarını panik altında bile hayatta tutabilen nadir insanlardan.',
     gearText: 'Travma Çantası (2) · Ağrı Kesici (Ateşli silah yok)',
     hqWeaponText: '9mm Tabanca (10 mermi)',
     primaryStats: ['int', 'ctrl'],
-    statPriority: ['int', 'ctrl', 'end', 'cha', 'agi', 'str'],
+    statPriority: ['int', 'ctrl', 'end', 'agi', 'cha', 'str'],
     hpBonus: 0,
     hqWeapon: { id: 'pistol9', name: 'Eski 9mm Tabanca', type: 'weapon', ammo: 10, maxAmmo: 15, desc: 'Öz savunma için hafif tabanca.' },
     inventory: [
@@ -77,12 +92,12 @@ export const ARCHETYPES = [
   },
   {
     id: 'techie',
-    label: 'Teknisyen / Hacker',
-    desc: 'Tarama dronlarını kör edebilir, eski elektroniklerle harikalar yaratır.',
+    label: 'Hacker / Teknisyen',
+    desc: 'Tarama dronlarını kör edebilir, eski elektronikler ve sistemlerle harikalar yaratır.',
     gearText: 'Sinyal Bozucu (2) · Bypass Kiti (Ateşli silah yok)',
     hqWeaponText: 'Kısa Av Tüfeği (6 fişek)',
-    primaryStats: ['int', 'agi'],
-    statPriority: ['int', 'agi', 'ctrl', 'end', 'cha', 'str'],
+    primaryStats: ['int', 'ctrl'],
+    statPriority: ['int', 'ctrl', 'agi', 'end', 'cha', 'str'],
     hpBonus: 0,
     hqWeapon: { id: 'shotgun', name: 'Kısa Namlu Av Tüfeği', type: 'weapon', ammo: 6, maxAmmo: 8, desc: 'Yakın mesafede yıkıcı, çok gürültülü.' },
     inventory: [
@@ -107,8 +122,8 @@ export const ARCHETYPES = [
   },
   {
     id: 'infiltrator',
-    label: 'Yeraltı Casusu',
-    desc: 'Gölgelerde ilerler, kilit açar ve çatışmaya girmeden hedefi etkisizleştirir.',
+    label: 'Sokak Çocuğu / Yeraltı Casusu',
+    desc: 'Gölgelerde ilerler, anahtarlı kilitleri sessizce açar ve el çabukluğuyla işini bitirir.',
     gearText: 'Maymuncuk · Duman Bombası (Ateşli silah yok)',
     hqWeaponText: 'Susturuculu .22 (14 mermi)',
     primaryStats: ['agi', 'cha'],
@@ -132,12 +147,13 @@ export const STATS_META = [
 ];
 
 export const PORTRAIT_PRESETS = [
-  { id: 'veteran', label: 'Eski Asker', url: 'assets/portrait_veteran.jpg' },
+  { id: 'veteran', label: 'Gazi', url: 'assets/portrait_veteran.jpg' },
+  { id: 'outlaw', label: 'Eşkıya', url: 'assets/portrait_outlaw.jpg' },
   { id: 'smuggler', label: 'Kaçakçı', url: 'assets/portrait_smuggler.jpg' },
-  { id: 'medic', label: 'Saha Doktoru', url: 'assets/portrait_medic.jpg' },
-  { id: 'techie', label: 'Teknisyen', url: 'assets/portrait_techie.jpg' },
+  { id: 'medic', label: 'Sıhhiye', url: 'assets/portrait_medic.jpg' },
+  { id: 'techie', label: 'Hacker', url: 'assets/portrait_techie.jpg' },
   { id: 'defector', label: 'Firari Asayiş', url: 'assets/portrait_defector.jpg' },
-  { id: 'infiltrator', label: 'Yeraltı Casusu', url: 'assets/portrait_infiltrator.jpg' }
+  { id: 'infiltrator', label: 'Sokak Çocuğu', url: 'assets/portrait_infiltrator.jpg' }
 ];
 
 export const TEMPERAMENTS = [
@@ -151,6 +167,7 @@ export const TEMPERAMENTS = [
 
 export const ARCH_BIO_HINTS = {
   veteran: 'Örn: Eski savunma birliğinde keskin nişancıydım; teslimiyet emrinden sonra silahımı gömüp yeraltına indim.',
+  outlaw: 'Örn: Yıllarca Sektör 04 arka sokaklarında haraççılara ve işbirlikçi muhbirlere karşı yumruğumla düzen tuttum.',
   smuggler: 'Örn: Yıllarca kontrol noktalarından ilaç ve parça geçirdim; Sektör 04\'ün kör noktalarını ezbere bilirim.',
   medic: 'Örn: Resmi kliniklerden atılınca yeraltı revirlerinde yaralı sivilleri gizlice tedavi etmeye başladım.',
   techie: 'Örn: Eski şebeke teknisyeniyim; tarama dronlarının kör frekanslarını söküp yeniden programlamayı öğrendim.',

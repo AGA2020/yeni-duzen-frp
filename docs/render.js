@@ -5,7 +5,7 @@ import { renderComposer } from './composer.js';
 import { $, computeStats, escapeHtml, showToast } from './dom.js';
 import { ARCHETYPES, ARCH_BIO_HINTS, GENERATIONS, MAX_FREE_POINTS, PORTRAIT_PRESETS, STATS_META, TEMPERAMENTS, portraitForArchetype } from './game-data.js';
 import { broadcastStateToPeers } from './host.js';
-import { ARCHETYPE_PROFICIENCIES, PERKS_BY_ID, ROLL_TAGS, STAT_MAX_LOBBY, STAT_MIN_LOBBY, WEAPON_PROFICIENCIES, WILLPOWER_MAX, assignLoadoutSlots, bleedOutTurnsOf, describeRule, formatMod, hasPerk, isProficientWithWeapon, isUsable, itemRule, maxStressOf, rollAdvantage, statModOf, statModifier, statScoreOf, weaponTierOf, willpowerOf, willpowerTierInfo } from './items.js';
+import { ARCHETYPE_PASSIVES, ARCHETYPE_PROFICIENCIES, PERKS_BY_ID, ROLL_TAGS, STAT_MAX_LOBBY, STAT_MIN_LOBBY, WEAPON_PROFICIENCIES, WILLPOWER_MAX, archetypePassiveOf, archetypeRollEffects, assignLoadoutSlots, bleedOutTurnsOf, describeRule, formatMod, hasPerk, isProficientWithWeapon, isUsable, itemRule, maxStressOf, rollAdvantage, statModOf, statModifier, statScoreOf, weaponTierOf, willpowerOf, willpowerTierInfo } from './items.js';
 import { resolveMediaUrl } from './p2p-media.js';
 import { renderCodex, renderMap, renderWhispers } from './panels.js';
 import { hostResolveRoll } from './promotion.js';
@@ -132,10 +132,12 @@ export function renderLobby() {
     const profText = profKeys.length
       ? `Basit + ${profKeys.map((k) => WEAPON_PROFICIENCIES[k] || k).join(', ')}`
       : 'Yalnızca Basit Silahlar';
+    const passive = ARCHETYPE_PASSIVES[a.id] || null;
     return `
     <div class="choice-card ${app.draft.archetype === a.id ? 'selected' : ''}" data-arch="${a.id}">
       <div class="c-title">${escapeHtml(a.label)}</div>
       <div class="c-sub">${escapeHtml(a.desc)}</div>
+      ${passive ? `<div class="c-passive">✦ ${passive.icon} <strong>${escapeHtml(passive.name)}:</strong> ${escapeHtml(passive.desc)}</div>` : ''}
       <div class="c-bonus">${escapeHtml(a.gearText)}</div>
       ${a.hqWeaponText ? `<div class="c-hq">🏛️ HQ Cephaneliği: ${escapeHtml(a.hqWeaponText)}</div>` : ''}
       <div class="c-prof">🎖️ Yeterlilik: ${escapeHtml(profText)}</div>
@@ -377,9 +379,17 @@ export function renderSquadAndSheet() {
 
   const perksRow = $('myPerksRow');
   if (perksRow) {
+    const myPassive = archetypePassiveOf(me);
     const myPerks = (me.perks || []).map((id) => PERKS_BY_ID[id]).filter(Boolean);
-    perksRow.classList.toggle('hidden', myPerks.length === 0);
-    perksRow.innerHTML = myPerks.map((pk) => `<span class="perk-chip" title="${escapeHtml(pk.desc)}">${pk.icon} ${escapeHtml(pk.name)}</span>`).join('');
+    const chips = [];
+    if (myPassive) {
+      chips.push(`<span class="perk-chip is-class-passive" title="Sınıf Pasifi — ${escapeHtml(myPassive.desc)}">${myPassive.icon} ${escapeHtml(myPassive.name)}</span>`);
+    }
+    for (const pk of myPerks) {
+      chips.push(`<span class="perk-chip" title="${escapeHtml(pk.desc)}">${pk.icon} ${escapeHtml(pk.name)}</span>`);
+    }
+    perksRow.classList.toggle('hidden', chips.length === 0);
+    perksRow.innerHTML = chips.join('');
   }
 
   const promoWrap = $('promoAlertWrap');
@@ -602,9 +612,12 @@ export function renderRollBanner() {
     const isBreaking = myRoll.kind === 'breaking';
     const statBonus = statModOf(me, myRoll.stat);
     const perkBonus = (!isBreaking && (myRoll.stat === 'ctrl' || myRoll.stat === 'wil') && hasPerk(me, 'iron_nerves')) ? 1 : 0;
-    const penalty = isBreaking ? 0 : stressPenalty(me?.stress, myRoll.stat, me);
+    const passFx = archetypeRollEffects(myRoll, me);
+    const rawPenalty = isBreaking ? 0 : stressPenalty(me?.stress, myRoll.stat, me);
+    const stressIgnored = Boolean(passFx.ignoreStress && rawPenalty !== 0);
+    const penalty = passFx.ignoreStress ? 0 : rawPenalty;
     const coverMod = coverRollMod(me?.cover, myRoll, me);
-    const bonus = statBonus + perkBonus + penalty + coverMod;
+    const bonus = statBonus + perkBonus + passFx.bonus + penalty + coverMod;
     const sign = (n) => (n >= 0 ? '+' : '') + n;
     const adv = rollAdvantage(myRoll, me, app.state.squadEffects);
     const tagNames = (myRoll.tags || []).map((t) => ROLL_TAGS[t] || t);
@@ -623,7 +636,8 @@ export function renderRollBanner() {
     const metaChips = [
       `${escapeHtml(myRoll.statLabel)} ${sign(statBonus)}`,
       perkBonus ? `<span style="color:#86efac;">🧠 Çelik Sinirler +${perkBonus}</span>` : '',
-      penalty ? `<span style="color:#fca5a5;">Stres ${penalty}</span>` : '',
+      passFx.bonus ? `<span style="color:#fde68a;">✦ ${escapeHtml(passFx.bonusSources.join(', '))}</span>` : '',
+      stressIgnored ? `<span style="color:#86efac;">🩺 ${escapeHtml(passFx.passive?.name || 'Sıhhiye')} (Stres Yoksayıldı)</span>` : (penalty ? `<span style="color:#fca5a5;">Stres ${penalty}</span>` : ''),
       coverMod ? `<span style="color:${coverMod > 0 ? '#86efac' : '#fca5a5'};">${COVER_LABEL[me?.cover] || ''} ${sign(coverMod)}</span>` : '',
       adv.mode ? `<span style="color:${adv.mode === 'advantage' ? '#86efac' : '#fca5a5'};">${adv.mode === 'advantage' ? '🎯 Avantaj' : '⛔ Dezavantaj'} (${escapeHtml(adv.sources.join(', '))})</span>` : (tagNames.length ? `Etiket: ${escapeHtml(tagNames.join(', '))}` : ''),
       weapon && typeof weapon.ammo === 'number' ? `<span style="color:${empty ? '#fca5a5' : 'var(--text-dim)'};">🔫 ${escapeHtml(weapon.name)} ${weapon.ammo}${empty ? ' (BOŞ)' : `→${weapon.ammo - cost}`}</span>` : '',
@@ -710,8 +724,9 @@ export function requestDiceRoll(rollReq) {
     const adv = rollAdvantage(rollReq, me, app.state.squadEffects);
     const dice = adv.mode ? [d20(), d20()] : [d20()];
     const natural = adv.mode === 'advantage' ? Math.max(...dice) : Math.min(...dice);
-    const bonus = statModOf(me, rollReq.stat);
-    const penalty = rollReq.kind === 'breaking' ? 0 : stressPenalty(me?.stress, rollReq.stat, me);
+    const passFx = archetypeRollEffects(rollReq, me);
+    const bonus = statModOf(me, rollReq.stat) + passFx.bonus;
+    const penalty = (rollReq.kind === 'breaking' || passFx.ignoreStress) ? 0 : stressPenalty(me?.stress, rollReq.stat, me);
     const coverMod = coverRollMod(me?.cover, rollReq, me);
     const total = natural + bonus + penalty + coverMod;
     const success = rollReq.contested ? true : natural === 20 ? true : natural === 1 ? false : total >= rollReq.dc;

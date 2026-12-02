@@ -1,6 +1,6 @@
 # ANTIGRAVITY GM PROTOKOLÜ — ÇEKİRDEK (UZUN KAMPANYA & SIFIR SPOILER)
 
-**Protokol sürümü: 4.16** — Her tur paketinin `protocolVersion` alanı bu sayıyla eşleşmeli.
+**Protokol sürümü: 4.17** — Her tur paketinin `protocolVersion` alanı bu sayıyla eşleşmeli.
 - **Yeni bir sohbette:** Bu çekirdek dosyayı baştan sona oku, ardından aşağıdaki kampanya dosyalarını ve `protokol/KAMPANYA.md` dosyasını oku. Diğer ekleri (`protokol/*.md`) yalnızca **Ekler Dizini**'ndeki durumlar oluşunca oku.
 - **Aynı sohbette sürüm değişirse:** Her şeyi baştan okuma. Paketteki `protocolChanges` alanı neyin değiştiğini ve **hangi dosyaları** yeniden okuman gerektiğini söyler; yalnızca onları oku.
 
@@ -87,7 +87,7 @@ Her cevapta bu üç adımı izle.
 ## Mekanik Kopya Kâğıdı (ayrıntı: `protokol/MEKANIK.md`)
 Köprü zarları atar ve stres, siper, zırh, avantaj, mermi ile sayaçları **kendisi uygular**. Sen yalnızca doğru alanları yazarsın.
 - **Zar isteği** (`pendingRolls[]`): `{ id, playerId, stat: str|agi|end|int|cha|ctrl, statLabel, dc, reason }`. Statlar **0–20 D&D ölçeğindedir** (10 nötr; mod `⌊(skor−10)/2⌋`, `rosterSnapshot[].statMods`). Ateşli silahlar için `stat: "agi"` + `weaponId` (+ `ammoCost`); ağır yakın dövüş `str`; ikna `cha`; kırılma/soğukkanlılık `ctrl`. İsteğe bağlı alanlar:
-  - `weaponId` (+ `ammoCost` seri atış), `tags` (`bluff`, `lockpick`, `hack`, `repair`, `stealth`, `escape`),
+  - `weaponId` (+ `ammoCost` seri atış), `tags` (`bluff`, `lockpick`, `hack`, `repair`, `stealth`, `escape`, `intimidate`, `sleight`, `first_aid`),
   - `advantage` / `disadvantage`, `defense: true` (siper bonusu), `coverOnSuccess: "half"|"full"`,
   - `clockOnFail` / `clockOnSuccess` (+ `clockTicks`).
   Zorluk ölçeği: Kolay 10 · Orta 13 · Zor 16 · Ölümcül 19. Doğal 20 her zaman başarı, doğal 1 her zaman başarısız ve +1 stres.

@@ -231,6 +231,10 @@ export function bindEvents() {
       'Eski savunma birliğinde görev yaptım; teslimiyet emrinden sonra silahımı gömüp sektörde saklandım.',
       'İşgalin ilk yıllarında barikat tuttum, yıllarca enkaz altında hayatta kalanları eğittim.'
     ],
+    outlaw: [
+      'Sektör 04\'ün arka sokaklarında işbirlikçi muhbirlere ve haraç çetelerine karşı yumruğumla düzen tuttum.',
+      'Karanlık depolarda yıllarca koruma ve tahsilat yaptım; korkutulacak son adam benim.'
+    ],
     smuggler: [
       'Kontrol noktalarından ilaç ve eski yedek parça geçirerek yıllarca hayatta kaldım.',
       'Karaborsa kuryeliği yaparken Sektör 04\'ün bütün arka sokaklarını ve kör kameralarını öğrendim.'

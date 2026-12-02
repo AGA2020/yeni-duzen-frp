@@ -1,7 +1,7 @@
 // HTTP uçları (/api/*) ve statik sunum
 // (bridge/gm-bridge.mjs'ten bölündü; giriş noktası ve zamanlayıcılar gm-bridge.mjs'te)
 import { DIAGNOSTIC_OPERATIONS } from '../../docs/diagnostics.js';
-import { PERKS_BY_ID, STAT_KEYS, STAT_LABELS, STAT_MAX, canFitInLoadout, cleanMoveIntent, hasPerk, isLegacyStats, rollAdvantage, statModOf, statModifier } from '../../docs/items.js';
+import { PERKS_BY_ID, STAT_KEYS, STAT_LABELS, STAT_MAX, archetypeRollEffects, canFitInLoadout, cleanMoveIntent, hasPerk, isLegacyStats, rollAdvantage, statModOf, statModifier } from '../../docs/items.js';
 import { polishCharacterBio } from '../bio-polish.mjs';
 import { VALID_STATS } from '../reply-check.mjs';
 import { appendStory, readStory, renderStoryHtml, renderStoryMarkdown } from '../story-book.mjs';
@@ -463,9 +463,12 @@ export const server = http.createServer(async (req, res) => {
         const player = state.players?.[targetRoll.playerId];
         const isBreaking = targetRoll.kind === 'breaking';
         const perkBonus = (!isBreaking && (targetRoll.stat === 'ctrl' || targetRoll.stat === 'wil') && hasPerk(player, 'iron_nerves')) ? 1 : 0;
-        const bonus = statModOf(player, targetRoll.stat) + perkBonus;
-        // The Breaking roll itself ignores stress; every other roll pays the stress penalty
-        const penalty = isBreaking ? 0 : stressPenalty(player?.stress, targetRoll.stat, player);
+        const passFx = archetypeRollEffects(targetRoll, player);
+        const bonus = statModOf(player, targetRoll.stat) + perkBonus + passFx.bonus;
+        // The Breaking roll itself ignores stress; Medic's first_aid passive also ignores stress
+        const rawPenalty = isBreaking ? 0 : stressPenalty(player?.stress, targetRoll.stat, player);
+        const stressIgnoredByPassive = Boolean(passFx.ignoreStress && rawPenalty !== 0);
+        const penalty = passFx.ignoreStress ? 0 : rawPenalty;
         // Cover: +2/+4 on GM-flagged defense rolls, −2 on NİŞAN rolls from full cover (ignored by Sharpshooter)
         const coverMod = coverRollMod(player?.cover, targetRoll, player);
 
@@ -516,6 +519,9 @@ export const server = http.createServer(async (req, res) => {
           natural,
           bonus,
           perkBonus,
+          passiveBonus: passFx.bonus,
+          passiveSources: passFx.bonusSources,
+          stressIgnoredByPassive,
           stressPenalty: penalty,
           coverMod,
           cover: validCover(player?.cover) || 'open',
@@ -545,12 +551,17 @@ export const server = http.createServer(async (req, res) => {
         const advNote = r.advantageMode && r.advantageSources?.length
           ? ` [${r.advantageMode === 'advantage' ? 'Avantaj' : 'Dezavantaj'}: ${r.advantageSources.join(', ')}]`
           : '';
+        const passiveTags = [
+          ...(Array.isArray(r.passiveSources) ? r.passiveSources : []),
+          ...(r.stressIgnoredByPassive ? ['Stres Yoksayıldı'] : [])
+        ];
+        const passiveNote = passiveTags.length ? ` [Pasif: ${passiveTags.join(' · ')}]` : '';
         const ammoNote = r.ammo && !r.outOfAmmo ? ` · 🔫 ${r.ammo.name}: ${r.ammo.left} mermi kaldı` : '';
         const rollLine = r.outOfAmmo
           ? `🔫 ŞARJÖR BOŞ — ${r.ammo.name} tık diye boşa düştü (${r.ammo.left}/${r.ammo.cost} mermi) → BAŞARISIZ — "${r.reason}"`
           : isContested
-            ? `⚖️ İKNA ÇEKİŞMESİ: ${math}${advNote} — "${r.reason}"`
-            : `${isBreaking ? '💥' : '🎲'} ${math} (Zorluk ${r.dc}) → ${badge}${advNote} — "${r.reason}"${ammoNote}`;
+            ? `⚖️ İKNA ÇEKİŞMESİ: ${math}${advNote}${passiveNote} — "${r.reason}"`
+            : `${isBreaking ? '💥' : '🎲'} ${math} (Zorluk ${r.dc}) → ${badge}${advNote}${passiveNote} — "${r.reason}"${ammoNote}`;
 
         state.feed.push({
           id: `roll_${Date.now()}_${crypto.randomBytes(2).toString('hex')}`,

@@ -19,6 +19,16 @@
     | 0 | ÇÖKÜŞ | Kontrol anlık kırılır; GM istemsiz dürtü tepkisini oynatır, ardından İrade `3`'e toparlanır |
   - GM `playerPatches[id].willpowerDelta` (ör. `-2`) veya mutlak `willpower` ile değiştirir. Dinlenme, zafer veya güven anlarında `+1/+2` toparlayabilir.
 
+## Sınıf Pasifleri & Yeni Zar Etiketleri (Köprü Otomatik Uygular)
+- Her sınıfın 1 imza pasifi vardır (`rosterSnapshot[].classPassive`) ve köprü zar çözümlerken bunları **kendisi** uygular — GM yalnızca doğru `tags` (ve savunma zarında `defense: true`) eklemelidir:
+  - **Gazi (`veteran`):** Basit, Uzman Ateşli ve Uzaylı/Enerji silahları dahil **tüm silahlara** tam yeterlilik (hiçbir silahta dezavantaj almaz).
+  - **Eşkıya (`outlaw`):** Sivillere ve düşük seviye düşmanlara (mekanik/dron/uzaylı hariç) tehdit/gözdağı zarlarında (`tags: ["intimidate"]`) otomatik **Avantaj (`2d20↑`)**.
+  - **Sokak Çocuğu (`infiltrator`):** Kilit açmada (`lockpick`) doğuştan **Avantaj (`2d20↑`)** · El çabukluğu (`sleight`) ve gizlilikte (`stealth`) **+1**.
+  - **Hacker (`techie`):** Hack (`hack`) ve tamirde (`repair`) eşyasız bile **Avantaj (`2d20↑`)** · Uzaylı silahlarına yeterli.
+  - **Sıhhiye (`medic`):** İlk yardım zarlarında (`tags: ["first_aid"]`) stres ne kadar yüksek olursa olsun **stres cezası almaz** ve **+1** alır.
+  - **Kaçakçı (`smuggler`):** Blöf (`bluff`) ve kaçış/sürüşte (`escape`) **+1**.
+  - **Firari Asayiş (`defector`):** Basit + Uzman Ateşli Silahlar'a yeterli · Blöf (`bluff`) zarlarında **+1**.
+
 ## Stres Kuralları (Köprü Otomatik Uygular)
 | Stres | Durum | Etki |
 |---|---|---|

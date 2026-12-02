@@ -27,7 +27,9 @@ describe('v3.22 basit & uzman silah yeterlilik sistemi', () => {
     assert.equal(isProficientWithWeapon(medic, GEAR.ak47()), false);
     assert.equal(isProficientWithWeapon(vet, GEAR.ak47()), true);
     assert.equal(isProficientWithWeapon(techie, techie.inventory[0]), true);
-    assert.equal(isProficientWithWeapon(vet, techie.inventory[0]), false);
+    assert.equal(isProficientWithWeapon(vet, techie.inventory[0]), true); // v4.17 Gazi: tüm silahlara yeterli
+    const defector = makePlayer('p_def', 'Mert', { archetypeId: 'defector' });
+    assert.equal(isProficientWithWeapon(defector, techie.inventory[0]), false);
 
     // Non-proficient medic firing AK-47 gets automatic disadvantage
     const advMedic = rollAdvantage({ stat: 'aim', weaponId: 'ak47' }, medic, []);

@@ -16,7 +16,10 @@ export const ROLL_TAGS = {
   escape: 'Kaçış',
   lockpick: 'Kilit',
   hack: 'Hack',
-  repair: 'Tamir'
+  repair: 'Tamir',
+  intimidate: 'Gözdağı',
+  sleight: 'El Çabukluğu',
+  first_aid: 'İlk Yardım'
 };
 
 export const WEAPON_PROFICIENCIES = {
@@ -25,7 +28,7 @@ export const WEAPON_PROFICIENCIES = {
 };
 
 export const MAX_EQUIPMENT_SLOTS = 3;
-const SIDEARM_IDS = new Set(['makarov', 'pistol9', 'silenced22', 'bayonet', 'crowbar']);
+const SIDEARM_IDS = new Set(['makarov', 'pistol9', 'silenced22', 'bayonet', 'crowbar', 'knuckles']);
 
 /**
  * Classifies an item into its tactical loadout slot category:
@@ -108,13 +111,126 @@ export function canFitInLoadout(inventory = [], item) {
 }
 
 export const ARCHETYPE_PROFICIENCIES = {
-  veteran: ['expert_military'],
+  veteran: ['expert_military', 'expert_alien'],
+  outlaw: [],
   defector: ['expert_military'],
   infiltrator: ['expert_military'],
   techie: ['expert_alien'],
   smuggler: [],
   medic: []
 };
+
+export const ARCHETYPE_PASSIVES = {
+  veteran: {
+    id: 'veteran',
+    name: 'Silah Ustası',
+    icon: '🎖️',
+    desc: 'Basit, Uzman Ateşli ve Uzaylı/Enerji silahları dahil tüm silahlara tam yeterlilik (hiçbir silahta dezavantaj almaz).'
+  },
+  outlaw: {
+    id: 'outlaw',
+    name: 'Sokak Gözdağı',
+    icon: '👊',
+    desc: 'Sivillere ve düşük seviye düşmanlara (mekanik/robot/uzaylı hariç) gözdağı/tehdit zarlarında otomatik Avantaj (2d20↑).',
+    advantageTags: ['intimidate']
+  },
+  infiltrator: {
+    id: 'infiltrator',
+    name: 'Usta Parmaklar',
+    icon: '🗝️',
+    desc: 'Anahtarlı kilit açmada doğuştan Avantaj (2d20↑) · El çabukluğu ve gizlilik zarlarında +1 bonus.',
+    advantageTags: ['lockpick'],
+    bonusTags: ['sleight', 'stealth'],
+    tagBonus: 1
+  },
+  techie: {
+    id: 'techie',
+    name: 'Sistem Korsanı',
+    icon: '💻',
+    desc: 'Hackleme ve elektronik/tamir zarlarında eşyasız bile doğuştan Avantaj (2d20↑) · Uzaylı silahlarına yeterlilik.',
+    advantageTags: ['hack', 'repair']
+  },
+  medic: {
+    id: 'medic',
+    name: 'Soğukkanlı Müdahale',
+    icon: '🩺',
+    desc: 'Stres ne kadar yüksek olursa olsun ilk yardım zarları stres cezasından etkilenmez ve +1 bonus alır.',
+    ignoreStressTags: ['first_aid'],
+    bonusTags: ['first_aid'],
+    tagBonus: 1
+  },
+  smuggler: {
+    id: 'smuggler',
+    name: 'Kontrol Noktası Kurdu',
+    icon: '🚐',
+    desc: 'Blöf ve kaçış/sürüş zarlarında +1 bonus.',
+    bonusTags: ['bluff', 'escape'],
+    tagBonus: 1
+  },
+  defector: {
+    id: 'defector',
+    name: 'Asayiş Protokolü',
+    icon: '📡',
+    desc: 'Basit ve Uzman Ateşli Silahlara tam yeterlilik · Asayişe karşı blöf zarlarında +1 bonus.',
+    bonusTags: ['bluff'],
+    tagBonus: 1
+  }
+};
+
+export function archetypePassiveOf(playerOrId) {
+  if (!playerOrId) return null;
+  const key = typeof playerOrId === 'string'
+    ? playerOrId
+    : (playerOrId.archetypeId || playerOrId.archetype || '');
+  return ARCHETYPE_PASSIVES[key] || null;
+}
+
+/**
+ * Evaluates deterministic archetype passive effects for a pending roll:
+ * innate advantage tags, flat +1 tag/defense bonuses, and stress immunity (e.g. Medic first aid).
+ */
+export function archetypeRollEffects(roll, player) {
+  const empty = { advantageSources: [], bonus: 0, bonusSources: [], ignoreStress: false, passive: null };
+  if (!roll || roll.kind === 'breaking' || !player) return empty;
+  const passive = archetypePassiveOf(player);
+  if (!passive) return empty;
+
+  const rawTags = Array.isArray(roll.tags) ? roll.tags : [];
+  const tags = new Set(rawTags);
+  const reason = String(roll.reason || '');
+
+  // Safe fallback detection if GM omitted explicit tags on obvious first-aid / intimidation / sleight rolls
+  if (!tags.has('first_aid') && roll.stat === 'int' && /(ilk yard[ıi]m|kanama|sarg[ıi]|tedavi|canland[ıi]r|yara)/i.test(reason)) {
+    tags.add('first_aid');
+  }
+  if (!tags.has('intimidate') && roll.stat === 'cha'
+    && /(tehdit|g[öo]zda[ğg][ıi]|korkut|sindir)/i.test(reason)
+    && !/(dron|drone|robot|mekanik|uzayl[ıi]|g[öo]zetmen)/i.test(reason)) {
+    tags.add('intimidate');
+  }
+  if (!tags.has('sleight') && roll.stat === 'agi' && /(el [çc]abuklu[ğg]u|yankesici|a[şs][ıi]r|gizlice al)/i.test(reason)) {
+    tags.add('sleight');
+  }
+
+  const advantageSources = [];
+  if (passive.advantageTags?.some((t) => tags.has(t))) {
+    advantageSources.push(`${passive.name} (Sınıf)`);
+  }
+
+  let bonus = 0;
+  const bonusSources = [];
+  if (passive.bonusTags?.some((t) => tags.has(t)) && passive.tagBonus) {
+    bonus += passive.tagBonus;
+    bonusSources.push(`${passive.name} +${passive.tagBonus}`);
+  }
+  if (passive.defenseBonus && roll.defense === true) {
+    bonus += passive.defenseBonus;
+    bonusSources.push(`${passive.name} +${passive.defenseBonus}`);
+  }
+
+  const ignoreStress = Boolean(passive.ignoreStressTags?.some((t) => tags.has(t)));
+  return { advantageSources, bonus, bonusSources, ignoreStress, passive };
+}
 
 export const ITEM_RULES = {
   bandage_1: { use: { heal: 2, removeStatus: ['Kanama'] }, target: 'any' },
@@ -722,6 +838,8 @@ export function rollAdvantage(roll, player, squadEffects = []) {
     const perk = PERKS_BY_ID[pid];
     if (perk?.advantageTags?.some((x) => tags.includes(x))) adv.push(perk.name);
   }
+  const archFx = archetypeRollEffects(roll, player);
+  for (const src of archFx.advantageSources) adv.push(src);
   for (const eff of squadEffects || []) {
     if (eff?.tag && tags.includes(eff.tag)) adv.push(eff.source || 'Ekip');
   }

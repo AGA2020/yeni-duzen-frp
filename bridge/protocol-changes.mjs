@@ -7,6 +7,11 @@
 // (Oyuncuya dönük yama notları docs/changelog.js'te ayrıca durur.)
 export const PROTOCOL_CHANGES = [
   {
+    version: '4.17',
+    changes: ['7. sınıf (Eşkıya / Kabadayı) + tüm 7 sınıf için köprü-yetkili imza sınıf pasifleri ve 3 yeni zar etiketi (intimidate, sleight, first_aid) eklendi (Sıhhiye ilk yardımda stres cezası almaz +1, Eşkıya insan gözdağında avantaj, Sokak Çocuğu kilit avantajı + el çabukluğu/gizlilik +1, Hacker eşyasız hack/tamir avantajı, Gazi tüm silahlara yeterlilik).'],
+    files: ['GM_PROTOCOL.md', 'protokol/MEKANIK.md']
+  },
+  {
     version: '4.16',
     changes: ['5 yeni 15 sn modüler kriz videosu eklendi (assets/crisis_blackout_lockdown.mp4, crisis_drone_swarm.mp4, crisis_tunnel_escape.mp4, crisis_armored_raid.mp4, crisis_orbital_dropship.mp4): ilgili kriz doğal olarak doğduğunda sıfır bekleme ile mediaType: "video" olarak kullanılabilir.'],
     files: ['protokol/HARITA_MEDYA.md']
