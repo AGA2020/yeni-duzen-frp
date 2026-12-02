@@ -3,6 +3,14 @@
 // Yeni sürüm çıkarırken: buraya kayıt ekle + index.html içindeki ?v= değerlerini güncelle.
 export const CHANGELOG = [
   {
+    version: '4.6',
+    date: '2026-12-02',
+    title: 'Ortak "✨ Hikâye & Amacı Lore\'a Uydur" Satırı',
+    items: [
+      '✨ "Hikâye & Amacı Lore\'a Uydur" butonu (ve ↺ Geri Al) hem lobide hem profil düzenleme penceresinde Hikâye ve Amaç kutularının hemen altındaki ortak satıra alındı; ikisini birden işlediği ilk bakışta net görünüyor.'
+    ]
+  },
+  {
     version: '4.5',
     date: '2026-12-02',
     title: 'Dengeli Varsayılan Statlar & Çift Kutulu "Lore\'a Uydur"',

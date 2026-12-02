@@ -2117,6 +2117,19 @@ input:focus, textarea:focus, select:focus {
   color: #fff;
 }
 
+.lore-polish-bar {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  margin: -2px 0 14px;
+}
+
+.lore-polish-bar .btn-polish {
+  padding: 6px 12px;
+  font-size: 0.74rem;
+}
+
 .hud-col-center {
   gap: 8px;
 }

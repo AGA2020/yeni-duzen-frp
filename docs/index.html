@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=4.5" />
+  <link rel="stylesheet" href="style.css?v=4.6" />
   <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 </head>
 <body>
@@ -47,7 +47,7 @@
       <div style="display:flex; justify-content:space-between; align-items:center; margin-top:14px; gap:8px;">
         <button id="btnSoloPreview" class="btn-ghost btn-sm">🧪 Tek Başına Önizleme / Karakter Testi</button>
         <button id="btnVersion" type="button" class="version-btn" title="Yama notlarını aç" aria-haspopup="dialog">
-          <span id="versionLabel">v4.5</span> · Yama Notları<span id="versionNewDot" class="version-new hidden">YENİ</span>
+          <span id="versionLabel">v4.6</span> · Yama Notları<span id="versionNewDot" class="version-new hidden">YENİ</span>
         </button>
       </div>
 
@@ -161,21 +161,22 @@
         <div class="field" style="margin-bottom:10px;">
           <div class="label-with-rand">
             <label for="charBio">Hikâye <span id="charBioArchHint" class="field-hint-inline">(Seçtiğin sınıfla bağlantılı)</span></label>
-            <div style="display:flex; align-items:center; gap:5px;">
-              <button type="button" id="btnUndoCharBio" class="btn-rand-mini hidden" title="Hikâye ve Amaç kutularını önceki haline geri döndür">↺</button>
-              <button type="button" id="btnPolishCharBio" class="btn-rand-mini btn-polish" title="Hem Hikâye hem Direnişe Katılma Amacı kutularını ana fikrini koruyarak evren lore'una uyarla">✨ Lore'a Uydur</button>
-              <button type="button" class="btn-rand-mini" data-rand-part="bio" title="Sınıfına uygun rastgele hikâye üret">🎲</button>
-            </div>
+            <button type="button" class="btn-rand-mini" data-rand-part="bio" title="Sınıfına uygun rastgele hikâye üret">🎲</button>
           </div>
           <textarea id="charBio" rows="2" placeholder="Sınıfınla bağlantılı kısa geçmişin..."></textarea>
         </div>
 
-        <div class="field" style="margin-bottom:14px;">
+        <div class="field" style="margin-bottom:10px;">
           <div class="label-with-rand">
             <label for="charMotive">Direnişe Katılma Amacı <span style="opacity:0.65;">(Hikâyenle bağlantılı · Opsiyonel)</span></label>
             <button type="button" class="btn-rand-mini" data-rand-part="motive" title="Rastgele direnişe katılma amacı üret">🎲</button>
           </div>
           <input id="charMotive" type="text" maxlength="220" placeholder="Örn: Yörünge sevkiyat listesine alınan kardeşimi bulmadan durmayacağım." />
+        </div>
+
+        <div class="lore-polish-bar">
+          <button type="button" id="btnPolishCharBio" class="btn-sm btn-polish" title="Hem Hikâye hem Direnişe Katılma Amacı kutularını ana fikrini koruyarak evren lore'una uyarla">✨ Hikâye &amp; Amacı Lore'a Uydur</button>
+          <button type="button" id="btnUndoCharBio" class="btn-ghost btn-sm hidden" title="Hikâye ve Amaç kutularını önceki haline geri döndür">↺ Geri Al</button>
         </div>
 
         <div style="display:flex; gap:10px; align-items:center;">
@@ -616,18 +617,16 @@
           <input id="profileTemperamentInput" type="text" maxlength="48" placeholder="Örn: Pragmatik / Soğukkanlı" />
         </div>
         <div class="field">
-          <div class="label-with-rand">
-            <label for="profileBioInput">Hikâye / Biyografi</label>
-            <div style="display:flex; align-items:center; gap:5px;">
-              <button type="button" id="btnUndoProfileBio" class="btn-rand-mini hidden" title="Önceki metne geri dön">↺</button>
-              <button type="button" id="btnPolishProfileBio" class="btn-rand-mini btn-polish" title="Yazdığın notu ana fikrini koruyarak evren lore'una uyarla">✨ Lore'a Uydur</button>
-            </div>
-          </div>
+          <label for="profileBioInput">Hikâye / Biyografi</label>
           <textarea id="profileBioInput" rows="3" maxlength="600" placeholder="Karakterinin geçmişi..."></textarea>
         </div>
         <div class="field">
           <label for="profileMotiveInput">Direnişe Katılma Amacı</label>
           <input id="profileMotiveInput" type="text" maxlength="220" placeholder="Direnişe katılma amacın..." />
+        </div>
+        <div class="lore-polish-bar">
+          <button type="button" id="btnPolishProfileBio" class="btn-sm btn-polish" title="Hem Hikâye hem Direnişe Katılma Amacı kutularını ana fikrini koruyarak evren lore'una uyarla">✨ Hikâye &amp; Amacı Lore'a Uydur</button>
+          <button type="button" id="btnUndoProfileBio" class="btn-ghost btn-sm hidden" title="Hikâye ve Amaç kutularını önceki haline geri döndür">↺ Geri Al</button>
         </div>
         <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:12px;">
           <button id="btnCancelProfile" type="button" class="btn-ghost btn-sm">Vazgeç</button>
@@ -819,32 +818,32 @@
   <script type="importmap">
   {
     "imports": {
-      "./actions.js": "./actions.js?v=4.5",
-      "./audio.js": "./audio.js?v=4.5",
-      "./boot.js": "./boot.js?v=4.5",
-      "./changelog.js": "./changelog.js?v=4.5",
-      "./character.js": "./character.js?v=4.5",
-      "./composer.js": "./composer.js?v=4.5",
-      "./diagnostics.js": "./diagnostics.js?v=4.5",
-      "./dom.js": "./dom.js?v=4.5",
-      "./events.js": "./events.js?v=4.5",
-      "./game-data.js": "./game-data.js?v=4.5",
-      "./host-tools.js": "./host-tools.js?v=4.5",
-      "./host.js": "./host.js?v=4.5",
-      "./intro.js": "./intro.js?v=4.5",
-      "./items.js": "./items.js?v=4.5",
-      "./p2p-media.js": "./p2p-media.js?v=4.5",
-      "./panels.js": "./panels.js?v=4.5",
-      "./promotion.js": "./promotion.js?v=4.5",
-      "./reader.js": "./reader.js?v=4.5",
-      "./render.js": "./render.js?v=4.5",
-      "./session.js": "./session.js?v=4.5",
-      "./squad.js": "./squad.js?v=4.5",
-      "./state.js": "./state.js?v=4.5",
-      "./sync.js": "./sync.js?v=4.5"
+      "./actions.js": "./actions.js?v=4.6",
+      "./audio.js": "./audio.js?v=4.6",
+      "./boot.js": "./boot.js?v=4.6",
+      "./changelog.js": "./changelog.js?v=4.6",
+      "./character.js": "./character.js?v=4.6",
+      "./composer.js": "./composer.js?v=4.6",
+      "./diagnostics.js": "./diagnostics.js?v=4.6",
+      "./dom.js": "./dom.js?v=4.6",
+      "./events.js": "./events.js?v=4.6",
+      "./game-data.js": "./game-data.js?v=4.6",
+      "./host-tools.js": "./host-tools.js?v=4.6",
+      "./host.js": "./host.js?v=4.6",
+      "./intro.js": "./intro.js?v=4.6",
+      "./items.js": "./items.js?v=4.6",
+      "./p2p-media.js": "./p2p-media.js?v=4.6",
+      "./panels.js": "./panels.js?v=4.6",
+      "./promotion.js": "./promotion.js?v=4.6",
+      "./reader.js": "./reader.js?v=4.6",
+      "./render.js": "./render.js?v=4.6",
+      "./session.js": "./session.js?v=4.6",
+      "./squad.js": "./squad.js?v=4.6",
+      "./state.js": "./state.js?v=4.6",
+      "./sync.js": "./sync.js?v=4.6"
     }
   }
   </script>
-  <script type="module" src="app.js?v=4.5"></script>
+  <script type="module" src="app.js?v=4.6"></script>
 </body>
 </html>
