@@ -1,6 +1,6 @@
 // GM cevabını oyun durumuna uygulama
 // (bridge/gm-bridge.mjs'ten bölündü; giriş noktası ve zamanlayıcılar gm-bridge.mjs'te)
-import { ROLL_TAGS, STAT_LABELS, WILLPOWER_MAX, armorOf, bleedOutTurnsOf, maxStressOf, willpowerOf, willpowerTierInfo } from '../../docs/items.js';
+import { ROLL_TAGS, STAT_LABELS, WILLPOWER_MAX, armorOf, bleedOutTurnsOf, maxStressOf, normalizeNpcTrust, npcTrustInfo, willpowerOf, willpowerTierInfo } from '../../docs/items.js';
 import { normalizeMediaRequests, writeJobs } from '../media-jobs.mjs';
 import { VALID_STATS } from '../reply-check.mjs';
 import { appendStory, storyRecordFromFeed } from '../story-book.mjs';
@@ -403,7 +403,7 @@ export function applyOutboxReply(reply, fileName, state) {
         if (!rawNpc || typeof rawNpc !== 'object' || !rawNpc.id) continue;
         const idx = state.codex.npcs.findIndex((n) => n.id === rawNpc.id);
         const existing = idx >= 0 ? state.codex.npcs[idx] : null;
-        const { factsAdd, facts: incomingFacts, unknownSlots: rawSlots, ...rest } = rawNpc;
+        const { factsAdd, facts: incomingFacts, unknownSlots: rawSlots, trust: rawTrust, trustDelta: rawTrustDelta, ...rest } = rawNpc;
 
         const mergedFacts = Array.isArray(existing?.facts) ? existing.facts.map((f) => ({ ...f })) : [];
         const addList = [
@@ -450,10 +450,37 @@ export function applyOutboxReply(reply, fileName, state) {
         if (mergedFacts.length > 0) mergedNpc.facts = mergedFacts;
         if (typeof unknownSlots === 'number') mergedNpc.unknownSlots = unknownSlots;
 
+        const prevTrust = normalizeNpcTrust(existing?.trust);
+        let trustChanged = false;
+        if (rawTrust !== undefined || rawTrustDelta !== undefined) {
+          const nextTrust = rawTrust !== undefined
+            ? normalizeNpcTrust(rawTrust)
+            : normalizeNpcTrust((prevTrust ?? 0) + Math.round(Number(rawTrustDelta) || 0));
+          if (nextTrust !== null) {
+            mergedNpc.trust = nextTrust;
+            if (existing && nextTrust !== prevTrust) {
+              trustChanged = true;
+              const beforeInfo = npcTrustInfo(prevTrust ?? 0);
+              const afterInfo = npcTrustInfo(nextTrust);
+              const improved = nextTrust > (prevTrust ?? 0);
+              const npcTitle = mergedNpc.name || mergedNpc.id;
+              pushSystemFeed(
+                state,
+                'İLİŞKİ & GÜVEN',
+                `${improved ? afterInfo.icon : '⚠️'} ${npcTitle} ekibe bakışı değişti: ${beforeInfo.label} → ${afterInfo.label}.`
+              );
+              recordMoment(state, {
+                kind: 'trust_shift',
+                text: `${npcTitle} ekibe karşı artık ${afterInfo.label.toLowerCase()} (${beforeInfo.label} → ${afterInfo.label})`
+              });
+            }
+          }
+        }
+
         if (idx >= 0) state.codex.npcs[idx] = mergedNpc;
         else state.codex.npcs.push(mergedNpc);
 
-        if (!existing || newForThisNpc > 0) {
+        if (!existing || newForThisNpc > 0 || trustChanged) {
           unlockedNpcNames.push(mergedNpc.name || mergedNpc.id);
           totalNewFacts += Math.max(1, newForThisNpc);
         }
@@ -489,6 +516,22 @@ export function applyOutboxReply(reply, fileName, state) {
       cue: sfxCue,
       turn: state.turnNumber
     };
+  }
+
+  // Automatic GM roleplay memory / vow recording (feeds writingAid.callbacks later; zero player bookkeeping)
+  if (Array.isArray(reply.memoryAdd)) {
+    const allowedKinds = new Set(['vow', 'bond', 'breaking', 'rallied', 'trust_shift']);
+    for (const rawMem of reply.memoryAdd.slice(0, 3)) {
+      const item = typeof rawMem === 'string' ? { text: rawMem } : rawMem;
+      if (!item || typeof item !== 'object') continue;
+      const text = String(item.text || '').trim();
+      if (!text) continue;
+      const kind = allowedKinds.has(item.kind) ? item.kind : 'vow';
+      const playerIds = Array.isArray(item.playerIds)
+        ? item.playerIds.filter((id) => typeof id === 'string' && state.players?.[id])
+        : [];
+      recordMoment(state, { kind, playerIds, text });
+    }
   }
 
   // Chapter-end Promotion / Perk grant (bridge-authoritative)

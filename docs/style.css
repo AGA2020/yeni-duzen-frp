@@ -3491,3 +3491,25 @@ input:focus, textarea:focus, select:focus {
   from { opacity: 0; transform: translateY(5px); }
   to { opacity: 1; transform: translateY(0); }
 }
+
+/* ================= NPC TRUST PIPS (v4.7) ================= */
+.npc-trust-pips {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.npc-trust-pips .tp {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: rgba(148, 163, 184, 0.24);
+  border: 1px solid rgba(148, 163, 184, 0.35);
+}
+
+.npc-trust-pips .tp.on.cls-red { background: var(--red); border-color: #fca5a5; }
+.npc-trust-pips .tp.on.cls-amber { background: var(--amber); border-color: #fde68a; }
+.npc-trust-pips .tp.on.cls-mid { background: #94a3b8; border-color: #cbd5e1; }
+.npc-trust-pips .tp.on.cls-cyan { background: var(--cyan); border-color: #bae6fd; }
+.npc-trust-pips .tp.on.cls-green { background: var(--green); border-color: #86efac; }

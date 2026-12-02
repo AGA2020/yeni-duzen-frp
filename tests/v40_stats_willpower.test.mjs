@@ -15,6 +15,8 @@ import {
   maxStressOf,
   migrateLegacyPlayer,
   migrateLegacyStats,
+  normalizeNpcTrust,
+  npcTrustInfo,
   statModOf,
   statModifier,
   statScoreOf,
@@ -359,5 +361,58 @@ describe('v4.0 köprü mekaniği (zar, siper, kırılma, inisiyatif, irade, terf
     assert.equal(spNar.speaker, 'ANLATICI');
 
     assert.equal(resolveActiveSpeakerInfo(mockState, null), null);
+  });
+
+  test('v4.7 NPC güven derecesi (trust/trustDelta) ve otomatik roleplay anısı (memoryAdd)', async () => {
+    assert.equal(normalizeNpcTrust(undefined), null);
+    assert.equal(normalizeNpcTrust(-5), -2);
+    assert.equal(normalizeNpcTrust(5), 2);
+    assert.equal(npcTrustInfo(-2).label, 'DÜŞMAN');
+    assert.equal(npcTrustInfo(0).label, 'TEMKİNLİ');
+    assert.equal(npcTrustInfo(1).label, 'GÜVENİYOR');
+    assert.equal(npcTrustInfo(2).label, 'SADIK');
+
+    const p1 = makeV4Player('p1', 'Bora');
+    const b = await startBridge({
+      state: baseState({
+        phase: 'playing',
+        turnNumber: 1,
+        players: { p1 },
+        codex: {
+          npcs: [{ id: 'marek', name: 'Marek (Sürücü)', role: 'Kaçakçı', trust: 0 }],
+          intel: [],
+          fallen: []
+        }
+      })
+    });
+    try {
+      await b.post('/api/turn', {
+        eventType: 'player_turn',
+        actions: [{ playerId: 'p1', playerName: 'Bora', text: 'Marek\'i kurtarıp ona söz veriyorum.' }]
+      });
+      await b.gmReply({
+        phase: 'playing',
+        turnNumber: 2,
+        feedEntries: [{ type: 'narration', text: 'Marek derin bir nefes alıp Bora\'nın omzuna vurdu.' }],
+        codexAdd: {
+          npcs: [{ id: 'marek', trustDelta: 1 }]
+        },
+        memoryAdd: [
+          { text: 'Bora, Marek\'e kardeşini bulacağına yemin etti', kind: 'vow', playerIds: ['p1'] }
+        ]
+      });
+
+      const st = await b.state();
+      const marek = st.codex.npcs.find((n) => n.id === 'marek');
+      assert.equal(marek.trust, 1, '0 + trustDelta(+1) → 1 (GÜVENİYOR)');
+      assert.ok(st.feed.some((e) => e.speaker === 'İLİŞKİ & GÜVEN' && e.text.includes('TEMKİNLİ → GÜVENİYOR')));
+
+      const disk = b.diskState();
+      const moments = disk.writingMemory?.moments || [];
+      assert.ok(moments.some((m) => m.kind === 'vow' && m.text.includes('yemin etti')), 'memoryAdd anı bankasına kaydedilmeli');
+      assert.ok(moments.some((m) => m.kind === 'trust_shift'), 'güven değişimi anı bankasına kaydedilmeli');
+    } finally {
+      await b.stop();
+    }
   });
 });

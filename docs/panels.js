@@ -3,7 +3,7 @@
 import { $, escapeHtml } from './dom.js';
 import { portraitForArchetype } from './game-data.js';
 import { defaultOfflineState } from './host.js';
-import { cleanMoveIntent } from './items.js';
+import { cleanMoveIntent, npcTrustInfo } from './items.js';
 import { resolveMediaUrl } from './p2p-media.js';
 import { app } from './state.js';
 
@@ -1071,6 +1071,10 @@ export function renderCodex() {
     const unknown = Math.max(0, Math.min(6, Number(n.unknownSlots || 0)));
     const hasFresh = facts.some((f) => !f.public && curTurn > 0 && Number(f.turn || 0) === curTurn);
     const metaBadges = [];
+    const trustInfo = npcTrustInfo(n.trust);
+    if (trustInfo) {
+      metaBadges.push(`<span class="badge ${trustInfo.cls}" title="${escapeHtml(trustInfo.tip)}">${trustInfo.icon} ${trustInfo.label}</span>`);
+    }
     if (facts.length > 0) metaBadges.push(`<span class="badge cyan">📖 ${facts.length} Kayıt</span>`);
     if (unknown > 0) metaBadges.push(`<span class="badge">🔒 ${unknown} Gizli</span>`);
     if (hasFresh) metaBadges.push('<span class="badge amber">🆕 YENİ</span>');

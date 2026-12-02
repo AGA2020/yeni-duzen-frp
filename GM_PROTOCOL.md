@@ -1,6 +1,6 @@
 # ANTIGRAVITY GM PROTOKOLÜ — ÇEKİRDEK (UZUN KAMPANYA & SIFIR SPOILER)
 
-**Protokol sürümü: 4.6** — Her tur paketinin `protocolVersion` alanı bu sayıyla eşleşmeli.
+**Protokol sürümü: 4.7** — Her tur paketinin `protocolVersion` alanı bu sayıyla eşleşmeli.
 - **Yeni bir sohbette:** Bu çekirdek dosyayı baştan sona oku, ardından aşağıdaki kampanya dosyalarını ve `protokol/KAMPANYA.md` dosyasını oku. Diğer ekleri (`protokol/*.md`) yalnızca **Ekler Dizini**'ndeki durumlar oluşunca oku.
 - **Aynı sohbette sürüm değişirse:** Her şeyi baştan okuma. Paketteki `protocolChanges` alanı neyin değiştiğini ve **hangi dosyaları** yeniden okuman gerektiğini söyler; yalnızca onları oku.
 
@@ -101,8 +101,8 @@ Köprü zarları atar ve stres, siper, zırh, avantaj, mermi ile sayaçları **k
 - **Görsel:** Kendin üretip turu bekletme. `mediaRequests: [{ kind: scene|battlemap|portrait(npcId)|image, prompt: "<oyuncuların göreceği, somut, sırsız tarif>" }]` (en fazla 3). Ayrıntı: `protokol/AJANLAR.md`.
 - **Saha krokisi & Hareket Oku:** `tacticalMapPatch` (`replace`, `props`, `zones`, `tokens`, `tokenMoves`). Oyuncu krokide hareket oku bıraktıysa `actions[].moveIntent` (`{ x, y, label? }`) gelir; yol açıksa `tokenMoves` ile tam o noktaya taşı, yol tehlikeliyse zar iste. Ayrıntı: `protokol/HARITA_MEDYA.md`.
 - **Oyuncu hamlesi:** `actions[].style` (dikkatli|hızlı|sessiz|gösterişli|kurnaz) sonucun tartısını etkiler. `actions[].speech` oyuncunun repliğidir; anlatıda aynen yaşat, `npc` bloğuna koyma. Ayrıntı: `protokol/YAZIM.md`.
-- **Anı kullandıysan:** üst düzeye `"usedCallbacks": ["<id>"]` yaz.
-- **NPC dosyası / sır açmak:** `codexAdd.npcs[].factsAdd`. Ayrıntı: `protokol/KAMPANYA.md`.
+- **Anı / Yemin & NPC Güven:** Anı kullandıysan üst düzeye `"usedCallbacks": ["<id>"]` yaz. Büyük bir yemin veya vicdan kararı yaşanırsa `"memoryAdd": [{ "text": "...", "kind": "vow|bond", "playerIds": [...] }]` ile otomatik kaydet.
+- **NPC dosyası / sır & güven açmak:** `codexAdd.npcs[].factsAdd` + dönüm noktalarında `trust` (`-2..+2`) / `trustDelta` (`+1`/`-1`). Ayrıntı: `protokol/KAMPANYA.md`.
 - **Ses efekti:** `sfx`: `gunfire|explosion|alarm|plasma|heartbeat|door_breach|radio_burst`.
 
 ## Outbox JSON Şeması (`campaign/outbox/reply_XXX.json`)

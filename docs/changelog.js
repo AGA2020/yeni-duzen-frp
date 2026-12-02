@@ -3,6 +3,15 @@
 // Yeni sürüm çıkarırken: buraya kayıt ekle + index.html içindeki ?v= değerlerini güncelle.
 export const CHANGELOG = [
   {
+    version: '4.7',
+    date: '2026-12-02',
+    title: 'Otomatik NPC Güven Derecesi & Roleplay Anı/Yemin Hafızası',
+    items: [
+      '🤝 NPC Güven Derecesi: Dosya (Codex) ve NPC kartlarında her önemli karakterin ekibe dışarıdan gösterdiği güven seviyesi (Düşman · Şüpheli · Temkinli · Güveniyor · Sadık) 5 noktalı göstergeyle otomatik izlenir; kritik kararlarda değiştiğinde akışa kısa bildirim düşer.',
+      '📌 Otomatik Yemin & Kırılma Hafızası: Oyuncunun elle bir şey sabitlemesine gerek kalmadan, hikâyede verilen büyük sözler ve vicdan kararları otomatik anı bankasına işlenir ve sonraki bölümlerde doğalca geri döner.'
+    ]
+  },
+  {
     version: '4.6',
     date: '2026-12-02',
     title: 'Ortak "✨ Hikâye & Amacı Lore\'a Uydur" Satırı',

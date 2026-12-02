@@ -412,6 +412,29 @@ export function cleanMoveIntent(raw) {
   return out;
 }
 
+export const NPC_TRUST_MIN = -2;
+export const NPC_TRUST_MAX = 2;
+
+export function normalizeNpcTrust(raw) {
+  if (raw === null || raw === undefined || raw === '') return null;
+  const n = Number(raw);
+  if (!Number.isFinite(n)) return null;
+  return Math.max(NPC_TRUST_MIN, Math.min(NPC_TRUST_MAX, Math.round(n)));
+}
+
+export function npcTrustInfo(rawTrust) {
+  const level = normalizeNpcTrust(rawTrust);
+  if (level === null) return null;
+  const map = {
+    '-2': { level: -2, label: 'DÜŞMAN', cls: 'red', icon: '🗡️', tip: 'Ekibe açıkça düşman veya ihanet etmiş durumda.' },
+    '-1': { level: -1, label: 'ŞÜPHELİ', cls: 'amber', icon: '🤨', tip: 'Ekibe şüpheyle ve mesafeli yaklaşıyor.' },
+    '0': { level: 0, label: 'TEMKİNLİ', cls: '', icon: '⚖️', tip: 'Nötr · bekle-gör tavrında.' },
+    '1': { level: 1, label: 'GÜVENİYOR', cls: 'cyan', icon: '🤝', tip: 'Ekiple iş birliği yapmaya açık ve güven duyuyor.' },
+    '2': { level: 2, label: 'SADIK', cls: 'green', icon: '🛡️', tip: 'Ekibin arkasında sağlam duruyor; kritik anlarda riske girebilir.' }
+  };
+  return map[String(level)] || null;
+}
+
 // Short human-readable summary of what an item mechanically does
 export function describeRule(item) {
   const rule = itemRule(item);

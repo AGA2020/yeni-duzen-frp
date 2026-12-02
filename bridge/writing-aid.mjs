@@ -133,12 +133,15 @@ export function bumpStat(state, key, n = 1) {
 // Köprünün kendi çözdüğü olaylar: GM'in hatırlamasına gerek kalmadan sonraki turlarda anılabilir.
 export const MOMENT_KINDS = {
   death: { tone: 'dram', weight: 5 },
+  vow: { tone: 'dram', weight: 5 },
   nat20: { tone: 'zafer', weight: 4 },
   nat1: { tone: 'komik/acı', weight: 4 },
   breaking: { tone: 'dram', weight: 4 },
+  bond: { tone: 'dram', weight: 4 },
   rallied: { tone: 'zafer', weight: 3 },
   empty_mag: { tone: 'komik', weight: 3 },
   contest_win: { tone: 'gerilim', weight: 3 },
+  trust_shift: { tone: 'gerilim', weight: 3 },
   clock_danger: { tone: 'gerilim', weight: 3 },
   clock_goal: { tone: 'zafer', weight: 2 }
 };

@@ -4,6 +4,7 @@ import { formatNarrationRate, resolveActiveSpeakerInfo } from './audio.js';
 import { formatActionHtml } from './composer.js';
 import { $, escapeHtml } from './dom.js';
 import { bridgeUrl } from './host.js';
+import { npcTrustInfo } from './items.js';
 import { isAudioPlayable, resolveMediaUrl, safeSend } from './p2p-media.js';
 import { KNOWN_TACTICAL_PORTRAITS } from './panels.js';
 import { app, audio } from './state.js';
@@ -133,13 +134,20 @@ export function openNpcModal(npcId) {
   if (!body) return;
   if (titleEl) titleEl.textContent = `👤 ${npc.name}`;
   const portraitUrl = npc.portrait ? resolveMediaUrl(npc.portrait) : '';
+  const trustInfo = npcTrustInfo(npc.trust);
+  const trustPipsHtml = trustInfo
+    ? `<span class="npc-trust-pips" title="${escapeHtml(trustInfo.tip)}">${[-2, -1, 0, 1, 2].map((lvl) => `<i class="tp ${lvl <= trustInfo.level ? `on cls-${trustInfo.cls || 'mid'}` : ''}"></i>`).join('')}</span>`
+    : '';
   body.innerHTML = `
     <div class="npc-modal-hero">
       ${portraitUrl ? `<img class="npc-modal-portrait" src="${escapeHtml(portraitUrl)}" alt="${escapeHtml(npc.name)}" />` : ''}
       <div style="flex:1; min-width:0;">
         <div style="font-size:1.05rem; font-weight:700; color:var(--text);">${escapeHtml(npc.name)}</div>
         <div class="mono" style="font-size:0.74rem; color:var(--cyan); margin:4px 0 8px;">${escapeHtml(npc.role || 'Bilinmeyen Rol')}</div>
-        ${npc.status ? `<span class="badge amber">${escapeHtml(npc.status)}</span>` : ''}
+        <div style="display:flex; flex-wrap:wrap; align-items:center; gap:6px;">
+          ${npc.status ? `<span class="badge amber">${escapeHtml(npc.status)}</span>` : ''}
+          ${trustInfo ? `<span class="badge ${trustInfo.cls}" title="${escapeHtml(trustInfo.tip)}">${trustInfo.icon} ${trustInfo.label}</span>${trustPipsHtml}` : ''}
+        </div>
       </div>
     </div>
     <div class="npc-modal-notes">${escapeHtml(npc.notes || 'Bu kişi hakkında henüz ek saha notu yok.')}</div>

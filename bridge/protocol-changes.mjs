@@ -7,6 +7,14 @@
 // (Oyuncuya dönük yama notları docs/changelog.js'te ayrıca durur.)
 export const PROTOCOL_CHANGES = [
   {
+    version: '4.7',
+    changes: [
+      'NPC Güven Derecesi (codexAdd.npcs[].trust / trustDelta, −2..+2 → DÜŞMAN/ŞÜPHELİ/TEMKİNLİ/GÜVENİYOR/SADIK): yalnız dönüm noktalarında değiştir; köprü akışa kısa bildirim düşer ve Dosya kartında gösterir (dış tavır, sıfır spoiler).',
+      'Otomatik Roleplay Anı/Yemin (memoryAdd: [{ text, kind: "vow|bond", playerIds }]): önemli yemin/vicdan kararlarını kaydet; sonraki turlarda writingAid.callbacks içinde geri gelir.'
+    ],
+    files: ['protokol/KAMPANYA.md']
+  },
+  {
     version: '4.6',
     changes: ['Kural değişikliği yok: "✨ Hikâye & Amacı Lore\'a Uydur" butonu her iki kutuyu kapsayacak şekilde alt ortak satıra alındı.'],
     files: []
