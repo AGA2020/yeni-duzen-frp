@@ -173,11 +173,10 @@ describe('hasar, siper ve zırh', () => {
       assert.equal(s.players.p_ayse.cover, 'half', 'sahne tam siper vermiyorsa tam siper düşer');
       assert.equal(s.players.p_can.cover, 'open');
 
+      assert.match(noteTexts(await nextPacket(b)), /yarım siper hedefledi|tam siper hedefledi/);
       s = await b.gmReply({ scenePatch: { title: 'Açık Meydan' } });
       assert.equal(s.scene.coverAvailable, undefined);
-      const notes = noteTexts(await nextPacket(b));
-      assert.match(notes, /yarım siper hedefledi|tam siper hedefledi/);
-      assert.match(notes, /Açık Meydan.*coverAvailable yazılmadı/);
+      assert.match(noteTexts(await nextPacket(b)), /Açık Meydan.*coverAvailable yazılmadı/);
 
       s = await b.gmReply({ scenePatch: { coverAvailable: 'none' } });
       assert.equal(s.players.p_ali.cover, 'open');
@@ -403,7 +402,7 @@ describe('eşya kullanımı', () => {
 
 describe('sayaçlar', () => {
   test('ekle, zara bağla, dolunca duyur, set/remove; olmayan sayaçlar GM\'e bildirilir', async () => {
-    await withTable([ali()], { dice: [2] }, async (b) => {
+    await withTable([ali()], { dice: [2, 14] }, async (b) => {
       let s = await b.gmReply({
         clockPatch: { add: [{ id: 'alarm', label: 'Alarm', segments: 4, kind: 'danger' }], tick: { hayalet: 1 } },
         pendingRolls: [
@@ -421,15 +420,17 @@ describe('sayaçlar', () => {
       assert.equal(alarm.completedTurn, s.turnNumber);
       assert.match(feedText(s), /SAYAÇ DOLDU: Alarm/);
 
+      const lastRoll = await b.roll('r2', 'p_ali');
+      assert.equal(lastRoll.status, 200);
+      const notes = noteTexts(b.latestInbox());
+      assert.match(notes, /"hayalet" adında sayaç yok/);
+      assert.match(notes, /clockOnSuccess "yok"/);
+
       s = await b.gmReply({ clockPatch: { set: { alarm: 1 } } });
       assert.equal(s.clocks[0].filled, 1);
       assert.equal(s.clocks[0].completedTurn, null);
       s = await b.gmReply({ clockPatch: { remove: ['alarm'] } });
       assert.equal(s.clocks.length, 0);
-
-      const notes = noteTexts(await nextPacket(b));
-      assert.match(notes, /"hayalet" adında sayaç yok/);
-      assert.match(notes, /clockOnSuccess "yok"/);
     });
   });
 });
@@ -555,11 +556,14 @@ describe('dayanıklılık', () => {
     await withTable([ali()], {}, async (b) => {
       const fs = await import('node:fs');
       const path = await import('node:path');
+      const packet = await nextPacket(b);
       const file = path.join(b.dir, 'outbox', 'reply_partial.json');
       fs.writeFileSync(file, '{"feedEntries": [{"text": "yar');
       await new Promise((r) => setTimeout(r, 600));
       assert.ok(fs.existsSync(file), 'yarım dosya tüketilmemeli');
-      fs.writeFileSync(file, '{"feedEntries": [{"text": "yarım kalmıştı"}]}');
+      fs.writeFileSync(file, JSON.stringify({
+        sessionId: packet.sessionId, requestId: packet.requestId, feedEntries: [{ text: 'yarım kalmıştı' }]
+      }));
       await waitFor(() => !fs.existsSync(file), { what: 'partial reply consumed' });
       assert.match(feedText(await b.state()), /yarım kalmıştı/);
     });

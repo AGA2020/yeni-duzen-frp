@@ -1,6 +1,6 @@
 # ANTIGRAVITY GM PROTOKOLÜ (UZUN KAMPANYA & SIFIR SPOILER)
 
-**Protokol sürümü: 3.28** — Her tur paketinin `protocolVersion` alanı bu sayıyla eşleşmeli. Eşleşmiyorsa bu dosya güncellenmiş demektir: cevap yazmadan önce baştan oku.
+**Protokol sürümü: 3.31** — Her tur paketinin `protocolVersion` alanı bu sayıyla eşleşmeli. Eşleşmiyorsa bu dosya güncellenmiş demektir. Cevap yazmadan önce baştan oku.
 
 Yeni bir sohbette GM modunu devraldığında önce **bu dosyayı (GM_PROTOCOL.md) baştan sona**, ardından **yalnızca şu 4 kampanya dosyasını** oku:
 1. `campaign/public_state.json`
@@ -13,13 +13,14 @@ Yeni bir sohbette GM modunu devraldığında önce **bu dosyayı (GM_PROTOCOL.md
 2. `node bridge/wait-for-turn.mjs` komutunu arka planda başlat (`WaitMsBeforeAsync: 500`, `NotificationTimeoutSeconds: 600`).
 3. Oyuncular aksiyonlarını kilitlediğinde veya istenen zarı attığında `wait-for-turn.mjs` gelen JSON paketini basıp çıkar ve seni otomatik uyandırır.
 4. Turu değerlendir; gerekiyorsa `image-generator` ile yeni sahne/NPC görseli üretip `campaign/media/` içine kopyala.
-5. Çıktıyı `campaign/outbox/reply_<turn>.json` olarak yaz (şema aşağıda). `gm-bridge.mjs` 200ms içinde otomatik işler, `public_state.json` ve `whispers.json`'ı günceller, `campaign/logs/` altına arşivler ve tüm oyunculara anında yayınlar.
+5. Bekleyen paketteki `sessionId` ve `requestId` değerlerini yanıtın üst düzey alanlarına aynen kopyala. Çıktıyı `campaign/outbox/reply_<turn>.json` olarak yaz. Köprü eşleşen cevabı uygular ve güncel durumu oyunculara yayınlar.
 6. Her sahne/bölüm geçişinde `story_ledger.md` ve `npcs.json`'ı güncelle.
 7. Tekrar `node bridge/wait-for-turn.mjs` başlatıp sonraki turu bekle.
 
 ## Köprünün Sana Geri Bildirimi (Her Tur Paketinde)
 Her tur paketinin en üstünde şu alanlar bulunur:
 - `protocolVersion`: Bu dosyanın sürümüyle eşleşmiyorsa protokolü yeniden oku.
+- `sessionId` ve `requestId` değerlerini yanıt JSON'una aynen kopyala. Yedek yükleme, sıfırlama veya yeni bir istek önceki yanıtı geçersiz kılar. Köprü gecikmiş ve yinelenen yanıtları oyuna uygulamadan arşivler.
 - `gmNotes`: Köprünün bir önceki cevabında yakaladığı sorunlar.
   - `"hata"`: Cevabın **hiç uygulanamadı** (bozuk alan, JSON nesnesi değil…) ve **bütünüyle reddedildi**; masaya hiçbir şey yansımadı. Aynı tur paketi sana `rejectedReply` alanıyla yeniden gönderilir. Cevabı düzeltip **yeni bir dosya adıyla** tekrar yaz.
   - `"uyarı"`: Yanlış ya da eksik bir şey var ve köprü onu atladı veya varsayılan değerle doldurdu. Örnekler: bilinmeyen oyuncu id'si, ölü oyuncuya zar, eksik `dc`, bilinmeyen etiket, envanterde olmayan silah, olmayan sayaç, yeni sahnede `coverAvailable` yazılmaması. **Bu cevapta düzelt.**
@@ -132,6 +133,8 @@ Baskıyı ve uzun hedefleri görünür kılmak için sahnenin altında dilimli s
 ## Outbox JSON Şeması (`campaign/outbox/reply_XXX.json`)
 ```json
 {
+  "sessionId": "BEKLEYEN PAKETTEKİ sessionId",
+  "requestId": "BEKLEYEN PAKETTEKİ requestId",
   "turnNumber": 1,
   "phase": "playing",
   "sectorPatch": {
@@ -208,6 +211,27 @@ Baskıyı ve uzun hedefleri görünür kılmak için sahnenin altında dilimli s
       { "id": "viaduct", "status": "current", "type": "danger", "desc": "Dumanlar yükselen yıkık üst geçit." }
     ]
   },
+  "tacticalMapPatch": {
+    "replace": false,
+    "title": "3. Bulvar Kontrol Noktası — Anlık Saha Krokisi",
+    "scaleLabel": "1 kare ≈ 5m",
+    "props": [
+      { "id": "van", "label": "Direniş Minibüsü", "kind": "vehicle", "cover": "half", "x": 22, "y": 52, "w": 16, "h": 9, "desc": "Paslı bakım minibüsü · Yarım siper." }
+    ],
+    "zones": [
+      { "id": "smoke_1", "label": "Duman Perdesi", "kind": "smoke", "x": 45, "y": 46, "r": 12, "desc": "Görüş hattını keser." }
+    ],
+    "tokens": [
+      { "id": "alien_cmdr", "label": "Uzaylı Komutan", "side": "enemy", "x": 76, "y": 42, "facing": 180, "cone": 22, "note": "Ağır zırhlı, barikatın gerisinde." }
+    ],
+    "tokenMoves": {
+      "player_id_1": [44, 34],
+      "pk_drone": { "x": 52, "y": 48, "facing": 210, "note": "Minibüse doğru süzülüyor." }
+    },
+    "propsRemove": [],
+    "zonesRemove": [],
+    "tokensRemove": []
+  },
   "codexAdd": {
     "npcs": [],
     "intel": []
@@ -228,6 +252,11 @@ Baskıyı ve uzun hedefleri görünür kılmak için sahnenin altında dilimli s
 ```
 
 ## Prosedürel Sahne SFX (`sfx`) ve Bölüm Terfisi (`promotionPatch`)
+- **`tacticalMapPatch` (Anlık Saha Krokisi — `100×66` koordinat, `10 birim ≈ 5m`):**
+  - Oyuncular ana ekranda sağ panelin tepesinde sabit duran **🎯 Anlık Saha Krokisi** (ve büyük harita modalı) üzerinden o anki olayın krokisini (araç, siperler, çıkışlar, tarama/duman alanları, tüm oyuncular ve düşmanlar) Fısıltı sekmesiyle aynı anda canlı görür.
+  - **Yeni sahneye geçerken** `"replace": true` ile `title`, `props` (`kind`: `"road" | "vehicle" | "cover" | "exit" | "obstacle"`, `cover`: `"half" | "full"`), `zones` (`kind`: `"danger" | "smoke" | "safe"`), `tokens` (`side`: `"player" | "ally" | "npc" | "enemy"`, isteğe bağlı `facing` derece + `cone` görüş menzili) kur.
+  - **Sonraki turlarda** krokini baştan yazma; yalnızca hareket eden aktörler için kısa `"tokenMoves": { "id": [x, y] }` (veya `{ x, y, facing, note }`), eklenen/kalkan alanlar için `zones` / `zonesRemove` veya düşen düşmanlar için `tokensRemove` yaz.
+  - Güncel kroki her tur paketinde `tacticalMap` alanında sana geri verilir; gerekirse `"clear": true` ile temizleyebilirsin.
 - **`sfx` (isteğe bağlı):** Tur uygulandığında tüm oyuncuların tarayıcısında sıfır indirmeli Web Audio API ses efekti tetikler. Geçerli değerler: `"gunfire"`, `"explosion"`, `"alarm"`, `"plasma"`, `"heartbeat"`, `"door_breach"`, `"radio_burst"`. (İstersen `scenePatch.sfx` içine de yazabilirsin.)
 - **`promotionPatch` (bölüm sonu / büyük dönüm noktası):** Yaşayan oyunculara köprü-yetkili terfi hakkı açar (`playerIds: ["all"]` veya belirli oyuncu ID listesi). Oyuncu arayüzde +1 Stat (maks +4) ve 5 kalıcı saha uzmanlığından birini seçer:
   - `iron_nerves` (Çelik Sinirler): +1 İRADE bonusu + GERGİN (5–7 stres) cezasını yok sayar.

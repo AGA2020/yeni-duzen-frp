@@ -3,6 +3,33 @@
 // Yeni sürüm çıkarırken: buraya kayıt ekle + index.html içindeki ?v= değerlerini güncelle.
 export const CHANGELOG = [
   {
+    version: '3.31',
+    date: '2026-12-02',
+    title: 'Sabit Anlık Saha Krokisi (Canlı Taktik Battlemap)',
+    items: [
+      '🎯 Ana ekranda sabit Anlık Saha Krokisi: sağ panelde Fısıltı/Harita/Dosya sekmelerinin hemen üstünde sürekli görünür kuşbakışı taktik kroki (araçlar, tam/yarım siperler, çıkışlar, duman/tarama alanları, portreli ekip tokenları ve görüş konili düşmanlar). Sakin sahnelerde otomatik tek satıra daralır, yeni sahne veya ping geldiğinde kendiliğinden açılır; tek tıkla ▾ küçültülebilir veya 🔍 tam ekran büyütülebilir.',
+      '📏 Anlık mesafe, siper ve hızlı hamle: krokide herhangi bir aktöre, sipere veya çıkışa tıklayarak kendine olan yaklaşık mesafesini (~m) ve siper korumasını görebilir, "📍 Ekibe İşaretle (Ping)" ile (veya sağ tıkla) tüm ekibe işaretleyebilir ya da "✍️ Aksiyona Ekle" ile doğrudan hamle kutuna ekleyebilirsin.',
+      '🧭 Artımlı GM kroki motoru: köprü tacticalMapPatch (replace, props, zones, tokens, tokenMoves) desteğiyle her turda yalnızca hareket eden birimleri veya yeni duman/tehlike alanlarını canlı günceller.'
+    ]
+  },
+  {
+    version: '3.30',
+    date: '2026-12-02',
+    title: 'GM Yanıt Eşleştirme ve Bağlantı Kurtarma',
+    items: [
+      'Köprü GM yanıtını bekleyen istekle eşleştirir. Gecikmiş ve yinelenen yanıtlar oyun durumunu değiştirmeden arşivlenir.',
+      'GM köprüsü bağlantısı geri geldiğinde Host güncel oturum durumunu alır ve oyunculara iletir.'
+    ]
+  },
+  {
+    version: '3.29',
+    date: '2026-12-02',
+    title: 'Host Teknik Raporu',
+    items: [
+      'Host, Teknik Raporu İndir düğmesiyle bağlantı, tur ve köprü olaylarını tek bir JSON zaman çizelgesinde indirebilir. Tarayıcı ve köprü son 200 teknik olayı yerelde saklar.'
+    ]
+  },
+  {
     version: '3.28',
     date: '2026-12-02',
     title: 'Güvenli Tur Yeniden Gönderimi',

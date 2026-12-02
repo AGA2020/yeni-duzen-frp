@@ -3,6 +3,8 @@ import { AudioEngine } from './audio.js';
 // Shared rule modules are loaded with the same ?v= as app.js so a version bump refreshes them too
 const APP_VERSION_QS = new URL(import.meta.url).searchParams.get('v') || '';
 const withV = (p) => (APP_VERSION_QS ? `${p}?v=${APP_VERSION_QS}` : p);
+const { DIAGNOSTIC_LIMIT, DIAGNOSTIC_OPERATIONS, diagnosticHistory, normalizeDiagnosticEvent }
+  = await import(withV('./diagnostics.js'));
 const {
   ROLL_TAGS, PERKS, PERKS_BY_ID, WEAPON_PROFICIENCIES, ARCHETYPE_PROFICIENCIES,
   hasPerk, weaponTierOf, isProficientWithWeapon, playerProficiencies, assignLoadoutSlots, maxStressOf, bleedOutTurnsOf,
@@ -304,7 +306,10 @@ const app = {
   pendingBioPolish: new Map(),
   peerPolishLastAt: new Map(),
   selectedMapNode: null,
-  mapMode: 'local', // 'local' | 'world'
+  selectedTacticalItem: null,
+  mapMode: 'local', // bottom Harita tab: 'local' | 'world'
+  modalMapMode: 'tactical', // map modal: 'tactical' | 'local' | 'world'
+  tacticalCollapsed: null, // null = auto (open when tacticalMap exists), boolean = manual
   selectedWorldSector: 'sector_04',
   rollingNow: false,
   rollingRollId: null,
@@ -585,6 +590,7 @@ function safeSend(conn, payload) {
     conn.send(payload);
     return true;
   } catch (err) {
+    recordHostDiagnostic('p2p_send_failed', { errorType: err?.name });
     console.warn('P2P send error:', conn.peer, err);
     return false;
   }
@@ -1017,6 +1023,27 @@ function tryAutoPlayLatestNarration() {
 }
 
 // ================= BRIDGE / HOST / CLIENT NETWORKING =================
+const HOST_DIAGNOSTICS_KEY = 'yd_host_diagnostics';
+const hostDiagnostics = (() => {
+  try {
+    return diagnosticHistory(JSON.parse(localStorage.getItem(HOST_DIAGNOSTICS_KEY) || '[]'), 'host');
+  } catch { return []; }
+})();
+
+function recordHostDiagnostic(event, details = {}) {
+  if (app.role !== 'host') return;
+  const entry = normalizeDiagnosticEvent({
+    ...details, at: new Date().toISOString(), source: 'host', event,
+    version: APP_VERSION_QS || app.latestVersion, turn: app.state?.turnNumber, phase: app.state?.phase,
+    peers: app.clientConns.size
+  });
+  if (!entry) return;
+  hostDiagnostics.push(entry);
+  if (hostDiagnostics.length > DIAGNOSTIC_LIMIT) hostDiagnostics.shift();
+  try { localStorage.setItem(HOST_DIAGNOSTICS_KEY, JSON.stringify(hostDiagnostics)); } catch { /* keep memory history */ }
+  $('btnDiagnosticsEntry')?.classList.remove('hidden');
+}
+
 function consumeHostTokenFromHash() {
   try {
     const hash = String(location.hash || '');
@@ -1050,10 +1077,21 @@ function bridgeHeaders(extra = {}) {
   return headers;
 }
 
-function bridgeFetch(path, opts = {}) {
-  return fetch(bridgeUrl(path), {
+function bridgeFetch(path, opts = {}, submissionId) {
+  const operation = DIAGNOSTIC_OPERATIONS[path.split('?')[0]];
+  const request = fetch(bridgeUrl(path), {
     ...opts,
     headers: bridgeHeaders(opts.headers || {})
+  });
+  if (!operation) return request;
+  return request.then((res) => {
+    if (operation !== 'sync_players' || !res.ok) {
+      recordHostDiagnostic('api_response', { operation, status: res.status, submissionId });
+    }
+    return res;
+  }, (error) => {
+    recordHostDiagnostic('api_network_failed', { operation, errorType: error?.name, submissionId });
+    throw error;
   });
 }
 
@@ -1128,6 +1166,26 @@ function defaultOfflineState() {
         { id: 'hq_metro', label: 'Eski Metro Deposu (HQ)', x: 86, y: 22, status: 'rumor', type: 'objective', desc: 'Gizli direniş karargâhı.' }
       ],
       edges: [['depot', 'avenue'], ['avenue', 'viaduct'], ['viaduct', 'hq_metro']]
+    },
+    tacticalMap: {
+      title: '3. Bulvar Kontrol Noktası — Anlık Saha Krokisi',
+      scaleLabel: '1 kare ≈ 5m',
+      environment: 'street',
+      props: [
+        { id: 'road', label: '3. Bulvar Asfaltı', kind: 'road', x: 50, y: 50, w: 96, h: 24, desc: 'Yağmur altında ıslak ana cadde.' },
+        { id: 'van', label: 'Direniş Minibüsü', kind: 'vehicle', cover: 'half', x: 22, y: 52, w: 16, h: 9, desc: 'Paslı bakım minibüsü · Yarım siper.' },
+        { id: 'bus', label: 'Devrik Otobüs', kind: 'cover', cover: 'half', x: 46, y: 31, w: 18, h: 7, desc: 'Yol kenarındaki paslı otobüs enkazı · Yarım siper.' },
+        { id: 'barricade', label: 'Beton Barikat', kind: 'cover', cover: 'full', x: 68, y: 49, w: 6, h: 22, desc: 'Asayiş kontrol barikatı · Tam siper.' },
+        { id: 'alley', label: 'Karanlık Ara Sokak', kind: 'exit', x: 22, y: 15, w: 18, h: 9, desc: 'Kuzey yönüne sessiz kaçış geçidi.' }
+      ],
+      zones: [
+        { id: 'drone_scan', label: 'Dron Tarama Işığı', kind: 'danger', x: 54, y: 52, r: 12, desc: 'Kırmızı lazer tarama alanı — içine girenler fark edilir.' }
+      ],
+      tokens: [
+        { id: 'marek', label: 'Marek', side: 'npc', x: 26, y: 52, note: 'Direksiyonda, motor rölantide.' },
+        { id: 'pk_guard', label: 'Asayiş Devriyesi', side: 'enemy', x: 74, y: 44, facing: 180, cone: 20, note: 'Barikat arkasında geçişleri denetliyor.' },
+        { id: 'pk_drone', label: 'Tarama Dronu', side: 'enemy', x: 60, y: 54, facing: 200, cone: 18, note: 'Alçaktan süzülerek araçları tarıyor.' }
+      ]
     },
     worldMap: {
       sectors: [
@@ -1294,10 +1352,12 @@ async function hostSubmitTurnToBridge(payload) {
   const phase = submittedState.phase || 'playing';
   if (phase === 'gm_thinking') return;
   if (!app.bridgeAvailable) {
+    recordHostDiagnostic('turn_failed');
     showToast('Yerel GM köprüsü algılanmadı! Host bilgisayarda `node bridge/gm-bridge.mjs` çalışmalı.');
     return;
   }
 
+  const retrying = Boolean(app.turnSubmission);
   const submission = app.turnSubmission ??= {
     id: crypto.randomUUID(),
     turnNumber: submittedState.turnNumber || 0,
@@ -1311,9 +1371,11 @@ async function hostSubmitTurnToBridge(payload) {
       broadcastStateToPeers();
       renderAll();
     }
+    recordHostDiagnostic('turn_failed', { submissionId: submission.id });
     showToast(errMsg);
   };
 
+  recordHostDiagnostic(retrying ? 'turn_retry' : 'turn_submit', { submissionId: submission.id });
   submittedState.phase = 'gm_thinking';
   broadcastStateToPeers();
   renderAll();
@@ -1323,7 +1385,7 @@ async function hostSubmitTurnToBridge(payload) {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ ...payload, players: submittedState.players, submission })
-    });
+    }, submission.id);
     const data = await res.json().catch(() => ({}));
     if (app.turnSubmission !== submission) return;
     if (res.status === 409 && data.state) {
@@ -1517,7 +1579,7 @@ function handleClientMessage(conn, msg) {
     hostSetTyping(playerId, Boolean(msg.typing));
   } else if (msg.type === 'map_ping') {
     if (!p) return;
-    const mode = msg.mode === 'world' ? 'world' : 'local';
+    const mode = ['tactical', 'local', 'world'].includes(msg.mode) ? msg.mode : 'local';
     const targetId = String(msg.targetId || '').slice(0, 64);
     const label = String(msg.label || targetId).slice(0, 80);
     if (!targetId) return;
@@ -1698,7 +1760,9 @@ function applyMapPing(ping) {
   app.activeMapPing = { ...ping, timer };
   audio.playMapPing();
   const modalOpen = $('mapModal') && !$('mapModal').classList.contains('hidden');
-  if (app.activeTab !== 'map' && !modalOpen) {
+  if (ping.mode === 'tactical') {
+    if (app.tacticalCollapsed === true) app.tacticalCollapsed = false;
+  } else if (app.activeTab !== 'map' && !modalOpen) {
     app.unreadMapPing = true;
     $('mapDot')?.classList.remove('hidden');
   }
@@ -1714,7 +1778,7 @@ function sendMapPing(mode, targetId, label) {
   const me = app.state?.players?.[app.myPlayerId];
   const ping = {
     id: `mp_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-    mode: mode === 'world' ? 'world' : 'local',
+    mode: ['tactical', 'local', 'world'].includes(mode) ? mode : 'local',
     targetId: String(targetId),
     label: String(label || targetId).slice(0, 80),
     byId: app.myPlayerId,
@@ -2062,13 +2126,42 @@ function connectHostSSE() {
   if (app.sse) app.sse.close();
   const token = app.hostToken || readHostToken();
   const qs = token ? `?token=${encodeURIComponent(token)}` : '';
-  app.sse = new EventSource(bridgeUrl(`/api/events${qs}`));
-  app.sse.addEventListener('state_update', (ev) => {
+  const stream = app.sse = new EventSource(bridgeUrl(`/api/events${qs}`));
+  let streamFailed = false;
+  let authPromptShown = false;
+  stream.addEventListener('open', () => {
+    if (app.sse !== stream) return;
+    streamFailed = false;
+    recordHostDiagnostic('sse_connected');
+  });
+  stream.addEventListener('error', () => {
+    if (app.sse !== stream) return;
+    if (!streamFailed) {
+      streamFailed = true;
+      recordHostDiagnostic('sse_disconnected');
+    }
+    if (stream.readyState !== EventSource.CLOSED || authPromptShown) return;
+    authPromptShown = true;
+    setConnBanner('warn', 'GM köprüsüne yeniden bağlanılamadı. Köprü yeniden başladıysa terminaldeki güncel anahtarı kullan.', {
+      label: 'Köprüye Bağlan',
+      fn: () => {
+        const token = window.prompt('Köprü terminalindeki Host Yetki Anahtarını gir.')?.trim();
+        if (!token) return;
+        app.hostToken = token;
+        try { sessionStorage.setItem('yd_host_token', token); } catch { /* ignore */ }
+        setConnBanner(null);
+        connectHostSSE();
+      }
+    });
+  });
+  stream.addEventListener('state_update', (ev) => {
+    if (app.sse !== stream) return;
     try {
       const data = JSON.parse(ev.data);
       applyIncomingState(data.state, data.whispersByPlayer || app.whispersByPlayer);
       broadcastStateToPeers();
     } catch (err) {
+      recordHostDiagnostic('sse_invalid_event', { errorType: err?.name });
       console.warn('SSE parse error:', err);
     }
   });
@@ -2137,6 +2230,7 @@ const CLIENT_FIRST_JOIN_TRIES = 3; // a wrong code should not spin forever
 async function startHostMode() {
   $('entryStatus').textContent = 'Oda oluşturuluyor...';
   app.role = 'host';
+  recordHostDiagnostic('host_start');
   app.playerSecrets = loadHostPlayerSecrets();
   app.roomCode = localStorage.getItem('yd_last_host_code') || generateRoomCode();
   localStorage.setItem('yd_last_host_code', app.roomCode);
@@ -2155,6 +2249,7 @@ async function startHostMode() {
       const res = await bridgeFetch('/api/state?relay=1', { cache: 'no-store' });
       const data = await res.json();
       if (res.status === 401) {
+        recordHostDiagnostic('host_auth_rejected');
         try { sessionStorage.removeItem('yd_host_token'); } catch { /* ignore */ }
         app.hostToken = '';
         app.role = null;
@@ -2163,14 +2258,16 @@ async function startHostMode() {
         showToast('Host yetki anahtarı doğrulanamadı.');
         return;
       }
+      if (!data.state) recordHostDiagnostic('host_state_unavailable');
       app.state = data.state || defaultOfflineState();
       app.whispersByPlayer = data.whispersByPlayer || {};
       app.myWhispers = app.whispersByPlayer[app.myPlayerId] || [];
-    } catch {
+    } catch (err) {
+      recordHostDiagnostic('host_state_unavailable', { errorType: err?.name });
       app.state = defaultOfflineState();
     }
-    connectHostSSE();
   } else {
+    recordHostDiagnostic('host_state_unavailable');
     app.state = defaultOfflineState();
   }
 
@@ -2179,10 +2276,12 @@ async function startHostMode() {
     hydrateDraftFromPlayer(app.state.players[app.myPlayerId]);
   } else {
     app.state.players[app.myPlayerId] = buildCharacterObject();
-    hostPersistPlayers();
+    await hostPersistPlayers();
   }
+  connectHostSSE();
 
   if (typeof window.Peer === 'undefined') {
+    recordHostDiagnostic('p2p_signaling_error');
     $('entryStatus').textContent = 'PeerJS yüklenemedi; yerel modda devam ediliyor.';
     enterRoomUI();
     return;
@@ -2210,6 +2309,7 @@ function hostStartPeer(code) {
     if (app.peer !== peer) return;
     const firstOpen = !app.hostOnline;
     app.hostOnline = true;
+    recordHostDiagnostic('host_ready');
     app.hostIdRetries = 0;
     app.roomCode = code;
     localStorage.setItem('yd_last_host_code', code);
@@ -2244,12 +2344,16 @@ function hostStartPeer(code) {
 
     conn.on('open', () => {
       app.clientConns.set(conn.peer, conn);
+      recordHostDiagnostic('p2p_open');
       bumpHostStateRev();
       safeSend(conn, { type: 'state_sync', rev: app.stateRev, state: app.state });
     });
     conn.on('data', (msg) => handleClientMessage(conn, msg));
-    const cleanupCtrl = () => {
-      if (app.clientConns.get(conn.peer) === conn) app.clientConns.delete(conn.peer);
+    const cleanupCtrl = (error) => {
+      if (app.clientConns.get(conn.peer) === conn) {
+        app.clientConns.delete(conn.peer);
+        recordHostDiagnostic('p2p_closed', { errorType: error?.type || error?.name });
+      }
       const pid = app.peerToPlayer.get(conn.peer);
       app.peerToPlayer.delete(conn.peer);
       if (pid && app.playerToPeer.get(pid) === conn.peer) app.playerToPeer.delete(pid);
@@ -2270,12 +2374,14 @@ function hostStartPeer(code) {
 
   peer.on('disconnected', () => {
     if (app.peer !== peer || peer.destroyed) return;
+    recordHostDiagnostic('p2p_signaling_disconnected');
     // Open games keep running over the existing data channels; only new joins wait for this
     setConnBanner('warn', 'Sinyal sunucusuyla bağlantı koptu — yeniden deneniyor. Masadakiler oynamaya devam edebilir.');
   });
 
   peer.on('error', (err) => {
     if (app.peer !== peer) return;
+    recordHostDiagnostic('p2p_signaling_error', { errorType: err?.type });
     if (err.type === 'unavailable-id') {
       // After a refresh the server can hold our old id for a while: wait it out so players
       // that are auto-reconnecting find us again under the SAME code.
@@ -2634,6 +2740,7 @@ function handleHostMessage(msg) {
 }
 
 function exitToEntryScreen(statusMessage = '') {
+  recordHostDiagnostic('host_closed');
   app.joinRejected = true;
   clearInterval(app.netTimer);
   app.netTimer = null;
@@ -2765,7 +2872,11 @@ function applyIncomingState(newState, whispersMap) {
   const prevPhase = app.state?.phase;
   const prevFeedLen = app.state?.feed?.length || 0;
   const prevStoryCount = isFirstSnapshot ? 0 : getStoryEntries(app.state).length;
+  const prevTacticalTitle = app.state?.tacticalMap?.title || null;
   app.state = newState;
+  if (!isFirstSnapshot && newState.tacticalMap && newState.tacticalMap.title !== prevTacticalTitle) {
+    app.tacticalCollapsed = null;
+  }
 
   const newStoryCount = getStoryEntries(newState).length;
   if (isFirstSnapshot || app.vnIndex < 0) {
@@ -3034,6 +3145,7 @@ function renderLobby() {
   $('btnStartCampaign').classList.toggle('hidden', !canStart);
   $('waitingHostNote').classList.toggle('hidden', canStart);
   $('btnSavesLobby')?.classList.toggle('hidden', !(app.role === 'host' && app.bridgeAvailable));
+  $('btnDiagnosticsLobby')?.classList.toggle('hidden', app.role !== 'host');
 }
 
 function renderHudTop() {
@@ -3043,6 +3155,7 @@ function renderHudTop() {
   $('hudTurnBadge').textContent = `TUR #${app.state.turnNumber || 0}`;
   $('btnHudRoomCopy').textContent = app.roomCode || '---';
   $('btnSavesHud')?.classList.toggle('hidden', !(app.role === 'host' && app.bridgeAvailable));
+  $('btnDiagnosticsHud')?.classList.toggle('hidden', app.role !== 'host');
 
   const lvl = Math.max(1, Math.min(5, Number(sec.threatLevel || 1)));
   $('threatLabel').textContent = sec.threatLabel || 'GÖZETİM';
@@ -4214,18 +4327,406 @@ function formatWorldSectorDetailHtml(sel) {
   `;
 }
 
+function resolveTacticalActors(tm) {
+  const players = Object.values(app.state?.players || {});
+  const playersById = Object.fromEntries(players.map((p) => [p.id, p]));
+  const codexNpcs = app.state?.codex?.npcs || [];
+  const npcById = Object.fromEntries(codexNpcs.map((n) => [n.id, n]));
+  const baseTokens = Array.isArray(tm?.tokens) ? tm.tokens : [];
+  const placedPlayerIds = new Set();
+  const actors = [];
+
+  for (const t of baseTokens) {
+    if (!t || !t.id) continue;
+    const pl = playersById[t.id];
+    if (pl) {
+      placedPlayerIds.add(pl.id);
+      actors.push({
+        ...t,
+        label: pl.name || t.label || pl.id,
+        side: 'player',
+        isMe: pl.id === app.myPlayerId,
+        alive: pl.alive !== false,
+        hp: pl.hp,
+        maxHp: pl.maxHp,
+        cover: pl.cover || 'open',
+        portrait: resolveMediaUrl(pl.portrait || portraitForArchetype(pl.archetypeId))
+      });
+    } else {
+      const npc = npcById[t.id];
+      actors.push({
+        ...t,
+        side: t.side || 'npc',
+        isMe: false,
+        alive: true,
+        portrait: npc?.portrait ? resolveMediaUrl(npc.portrait) : ''
+      });
+    }
+  }
+
+  // Auto-place living players that the GM hasn't positioned yet around the primary vehicle or squad anchor
+  const unplaced = players.filter((p) => p.alive !== false && !placedPlayerIds.has(p.id));
+  if (unplaced.length > 0) {
+    const vehicle = (tm?.props || []).find((pr) => pr.kind === 'vehicle');
+    const anchorX = vehicle ? Number(vehicle.x ?? 22) : 20;
+    const anchorY = vehicle ? Number(vehicle.y ?? 52) : 50;
+    const offsets = [
+      [-4, 0], [0, -4.5], [-7.5, -3], [3.5, 4.5], [-4, 5], [5, -4]
+    ];
+    unplaced.forEach((pl, idx) => {
+      const [ox, oy] = offsets[idx % offsets.length];
+      actors.push({
+        id: pl.id,
+        label: pl.name || pl.id,
+        side: 'player',
+        isMe: pl.id === app.myPlayerId,
+        alive: true,
+        hp: pl.hp,
+        maxHp: pl.maxHp,
+        cover: pl.cover || 'open',
+        x: Math.max(5, Math.min(95, anchorX + ox)),
+        y: Math.max(6, Math.min(60, anchorY + oy)),
+        portrait: resolveMediaUrl(pl.portrait || portraitForArchetype(pl.archetypeId)),
+        note: vehicle ? `${vehicle.label} çevresinde (otomatik konum).` : 'Ekip formasyonunda.'
+      });
+    });
+  }
+
+  return actors;
+}
+
+function buildTacticalMapSvgContent(tm, selectedId, large = false) {
+  const clipPrefix = large ? 'tacm' : 'tacs';
+  const gridLines = [];
+  for (let x = 10; x < 100; x += 10) {
+    gridLines.push(`<line x1="${x}" y1="0" x2="${x}" y2="66" stroke="rgba(56,189,248,${x % 20 === 0 ? '0.13' : '0.06'})" stroke-width="0.22" />`);
+  }
+  for (let y = 10; y < 66; y += 10) {
+    gridLines.push(`<line x1="0" y1="${y}" x2="100" y2="${y}" stroke="rgba(56,189,248,${y % 20 === 0 ? '0.13' : '0.06'})" stroke-width="0.22" />`);
+  }
+  const cols = ['A', 'B', 'C', 'D', 'E'];
+  const axisTicks = cols.map((c, i) =>
+    `<text x="${10 + i * 20}" y="2.6" text-anchor="middle" fill="rgba(148,163,184,0.38)" font-size="2.0" font-family="JetBrains Mono, monospace">${c}</text>`
+  ).join('') + [1, 2, 3].map((r, i) =>
+    `<text x="1.6" y="${12 + i * 20}" fill="rgba(148,163,184,0.38)" font-size="2.0" font-family="JetBrains Mono, monospace">${r}</text>`
+  ).join('');
+
+  const bgSvg = `
+    <rect x="0" y="0" width="100" height="66" fill="#071019" />
+    <g>${gridLines.join('')}</g>
+    <g>${axisTicks}</g>
+  `;
+
+  if (!tm || typeof tm !== 'object') {
+    return bgSvg + `
+      <rect x="14" y="25" width="72" height="16" rx="2" fill="rgba(10,18,30,0.9)" stroke="rgba(56,189,248,0.35)" stroke-width="0.4" stroke-dasharray="1.8 1.4" />
+      <text x="50" y="32.2" text-anchor="middle" fill="#7dd3fc" font-size="2.7" font-weight="700" font-family="JetBrains Mono, monospace">SAHA KROKİSİ BEKLENİYOR</text>
+      <text x="50" y="36.8" text-anchor="middle" fill="#94a3b8" font-size="2.05" font-family="JetBrains Mono, monospace">GM yeni sahne veya konum güncellemesi gönderdiğinde burada açılır.</text>
+    `;
+  }
+
+  const activePing = app.activeMapPing?.mode === 'tactical' ? app.activeMapPing : null;
+  const props = Array.isArray(tm.props) ? [...tm.props] : [];
+  const kindOrder = { road: 0, exit: 1, obstacle: 2, cover: 3, vehicle: 4 };
+  props.sort((a, b) => (kindOrder[a.kind] ?? 2) - (kindOrder[b.kind] ?? 2));
+  const zones = Array.isArray(tm.zones) ? tm.zones : [];
+  const actors = resolveTacticalActors(tm);
+
+  const fontSize = large ? 2.15 : 2.55;
+  const tokR = large ? 2.75 : 3.25;
+
+  const clipDefs = actors
+    .filter((a) => a.portrait)
+    .map((a) => {
+      const safeId = `${clipPrefix}_${String(a.id).replace(/[^a-zA-Z0-9_-]/g, '_')}`;
+      const cx = Math.max(4, Math.min(96, Number(a.x ?? 50)));
+      const cy = Math.max(5, Math.min(61, Number(a.y ?? 33)));
+      return `<clipPath id="${safeId}"><circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${(tokR - 0.35).toFixed(2)}" /></clipPath>`;
+    })
+    .join('');
+
+  const propsSvg = props.map((pr) => {
+    const cx = Number(pr.x ?? 50);
+    const cy = Number(pr.y ?? 33);
+    const w = Math.max(4, Number(pr.w ?? 14));
+    const h = Math.max(4, Number(pr.h ?? 10));
+    const x0 = cx - w / 2;
+    const y0 = cy - h / 2;
+    const isSel = pr.id === selectedId;
+    const isPinged = activePing?.targetId === pr.id;
+    let fill = 'rgba(51,65,85,0.88)';
+    let stroke = '#94a3b8';
+    let dash = '';
+    let strokeW = pr.cover === 'full' ? 0.65 : 0.42;
+    let rx = 1.1;
+    let extra = '';
+
+    if (pr.kind === 'road') {
+      fill = 'rgba(20,30,46,0.72)';
+      stroke = 'rgba(71,85,105,0.45)';
+      strokeW = 0.3;
+      rx = 0.6;
+      const horiz = w >= h;
+      extra = horiz
+        ? `<line x1="${(x0 + 2).toFixed(1)}" y1="${cy.toFixed(1)}" x2="${(x0 + w - 2).toFixed(1)}" y2="${cy.toFixed(1)}" stroke="rgba(148,163,184,0.28)" stroke-width="0.35" stroke-dasharray="2.4 2.2" />`
+        : `<line x1="${cx.toFixed(1)}" y1="${(y0 + 2).toFixed(1)}" x2="${cx.toFixed(1)}" y2="${(y0 + h - 2).toFixed(1)}" stroke="rgba(148,163,184,0.28)" stroke-width="0.35" stroke-dasharray="2.4 2.2" />`;
+    } else if (pr.kind === 'vehicle') {
+      fill = 'rgba(18,56,78,0.92)';
+      stroke = '#38bdf8';
+      strokeW = 0.55;
+      rx = 1.8;
+      extra = `<rect x="${(x0 + w * 0.68).toFixed(1)}" y="${(y0 + 1.2).toFixed(1)}" width="${Math.max(1.8, w * 0.22).toFixed(1)}" height="${Math.max(2, h - 2.4).toFixed(1)}" rx="0.6" fill="rgba(125,211,252,0.25)" />`;
+    } else if (pr.kind === 'exit') {
+      fill = 'rgba(16,185,129,0.16)';
+      stroke = '#34d399';
+      dash = 'stroke-dasharray="1.8 1.2"';
+      strokeW = 0.5;
+      rx = 1.4;
+    } else if (pr.kind === 'cover') {
+      fill = pr.cover === 'full' ? 'rgba(71,85,105,0.92)' : 'rgba(51,65,85,0.85)';
+      stroke = pr.cover === 'full' ? '#cbd5e1' : '#94a3b8';
+    }
+
+    const labelTxt = String(pr.label || pr.id);
+    const labelY = pr.kind === 'road' ? (y0 + 2.8) : (y0 - 1.1 > 4 ? y0 - 1.1 : y0 + h + 2.4);
+    const labelCol = pr.kind === 'exit' ? '#6ee7b7' : pr.kind === 'vehicle' ? '#7dd3fc' : pr.kind === 'road' ? 'rgba(148,163,184,0.55)' : '#cbd5e1';
+
+    return `
+      <g data-tac-id="${escapeHtml(pr.id)}" data-tac-label="${escapeHtml(labelTxt)}" style="cursor:pointer;">
+        <rect x="${x0.toFixed(1)}" y="${y0.toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" rx="${rx}" fill="${fill}" stroke="${isSel ? '#ffffff' : stroke}" stroke-width="${isSel ? '0.85' : strokeW}" ${dash} />
+        ${extra}
+        ${isPinged ? `<circle class="map-ping-ring" cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${(Math.min(w, h) / 2 + 3.2).toFixed(1)}" fill="rgba(56,189,248,0.16)" stroke="#38bdf8" stroke-width="0.85" />` : ''}
+        <text x="${cx.toFixed(1)}" y="${labelY.toFixed(1)}" text-anchor="middle" fill="${labelCol}" font-size="${(fontSize * (pr.kind === 'road' ? 0.78 : 0.86)).toFixed(2)}" font-weight="${isSel ? '700' : '500'}" font-family="JetBrains Mono, monospace">${escapeHtml(labelTxt)}</text>
+      </g>
+    `;
+  }).join('');
+
+  const zonesSvg = zones.map((z) => {
+    const cx = Number(z.x ?? 50);
+    const cy = Number(z.y ?? 33);
+    const r = Math.max(4, Number(z.r ?? 12));
+    const isSel = z.id === selectedId;
+    const isPinged = activePing?.targetId === z.id;
+    const isSmoke = z.kind === 'smoke';
+    const isSafe = z.kind === 'safe';
+    const fill = isSmoke ? 'rgba(148,163,184,0.26)' : isSafe ? 'rgba(34,197,94,0.14)' : 'rgba(239,68,68,0.14)';
+    const stroke = isSmoke ? '#cbd5e1' : isSafe ? '#22c55e' : '#ef4444';
+    const labelTxt = String(z.label || z.id);
+    return `
+      <g data-tac-id="${escapeHtml(z.id)}" data-tac-label="${escapeHtml(labelTxt)}" style="cursor:pointer;">
+        <circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${r.toFixed(1)}" fill="${fill}" stroke="${isSel ? '#ffffff' : stroke}" stroke-width="${isSel ? '0.75' : '0.45'}" stroke-dasharray="1.8 1.4" />
+        ${isPinged ? `<circle class="map-ping-ring" cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${(r + 2.5).toFixed(1)}" fill="none" stroke="#38bdf8" stroke-width="0.9" />` : ''}
+        <text x="${cx.toFixed(1)}" y="${Math.max(4, cy - r + 2.8).toFixed(1)}" text-anchor="middle" fill="${stroke}" font-size="${(fontSize * 0.8).toFixed(2)}" font-weight="600" font-family="JetBrains Mono, monospace">${escapeHtml(labelTxt)}</text>
+      </g>
+    `;
+  }).join('');
+
+  const conesSvg = actors
+    .filter((a) => Number.isFinite(Number(a.facing)) && Number.isFinite(Number(a.cone)))
+    .map((a) => {
+      const cx = Math.max(4, Math.min(96, Number(a.x ?? 50)));
+      const cy = Math.max(5, Math.min(61, Number(a.y ?? 33)));
+      const len = Number(a.cone);
+      const deg = Number(a.facing);
+      const halfSpread = 26;
+      const rad1 = ((deg - halfSpread) * Math.PI) / 180;
+      const rad2 = ((deg + halfSpread) * Math.PI) / 180;
+      const x1 = cx + Math.cos(rad1) * len;
+      const y1 = cy + Math.sin(rad1) * len;
+      const x2 = cx + Math.cos(rad2) * len;
+      const y2 = cy + Math.sin(rad2) * len;
+      const fill = a.side === 'enemy' ? 'rgba(239,68,68,0.16)' : 'rgba(56,189,248,0.12)';
+      const stroke = a.side === 'enemy' ? 'rgba(239,68,68,0.36)' : 'rgba(56,189,248,0.3)';
+      return `<path d="M ${cx.toFixed(1)} ${cy.toFixed(1)} L ${x1.toFixed(1)} ${y1.toFixed(1)} A ${len.toFixed(1)} ${len.toFixed(1)} 0 0 1 ${x2.toFixed(1)} ${y2.toFixed(1)} Z" fill="${fill}" stroke="${stroke}" stroke-width="0.28" pointer-events="none" />`;
+    }).join('');
+
+  const tokensSvg = actors.map((a) => {
+    const cx = Math.max(4, Math.min(96, Number(a.x ?? 50)));
+    const cy = Math.max(5, Math.min(61, Number(a.y ?? 33)));
+    const isSel = a.id === selectedId;
+    const isPinged = activePing?.targetId === a.id;
+    const col = a.isMe ? '#f59e0b'
+      : a.side === 'player' ? '#38bdf8'
+      : a.side === 'enemy' ? '#ef4444'
+      : '#22c55e';
+    const shortName = String(a.label || a.id).split(/\s+/)[0].slice(0, 14);
+    const pillW = Math.min(34, Math.max(10.5, shortName.length * (fontSize * 0.58) + 2.8));
+    const pillH = fontSize + 1.4;
+    const lx = Math.max(pillW / 2 + 1.2, Math.min(100 - pillW / 2 - 1.2, cx));
+    const ly = cy > 55 ? cy - tokR - pillH - 1.1 : cy + tokR + 1.0;
+    const safeId = `${clipPrefix}_${String(a.id).replace(/[^a-zA-Z0-9_-]/g, '_')}`;
+    const initial = String(a.label || a.id).trim().charAt(0).toUpperCase() || '?';
+    const pingTag = isPinged ? `📍 ${String(activePing.byName || '').split(/\s+/)[0].slice(0, 10)}` : '';
+    const pingW = Math.min(30, Math.max(12, pingTag.length * (fontSize * 0.56) + 3.0));
+    const pingY = Math.max(1.5, cy - tokR - (fontSize + 2.6));
+
+    return `
+      <g data-tac-id="${escapeHtml(a.id)}" data-tac-label="${escapeHtml(a.label || a.id)}" style="cursor:pointer;" opacity="${a.alive === false ? '0.45' : '1'}">
+        ${a.isMe ? `<circle class="map-pulse-ring" cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${(tokR + 2.1).toFixed(1)}" fill="none" stroke="${col}" stroke-width="0.6" />` : ''}
+        ${isPinged ? `<circle class="map-ping-ring" cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${(tokR + 3.0).toFixed(1)}" fill="rgba(56,189,248,0.18)" stroke="#38bdf8" stroke-width="0.9" />` : ''}
+        ${isSel ? `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${(tokR + 1.2).toFixed(1)}" fill="none" stroke="#ffffff" stroke-width="0.6" />` : ''}
+        <circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${tokR.toFixed(2)}" fill="#0b1320" stroke="${col}" stroke-width="0.75" />
+        ${a.portrait
+          ? `<image href="${escapeHtml(a.portrait)}" x="${(cx - tokR).toFixed(1)}" y="${(cy - tokR).toFixed(1)}" width="${(tokR * 2).toFixed(1)}" height="${(tokR * 2).toFixed(1)}" preserveAspectRatio="xMidYMid slice" clip-path="url(#${safeId})" />`
+          : `<text x="${cx.toFixed(1)}" y="${(cy + fontSize * 0.36).toFixed(1)}" text-anchor="middle" fill="${col}" font-size="${(fontSize * 1.05).toFixed(2)}" font-weight="700" font-family="JetBrains Mono, monospace">${a.side === 'enemy' ? '⚠' : escapeHtml(initial)}</text>`}
+        ${isPinged ? `<rect x="${(lx - pingW / 2).toFixed(1)}" y="${pingY.toFixed(1)}" width="${pingW.toFixed(1)}" height="${(fontSize + 1.4).toFixed(1)}" rx="0.9" fill="rgba(14,116,144,0.95)" stroke="#7dd3fc" stroke-width="0.3" /><text x="${lx.toFixed(1)}" y="${(pingY + fontSize + 0.45).toFixed(1)}" text-anchor="middle" fill="#f0f9ff" font-size="${(fontSize * 0.82).toFixed(2)}" font-weight="700" font-family="JetBrains Mono, monospace">${escapeHtml(pingTag)}</text>` : ''}
+        <rect x="${(lx - pillW / 2).toFixed(1)}" y="${ly.toFixed(1)}" width="${pillW.toFixed(1)}" height="${pillH.toFixed(1)}" rx="1.0" fill="rgba(5,10,18,0.9)" stroke="${isSel ? 'rgba(255,255,255,0.75)' : col}" stroke-width="0.3" />
+        <text x="${lx.toFixed(1)}" y="${(ly + pillH - 0.95).toFixed(1)}" text-anchor="middle" fill="${a.isMe ? '#fde68a' : '#f1f5f9'}" font-size="${(fontSize * 0.9).toFixed(2)}" font-weight="${a.isMe || isSel ? '700' : '600'}" font-family="JetBrains Mono, monospace">${escapeHtml(shortName)}</text>
+      </g>
+    `;
+  }).join('');
+
+  return `${clipDefs ? `<defs>${clipDefs}</defs>` : ''}${bgSvg}${propsSvg}${zonesSvg}${conesSvg}${tokensSvg}`;
+}
+
+function formatTacticalDetailHtml(tm, selectedId) {
+  if (!tm || typeof tm !== 'object') {
+    return '<span style="color:var(--text-dim);">Bu sahne için henüz anlık kroki yok — yeni sahnede veya GM güncellemesinde burada belirecek.</span>';
+  }
+  const actors = resolveTacticalActors(tm);
+  const myActor = actors.find((a) => a.isMe) || actors.find((a) => a.side === 'player') || null;
+  const props = Array.isArray(tm.props) ? tm.props : [];
+  const zones = Array.isArray(tm.zones) ? tm.zones : [];
+
+  let item = actors.find((a) => a.id === selectedId);
+  let category = 'token';
+  if (!item) {
+    item = props.find((p) => p.id === selectedId);
+    category = 'prop';
+  }
+  if (!item) {
+    item = zones.find((z) => z.id === selectedId);
+    category = 'zone';
+  }
+  if (!item) {
+    return 'Konum, mesafe veya siper görmek için krokide bir nesneye/aktöre tıkla.';
+  }
+
+  const badges = [];
+  if (category === 'token') {
+    if (item.isMe) badges.push('<span class="badge amber">SEN</span>');
+    else if (item.side === 'player') badges.push('<span class="badge cyan">EKİP</span>');
+    else if (item.side === 'enemy') badges.push('<span class="badge red">⚠ DÜŞMAN</span>');
+    else badges.push('<span class="badge green">DOST / NPC</span>');
+    if (Number.isFinite(item.hp) && Number.isFinite(item.maxHp)) {
+      badges.push(`<span class="badge">HP ${item.hp}/${item.maxHp}</span>`);
+    }
+    if (item.cover && item.cover !== 'open') {
+      badges.push(`<span class="badge cyan">🛡️ ${item.cover === 'full' ? 'TAM SİPER' : 'YARIM SİPER'}</span>`);
+    }
+  } else if (category === 'prop') {
+    const kindLabels = {
+      vehicle: { text: '🚐 ARAÇ', cls: 'cyan' },
+      cover: { text: '🧱 SİPER', cls: '' },
+      exit: { text: '🚪 ÇIKIŞ / KAÇIŞ', cls: 'green' },
+      road: { text: '🛣️ YOL', cls: '' },
+      obstacle: { text: '🚧 ENGEL', cls: 'amber' }
+    };
+    const kl = kindLabels[item.kind] || { text: 'NESNE', cls: '' };
+    badges.push(`<span class="badge ${kl.cls}">${kl.text}</span>`);
+    if (item.cover === 'full') badges.push('<span class="badge green">🛡️ TAM SİPER</span>');
+    else if (item.cover === 'half') badges.push('<span class="badge cyan">🛡️ YARIM SİPER</span>');
+  } else {
+    const zBadge = item.kind === 'smoke'
+      ? '<span class="badge">💨 DUMAN</span>'
+      : item.kind === 'safe'
+        ? '<span class="badge green">🛡️ GÜVENLİ ALAN</span>'
+        : '<span class="badge red">⚠ TEHLİKE ALANI</span>';
+    badges.push(zBadge);
+  }
+
+  if (myActor && item.id !== myActor.id && Number.isFinite(Number(item.x)) && Number.isFinite(Number(item.y))) {
+    const distM = Math.max(1, Math.round(Math.hypot(Number(item.x) - Number(myActor.x), Number(item.y) - Number(myActor.y)) * 0.5));
+    badges.push(`<span class="badge amber">📏 ~${distM}m</span>`);
+  }
+
+  const label = item.label || item.id;
+  const desc = item.note || item.desc || (category === 'token' ? 'Anlık saha konumu.' : 'Sahne detayı.');
+  let actionSnippet = `${label} yönüne odaklanıyorum: `;
+  if (category === 'token' && item.side === 'enemy') {
+    actionSnippet = `${label} hedefine karşı hamle yapıyorum: `;
+  } else if (category === 'prop' && (item.cover || item.kind === 'vehicle' || item.kind === 'cover')) {
+    actionSnippet = `${label} arkasına siper alıyorum: `;
+  } else if (category === 'prop' && item.kind === 'exit') {
+    actionSnippet = `${label} üzerinden ilerliyorum: `;
+  }
+
+  return `
+    <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; flex-wrap:wrap; margin-bottom:5px;">
+      <strong style="color:var(--text); font-size:0.86rem;">${escapeHtml(label)}</strong>
+      <div style="display:flex; gap:4px; flex-wrap:wrap;">${badges.join('')}</div>
+    </div>
+    <div style="font-size:0.78rem; line-height:1.45; color:var(--text-dim);">${escapeHtml(desc)}</div>
+    <div class="tactical-detail-actions">
+      <button type="button" class="btn-sm map-ping-btn" data-ping-mode="tactical" data-ping-target="${escapeHtml(item.id)}" data-ping-label="${escapeHtml(label)}" title="Bu hedefi tüm ekibin krokisinde işaretle">📍 Ekibe İşaretle (Ping)</button>
+      ${!item.isMe ? `<button type="button" class="btn-sm" data-tac-action="${escapeHtml(actionSnippet)}" title="Bu konumu/hedefi aksiyon kutuna ekle">✍️ Aksiyona Ekle</button>` : ''}
+    </div>
+  `;
+}
+
+function renderTacticalMap() {
+  const tm = app.state?.tacticalMap || null;
+  const collapsed = app.tacticalCollapsed !== null ? app.tacticalCollapsed : !tm;
+  $('pinnedTacticalPanel')?.classList.toggle('is-collapsed', collapsed);
+  $('pinnedTacticalBody')?.classList.toggle('hidden', collapsed);
+  const toggleBtn = $('btnToggleTactical');
+  if (toggleBtn) {
+    toggleBtn.textContent = collapsed ? '▸' : '▾';
+    toggleBtn.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
+  }
+  if ($('tacticalMapTitle')) {
+    $('tacticalMapTitle').textContent = tm?.title || 'Anlık Saha Krokisi · Bekleniyor';
+  }
+  if ($('tacticalMapScale')) {
+    $('tacticalMapScale').textContent = tm ? (tm.scaleLabel || '1 kare ≈ 5m') : '';
+  }
+  const actors = tm ? resolveTacticalActors(tm) : [];
+  const allIds = new Set([
+    ...actors.map((a) => a.id),
+    ...((tm?.props || []).map((p) => p.id)),
+    ...((tm?.zones || []).map((z) => z.id))
+  ]);
+  if (app.selectedTacticalItem && !allIds.has(app.selectedTacticalItem)) {
+    app.selectedTacticalItem = null;
+  }
+  if (!app.selectedTacticalItem && tm) {
+    const defaultPick = actors.find((a) => a.side === 'enemy') || actors.find((a) => a.isMe) || (tm.props || []).find((p) => p.kind === 'vehicle') || actors[0];
+    if (defaultPick) app.selectedTacticalItem = defaultPick.id;
+  }
+  if ($('tacticalMapSvg')) {
+    $('tacticalMapSvg').innerHTML = buildTacticalMapSvgContent(tm, app.selectedTacticalItem, false);
+  }
+  if ($('tacticalItemInfo')) {
+    $('tacticalItemInfo').innerHTML = formatTacticalDetailHtml(tm, app.selectedTacticalItem);
+  }
+}
+
+function syncMapSubtabUI() {
+  document.querySelectorAll('[data-map-mode]').forEach((b) => {
+    b.classList.toggle('active', b.dataset.mapMode === app.mapMode);
+  });
+  document.querySelectorAll('[data-modal-map-mode]').forEach((b) => {
+    b.classList.toggle('active', b.dataset.modalMapMode === app.modalMapMode);
+  });
+  $('localMapView')?.classList.toggle('hidden', app.mapMode !== 'local');
+  $('worldMapView')?.classList.toggle('hidden', app.mapMode !== 'world');
+}
+
 function renderMap() {
   $('mapDot')?.classList.toggle('hidden', !app.unreadMapPing || app.activeTab === 'map');
+  syncMapSubtabUI();
+  renderTacticalMap();
   const m = app.state.map;
-  if (!m) return;
-  $('mapTitle').textContent = m.title || 'Sektör Haritası';
-  const nodes = m.nodes || [];
-  const byId = Object.fromEntries(nodes.map((n) => [n.id, n]));
-  const activeNode = byId[app.selectedMapNode] || nodes.find((n) => n.status === 'current') || nodes[0];
-  if (activeNode) app.selectedMapNode = activeNode.id;
+  if (m) {
+    $('mapTitle').textContent = m.title || 'Sektör Haritası';
+    const nodes = m.nodes || [];
+    const byId = Object.fromEntries(nodes.map((n) => [n.id, n]));
+    const activeNode = byId[app.selectedMapNode] || nodes.find((n) => n.status === 'current') || nodes[0];
+    if (activeNode) app.selectedMapNode = activeNode.id;
 
-  $('mapSvg').innerHTML = buildLocalMapSvgContent(m, activeNode?.id, false);
-  $('mapNodeInfo').innerHTML = formatLocalNodeDetailHtml(activeNode);
+    $('mapSvg').innerHTML = buildLocalMapSvgContent(m, activeNode?.id, false);
+    $('mapNodeInfo').innerHTML = formatLocalNodeDetailHtml(activeNode);
+  }
 
   renderWorldMap();
   renderMapModal();
@@ -4255,7 +4756,57 @@ function renderMapModal() {
   const legend = $('mapModalLegend');
   if (!svg || !info || !list) return;
 
-  if (app.mapMode === 'world') {
+  if (app.modalMapMode === 'tactical') {
+    const tm = app.state.tacticalMap || null;
+    svg.setAttribute('viewBox', '0 0 100 66');
+    svg.innerHTML = buildTacticalMapSvgContent(tm, app.selectedTacticalItem, true);
+    if (subhead) {
+      subhead.textContent = tm ? `${tm.title || 'Anlık Saha Krokisi'} · ${tm.scaleLabel || '1 kare ≈ 5m'}` : 'Anlık Saha Krokisi';
+    }
+    info.innerHTML = formatTacticalDetailHtml(tm, app.selectedTacticalItem);
+    if (legend) {
+      legend.classList.remove('hidden');
+      legend.innerHTML = `
+        <span><i class="leg-dot current"></i>Sen</span>
+        <span><i class="leg-dot objective"></i>Ekip</span>
+        <span><i class="leg-dot safe"></i>Dost / Çıkış</span>
+        <span><i class="leg-dot danger"></i>Düşman / Tehlike</span>
+      `;
+    }
+    if (!tm) {
+      list.innerHTML = '';
+    } else {
+      const actors = resolveTacticalActors(tm);
+      const props = (tm.props || []).filter((p) => p.kind !== 'road');
+      const zones = tm.zones || [];
+      const rows = [
+        ...actors.map((a) => ({
+          id: a.id,
+          icon: a.isMe ? '⭐' : a.side === 'player' ? '🧭' : a.side === 'enemy' ? '⚠' : '👤',
+          label: a.label || a.id,
+          tag: a.isMe ? 'SEN' : a.side === 'enemy' ? 'DÜŞMAN' : a.side === 'player' ? 'EKİP' : 'NPC'
+        })),
+        ...props.map((p) => ({
+          id: p.id,
+          icon: p.kind === 'vehicle' ? '🚐' : p.kind === 'exit' ? '🚪' : '🛡️',
+          label: p.label || p.id,
+          tag: p.cover === 'full' ? 'TAM SİPER' : p.cover === 'half' ? 'YARIM SİPER' : ''
+        })),
+        ...zones.map((z) => ({
+          id: z.id,
+          icon: z.kind === 'smoke' ? '💨' : z.kind === 'safe' ? '🛡️' : '🎯',
+          label: z.label || z.id,
+          tag: z.kind === 'smoke' ? 'DUMAN' : 'ALAN'
+        }))
+      ];
+      list.innerHTML = rows.map((r) => `
+        <button type="button" class="map-list-btn ${r.id === app.selectedTacticalItem ? 'active' : ''}" data-tac-id="${escapeHtml(r.id)}" data-tac-label="${escapeHtml(r.label)}">
+          <span>${r.icon} ${escapeHtml(r.label)}</span>
+          ${r.tag ? `<span class="mono" style="font-size:0.64rem; color:var(--text-muted);">${escapeHtml(r.tag)}</span>` : ''}
+        </button>
+      `).join('');
+    }
+  } else if (app.modalMapMode === 'world') {
     const wm = app.state.worldMap || defaultOfflineState().worldMap;
     const sectors = wm?.sectors || [];
     const sel = sectors.find((s) => s.id === app.selectedWorldSector) || sectors.find((s) => s.status === 'current') || sectors[0];
@@ -4279,7 +4830,16 @@ function renderMapModal() {
     svg.innerHTML = buildLocalMapSvgContent(m, sel?.id, true);
     if (subhead) subhead.textContent = m.title || 'Sektör Haritası';
     info.innerHTML = formatLocalNodeDetailHtml(sel);
-    if (legend) legend.classList.remove('hidden');
+    if (legend) {
+      legend.classList.remove('hidden');
+      legend.innerHTML = `
+        <span><i class="leg-dot current"></i>Aktif Konum</span>
+        <span><i class="leg-dot danger"></i>Tehlike / Çatışma</span>
+        <span><i class="leg-dot safe"></i>Güvenli / Ziyaret Edildi</span>
+        <span><i class="leg-dot objective"></i>Hedef / Söylenti</span>
+        <span><i class="leg-dot unknown"></i>Keşfedilmedi</span>
+      `;
+    }
     list.innerHTML = nodes.map((n) => `
       <button type="button" class="map-list-btn ${n.id === sel?.id ? 'active' : ''}" data-node="${escapeHtml(n.id)}">
         <span>${n.status === 'current' ? '📍 ' : n.type === 'danger' ? '⚠ ' : n.type === 'safe' ? '🛡️ ' : '• '}${escapeHtml(n.label)}</span>
@@ -4288,9 +4848,13 @@ function renderMapModal() {
   }
 }
 
-function openMapModal() {
+function openMapModal(preferredMode = null) {
+  if (preferredMode && ['tactical', 'local', 'world'].includes(preferredMode)) {
+    app.modalMapMode = preferredMode;
+  }
   app.unreadMapPing = false;
   $('mapDot')?.classList.add('hidden');
+  syncMapSubtabUI();
   $('mapModal')?.classList.remove('hidden');
   renderMapModal();
 }
@@ -5046,12 +5610,27 @@ function bindEvents() {
     if (e.target === $('teammateModal')) closeTeammateModal();
   });
 
-  // Map Tactical Ping button delegation
+  // Map Tactical Ping & Battlemap Action button delegation
   document.addEventListener('click', (e) => {
     const pingBtn = e.target.closest('[data-ping-mode]');
     if (pingBtn) {
       e.stopPropagation();
       sendMapPing(pingBtn.dataset.pingMode, pingBtn.dataset.pingTarget, pingBtn.dataset.pingLabel);
+      return;
+    }
+    const tacActionBtn = e.target.closest('[data-tac-action]');
+    if (tacActionBtn) {
+      e.stopPropagation();
+      const input = $('actionInput');
+      if (!input || input.disabled) {
+        showToast('Şu an hamle yazılamıyor.');
+        return;
+      }
+      const snippet = tacActionBtn.dataset.tacAction || '';
+      input.value = input.value.trim() ? `${input.value.trim()} ${snippet}` : snippet;
+      closeMapModal();
+      input.focus();
+      notifyMyTyping(true);
       return;
     }
   });
@@ -5178,13 +5757,27 @@ function bindEvents() {
     });
   });
 
-  // Map click, modal expand & local/world subtab toggle
-  $('btnExpandMap')?.addEventListener('click', openMapModal);
+  // Map click, pinned tactical controls, modal expand & local/world subtab toggle
+  $('btnExpandTactical')?.addEventListener('click', () => openMapModal('tactical'));
+  $('btnToggleTactical')?.addEventListener('click', () => {
+    const tm = app.state?.tacticalMap || null;
+    const currentlyCollapsed = app.tacticalCollapsed !== null ? app.tacticalCollapsed : !tm;
+    app.tacticalCollapsed = !currentlyCollapsed;
+    renderTacticalMap();
+  });
+  $('btnExpandMap')?.addEventListener('click', () => openMapModal(app.mapMode));
   $('btnCloseMap')?.addEventListener('click', closeMapModal);
   $('mapModal')?.addEventListener('click', (e) => {
     if (e.target === $('mapModal')) closeMapModal();
   });
 
+  const handleTacticalItemPick = (e) => {
+    const tacEl = e.target.closest('[data-tac-id]');
+    if (!tacEl) return;
+    app.selectedTacticalItem = tacEl.dataset.tacId;
+    renderTacticalMap();
+    renderMapModal();
+  };
   const handleLocalNodePick = (e) => {
     const nodeEl = e.target.closest('[data-node]');
     if (!nodeEl) return;
@@ -5198,13 +5791,21 @@ function bindEvents() {
     renderWorldMap();
     renderMapModal();
   };
+  $('tacticalMapSvg')?.addEventListener('click', handleTacticalItemPick);
   $('mapSvg').addEventListener('click', handleLocalNodePick);
   $('worldMapSvg').addEventListener('click', handleWorldSectorPick);
   $('mapModalSvg')?.addEventListener('click', (e) => {
+    handleTacticalItemPick(e);
     handleLocalNodePick(e);
     handleWorldSectorPick(e);
   });
   const handleMapRightClickPing = (e) => {
+    const tacEl = e.target.closest('[data-tac-id]');
+    if (tacEl) {
+      e.preventDefault();
+      sendMapPing('tactical', tacEl.dataset.tacId, tacEl.dataset.tacLabel || tacEl.dataset.tacId);
+      return;
+    }
     const localEl = e.target.closest('[data-node]');
     if (localEl) {
       e.preventDefault();
@@ -5217,22 +5818,28 @@ function bindEvents() {
       sendMapPing('world', worldEl.dataset.worldSector, worldEl.dataset.sectorLabel || worldEl.dataset.worldSector);
     }
   };
+  $('tacticalMapSvg')?.addEventListener('contextmenu', handleMapRightClickPing);
   $('mapSvg').addEventListener('contextmenu', handleMapRightClickPing);
   $('worldMapSvg').addEventListener('contextmenu', handleMapRightClickPing);
   $('mapModalSvg')?.addEventListener('contextmenu', handleMapRightClickPing);
   $('mapModalNodeList')?.addEventListener('click', (e) => {
+    handleTacticalItemPick(e);
     handleLocalNodePick(e);
     handleWorldSectorPick(e);
   });
 
-  document.querySelectorAll('.map-subtab').forEach((btn) => {
+  document.querySelectorAll('[data-map-mode]').forEach((btn) => {
     btn.addEventListener('click', () => {
       app.mapMode = btn.dataset.mapMode;
-      document.querySelectorAll('.map-subtab').forEach((b) => {
-        b.classList.toggle('active', b.dataset.mapMode === app.mapMode);
-      });
-      $('localMapView').classList.toggle('hidden', app.mapMode !== 'local');
-      $('worldMapView').classList.toggle('hidden', app.mapMode !== 'world');
+      syncMapSubtabUI();
+      if (app.state) renderMap();
+    });
+  });
+
+  document.querySelectorAll('[data-modal-map-mode]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      app.modalMapMode = btn.dataset.modalMapMode;
+      syncMapSubtabUI();
       renderMapModal();
     });
   });
@@ -5391,6 +5998,9 @@ function bindEvents() {
   // 30s Chapter 1 Cinematic Intro + Campaign Log Export
   $('btnPlayIntro')?.addEventListener('click', () => openIntroSequence(false));
   $('btnExportLog')?.addEventListener('click', () => exportCampaignLogMarkdown());
+  for (const id of ['btnDiagnosticsEntry', 'btnDiagnosticsLobby', 'btnDiagnosticsHud']) {
+    $(id)?.addEventListener('click', exportHostDiagnostics);
+  }
   $('btnIntroSkip')?.addEventListener('click', () => closeIntroSequence());
   $('btnIntroNext')?.addEventListener('click', () => playIntroStep(introIdx + 1));
   $('btnIntroMute')?.addEventListener('click', () => {
@@ -5666,6 +6276,49 @@ async function resetCampaign() {
   }
 }
 
+async function exportHostDiagnostics() {
+  if (app.role !== 'host' && (app.role || (!hostDiagnostics.length && !app.hostToken))) return;
+  let bridgeStatus = 'unavailable';
+  let bridgeEvents = [];
+  if (app.bridgeAvailable) {
+    try {
+      const res = await bridgeFetch('/api/diagnostics', { cache: 'no-store', signal: AbortSignal.timeout(2500) });
+      if (res.ok) {
+        const result = await res.json();
+        if (result.ok && Array.isArray(result.events)) {
+          bridgeEvents = diagnosticHistory(result.events, 'bridge');
+          bridgeStatus = 'included';
+        }
+      } else if (res.status === 401) {
+        bridgeStatus = 'unauthorized';
+      }
+    } catch { /* browser history can still be exported */ }
+  }
+
+  const exportedAt = new Date().toISOString();
+  const report = {
+    formatVersion: 1,
+    exportedAt,
+    bridgeStatus,
+    timeline: [...hostDiagnostics, ...bridgeEvents].sort((a, b) => a.at.localeCompare(b.at))
+  };
+  downloadFile(JSON.stringify(report, null, 2), 'application/json;charset=utf-8',
+    `yeni-duzen-teknik-rapor-${exportedAt.replace(/[:.]/g, '-')}.json`);
+  showToast(bridgeStatus === 'included' ? 'Teknik rapor indirildi.' : 'Tarayıcı raporu indirildi. Köprü kayıtları alınamadı.');
+}
+
+function downloadFile(content, mimeType, filename) {
+  const blob = new Blob([content], { type: mimeType });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
 function exportCampaignLogMarkdown() {
   if (!app.state) return;
   const st = app.state;
@@ -5694,15 +6347,7 @@ function exportCampaignLogMarkdown() {
     lines.push(e.text || '');
     lines.push('');
   }
-  const blob = new Blob([lines.join('\n')], { type: 'text/markdown;charset=utf-8' });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = `yeni-duzen-gunluk-tur-${st.turnNumber || 0}.md`;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  downloadFile(lines.join('\n'), 'text/markdown;charset=utf-8', `yeni-duzen-gunluk-tur-${st.turnNumber || 0}.md`);
   showToast('📥 Kampanya günlüğü (.md) indirildi!');
 }
 
@@ -5780,6 +6425,17 @@ async function setupPatchNotes() {
 
 async function init() {
   app.hostToken = readHostToken();
+  if (hostDiagnostics.length || app.hostToken) $('btnDiagnosticsEntry')?.classList.remove('hidden');
+  window.addEventListener('error', (event) => {
+    if (typeof event.lineno !== 'number') return;
+    const script = event.filename?.split(/[?#]/, 1)[0].split('/').at(-1);
+    recordHostDiagnostic('javascript_error', {
+      errorType: event.error?.name, script, line: event.lineno, column: event.colno
+    });
+  });
+  window.addEventListener('unhandledrejection', (event) => {
+    recordHostDiagnostic('unhandled_rejection', { errorType: event.reason?.name });
+  });
   bindEvents();
   setupPatchNotes();
   attachSmoothLoopFade($('entryBgVideo'));

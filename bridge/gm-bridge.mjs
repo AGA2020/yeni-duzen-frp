@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 // Shared with the browser so the UI always shows exactly the rules the bridge applies
 import { itemRule, armorOf, rollAdvantage, ROLL_TAGS, PERKS_BY_ID, hasPerk, weaponTierOf, isProficientWithWeapon, playerProficiencies, assignLoadoutSlots, canFitInLoadout, maxStressOf, bleedOutTurnsOf } from '../docs/items.js';
 import { CURRENT_VERSION } from '../docs/changelog.js';
+import { DIAGNOSTIC_LIMIT, DIAGNOSTIC_OPERATIONS, diagnosticHistory, normalizeDiagnosticEvent } from '../docs/diagnostics.js';
 import { synthesizeTurnAudio, getTtsConfig } from './tts.mjs';
 import { polishCharacterBio } from './bio-polish.mjs';
 
@@ -34,9 +35,23 @@ const GM_SECRET_DIR = path.join(CAMPAIGN_DIR, 'gm_secret');
 const PUBLIC_STATE_PATH = path.join(CAMPAIGN_DIR, 'public_state.json');
 const WHISPERS_PATH = path.join(CAMPAIGN_DIR, 'whispers.json');
 const SESSION_LOG_PATH = path.join(LOGS_DIR, 'session_01.jsonl');
+const DIAGNOSTICS_PATH = path.join(LOGS_DIR, 'host_diagnostics.json');
 
 for (const dir of [DOCS_DIR, MEDIA_DIR, INBOX_DIR, OUTBOX_DIR, LOGS_DIR, PROCESSED_DIR, SAVES_DIR]) {
   fs.mkdirSync(dir, { recursive: true });
+}
+
+const bridgeDiagnostics = diagnosticHistory(readJsonSafe(DIAGNOSTICS_PATH, []), 'bridge');
+
+function recordBridgeDiagnostic(event, state, details = {}) {
+  const entry = normalizeDiagnosticEvent({
+    ...details, at: new Date().toISOString(), source: 'bridge', event, version: CURRENT_VERSION,
+    turn: state?.turnNumber, phase: state?.phase
+  });
+  if (!entry) return;
+  bridgeDiagnostics.push(entry);
+  if (bridgeDiagnostics.length > DIAGNOSTIC_LIMIT) bridgeDiagnostics.shift();
+  try { writeJsonAtomic(DIAGNOSTICS_PATH, bridgeDiagnostics); } catch { /* the in-memory report is still available */ }
 }
 
 // ================= GM FEEDBACK =================
@@ -71,6 +86,7 @@ const GM_BRIEF = [
   'Eşya kullanımları tur gönderilirken uygulanır (actions[].itemUse); HP/stres değişimlerini tekrar ekleme.',
   'İkna Çekişmesi (contested: true, stat: "wil"): görevi/ekibi tehlikeye atan çelişkili hamlelerde (ör. sessiz geçilecek noktada çatışma açma) herkese aç; çatışma içi bireysel hamle ve planlı dağılma (ör. 2\'ye ayrılan tünel) serbesttir.',
   'Çatışma İnisiyatifi: combatPatch: { active: true, enemies: [{ id, name, agi }] } ile köprü tüm dost/düşman için 1d20+ÇEVİKLİK (eşitlikte tekrar zar) atıp combat.order oluşturur; aksiyonları yüksekten düşüğe o sırayla çöz.',
+  'Anlık Saha Krokisi: her yeni sahnede tacticalMapPatch: { replace: true, title, props, zones, tokens } kur; sonraki turlarda sadece hareket edenler için tokenMoves: { id: [x, y] } yaz.',
   'gmNotes alanındaki uyarılar bir önceki cevabındaki hatalardır; bu cevapta düzelt.'
 ];
 
@@ -99,6 +115,158 @@ function loadoutOf(p) {
     armor: armorOf(p),
     usableItems: inv.filter((i) => itemRule(i)?.use && i.uses > 0).map((i) => ({ id: i.id, name: i.name, uses: i.uses }))
   };
+}
+
+function defaultOpeningTacticalMap() {
+  return {
+    title: '3. Bulvar Kontrol Noktası — Anlık Saha Krokisi',
+    scaleLabel: '1 kare ≈ 5m',
+    environment: 'street',
+    props: [
+      { id: 'road', label: '3. Bulvar Asfaltı', kind: 'road', x: 50, y: 50, w: 96, h: 24, desc: 'Yağmur altında ıslak ana cadde.' },
+      { id: 'van', label: 'Direniş Minibüsü', kind: 'vehicle', cover: 'half', x: 22, y: 52, w: 16, h: 9, desc: 'Paslı bakım minibüsü · Yarım siper.' },
+      { id: 'bus', label: 'Devrik Otobüs', kind: 'cover', cover: 'half', x: 46, y: 31, w: 18, h: 7, desc: 'Yol kenarındaki paslı otobüs enkazı · Yarım siper.' },
+      { id: 'barricade', label: 'Beton Barikat', kind: 'cover', cover: 'full', x: 68, y: 49, w: 6, h: 22, desc: 'Asayiş kontrol barikatı · Tam siper.' },
+      { id: 'alley', label: 'Karanlık Ara Sokak', kind: 'exit', x: 22, y: 15, w: 18, h: 9, desc: 'Kuzey yönüne sessiz kaçış geçidi.' }
+    ],
+    zones: [
+      { id: 'drone_scan', label: 'Dron Tarama Işığı', kind: 'danger', x: 54, y: 52, r: 12, desc: 'Kırmızı lazer tarama alanı — içine girenler fark edilir.' }
+    ],
+    tokens: [
+      { id: 'marek', label: 'Marek', side: 'npc', x: 26, y: 52, note: 'Direksiyonda, motor rölantide.' },
+      { id: 'pk_guard', label: 'Asayiş Devriyesi', side: 'enemy', x: 74, y: 44, facing: 180, cone: 20, note: 'Barikat arkasında geçişleri denetliyor.' },
+      { id: 'pk_drone', label: 'Tarama Dronu', side: 'enemy', x: 60, y: 54, facing: 200, cone: 18, note: 'Alçaktan süzülerek araçları tarıyor.' }
+    ]
+  };
+}
+
+function clampCoord(v, min, max, fallback) {
+  const n = Number(v);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.max(min, Math.min(max, Math.round(n * 10) / 10));
+}
+
+function applyTacticalMapPatch(state, patch) {
+  if (!patch || typeof patch !== 'object') return;
+  if (patch.clear === true) {
+    state.tacticalMap = null;
+    return;
+  }
+  const base = (!patch.replace && state.tacticalMap && typeof state.tacticalMap === 'object')
+    ? {
+        title: state.tacticalMap.title || 'Anlık Saha Krokisi',
+        scaleLabel: state.tacticalMap.scaleLabel || '1 kare ≈ 5m',
+        environment: state.tacticalMap.environment || 'street',
+        props: Array.isArray(state.tacticalMap.props) ? state.tacticalMap.props.map((p) => ({ ...p })) : [],
+        zones: Array.isArray(state.tacticalMap.zones) ? state.tacticalMap.zones.map((z) => ({ ...z })) : [],
+        tokens: Array.isArray(state.tacticalMap.tokens) ? state.tacticalMap.tokens.map((t) => ({ ...t })) : []
+      }
+    : {
+        title: String(patch.title || state.scene?.title || 'Anlık Saha Krokisi').slice(0, 96),
+        scaleLabel: String(patch.scaleLabel || '1 kare ≈ 5m').slice(0, 32),
+        environment: String(patch.environment || 'street').slice(0, 24),
+        props: [],
+        zones: [],
+        tokens: []
+      };
+
+  if (typeof patch.title === 'string' && patch.title.trim()) base.title = patch.title.trim().slice(0, 96);
+  if (typeof patch.scaleLabel === 'string' && patch.scaleLabel.trim()) base.scaleLabel = patch.scaleLabel.trim().slice(0, 32);
+  if (typeof patch.environment === 'string' && patch.environment.trim()) base.environment = patch.environment.trim().slice(0, 24);
+
+  const upsertById = (arr, item, normalize) => {
+    if (!item || typeof item !== 'object' || !item.id) return;
+    const clean = normalize(item);
+    const idx = arr.findIndex((x) => x.id === clean.id);
+    if (idx >= 0) arr[idx] = { ...arr[idx], ...clean };
+    else arr.push(clean);
+  };
+
+  if (Array.isArray(patch.props)) {
+    for (const p of patch.props) {
+      upsertById(base.props, p, (it) => ({
+        id: String(it.id).slice(0, 48),
+        label: String(it.label || it.id).slice(0, 48),
+        kind: String(it.kind || 'cover').slice(0, 20),
+        cover: it.cover || undefined,
+        x: clampCoord(it.x, 2, 98, 50),
+        y: clampCoord(it.y, 4, 62, 33),
+        w: clampCoord(it.w, 4, 96, 14),
+        h: clampCoord(it.h, 4, 58, 10),
+        desc: it.desc ? String(it.desc).slice(0, 220) : undefined
+      }));
+    }
+  }
+  if (Array.isArray(patch.propsRemove)) {
+    const rm = new Set(patch.propsRemove.map(String));
+    base.props = base.props.filter((p) => !rm.has(p.id));
+  }
+
+  if (Array.isArray(patch.zones)) {
+    for (const z of patch.zones) {
+      upsertById(base.zones, z, (it) => ({
+        id: String(it.id).slice(0, 48),
+        label: String(it.label || it.id).slice(0, 48),
+        kind: String(it.kind || 'danger').slice(0, 20),
+        x: clampCoord(it.x, 4, 96, 50),
+        y: clampCoord(it.y, 4, 62, 33),
+        r: clampCoord(it.r, 4, 34, 12),
+        desc: it.desc ? String(it.desc).slice(0, 220) : undefined
+      }));
+    }
+  }
+  if (Array.isArray(patch.zonesRemove)) {
+    const rm = new Set(patch.zonesRemove.map(String));
+    base.zones = base.zones.filter((z) => !rm.has(z.id));
+  }
+
+  if (Array.isArray(patch.tokens)) {
+    for (const t of patch.tokens) {
+      upsertById(base.tokens, t, (it) => ({
+        id: String(it.id).slice(0, 48),
+        label: String(it.label || it.id).slice(0, 40),
+        side: ['player', 'ally', 'npc', 'enemy'].includes(it.side) ? it.side : 'npc',
+        x: clampCoord(it.x, 4, 96, 50),
+        y: clampCoord(it.y, 5, 61, 33),
+        facing: Number.isFinite(Number(it.facing)) ? Number(it.facing) : undefined,
+        cone: Number.isFinite(Number(it.cone)) ? clampCoord(it.cone, 6, 40, 18) : undefined,
+        note: it.note ? String(it.note).slice(0, 200) : undefined
+      }));
+    }
+  }
+
+  if (patch.tokenMoves && typeof patch.tokenMoves === 'object') {
+    for (const [tid, dest] of Object.entries(patch.tokenMoves)) {
+      if (!dest) continue;
+      const x = Array.isArray(dest) ? dest[0] : dest.x;
+      const y = Array.isArray(dest) ? dest[1] : dest.y;
+      if (!Number.isFinite(Number(x)) || !Number.isFinite(Number(y))) continue;
+      const existing = base.tokens.find((t) => t.id === tid);
+      if (existing) {
+        existing.x = clampCoord(x, 4, 96, existing.x);
+        existing.y = clampCoord(y, 5, 61, existing.y);
+        if (!Array.isArray(dest) && dest.note) existing.note = String(dest.note).slice(0, 200);
+        if (!Array.isArray(dest) && Number.isFinite(Number(dest.facing))) existing.facing = Number(dest.facing);
+      } else {
+        const player = state.players?.[tid];
+        base.tokens.push({
+          id: tid,
+          label: player?.name || (!Array.isArray(dest) && dest.label) || tid,
+          side: player ? 'player' : ((!Array.isArray(dest) && dest.side) || 'npc'),
+          x: clampCoord(x, 4, 96, 50),
+          y: clampCoord(y, 5, 61, 33),
+          note: !Array.isArray(dest) && dest.note ? String(dest.note).slice(0, 200) : undefined
+        });
+      }
+    }
+  }
+
+  if (Array.isArray(patch.tokensRemove)) {
+    const rm = new Set(patch.tokensRemove.map(String));
+    base.tokens = base.tokens.filter((t) => !rm.has(t.id));
+  }
+
+  state.tacticalMap = base;
 }
 
 // ================= COMBAT INITIATIVE ENGINE =================
@@ -505,8 +673,12 @@ function appendLog(entry) {
   fs.appendFileSync(SESSION_LOG_PATH, line, 'utf8');
 }
 
+function sseEvent(eventName, payload) {
+  return `event: ${eventName}\ndata: ${JSON.stringify(payload)}\n\n`;
+}
+
 function broadcastSSE(eventName, payload) {
-  const chunk = `event: ${eventName}\ndata: ${JSON.stringify(payload)}\n\n`;
+  const chunk = sseEvent(eventName, payload);
   for (const res of sseClients) {
     try {
       res.write(chunk);
@@ -573,6 +745,12 @@ function isAuthorizedHost(req, url) {
 }
 
 function sendJson(res, status, data, req = res?._req) {
+  const operation = req?.diagnosticOperation;
+  if (operation && (operation !== 'sync_players' || status >= 400)) {
+    recordBridgeDiagnostic('api_response', data?.state ?? req.diagnosticState, {
+      operation, status, submissionId: req.diagnosticSubmissionId
+    });
+  }
   res.writeHead(status, {
     'Content-Type': 'application/json; charset=utf-8',
     'Cache-Control': 'no-store',
@@ -606,8 +784,7 @@ function serveStaticFile(res, baseDir, relPath, req = res?._req) {
   fs.createReadStream(fullPath).pipe(res);
 }
 
-function applyOutboxReply(reply, fileName) {
-  const state = readJsonSafe(PUBLIC_STATE_PATH, {});
+function applyOutboxReply(reply, fileName, state) {
   const whispersMap = readJsonSafe(WHISPERS_PATH, {});
   const now = new Date().toISOString();
 
@@ -927,6 +1104,11 @@ function applyOutboxReply(reply, fileName) {
     }
   }
 
+  // Live Scene Tactical Sketch (battlemap props, zones, tokens & quick tokenMoves)
+  if (reply.tacticalMapPatch && typeof reply.tacticalMapPatch === 'object') {
+    applyTacticalMapPatch(state, reply.tacticalMapPatch);
+  }
+
   // Global World Map patch
   if (reply.worldMapPatch) {
     if (!state.worldMap) state.worldMap = { sectors: [], links: [] };
@@ -1175,16 +1357,14 @@ function applyOutboxReply(reply, fileName) {
     }
   }
 
+  const request = state.pendingGmRequest;
+  delete state.pendingGmRequest;
   writeJsonAtomic(PUBLIC_STATE_PATH, state);
   writeJsonAtomic(WHISPERS_PATH, whispersMap);
   appendLog({ kind: 'gm_reply', fileName, turnNumber: state.turnNumber, reply });
 
-  // Archive any currently waiting inbox files since GM has replied
-  for (const inFile of fs.readdirSync(INBOX_DIR).filter((f) => f.endsWith('.json'))) {
-    try {
-      fs.renameSync(path.join(INBOX_DIR, inFile), path.join(PROCESSED_DIR, inFile));
-    } catch { /* ignore */ }
-  }
+  recordBridgeDiagnostic('gm_reply_applied', state, { submissionId: request.submissionId });
+  archiveInboxPacket(request.inboxFile);
 
   broadcastSSE('state_update', { state, whispersByPlayer: whispersMap, dispatchedWhispers });
   console.log(`[bridge] Applied GM reply (${fileName}) -> Turn #${state.turnNumber} (${state.phase})`);
@@ -1200,7 +1380,7 @@ function applyOutboxReply(reply, fileName) {
       .then((res) => {
         if (!res) return;
         const freshState = readJsonSafe(PUBLIC_STATE_PATH, null);
-        if (!freshState || !Array.isArray(freshState.feed)) return;
+        if (!freshState || freshState.gmSessionId !== state.gmSessionId || !Array.isArray(freshState.feed)) return;
         const target = freshState.feed.find((e) => e.id === anchorId);
         if (!target) return;
         target.audioUrl = res.url;
@@ -1214,6 +1394,7 @@ function applyOutboxReply(reply, fileName) {
         console.log(`[tts] Ready (${res.model}, ${Math.round(res.bytes / 1024)} KB) -> ${res.url}`);
       })
       .catch((err) => {
+        recordBridgeDiagnostic('tts_failed', state, { errorType: err?.name });
         console.warn(`[tts] Skipped for Turn #${state.turnNumber}:`, err.message);
       });
   }
@@ -1229,7 +1410,7 @@ function applyOutboxReply(reply, fileName) {
       .then((res) => {
         if (!res) return;
         const freshState = readJsonSafe(PUBLIC_STATE_PATH, null);
-        if (!freshState?.recap) return;
+        if (freshState?.gmSessionId !== state.gmSessionId || freshState?.recap?.updatedAt !== state.recap.updatedAt) return;
         freshState.recap.audioUrl = res.url;
         writeJsonAtomic(PUBLIC_STATE_PATH, freshState);
         broadcastSSE('state_update', {
@@ -1240,6 +1421,7 @@ function applyOutboxReply(reply, fileName) {
         console.log(`[tts] Recap ready (${Math.round(res.bytes / 1024)} KB) -> ${res.url}`);
       })
       .catch((err) => {
+        recordBridgeDiagnostic('tts_failed', state, { errorType: err?.name });
         console.warn('[tts] Recap skipped:', err.message);
       });
   }
@@ -1259,6 +1441,7 @@ function buildInboxPacket(state, { eventType, actions = [], resolvedRolls = [], 
     resolvedRolls,
     clocks: state.clocks || [],
     combat: state.combat || null,
+    tacticalMap: state.tacticalMap || null,
     coverAvailable: sceneCoverMax(state),
     squadEffects: state.squadEffects || [],
     rosterSnapshot: Object.values(state.players || {}).map((p) => ({
@@ -1298,66 +1481,88 @@ function writeInboxPacket(state, inboxPacket, inboxFile = inboxFileName(state)) 
   return inboxFile;
 }
 
+function archiveInboxPacket(inboxFile) {
+  if (!inboxFile) return;
+  try { fs.renameSync(path.join(INBOX_DIR, inboxFile), path.join(PROCESSED_DIR, inboxFile)); } catch { /* already archived */ }
+}
+
 function publishStagedTurn(state) {
   if (!fs.existsSync(STAGED_TURN_PATH)) return;
   const staged = JSON.parse(fs.readFileSync(STAGED_TURN_PATH, 'utf8'));
   const current = state ?? (fs.existsSync(PUBLIC_STATE_PATH)
     ? JSON.parse(fs.readFileSync(PUBLIC_STATE_PATH, 'utf8'))
     : {});
-  if (typeof staged?.inboxFile === 'string' && current.turnSubmissions?.[staged.id] === staged.inboxFile
+  const request = current.pendingGmRequest;
+  const matchesRequest = request?.inboxFile === staged.inboxFile && request?.requestId === staged.packet?.requestId;
+  const matchesLegacy = !staged.packet?.requestId && typeof staged.id === 'string'
+    && current.turnSubmissions?.[staged.id] === staged.inboxFile;
+  if (typeof staged.inboxFile === 'string' && (matchesRequest || matchesLegacy)
     && (current.turnSubmissionEpoch ?? null) === staged.epoch) {
-    if (!fs.existsSync(path.join(INBOX_DIR, staged.inboxFile))) {
+    if (staged.replace || !fs.existsSync(path.join(INBOX_DIR, staged.inboxFile))) {
       writeInboxPacket(current, staged.packet, staged.inboxFile);
+      recordBridgeDiagnostic('turn_queued', current, { submissionId: staged.id });
     }
   }
   fs.unlinkSync(STAGED_TURN_PATH);
 }
 
 function queueInboxPacket(state, opts, submissionId) {
-  const inboxPacket = buildInboxPacket(state, opts);
-  const inboxFile = inboxFileName(state, submissionId ? `_${submissionId}` : '');
+  const previous = state.pendingGmRequest;
+  const sessionId = state.gmSessionId ??= crypto.randomUUID();
+  const requestId = crypto.randomUUID();
+  const inboxFile = inboxFileName(state, `_${requestId}`);
+  const inboxPacket = { ...buildInboxPacket(state, opts), sessionId, requestId };
+  state.pendingGmRequest = { requestId, inboxFile, submissionId };
+  // Publish after committing the state so the GM only sees a request the bridge can accept.
+  writeJsonAtomic(STAGED_TURN_PATH, { id: submissionId, epoch: state.turnSubmissionEpoch ?? null, inboxFile, packet: inboxPacket });
   if (submissionId) {
-    // Stage the packet before committing effects and the receipt. The GM sees it only after commit.
-    writeJsonAtomic(STAGED_TURN_PATH, {
-      id: submissionId,
-      epoch: state.turnSubmissionEpoch ?? null,
-      inboxFile,
-      packet: inboxPacket
-    });
     state.turnSubmissions = { ...state.turnSubmissions, [submissionId]: inboxFile };
   }
   writeJsonAtomic(PUBLIC_STATE_PATH, state);
-  if (submissionId) publishStagedTurn(state);
-  else writeInboxPacket(state, inboxPacket, inboxFile);
+  publishStagedTurn(state);
+  archiveInboxPacket(previous?.inboxFile);
   return { inboxFile, inboxPacket };
+}
+
+function migrateLegacyInbox() {
+  publishStagedTurn();
+  const state = readJsonSafe(PUBLIC_STATE_PATH, {});
+  if (state.gmSessionId || state.phase !== 'gm_thinking') return;
+  const inboxFile = fs.readdirSync(INBOX_DIR).filter((file) => file.endsWith('.json')).sort().at(-1);
+  if (!inboxFile) return;
+  const packet = readJsonSafe(path.join(INBOX_DIR, inboxFile), null);
+  if (!packet) return;
+  const sessionId = state.gmSessionId = crypto.randomUUID();
+  const requestId = crypto.randomUUID();
+  state.pendingGmRequest = { requestId, inboxFile };
+  // Upgrade an already queued request in place after a bridge update.
+  writeJsonAtomic(STAGED_TURN_PATH, {
+    epoch: state.turnSubmissionEpoch ?? null, inboxFile,
+    packet: { ...packet, protocolVersion: CURRENT_VERSION, sessionId, requestId }, replace: true
+  });
+  writeJsonAtomic(PUBLIC_STATE_PATH, state);
+  publishStagedTurn(state);
 }
 
 // A reply the bridge can't apply is rejected as a whole (state is only written at the very end of
 // applyOutboxReply, so nothing half-applies). Retrying it would loop forever, so it is archived and
 // the GM gets the same turn again with an error note — otherwise the table would sit in gm_thinking.
-function rejectOutboxReply(file, err) {
-  const fullPath = path.join(OUTBOX_DIR, file);
-  try {
-    fs.renameSync(fullPath, path.join(PROCESSED_DIR, `${Date.now()}_rejected_${file}`));
-  } catch {
-    try { fs.unlinkSync(fullPath); } catch { /* already gone */ }
-  }
+function archiveOutboxReply(file, label = '') {
+  fs.renameSync(path.join(OUTBOX_DIR, file), path.join(PROCESSED_DIR, `${Date.now()}_${label}${file}`));
+}
+
+function rejectOutboxReply(file, err, state) {
+  archiveOutboxReply(file, 'rejected_');
+  const request = state.pendingGmRequest;
+  if (!request) return;
   noteGm('hata', `${file} uygulanamadı (${err.message}). Bu cevaptaki HİÇBİR değişiklik işlenmedi; şemaya uygun düzeltip yeni bir dosya adıyla tekrar yaz.`);
 
-  // Re-issue the turn the GM was answering (newest waiting packet), or a bare one if there was none
-  let original = null;
-  for (const inFile of fs.readdirSync(INBOX_DIR).filter((f) => f.endsWith('.json')).sort()) {
-    original = readJsonSafe(path.join(INBOX_DIR, inFile), original);
-    try {
-      fs.renameSync(path.join(INBOX_DIR, inFile), path.join(PROCESSED_DIR, inFile));
-    } catch { /* ignore */ }
+  const original = readJsonSafe(path.join(INBOX_DIR, request.inboxFile), null);
+  recordBridgeDiagnostic('gm_reply_rejected', state, { errorType: err?.name, submissionId: request.submissionId });
+  if (original) {
+    const packet = { ...original, gmNotes: takeGmNotes(), rejectedReply: file, reissuedAt: new Date().toISOString() };
+    writeInboxPacket(state, packet, request.inboxFile);
   }
-  const state = readJsonSafe(PUBLIC_STATE_PATH, {});
-  const extra = { rejectedReply: file };
-  const packet = original
-    ? { ...original, gmNotes: takeGmNotes(), ...extra, reissuedAt: new Date().toISOString() }
-    : buildInboxPacket(state, { eventType: 'gm_reply_rejected', extra });
-  writeInboxPacket(state, packet);
   appendLog({ kind: 'gm_reply_rejected', fileName: file, error: err.message });
   console.error(`[bridge] Rejected GM reply ${file}: ${err.message} — turn re-issued to the GM`);
 }
@@ -1382,17 +1587,34 @@ function pollOutbox() {
         // File may still be flushing; retry next tick
         continue;
       }
+      const state = readJsonSafe(PUBLIC_STATE_PATH, {});
+      const request = state.pendingGmRequest;
+      if (!request || (typeof parsed?.requestId === 'string' && typeof parsed?.sessionId === 'string'
+        && (parsed.requestId !== request.requestId || parsed.sessionId !== state.gmSessionId))) {
+        archiveOutboxReply(file, 'stale_');
+        recordBridgeDiagnostic('gm_reply_stale', state);
+        continue;
+      }
       try {
         if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
           throw new Error('cevap bir JSON nesnesi olmalı');
         }
-        applyOutboxReply(parsed, file);
-        fs.renameSync(fullPath, path.join(PROCESSED_DIR, `${Date.now()}_${file}`));
+        if (parsed.requestId !== request.requestId || parsed.sessionId !== state.gmSessionId) {
+          throw new Error('Cevapta bekleyen paketin sessionId ve requestId alanları gerekli.');
+        }
+        applyOutboxReply(parsed, file, state);
       } catch (err) {
-        rejectOutboxReply(file, err);
+        const current = readJsonSafe(PUBLIC_STATE_PATH, {});
+        if (current.pendingGmRequest?.requestId === request.requestId) {
+          rejectOutboxReply(file, err, current);
+          continue;
+        }
+        throw err;
       }
+      archiveOutboxReply(file);
     }
   } catch (err) {
+    recordBridgeDiagnostic('outbox_failed', null, { errorType: err?.name });
     console.error('[bridge] Outbox poll error:', err.message);
   }
 }
@@ -1481,6 +1703,7 @@ function createFreshTurn0State(prevState = null) {
         { from: 'viaduct', to: 'hq_metro' }
       ]
     },
+    tacticalMap: defaultOpeningTacticalMap(),
     worldMap: prevState?.worldMap || undefined,
     codex: {
       npcs: [
@@ -1577,6 +1800,8 @@ function loadSnapshot(id) {
   const restoredState = readJsonSafe(savedStatePath, {});
   const restoredWhispers = readJsonSafe(path.join(saveDir, 'whispers.json'), {});
   restoredState.turnSubmissionEpoch = crypto.randomUUID();
+  delete restoredState.gmSessionId;
+  delete restoredState.pendingGmRequest;
   // Never leave a restored session deadlocked in gm_thinking after clearing stale inbox files
   if (restoredState.phase === 'gm_thinking') {
     const hasUnresolvedRolls = Array.isArray(restoredState.pendingRolls)
@@ -1628,6 +1853,7 @@ function resetCampaignToTurn0() {
   return { state: fresh, backup };
 }
 
+migrateLegacyInbox();
 setInterval(pollOutbox, 250);
 setInterval(() => broadcastSSE('ping', { ts: Date.now() }), 20000);
 
@@ -1652,7 +1878,10 @@ const server = http.createServer(async (req, res) => {
   }
 
   const requireHostAuth = () => {
-    if (isAuthorizedHost(req, url)) return true;
+    if (isAuthorizedHost(req, url)) {
+      req.diagnosticOperation = DIAGNOSTIC_OPERATIONS[pathname];
+      return true;
+    }
     sendJson(res, 401, { ok: false, error: 'Host yetkisi (X-Host-Token) gerekli.' }, req);
     return false;
   };
@@ -1667,6 +1896,11 @@ const server = http.createServer(async (req, res) => {
       turnNumber: state.turnNumber || 0,
       phase: state.phase || 'lobby'
     }, req);
+  }
+
+  if (req.method === 'GET' && pathname === '/api/diagnostics') {
+    if (!requireHostAuth()) return;
+    return sendJson(res, 200, { ok: true, events: bridgeDiagnostics }, req);
   }
 
   // Session Saves: list / create / load / reset (strictly Host-authenticated; never exposes gm_secret)
@@ -1723,8 +1957,11 @@ const server = http.createServer(async (req, res) => {
       ...corsHeaders(req)
     });
     res.write(': connected\n\n');
+    const state = readJsonSafe(PUBLIC_STATE_PATH, {});
+    const whispersByPlayer = readJsonSafe(WHISPERS_PATH, {});
+    res.write(sseEvent('state_update', { state, whispersByPlayer }));
     sseClients.add(res);
-    req.on('close', () => sseClients.delete(res));
+    res.on('close', () => sseClients.delete(res));
     return;
   }
 
@@ -1952,6 +2189,9 @@ const server = http.createServer(async (req, res) => {
       const now = new Date().toISOString();
       const submission = body.submission;
       const submissionId = submission?.id;
+      publishStagedTurn(state);
+      req.diagnosticState = { turnNumber: state.turnNumber, phase: state.phase };
+      req.diagnosticSubmissionId = submissionId;
 
       if (submission !== undefined) {
         const expectedPhase = body.eventType === 'start_campaign' ? 'lobby' : 'playing';
@@ -1959,11 +2199,14 @@ const server = http.createServer(async (req, res) => {
           || typeof submissionId !== 'string' || !/^[a-z0-9-]{16,64}$/i.test(submissionId)) {
           return sendJson(res, 400, { ok: false, error: 'Geçersiz tur gönderim kimliği.' });
         }
-        publishStagedTurn(state);
         const queued = state.turnSubmissions?.[submissionId];
-        if (queued) return sendJson(res, 200, { ok: true, queued, state });
+        if (queued) {
+          recordBridgeDiagnostic('turn_replayed', state, { submissionId });
+          return sendJson(res, 200, { ok: true, queued, state });
+        }
         if (state.phase !== expectedPhase || (state.turnNumber || 0) !== submission.turnNumber
           || (state.turnSubmissionEpoch ?? null) !== submission.epoch) {
+          recordBridgeDiagnostic('turn_conflict', state, { submissionId });
           return sendJson(res, 409, { ok: false, error: 'Oturum veya tur değişti. Güncel turu kontrol et.', state });
         }
       }
@@ -2228,6 +2471,7 @@ const server = http.createServer(async (req, res) => {
 });
 
 server.listen(PORT, '127.0.0.1', () => {
+  recordBridgeDiagnostic('bridge_started');
   console.log(`\n==================================================`);
   console.log(`  YENİ DÜZEN FRP — ANTIGRAVITY GM KÖPRÜSÜ HAZIR`);
   console.log(`  Host Yetkili Adres:   http://localhost:${PORT}/#host_token=${encodeURIComponent(HOST_TOKEN)}`);

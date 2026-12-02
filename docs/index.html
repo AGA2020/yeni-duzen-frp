@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=3.28" />
+  <link rel="stylesheet" href="style.css?v=3.31" />
   <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 </head>
 <body>
@@ -46,11 +46,12 @@
       <div style="display:flex; justify-content:space-between; align-items:center; margin-top:14px; gap:8px;">
         <button id="btnSoloPreview" class="btn-ghost btn-sm">🧪 Tek Başına Önizleme / Karakter Testi</button>
         <button id="btnVersion" type="button" class="version-btn" title="Yama notlarını aç" aria-haspopup="dialog">
-          <span id="versionLabel">v3.28</span> · Yama Notları<span id="versionNewDot" class="version-new hidden">YENİ</span>
+          <span id="versionLabel">v3.31</span> · Yama Notları<span id="versionNewDot" class="version-new hidden">YENİ</span>
         </button>
       </div>
 
       <div id="entryStatus" class="entry-status"></div>
+      <button id="btnDiagnosticsEntry" type="button" class="btn-ghost btn-sm hidden">Teknik Raporu İndir</button>
     </div>
   </section>
 
@@ -68,6 +69,7 @@
         <button id="btnEnterGameView" class="btn-primary btn-sm hidden">▶ Oyun Ekranına Geç</button>
         <button id="btnFullscreenLobby" class="btn-sm" title="Tam ekran aç / kapat">⛶</button>
         <button id="btnSavesLobby" class="btn-sm hidden" title="Oturum Yedekleri & Kampanya Sıfırlama">💾 Kayıtlar</button>
+        <button id="btnDiagnosticsLobby" type="button" class="btn-sm hidden">Teknik Raporu İndir</button>
         <button id="btnLeaveRoomLobby" class="btn-danger btn-sm" title="Odayı kapat veya odadan ayrıl">🚪 Odayı Kapat</button>
       </div>
     </header>
@@ -242,6 +244,7 @@
         <button id="btnSavesHud" class="btn-sm hidden" title="Oturum Yedekleri & Kampanya Sıfırlama">💾</button>
         <button id="btnPlayIntro" class="btn-sm" title="30 sn Bölüm 1 Sinematik İntrosunu İzle">🎬</button>
         <button id="btnExportLog" class="btn-sm" title="Kampanya günlüğünü Markdown (.md) olarak indir">📥</button>
+        <button id="btnDiagnosticsHud" type="button" class="btn-sm hidden" title="Teknik Raporu İndir" aria-label="Teknik Raporu İndir">🛠️</button>
         <button id="btnAudioToggle" class="btn-sm" title="Ortam ambiyansı ve efektler">🔇</button>
         <div class="mixer-wrap">
           <button id="btnMixerToggle" class="btn-sm" title="Kişisel Ses Mikseri (Ortam, Anlatıcı ve Sahne Klip Sesi)">🎛️ Ses</button>
@@ -369,8 +372,35 @@
         </div>
       </section>
 
-      <!-- RIGHT: Private Whispers / Sector Map / Codex -->
-      <aside class="hud-col">
+      <!-- RIGHT: Pinned Live Tactical Battlemap + Whispers / Sector Map / Codex -->
+      <aside class="hud-col hud-col-right">
+        <div id="pinnedTacticalPanel" class="panel pinned-tactical-panel">
+          <div class="pinned-tactical-head">
+            <div class="pinned-tactical-title-wrap">
+              <span class="pinned-tactical-badge">🎯</span>
+              <span id="tacticalMapTitle" class="pinned-tactical-title">Anlık Saha Krokisi</span>
+              <span id="tacticalMapScale" class="pinned-tactical-scale">1 kare ≈ 5m</span>
+            </div>
+            <div class="pinned-tactical-btns">
+              <button type="button" id="btnExpandTactical" class="btn-ghost btn-xs" title="Anlık Saha Krokisini tam ekran aç">🔍</button>
+              <button type="button" id="btnToggleTactical" class="btn-ghost btn-xs" title="Krokiyi daralt / genişlet" aria-expanded="true">▾</button>
+            </div>
+          </div>
+
+          <div id="pinnedTacticalBody" class="pinned-tactical-body">
+            <div class="map-svg-wrap tactical-map-wrap battlemap-wrap pinned-battlemap-wrap">
+              <svg id="tacticalMapSvg" class="map-svg" viewBox="0 0 100 66" preserveAspectRatio="xMidYMid meet"></svg>
+            </div>
+            <div class="map-legend pinned-map-legend">
+              <span><i class="leg-dot current"></i>Sen</span>
+              <span><i class="leg-dot objective"></i>Ekip</span>
+              <span><i class="leg-dot safe"></i>Dost/Çıkış</span>
+              <span><i class="leg-dot danger"></i>Düşman</span>
+            </div>
+            <div id="tacticalItemInfo" class="map-node-info pinned-tactical-info">Konum, mesafe veya siper görmek için krokide bir nesneye/aktöre tıkla.</div>
+          </div>
+        </div>
+
         <div class="panel" style="flex:1; min-height:0; display:flex; flex-direction:column;">
           <div class="tabs-bar">
             <button class="tab-btn active" data-tab="whispers">
@@ -563,8 +593,9 @@
         <div style="display:flex; align-items:center; gap:12px; flex-wrap:wrap;">
           <h2 id="mapModalTitle">🗺️ TAKTİK HARİTA</h2>
           <div class="map-subtabs" style="margin-bottom:0;">
-            <button type="button" class="map-subtab active" data-map-mode="local">📍 Aktif Bölge</button>
-            <button type="button" class="map-subtab" data-map-mode="world">🌍 Dünya Ağı</button>
+            <button type="button" class="map-subtab active" data-modal-map-mode="tactical">🎯 Anlık Saha</button>
+            <button type="button" class="map-subtab" data-modal-map-mode="local">📍 Aktif Bölge</button>
+            <button type="button" class="map-subtab" data-modal-map-mode="world">🌍 Dünya Ağı</button>
           </div>
         </div>
         <button id="btnCloseMap" type="button" class="btn-ghost btn-sm" aria-label="Kapat">✕</button>
@@ -643,6 +674,6 @@
   </div>
   <div id="toast" class="toast hidden"></div>
 
-  <script type="module" src="app.js?v=3.28"></script>
+  <script type="module" src="app.js?v=3.31"></script>
 </body>
 </html>

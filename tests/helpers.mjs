@@ -87,16 +87,22 @@ export const GEAR = {
 
 /**
  * Starts a bridge on a free port with its own temp campaign folder.
- * @param {{ state?: object, dice?: number[], hostToken?: string }} opts  dice: queued d20/d4 results (YD_TEST_DICE)
+ * @param {{ state?: object, dice?: number[], hostToken?: string, inboxPacket?: object }} opts
  */
 export async function startBridge({
   state = baseState(),
   dice = [],
-  hostToken = `test_${Math.random().toString(36).slice(2, 12)}_${Date.now().toString(36)}`
+  hostToken = `test_${Math.random().toString(36).slice(2, 12)}_${Date.now().toString(36)}`,
+  inboxPacket
 } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'yd-bridge-test-'));
   fs.writeFileSync(path.join(dir, 'public_state.json'), JSON.stringify(state, null, 2));
   fs.writeFileSync(path.join(dir, 'whispers.json'), '{}');
+  if (inboxPacket) {
+    const inbox = path.join(dir, 'inbox');
+    fs.mkdirSync(inbox);
+    fs.writeFileSync(path.join(inbox, 'turn_0_000.json'), JSON.stringify(inboxPacket));
+  }
   const port = await freePort();
   const child = spawn(process.execPath, [BRIDGE], {
     env: { ...process.env, PORT: String(port), YD_CAMPAIGN_DIR: dir, YD_TEST_DICE: dice.join(','), YD_HOST_TOKEN: hostToken },
@@ -160,6 +166,15 @@ export async function startBridge({
     },
     /** Plays the GM: drops a reply into outbox/ and waits until the bridge has consumed it. */
     async gmReply(reply) {
+      if (reply && typeof reply === 'object' && !Object.hasOwn(reply, 'requestId')) {
+        let packet = b.latestInbox();
+        if (!packet) {
+          const started = await b.post('/api/turn', { eventType: 'gm_test_fixture' });
+          if (started.status !== 200) throw new Error('Could not create a GM fixture request');
+          packet = b.latestInbox();
+        }
+        reply = { ...reply, sessionId: packet.sessionId, requestId: packet.requestId };
+      }
       const name = `reply_${Date.now()}_${Math.random().toString(36).slice(2, 7)}.json`;
       const outbox = path.join(dir, 'outbox');
       await waitFor(() => fs.existsSync(outbox), { what: 'outbox dir' });

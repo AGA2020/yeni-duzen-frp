@@ -2859,3 +2859,111 @@ input:focus, textarea:focus, select:focus {
   font-size: 0.72rem;
   color: #fde68a;
 }
+
+/* ===== v3.31: Pinned Live Scene Tactical Battlemap ===== */
+.pinned-tactical-panel {
+  flex: 0 0 auto;
+  padding: 8px 10px;
+  border-color: rgba(56, 189, 248, 0.34);
+  background: linear-gradient(180deg, rgba(12, 24, 38, 0.96), rgba(8, 15, 24, 0.96));
+}
+.pinned-tactical-panel.is-collapsed {
+  padding: 6px 10px;
+}
+.pinned-tactical-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.pinned-tactical-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  flex: 1;
+}
+.pinned-tactical-badge {
+  font-size: 0.78rem;
+  flex-shrink: 0;
+}
+.pinned-tactical-title {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: var(--amber);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pinned-tactical-scale {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.62rem;
+  color: var(--cyan);
+  white-space: nowrap;
+  flex-shrink: 0;
+  opacity: 0.9;
+}
+.pinned-tactical-btns {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+.btn-xs {
+  padding: 2px 6px;
+  font-size: 0.7rem;
+  line-height: 1.25;
+  border-radius: 6px;
+}
+.pinned-tactical-body {
+  margin-top: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.pinned-battlemap-wrap {
+  max-height: clamp(132px, 23vh, 210px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.pinned-battlemap-wrap .map-svg {
+  max-height: clamp(132px, 23vh, 210px);
+  width: 100%;
+  height: auto;
+}
+.pinned-map-legend {
+  margin: 0;
+  font-size: 0.64rem;
+  gap: 8px;
+}
+.pinned-tactical-info {
+  margin-top: 0;
+  padding: 6px 8px;
+  font-size: 0.73rem;
+  max-height: 102px;
+  overflow-y: auto;
+}
+.battlemap-wrap {
+  background: radial-gradient(circle at 50% 45%, #0c1828 0%, #060c14 100%);
+  border-color: rgba(56, 189, 248, 0.35);
+}
+.tactical-detail-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+.tactical-detail-actions .map-ping-btn {
+  margin-top: 0;
+}
+@media (max-height: 760px) {
+  .pinned-battlemap-wrap,
+  .pinned-battlemap-wrap .map-svg {
+    max-height: 128px;
+  }
+  .pinned-tactical-info {
+    max-height: 82px;
+  }
+}

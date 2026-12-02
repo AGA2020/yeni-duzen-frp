@@ -29,3 +29,15 @@
 npm test
 ```
 Köprüyü geçici bir kampanya klasöründe (`YD_CAMPAIGN_DIR`) ve sabit zarlarla (`YD_TEST_DICE`) çalıştırıp turları, zarları, siper/zırh/stres/mermi/eşya/sayaç kurallarını ve gizli dosyaların sızmadığını uçtan uca dener. Gerçek `campaign/` klasörüne dokunmaz. Kural değiştirdikten sonra çalıştır.
+
+### Host bağlantı testi
+
+Windows'ta Chrome ve Edge kuruluysa PowerShell'de test araçlarını geçici klasöre kurup senaryoyu çalıştırabilirsin.
+
+```powershell
+$env:YD_BROWSER_TEST_DEPS = Join-Path $env:TEMP 'yd-browser-test-tools'
+npm install --prefix $env:YD_BROWSER_TEST_DEPS --ignore-scripts playwright-core@1.55.0 peerjs@1.5.4 peer@1.0.2
+npm run test:browser
+```
+
+Test, yerel bir sinyal sunucusunda iki tarayıcıyla masa kurar. Tur gönderilirken test Host'unun oyuncu bağlantısını 30 saniyeliğine keser. Oyuncunun güncel tura döndüğünü, hamlelerin korunduğunu ve eşya ile zarın birer kez işlendiğini denetler.
