@@ -126,16 +126,34 @@ export function renderLobby() {
     </div>
   `).join('');
 
-  // Archetype cards
+  // Archetype cards — show live teammate selections (locked OR still browsing) so the squad avoids accidental duplicates
+  const otherPicksByArch = {};
+  for (const p of Object.values(app.state?.players || {})) {
+    if (!p || p.id === app.myPlayerId || !p.archetypeId) continue;
+    (otherPicksByArch[p.archetypeId] ||= []).push(p);
+  }
   $('archCards').innerHTML = ARCHETYPES.map((a) => {
     const profKeys = ARCHETYPE_PROFICIENCIES[a.id] || [];
     const profText = profKeys.length
       ? `Basit + ${profKeys.map((k) => WEAPON_PROFICIENCIES[k] || k).join(', ')}`
       : 'Yalnızca Basit Silahlar';
     const passive = ARCHETYPE_PASSIVES[a.id] || null;
+    const pickers = otherPicksByArch[a.id] || [];
+    const pickedHtml = pickers.length
+      ? `<div class="c-picked-by">${pickers.map((p) => {
+        const shortN = String(p.name || 'Oyuncu').trim().split(/\s+/)[0].slice(0, 14);
+        const cls = p.locked ? 'is-locked' : 'is-browsing';
+        const icon = p.locked ? '🔒' : '👥';
+        const tip = p.locked ? `${p.name} bu sınıfı kilitledi` : `${p.name} şu an bu sınıfa bakıyor`;
+        return `<span class="c-pick-pill ${cls}" title="${escapeHtml(tip)}">${icon} ${escapeHtml(shortN)}</span>`;
+      }).join('')}</div>`
+      : '';
     return `
     <div class="choice-card ${app.draft.archetype === a.id ? 'selected' : ''}" data-arch="${a.id}">
-      <div class="c-title">${escapeHtml(a.label)}</div>
+      <div class="c-title-row">
+        <div class="c-title">${escapeHtml(a.label)}</div>
+        ${pickedHtml}
+      </div>
       <div class="c-sub">${escapeHtml(a.desc)}</div>
       ${passive ? `<div class="c-passive">✦ ${passive.icon} <strong>${escapeHtml(passive.name)}:</strong> ${escapeHtml(passive.desc)}</div>` : ''}
       <div class="c-bonus">${escapeHtml(a.gearText)}</div>
@@ -371,6 +389,13 @@ export function renderSquadAndSheet() {
     ${sceneNote}
   `;
 
+  const statsCollapsed = Boolean(app.statsCollapsed);
+  $('myStatsRow')?.classList.toggle('hidden', statsCollapsed);
+  const toggleStatsBtn = $('btnToggleStats');
+  if (toggleStatsBtn) {
+    toggleStatsBtn.textContent = statsCollapsed ? '📊 Stat ▸' : '📊 Stat ▾';
+    toggleStatsBtn.setAttribute('aria-expanded', statsCollapsed ? 'false' : 'true');
+  }
   $('myStatsRow').innerHTML = STATS_META.map((s) => {
     const score = statScoreOf(me, s.key);
     const mod = statModOf(me, s.key);

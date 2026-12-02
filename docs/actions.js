@@ -12,15 +12,18 @@ import { notifyMyTyping } from './squad.js';
 import { app } from './state.js';
 
 // ================= SYNC MY CHARACTER / ACTIONS =================
-export function pushMyCharacterUpdate() {
+export function pushMyCharacterUpdate({ silent = false } = {}) {
   const charObj = buildCharacterObject();
-  localStorage.setItem('yd_char_name', charObj.name);
+  if (charObj.name) {
+    try { localStorage.setItem('yd_char_name', charObj.name); } catch { /* ignore */ }
+  }
+  if (!app.state) return false;
   if (!app.state.players) app.state.players = {};
 
   if (app.role === 'host') {
     const result = hostApplyCharacter(app.myPlayerId, charObj);
     if (!result.ok) {
-      showToast(`Karakter reddedildi: ${result.error}`);
+      if (!silent) showToast(`Karakter reddedildi: ${result.error}`);
       return false;
     }
     broadcastStateToPeers();
@@ -28,11 +31,11 @@ export function pushMyCharacterUpdate() {
     // Same rules the host enforces; the host's next state_sync is authoritative anyway
     const result = applyCharacterRules(app.myPlayerId, charObj, app.state);
     if (!result.ok) {
-      showToast(`Karakter reddedildi: ${result.error}`);
+      if (!silent) showToast(`Karakter reddedildi: ${result.error}`);
       return false;
     }
     app.state.players[app.myPlayerId] = result.player;
-    if (app.role === 'client') sendToHost({ type: 'update_character', character: charObj });
+    if (app.role === 'client') sendToHost({ type: 'update_character', character: charObj }, { silent });
   }
   renderAll();
   return true;

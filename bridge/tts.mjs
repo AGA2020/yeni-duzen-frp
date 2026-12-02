@@ -271,16 +271,17 @@ export function splitEntryIntoSegments(entry) {
   const raw = String(entry?.text || '').replace(/\s+/g, ' ').trim();
   if (!raw) return [];
   const profile = pickVoiceForEntry(entry);
+  const entryId = entry?.id || null;
 
   if (entry.type === 'narration') {
-    return [{ text: raw, ...NARRATOR_PROFILE }];
+    return [{ text: raw, entryId, ...NARRATOR_PROFILE }];
   }
 
   // Match quoted dialogue ("...", “...”, «...»)
   const quoteRe = /["“«]([^"”»]+)["”»]/g;
   const matches = [...raw.matchAll(quoteRe)];
   if (matches.length === 0) {
-    return [{ text: raw, ...profile }];
+    return [{ text: raw, entryId, ...profile }];
   }
 
   const segments = [];
@@ -288,19 +289,19 @@ export function splitEntryIntoSegments(entry) {
   for (const m of matches) {
     const before = raw.slice(cursor, m.index).replace(/^[\s:;—–-]+|[\s:;—–-]+$/g, '').trim();
     if (before.length >= 3) {
-      segments.push({ text: before, ...NARRATOR_PROFILE });
+      segments.push({ text: before, entryId, ...NARRATOR_PROFILE });
     }
     const spoken = String(m[1] || '').trim();
     if (spoken.length > 0) {
-      segments.push({ text: spoken, ...profile });
+      segments.push({ text: spoken, entryId, ...profile });
     }
     cursor = m.index + m[0].length;
   }
   const tail = raw.slice(cursor).replace(/^[\s:;—–-]+|[\s:;—–-]+$/g, '').trim();
   if (tail.length >= 3) {
-    segments.push({ text: tail, ...NARRATOR_PROFILE });
+    segments.push({ text: tail, entryId, ...NARRATOR_PROFILE });
   }
-  return segments.length > 0 ? segments : [{ text: raw, ...profile }];
+  return segments.length > 0 ? segments : [{ text: raw, entryId, ...profile }];
 }
 
 // Merge adjacent segments with identical voice+filter+style so consecutive SAHNE paragraphs stay 1 call
@@ -320,11 +321,45 @@ export function buildTurnSegments(entries) {
       (prev.text.length + seg.text.length) < 900
     ) {
       prev.text = `${prev.text} ${seg.text}`;
+      prev.entrySpans.push({ entryId: seg.entryId || null, chars: seg.text.length });
     } else {
-      merged.push({ ...seg });
+      merged.push({ ...seg, entrySpans: [{ entryId: seg.entryId || null, chars: seg.text.length }] });
     }
   }
   return merged;
+}
+
+/** Computes per-entry startSec/endSec cue offsets from exact stitched segment durations. */
+export function buildAudioCuesFromDurations(segments, segmentDurationsSec, pauseSec = 0.32) {
+  const cues = [];
+  let cursor = 0;
+  for (let i = 0; i < segments.length; i++) {
+    const seg = segments[i];
+    const dur = Math.max(0, Number(segmentDurationsSec[i]) || 0);
+    const spans = Array.isArray(seg?.entrySpans) && seg.entrySpans.length
+      ? seg.entrySpans
+      : [{ entryId: seg?.entryId || null, chars: Math.max(1, String(seg?.text || '').length) }];
+    const totalChars = Math.max(1, spans.reduce((acc, s) => acc + Math.max(1, Number(s.chars) || 1), 0));
+    let subCursor = cursor;
+    for (const sp of spans) {
+      const partDur = dur * (Math.max(1, Number(sp.chars) || 1) / totalChars);
+      if (sp.entryId) {
+        const last = cues[cues.length - 1];
+        if (last && last.entryId === sp.entryId) {
+          last.endSec = Math.round((subCursor + partDur) * 100) / 100;
+        } else {
+          cues.push({
+            entryId: sp.entryId,
+            startSec: Math.round(subCursor * 100) / 100,
+            endSec: Math.round((subCursor + partDur) * 100) / 100
+          });
+        }
+      }
+      subCursor += partDur;
+    }
+    cursor += dur + (i < segments.length - 1 ? pauseSec : 0);
+  }
+  return { cues, durationSec: Math.round(cursor * 100) / 100 };
 }
 
 async function synthesizeSingleSegment(cfg, seg) {
@@ -419,8 +454,10 @@ export async function synthesizeTurnAudio(entries, outDir, fileStem) {
   // Uniformly convert every segment to 16kHz 16-bit mono PCM and stitch with 320ms natural pauses
   const allSameNonCleanFilter =
     rendered.length === 1 && (rendered[0].filter === 'radio' || rendered[0].filter === 'broadcast');
-  const pauseBuf = Buffer.alloc(Math.round(TARGET_RATE * 0.32) * 2); // 320ms silence
+  const PAUSE_SEC = 0.32;
+  const pauseBuf = Buffer.alloc(Math.round(TARGET_RATE * PAUSE_SEC) * 2); // 320ms silence
   const pcmPieces = [];
+  const segDurations = [];
 
   for (let i = 0; i < rendered.length; i++) {
     const { rawBuf, mime, filter } = rendered[i];
@@ -430,10 +467,12 @@ export async function synthesizeTurnAudio(entries, outDir, fileStem) {
     if (!allSameNonCleanFilter && (filter === 'radio' || filter === 'broadcast')) {
       pcm = applyPcmFilter(pcm, TARGET_RATE, filter);
     }
+    segDurations.push(pcm.length / (TARGET_RATE * 2));
     pcmPieces.push(pcm);
     if (i < rendered.length - 1) pcmPieces.push(pauseBuf);
   }
 
+  const { cues, durationSec } = buildAudioCuesFromDurations(segments, segDurations, PAUSE_SEC);
   const stitchedPcm = Buffer.concat(pcmPieces);
   const wavBuf = pcmToWav(stitchedPcm, TARGET_RATE);
   const opusBuf = tryCompressWavToOpus(wavBuf);
@@ -449,6 +488,8 @@ export async function synthesizeTurnAudio(entries, outDir, fileStem) {
     url: `/media/${fileName}`,
     bytes: finalBuf.length,
     filter: allSameNonCleanFilter ? rendered[0].filter : 'clean',
-    model: cfg.model
+    model: cfg.model,
+    cues,
+    durationSec
   };
 }

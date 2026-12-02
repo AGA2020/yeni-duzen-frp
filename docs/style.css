@@ -1538,6 +1538,25 @@ input:focus, textarea:focus, select:focus {
   margin-bottom: 8px;
 }
 
+#mapModal .map-subtabs {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 6px;
+  margin-bottom: 0;
+}
+
+#mapModal .map-subtab {
+  white-space: nowrap;
+  padding: 5px 10px;
+}
+
+.media-pending-pill {
+  font-size: 0.64rem;
+  padding: 2px 7px;
+  white-space: nowrap;
+  animation: pulseHint 1.6s ease-in-out infinite;
+}
+
 .map-subtab {
   padding: 5px 6px;
   font-size: 0.72rem;
@@ -2198,8 +2217,8 @@ input:focus, textarea:focus, select:focus {
 .vn-dialogue-box {
   position: relative;
   z-index: 2;
-  margin: auto 12px 12px;
-  padding: 12px 15px 10px;
+  margin: auto 10px 10px;
+  padding: 9px 13px 8px;
   border-radius: 12px;
   border: 1px solid rgba(148, 163, 184, 0.28);
   border-left: 4px solid var(--amber);
@@ -2209,8 +2228,19 @@ input:focus, textarea:focus, select:focus {
   box-shadow: 0 10px 28px rgba(0, 0, 0, 0.55);
   display: flex;
   align-items: flex-start;
-  gap: 13px;
-  max-height: 54%;
+  gap: 11px;
+  max-height: 44%;
+  transition: padding 0.16s ease;
+}
+
+.vn-dialogue-box.is-collapsed {
+  padding: 6px 12px;
+  max-height: none;
+}
+.vn-dialogue-box.is-collapsed .vn-text,
+.vn-dialogue-box.is-collapsed .vn-foot,
+.vn-dialogue-box.is-collapsed .vn-portrait {
+  display: none;
 }
 
 .vn-dialogue-box.type-npc {
@@ -2306,12 +2336,12 @@ input:focus, textarea:focus, select:focus {
 }
 
 .vn-text {
-  font-size: 0.96rem;
-  line-height: 1.56;
+  font-size: 0.88rem;
+  line-height: 1.46;
   color: #f1f5f9;
   white-space: pre-line;
   overflow-y: auto;
-  max-height: 170px;
+  max-height: 112px;
   padding-right: 4px;
   cursor: pointer;
 }
@@ -2349,6 +2379,30 @@ input:focus, textarea:focus, select:focus {
 .vn-recent-pill.type-roll {
   border-color: rgba(245, 158, 11, 0.45);
   color: #fde68a;
+}
+.vn-recent-pill.roll-ok {
+  border-color: rgba(34, 197, 94, 0.55);
+  background: rgba(20, 83, 45, 0.42);
+  color: #bbf7d0;
+  font-weight: 600;
+}
+.vn-recent-pill.roll-fail {
+  border-color: rgba(239, 68, 68, 0.55);
+  background: rgba(127, 29, 29, 0.42);
+  color: #fecaca;
+  font-weight: 600;
+}
+.vn-recent-pill.roll-crit {
+  border-color: rgba(245, 158, 11, 0.78);
+  background: rgba(120, 53, 15, 0.55);
+  color: #fef08a;
+  font-weight: 700;
+}
+.vn-recent-pill.roll-contested {
+  border-color: rgba(56, 189, 248, 0.55);
+  background: rgba(12, 74, 110, 0.42);
+  color: #bae6fd;
+  font-weight: 600;
 }
 .vn-recent-pill.type-action {
   border-color: rgba(34, 197, 94, 0.35);
@@ -3985,4 +4039,64 @@ input:focus, textarea:focus, select:focus {
   border-color: rgba(245, 158, 11, 0.55);
   background: rgba(245, 158, 11, 0.14);
   color: #fde68a;
+}
+
+/* ================= LIVE LOBBY PICKS & HOST LAUNCH MODAL (v4.18) ================= */
+.c-title-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.c-picked-by {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.c-pick-pill {
+  font-family: var(--font-mono);
+  font-size: 0.64rem;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+.c-pick-pill.is-browsing {
+  background: rgba(56, 189, 248, 0.16);
+  border: 1px solid rgba(56, 189, 248, 0.45);
+  color: #bae6fd;
+}
+.c-pick-pill.is-locked {
+  background: rgba(34, 197, 94, 0.18);
+  border: 1px solid rgba(34, 197, 94, 0.52);
+  color: #bbf7d0;
+}
+.host-launch-summary {
+  padding: 11px 13px;
+  border-radius: 9px;
+  border: 1px solid var(--border-bright);
+  background: rgba(15, 23, 36, 0.72);
+  font-size: 0.84rem;
+  line-height: 1.5;
+  margin-bottom: 10px;
+}
+.host-launch-safety {
+  font-size: 0.72rem;
+  line-height: 1.45;
+  color: #bbf7d0;
+  background: rgba(20, 83, 45, 0.25);
+  border: 1px solid rgba(34, 197, 94, 0.35);
+  border-radius: 8px;
+  padding: 8px 10px;
+  margin-bottom: 14px;
+}
+.host-launch-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.host-launch-actions button {
+  width: 100%;
+  justify-content: center;
 }

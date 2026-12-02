@@ -13,15 +13,25 @@ import { STAT_MAX_LOBBY, STAT_MIN_LOBBY } from './items.js';
 import { isAudioPlayable, requestMediaFromHost, resolveMediaUrl } from './p2p-media.js';
 import { closeMapModal, closeTacticalInspectModal, openMapModal, openTacticalInspectModal, renderCodex, renderMap, renderMapModal, renderTacticalMap, renderWhispers, renderWorldMap, resolveTacticalActors, syncMapSubtabUI, syncMoveIntentControls } from './panels.js';
 import { closePromotionModal, openPromotionModal, renderPromotionModal, submitPromotionClaim } from './promotion.js';
-import { closeLogModal, closeNpcModal, getStoryEntries, jumpVnLatest, openLogModal, openNpcModal, renderFeed, renderSpeakingBanner, requestBioPolish, stepVn } from './reader.js';
+import { closeLogModal, closeNpcModal, getStoryEntries, jumpVnLatest, openLogModal, openNpcModal, renderFeed, renderSpeakingBanner, renderVnDialogue, requestBioPolish, stepVn, syncVnToNarrationProgress } from './reader.js';
 import { renderAll, renderLobby, renderSavedProfilesModal, renderSquadAndSheet, showGameScreen, showLobbyScreen } from './render.js';
-import { leaveOrCloseRoom, sendToHost, startClientMode, startHostMode, startSoloPreview } from './session.js';
+import { closeHostLaunchModal, hostStartFreshFromLaunchModal, leaveOrCloseRoom, sendToHost, startClientMode, startHostMode, startSoloPreview } from './session.js';
 import { closeTeammateModal, notifyMyTyping, openTeammateModal, sendMapPing, transferItemToTeammate } from './squad.js';
 import { app, audio, persistSavedProfiles } from './state.js';
 
 // ================= WIRE UP EVENTS =================
 export function bindEvents() {
   $('btnHostRoom').addEventListener('click', () => startHostMode());
+  $('btnHostContinueSession')?.addEventListener('click', () => {
+    closeHostLaunchModal();
+    startHostMode({ forceMode: 'continue' });
+  });
+  $('btnHostFreshSession')?.addEventListener('click', () => hostStartFreshFromLaunchModal());
+  $('btnCloseHostLaunch')?.addEventListener('click', closeHostLaunchModal);
+  $('btnCancelHostLaunch')?.addEventListener('click', closeHostLaunchModal);
+  $('hostLaunchModal')?.addEventListener('click', (e) => {
+    if (e.target === $('hostLaunchModal')) closeHostLaunchModal();
+  });
   $('btnJoinRoom').addEventListener('click', () => startClientMode($('inputRoomCode').value));
   $('inputRoomCode').addEventListener('keydown', (e) => {
     if (e.key === 'Enter') startClientMode($('inputRoomCode').value);
@@ -70,21 +80,41 @@ export function bindEvents() {
     }
   });
 
-  // Character builder delegation
+  // Character builder delegation — live-sync lobby class/name drafts so teammates see what everyone is picking before locking
+  let liveDraftTimer = null;
+  const syncLobbyDraftLive = (immediate = false) => {
+    if (app.draft.locked || app.state?.phase !== 'lobby') return;
+    if (immediate) {
+      clearTimeout(liveDraftTimer);
+      liveDraftTimer = null;
+      pushMyCharacterUpdate({ silent: true });
+      return;
+    }
+    clearTimeout(liveDraftTimer);
+    liveDraftTimer = setTimeout(() => {
+      liveDraftTimer = null;
+      if (!app.draft.locked && app.state?.phase === 'lobby') {
+        pushMyCharacterUpdate({ silent: true });
+      }
+    }, 350);
+  };
   const syncDraftFullName = () => {
     app.draft.name = formatCharacterName(app.draft.firstName, app.draft.lastName, app.draft.callsign);
   };
   $('charFirstName')?.addEventListener('input', (e) => {
     app.draft.firstName = e.target.value;
     syncDraftFullName();
+    syncLobbyDraftLive(false);
   });
   $('charLastName')?.addEventListener('input', (e) => {
     app.draft.lastName = e.target.value;
     syncDraftFullName();
+    syncLobbyDraftLive(false);
   });
   $('charCallsign')?.addEventListener('input', (e) => {
     app.draft.callsign = e.target.value;
     syncDraftFullName();
+    syncLobbyDraftLive(false);
   });
   $('charAge').addEventListener('input', (e) => {
     const age = Number(e.target.value);
@@ -115,6 +145,7 @@ export function bindEvents() {
     const g = GENERATIONS.find((x) => x.id === app.draft.generation);
     if (g) app.draft.age = g.ageDefault;
     renderLobby();
+    syncLobbyDraftLive(true);
   });
 
   $('portraitStrip').addEventListener('click', (e) => {
@@ -124,6 +155,7 @@ export function bindEvents() {
     app.draft.portrait = btn.dataset.portrait;
     app.draft.portraitManual = true;
     renderLobby();
+    syncLobbyDraftLive(true);
   });
 
   $('archCards').addEventListener('click', (e) => {
@@ -135,6 +167,7 @@ export function bindEvents() {
       app.draft.portrait = portraitForArchetype(app.draft.archetype);
     }
     renderLobby();
+    syncLobbyDraftLive(true);
   });
 
   $('btnApplyRecommendedStats')?.addEventListener('click', () => {
@@ -340,6 +373,7 @@ export function bindEvents() {
       app.draft.motive = pickRand(others.length ? others : RAND_MOTIVES);
     }
     renderLobby();
+    syncLobbyDraftLive(true);
     audio.playDiceRoll();
     if (part === 'all') showToast('🎲 Rastgele direnişçi oluşturuldu!');
   }
@@ -400,6 +434,7 @@ export function bindEvents() {
     app.draft = nextDraft;
     try { localStorage.setItem('yd_char_name', nextDraft.name); } catch { /* ignore */ }
     renderLobby();
+    syncLobbyDraftLive(true);
     closeSavedProfilesModal();
     audio.playDiceRoll();
     showToast(`📂 "${nextDraft.name}" profili yüklendi!`);
@@ -607,6 +642,11 @@ export function bindEvents() {
     }
   }
 
+  $('btnToggleStats')?.addEventListener('click', () => {
+    app.statsCollapsed = !app.statsCollapsed;
+    try { localStorage.setItem('yd_stats_collapsed', app.statsCollapsed ? '1' : '0'); } catch { /* ignore */ }
+    renderSquadAndSheet();
+  });
   $('btnEditProfile')?.addEventListener('click', openProfileModal);
   $('btnCloseProfile')?.addEventListener('click', closeProfileModal);
   $('btnCancelProfile')?.addEventListener('click', closeProfileModal);
@@ -724,6 +764,10 @@ export function bindEvents() {
   $('btnVnPrev')?.addEventListener('click', () => stepVn(-1));
   $('btnVnNext')?.addEventListener('click', () => stepVn(1));
   $('btnVnLatest')?.addEventListener('click', () => jumpVnLatest());
+  $('btnToggleVnCollapse')?.addEventListener('click', () => {
+    app.vnCollapsed = !app.vnCollapsed;
+    renderVnDialogue();
+  });
   $('vnText')?.addEventListener('click', (e) => {
     if (e.target.closest('[data-npc-id], button, a')) return;
     if (window.getSelection?.().toString()) return;
@@ -842,7 +886,7 @@ export function bindEvents() {
     const tag = document.activeElement?.tagName;
     if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
     if ($('gameScreen')?.classList.contains('hidden')) return;
-    const anyModalOpen = ['logModal', 'npcModal', 'tacticalInspectModal', 'promotionModal', 'teammateModal', 'mapModal', 'profileModal', 'recapModal', 'savesModal', 'savedProfilesModal', 'patchNotes', 'rulesModal', 'lightbox', 'introOverlay']
+    const anyModalOpen = ['logModal', 'npcModal', 'tacticalInspectModal', 'promotionModal', 'teammateModal', 'mapModal', 'profileModal', 'recapModal', 'savesModal', 'savedProfilesModal', 'hostLaunchModal', 'patchNotes', 'rulesModal', 'lightbox', 'introOverlay']
       .some((id) => $(id) && !$(id).classList.contains('hidden'));
     if (anyModalOpen) return;
     if (e.key === 'ArrowRight' || e.key === ' ') {
@@ -1127,16 +1171,24 @@ export function bindEvents() {
     }
   });
   $('btnStopNarration')?.addEventListener('click', () => audio.stopNarration());
-  audio.onNarrationChange = (_entryId, playing) => {
+  audio.onNarrationChange = (entryId, playing) => {
     $('btnStopNarration')?.classList.toggle('hidden', !playing);
+    if (playing && entryId) {
+      app.vnManualBrowse = false;
+      syncVnToNarrationProgress(entryId, 0, audio.getNarrationDuration());
+    }
     if (app.state) renderFeed();
     renderSpeakingBanner();
     if ($('recapModal') && !$('recapModal').classList.contains('hidden')) renderRecapModal();
+  };
+  audio.onNarrationProgress = (entryId, curSec, durSec) => {
+    syncVnToNarrationProgress(entryId, curSec, durSec);
   };
   const handleAudioPlayBtn = (e) => {
     const btn = e.target.closest('[data-play-audio]');
     if (!btn) return;
     const id = btn.dataset.playAudio;
+    const seekSec = Math.max(0, Number(btn.dataset.seekSec || 0) || 0);
     if (audio.narrationId === id) {
       audio.stopNarration();
       return;
@@ -1144,11 +1196,11 @@ export function bindEvents() {
     const entry = (app.state?.feed || []).find((it) => it.id === id);
     if (!entry?.audioUrl) return;
     if (!isAudioPlayable(entry.audioUrl)) {
-      requestMediaFromHost(entry.audioUrl, { id, filter: entry.audioFilter || 'clean' });
+      requestMediaFromHost(entry.audioUrl, { id, filter: entry.audioFilter || 'clean', startSec: seekSec });
       return;
     }
     app.playedAudioIds.add(id);
-    audio.playNarrationAudio(id, resolveMediaUrl(entry.audioUrl), entry.audioFilter || 'clean');
+    audio.playNarrationAudio(id, resolveMediaUrl(entry.audioUrl), entry.audioFilter || 'clean', { startSec: seekSec });
   };
   $('feedList')?.addEventListener('click', handleAudioPlayBtn);
   $('vnDialogueBox')?.addEventListener('click', handleAudioPlayBtn);
@@ -1230,6 +1282,7 @@ export function bindEvents() {
       if ($('mapModal') && !$('mapModal').classList.contains('hidden')) closeMapModal();
       if ($('rulesModal') && !$('rulesModal').classList.contains('hidden')) $('rulesModal').classList.add('hidden');
       if ($('savedProfilesModal') && !$('savedProfilesModal').classList.contains('hidden')) closeSavedProfilesModal();
+      if ($('hostLaunchModal') && !$('hostLaunchModal').classList.contains('hidden')) closeHostLaunchModal();
     }
   });
 

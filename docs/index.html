@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=4.17" />
+  <link rel="stylesheet" href="style.css?v=4.18" />
   <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 </head>
 <body>
@@ -47,7 +47,7 @@
       <div style="display:flex; justify-content:space-between; align-items:center; margin-top:14px; gap:8px;">
         <button id="btnSoloPreview" class="btn-ghost btn-sm">🧪 Tek Başına Önizleme / Karakter Testi</button>
         <button id="btnVersion" type="button" class="version-btn" title="Yama notlarını aç" aria-haspopup="dialog">
-          <span id="versionLabel">v4.17</span> · Yama Notları<span id="versionNewDot" class="version-new hidden">YENİ</span>
+          <span id="versionLabel">v4.18</span> · Yama Notları<span id="versionNewDot" class="version-new hidden">YENİ</span>
         </button>
       </div>
 
@@ -305,7 +305,10 @@
         <div class="panel" style="flex:1; min-height:0; display:flex; flex-direction:column;">
           <div class="panel-title">
             <span>🎒 KARAKTER & TEÇHİZAT</span>
-            <button id="btnEditProfile" type="button" class="btn-sm" title="Oyun içinde karakter adını, biyografini ve portreni düzenle">✏️ Profil</button>
+            <div style="display:flex; align-items:center; gap:5px;">
+              <button id="btnToggleStats" type="button" class="btn-ghost btn-xs" title="Stat kutularını gizle/göster (envantere daha fazla yer aç)" aria-expanded="true">📊 Stat ▾</button>
+              <button id="btnEditProfile" type="button" class="btn-sm" title="Oyun içinde karakter adını, biyografini ve portreni düzenle">✏️ Profil</button>
+            </div>
           </div>
           <div id="myStatsRow" class="my-stats-row"></div>
           <div id="myPerksRow" class="my-perks-row hidden"></div>
@@ -355,6 +358,7 @@
                   <button id="btnVnPrev" type="button" class="vn-nav-btn" title="Önceki metin">◀</button>
                   <button id="btnVnNext" type="button" class="vn-nav-btn" title="Sonraki metin">▶</button>
                   <button id="btnVnLatest" type="button" class="vn-nav-btn hidden" title="En son metne atla">⏭️</button>
+                  <button id="btnToggleVnCollapse" type="button" class="vn-nav-btn" title="Metin kutusunu küçült / aç (sahne görselini tam gör)">▾</button>
                 </div>
               </div>
               <div id="vnText" class="vn-text" title="Sonraki metne geçmek için tıkla"></div>
@@ -411,6 +415,7 @@
               <span class="pinned-tactical-badge">🎯</span>
               <span id="tacticalMapTitle" class="pinned-tactical-title">Anlık Saha Krokisi</span>
               <span id="tacticalMapScale" class="pinned-tactical-scale">1 kare ≈ 5m</span>
+              <span id="tacticalBackdropPending" class="badge amber media-pending-pill hidden" title="Görsel Ajanı bu sahnenin kuşbakışı zeminini çiziyor; hazır olunca otomatik yerleşir">🎨 Çiziliyor…</span>
             </div>
             <div class="pinned-tactical-btns">
               <button type="button" id="btnToggleMoveMode" class="btn-ghost btn-xs btn-move-toggle hidden" title="Krokide hareket oku bırak (veya Shift+Tıkla)">🎯</button>
@@ -658,6 +663,7 @@
           </div>
           <button type="button" id="btnToggleMoveModeModal" class="btn-sm btn-move-toggle hidden" title="Krokide ilerlemek istediğin noktaya tıkla (veya Shift+Tıkla)">🎯 Hareket Oku</button>
           <button type="button" id="btnClearMoveIntentModal" class="btn-ghost btn-sm hidden" title="Hareket okunu iptal et">✕ Oku Sil</button>
+          <span id="mapModalBackdropPending" class="badge amber media-pending-pill hidden" title="Görsel Ajanı bu sahnenin kuşbakışı zeminini çiziyor; hazır olunca otomatik yerleşir">🎨 Harita çiziliyor…</span>
         </div>
         <button id="btnCloseMap" type="button" class="btn-ghost btn-sm" aria-label="Kapat">✕</button>
       </div>
@@ -821,6 +827,24 @@
     </div>
   </div>
 
+  <div id="hostLaunchModal" class="patch-notes hidden" role="dialog" aria-modal="true" aria-labelledby="hostLaunchTitle">
+    <div class="patch-notes-card" style="max-width:520px;">
+      <div class="patch-notes-head">
+        <h2 id="hostLaunchTitle">🛰️ MEVCUT KAMPANYA BULUNDU</h2>
+        <button id="btnCloseHostLaunch" type="button" class="btn-ghost btn-sm" aria-label="Kapat">✕</button>
+      </div>
+      <div class="patch-notes-body">
+        <div id="hostLaunchSummary" class="host-launch-summary"></div>
+        <div class="host-launch-safety mono">🛡️ Güvenlik: "Yeni Oturum Başlat" mevcut kaydı ASLA silmez — önce otomatik olarak Oturum Kayıtları'na yedekler. İstediğin zaman <strong>💾 Kayıtlar</strong> menüsünden geri dönebilirsin.</div>
+        <div class="host-launch-actions">
+          <button id="btnHostContinueSession" type="button" class="btn-primary">▶ Kaldığın Yerden Devam Et</button>
+          <button id="btnHostFreshSession" type="button" class="btn-amber">🆕 Yeni Oturum Başlat (Tur #0)</button>
+          <button id="btnCancelHostLaunch" type="button" class="btn-ghost btn-sm">Vazgeç</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <div id="patchNotes" class="patch-notes hidden" role="dialog" aria-modal="true" aria-labelledby="patchNotesTitle">
     <div class="patch-notes-card">
       <div class="patch-notes-head">
@@ -847,32 +871,32 @@
   <script type="importmap">
   {
     "imports": {
-      "./actions.js": "./actions.js?v=4.17",
-      "./audio.js": "./audio.js?v=4.17",
-      "./boot.js": "./boot.js?v=4.17",
-      "./changelog.js": "./changelog.js?v=4.17",
-      "./character.js": "./character.js?v=4.17",
-      "./composer.js": "./composer.js?v=4.17",
-      "./diagnostics.js": "./diagnostics.js?v=4.17",
-      "./dom.js": "./dom.js?v=4.17",
-      "./events.js": "./events.js?v=4.17",
-      "./game-data.js": "./game-data.js?v=4.17",
-      "./host-tools.js": "./host-tools.js?v=4.17",
-      "./host.js": "./host.js?v=4.17",
-      "./intro.js": "./intro.js?v=4.17",
-      "./items.js": "./items.js?v=4.17",
-      "./p2p-media.js": "./p2p-media.js?v=4.17",
-      "./panels.js": "./panels.js?v=4.17",
-      "./promotion.js": "./promotion.js?v=4.17",
-      "./reader.js": "./reader.js?v=4.17",
-      "./render.js": "./render.js?v=4.17",
-      "./session.js": "./session.js?v=4.17",
-      "./squad.js": "./squad.js?v=4.17",
-      "./state.js": "./state.js?v=4.17",
-      "./sync.js": "./sync.js?v=4.17"
+      "./actions.js": "./actions.js?v=4.18",
+      "./audio.js": "./audio.js?v=4.18",
+      "./boot.js": "./boot.js?v=4.18",
+      "./changelog.js": "./changelog.js?v=4.18",
+      "./character.js": "./character.js?v=4.18",
+      "./composer.js": "./composer.js?v=4.18",
+      "./diagnostics.js": "./diagnostics.js?v=4.18",
+      "./dom.js": "./dom.js?v=4.18",
+      "./events.js": "./events.js?v=4.18",
+      "./game-data.js": "./game-data.js?v=4.18",
+      "./host-tools.js": "./host-tools.js?v=4.18",
+      "./host.js": "./host.js?v=4.18",
+      "./intro.js": "./intro.js?v=4.18",
+      "./items.js": "./items.js?v=4.18",
+      "./p2p-media.js": "./p2p-media.js?v=4.18",
+      "./panels.js": "./panels.js?v=4.18",
+      "./promotion.js": "./promotion.js?v=4.18",
+      "./reader.js": "./reader.js?v=4.18",
+      "./render.js": "./render.js?v=4.18",
+      "./session.js": "./session.js?v=4.18",
+      "./squad.js": "./squad.js?v=4.18",
+      "./state.js": "./state.js?v=4.18",
+      "./sync.js": "./sync.js?v=4.18"
     }
   }
   </script>
-  <script type="module" src="app.js?v=4.17"></script>
+  <script type="module" src="app.js?v=4.18"></script>
 </body>
 </html>

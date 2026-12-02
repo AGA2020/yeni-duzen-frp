@@ -1,7 +1,7 @@
 // Bağlantı durumu & oturum (Host/oyuncu bağlanma, durum eşitleme)
 // (docs/app.js'ten bölündü; ortak durum: state.js › app, DOM yardımcıları: dom.js)
 import { validateAlloc } from './character.js';
-import { $, buildCharacterObject, generateRoomCode, showToast } from './dom.js';
+import { $, buildCharacterObject, escapeHtml, generateRoomCode, showToast } from './dom.js';
 import { PEER_PREFIX, formatCharacterName, splitCharacterName } from './game-data.js';
 import { renderRecapModal } from './host-tools.js';
 import { bridgeFetch, bumpHostStateRev, defaultOfflineState, handleClientMessage, hostPersistPlayers, readHostToken, recordHostDiagnostic } from './host.js';
@@ -75,7 +75,45 @@ export const HOST_ID_RETRIES = 20; // ~60s to win back our room code after a hos
 export const CLIENT_RETRY_DELAYS = [1000, 2000, 4000, 7000, 10000];
 export const CLIENT_FIRST_JOIN_TRIES = 3; // a wrong code should not spin forever
 
-export async function startHostMode() {
+export function closeHostLaunchModal() {
+  $('hostLaunchModal')?.classList.add('hidden');
+}
+
+export async function hostStartFreshFromLaunchModal() {
+  const btnCont = $('btnHostContinueSession');
+  const btnFresh = $('btnHostFreshSession');
+  if (btnCont) btnCont.disabled = true;
+  if (btnFresh) {
+    btnFresh.disabled = true;
+    btnFresh.textContent = '💾 Eski kayıt yedekleniyor…';
+  }
+  try {
+    const res = await bridgeFetch('/api/saves/reset', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({})
+    });
+    const data = await res.json();
+    if (!res.ok || !data.ok) {
+      showToast(data.error || 'Yeni oturum başlatılamadı; mevcut kayıt korundu.');
+      return;
+    }
+    const backupNote = data.autoBackupId ? ` (${data.autoBackupId})` : '';
+    showToast(`💾 Eski oturum yedeklendi${backupNote} — temiz Tur #0 açılıyor!`);
+    closeHostLaunchModal();
+    await startHostMode({ forceMode: 'continue' });
+  } catch (err) {
+    showToast('Köprüye ulaşılamadı: ' + err.message);
+  } finally {
+    if (btnCont) btnCont.disabled = false;
+    if (btnFresh) {
+      btnFresh.disabled = false;
+      btnFresh.textContent = '🆕 Yeni Oturum Başlat (Tur #0)';
+    }
+  }
+}
+
+export async function startHostMode(opts = {}) {
   $('entryStatus').textContent = 'Oda oluşturuluyor...';
   app.role = 'host';
   recordHostDiagnostic('host_start');
@@ -107,7 +145,32 @@ export async function startHostMode() {
         return;
       }
       if (!data.state) recordHostDiagnostic('host_state_unavailable');
-      app.state = data.state || defaultOfflineState();
+      const fetchedState = data.state || defaultOfflineState();
+      const hasExistingSession = Boolean(
+        data.state
+        && ((fetchedState.turnNumber || 0) > 0 || (fetchedState.phase && fetchedState.phase !== 'lobby'))
+      );
+      if (!opts.forceMode && hasExistingSession && $('hostLaunchModal')) {
+        app.role = null;
+        clearNetSession();
+        $('entryStatus').textContent = '';
+        const plList = Object.values(fetchedState.players || {});
+        const plNames = plList.map((p) => p.name || p.id).slice(0, 6).join(', ');
+        const sceneTitle = fetchedState.scene?.title || 'Aktif Sahne';
+        const turnNum = fetchedState.turnNumber || 0;
+        const summaryEl = $('hostLaunchSummary');
+        if (summaryEl) {
+          summaryEl.innerHTML = `
+            <div style="font-weight:700; color:var(--amber); margin-bottom:4px;">📍 ${escapeHtml(sceneTitle)} · Tur #${turnNum}</div>
+            <div style="color:var(--text-dim); font-size:0.78rem;">
+              ${plList.length > 0 ? `👥 ${plList.length} kayıtlı oyuncu: ${escapeHtml(plNames)}` : 'Aktif oturum kaydı hazır.'}
+            </div>
+          `;
+        }
+        $('hostLaunchModal').classList.remove('hidden');
+        return;
+      }
+      app.state = fetchedState;
       app.whispersByPlayer = data.whispersByPlayer || {};
       app.myWhispers = app.whispersByPlayer[app.myPlayerId] || [];
     } catch (err) {
@@ -563,7 +626,7 @@ export function handleHostMessage(msg) {
     if (isAudioPlayable(msg.url)) {
       app.lateAudioCue = null;
       app.playedAudioIds.add(msg.entryId);
-      audio.playNarrationAudio(msg.entryId, resolveMediaUrl(msg.url), msg.filter || 'clean');
+      audio.enqueueNarration(msg.entryId, resolveMediaUrl(msg.url), msg.filter || 'clean');
     } else {
       // Our last chunk is still landing: play immediately as soon as it completes
       app.lateAudioCue = { entryId: msg.entryId, url: msg.url, filter: msg.filter || 'clean' };
@@ -609,7 +672,7 @@ export function handleHostMessage(msg) {
         const pending = app.pendingPlayAudio;
         app.pendingPlayAudio = null;
         app.playedAudioIds.add(pending.id);
-        audio.playNarrationAudio(pending.id, resolvedSrc, pending.filter || 'clean');
+        audio.playNarrationAudio(pending.id, resolvedSrc, pending.filter || 'clean', { startSec: pending.startSec || 0 });
       } else {
         if (isAudioMediaKey(msg.key)) {
           sendToHost({ type: 'media_ready', key: msg.key }, { silent: true });

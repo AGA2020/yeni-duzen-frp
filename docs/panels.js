@@ -361,9 +361,15 @@ export function resolveTacticalActors(tm) {
         ? Number(combatEnemy.maxHp)
         : (Number.isFinite(Number(t.maxHp)) ? Number(t.maxHp) : undefined);
       const alive = combatEnemy ? combatEnemy.alive !== false : (t.alive !== false);
+      const trustNum = npc && Number.isFinite(Number(npc.trust)) ? Number(npc.trust) : null;
+      const effectiveSide = (combatEnemy && combatEnemy.alive !== false) || (trustNum !== null && trustNum <= -2)
+        ? 'enemy'
+        : (t.side || 'npc');
+      const suspicious = effectiveSide !== 'enemy' && trustNum === -1;
       actors.push({
         ...t,
-        side: t.side || 'npc',
+        side: effectiveSide,
+        suspicious,
         isMe: false,
         alive,
         ...(hp !== undefined ? { hp } : {}),
@@ -527,7 +533,10 @@ export function buildTacticalMapSvgContent(tm, selectedId, large = false) {
     const isPinged = activePing?.targetId === pr.id;
     const labelTxt = String(pr.label || pr.id);
 
-    // When an AI top-down backdrop is present, draw clean tactical HUD brackets instead of opaque gray boxes
+    // When an AI top-down backdrop is present:
+    // - Movable vehicles STILL render as crisp top-down tactical SVG silhouettes so they move with the squad
+    // - Exits render with dashed emerald brackets
+    // - Static cover/obstacle/building props render as clean POI pins (full bounding box only when selected/pinged)
     if (hasBackdrop) {
       if (pr.kind === 'road') {
         if (!isSel && !isPinged) return '';
@@ -537,37 +546,70 @@ export function buildTacticalMapSvgContent(tm, selectedId, large = false) {
           </g>
         `;
       }
+      const pillFs = fontSize * 0.76;
+      const pillW = Math.min(34, Math.max(10.5, labelTxt.length * (pillFs * 0.59) + 2.8));
+      const pillH = pillFs + 1.35;
+      const lx = Math.max(pillW / 2 + 1.4, Math.min(100 - pillW / 2 - 1.4, cx));
+
+      if (pr.kind === 'vehicle') {
+        const ly = y0 - pillH - 1.0 >= 3.0 ? y0 - pillH - 1.0 : Math.min(64.8 - pillH, y0 + h + 1.0);
+        return `
+          <g data-tac-id="${escapeHtml(pr.id)}" data-tac-label="${escapeHtml(labelTxt)}" style="cursor:pointer;">
+            <path d="M ${(x0 + w).toFixed(1)} ${(y0 + 1.5).toFixed(1)} L ${(x0 + w + 8.5).toFixed(1)} ${(y0 - 2.0).toFixed(1)} L ${(x0 + w + 8.5).toFixed(1)} ${(y0 + h + 2.0).toFixed(1)} L ${(x0 + w).toFixed(1)} ${(y0 + h - 1.5).toFixed(1)} Z" fill="rgba(251,191,36,0.12)" pointer-events="none" />
+            <rect x="${(x0 + 1.4).toFixed(1)}" y="${(y0 - 0.55).toFixed(1)}" width="2.6" height="0.65" rx="0.28" fill="#0f172a" stroke="#7dd3fc" stroke-width="0.2" />
+            <rect x="${(x0 + w - 4.0).toFixed(1)}" y="${(y0 - 0.55).toFixed(1)}" width="2.6" height="0.65" rx="0.28" fill="#0f172a" stroke="#7dd3fc" stroke-width="0.2" />
+            <rect x="${(x0 + 1.4).toFixed(1)}" y="${(y0 + h - 0.1).toFixed(1)}" width="2.6" height="0.65" rx="0.28" fill="#0f172a" stroke="#7dd3fc" stroke-width="0.2" />
+            <rect x="${(x0 + w - 4.0).toFixed(1)}" y="${(y0 + h - 0.1).toFixed(1)}" width="2.6" height="0.65" rx="0.28" fill="#0f172a" stroke="#7dd3fc" stroke-width="0.2" />
+            <rect x="${x0.toFixed(1)}" y="${y0.toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" rx="2.0" fill="rgba(14,44,66,0.88)" stroke="${isSel ? '#ffffff' : '#38bdf8'}" stroke-width="${isSel ? '0.85' : '0.58'}" />
+            <rect x="${(x0 + w * 0.67).toFixed(1)}" y="${(y0 + 1.0).toFixed(1)}" width="${Math.max(1.8, w * 0.21).toFixed(1)}" height="${Math.max(2, h - 2.0).toFixed(1)}" rx="0.55" fill="rgba(125,211,252,0.34)" />
+            <rect x="${(x0 + 1.2).toFixed(1)}" y="${(y0 + 1.3).toFixed(1)}" width="${Math.max(2, w * 0.46).toFixed(1)}" height="${Math.max(1.6, h - 2.6).toFixed(1)}" rx="0.45" fill="rgba(56,189,248,0.14)" stroke="rgba(125,211,252,0.28)" stroke-width="0.22" />
+            <circle cx="${(x0 + w - 0.35).toFixed(1)}" cy="${(y0 + 1.5).toFixed(1)}" r="0.42" fill="#fef08a" />
+            <circle cx="${(x0 + w - 0.35).toFixed(1)}" cy="${(y0 + h - 1.5).toFixed(1)}" r="0.42" fill="#fef08a" />
+            <circle cx="${(x0 + 0.35).toFixed(1)}" cy="${(y0 + 1.5).toFixed(1)}" r="0.35" fill="#f87171" />
+            <circle cx="${(x0 + 0.35).toFixed(1)}" cy="${(y0 + h - 1.5).toFixed(1)}" r="0.35" fill="#f87171" />
+            ${isPinged ? `<circle class="map-ping-ring" cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${(Math.min(w, h) / 2 + 3.2).toFixed(1)}" fill="rgba(56,189,248,0.16)" stroke="#38bdf8" stroke-width="0.85" />` : ''}
+            <rect x="${(lx - pillW / 2).toFixed(1)}" y="${ly.toFixed(1)}" width="${pillW.toFixed(1)}" height="${pillH.toFixed(1)}" rx="0.85" fill="rgba(4,9,16,0.86)" stroke="${isSel ? '#ffffff' : '#38bdf8'}" stroke-opacity="0.7" stroke-width="0.28" />
+            <text x="${lx.toFixed(1)}" y="${(ly + pillH - 0.85).toFixed(1)}" text-anchor="middle" fill="${isSel ? '#ffffff' : '#bae6fd'}" font-size="${pillFs.toFixed(2)}" font-weight="700" font-family="JetBrains Mono, monospace">${escapeHtml(labelTxt)}</text>
+          </g>
+        `;
+      }
+
       const accent = pr.kind === 'exit' ? '#34d399'
-        : pr.kind === 'vehicle' ? '#38bdf8'
         : pr.cover === 'full' ? '#f59e0b'
         : '#cbd5e1';
-      const fill = isSel
-        ? 'rgba(56,189,248,0.16)'
-        : pr.kind === 'exit' ? 'rgba(16,185,129,0.13)' : 'rgba(6,12,20,0.14)';
-      const bLen = Math.min(3.2, w * 0.25, h * 0.28);
-      const brackets = `
-        <path d="M ${x0.toFixed(1)} ${(y0 + bLen).toFixed(1)} L ${x0.toFixed(1)} ${y0.toFixed(1)} L ${(x0 + bLen).toFixed(1)} ${y0.toFixed(1)}
-                 M ${(x0 + w - bLen).toFixed(1)} ${y0.toFixed(1)} L ${(x0 + w).toFixed(1)} ${y0.toFixed(1)} L ${(x0 + w).toFixed(1)} ${(y0 + bLen).toFixed(1)}
-                 M ${x0.toFixed(1)} ${(y0 + h - bLen).toFixed(1)} L ${x0.toFixed(1)} ${(y0 + h).toFixed(1)} L ${(x0 + bLen).toFixed(1)} ${(y0 + h).toFixed(1)}
-                 M ${(x0 + w - bLen).toFixed(1)} ${(y0 + h).toFixed(1)} L ${(x0 + w).toFixed(1)} ${(y0 + h).toFixed(1)} L ${(x0 + w).toFixed(1)} ${(y0 + h - bLen).toFixed(1)}"
-              fill="none" stroke="${isSel ? '#ffffff' : accent}" stroke-width="${isSel ? '0.75' : '0.52'}" stroke-linecap="round" />
-      `;
-      const exitChevrons = pr.kind === 'exit'
-        ? `<text x="${cx.toFixed(1)}" y="${(cy + 1.2).toFixed(1)}" text-anchor="middle" fill="#6ee7b7" font-size="3.2" font-weight="700" opacity="0.85">▲</text>`
-        : '';
-      const pillFs = fontSize * 0.78;
-      const pillW = Math.min(36, Math.max(11, labelTxt.length * (pillFs * 0.6) + 3.0));
-      const pillH = pillFs + 1.4;
-      const lx = Math.max(pillW / 2 + 1.2, Math.min(100 - pillW / 2 - 1.2, cx));
-      const ly = y0 - pillH - 0.8 >= 3.2 ? y0 - pillH - 0.8 : Math.min(65 - pillH, y0 + h + 0.8);
+
+      if (pr.kind === 'exit') {
+        const bLen = Math.min(3.2, w * 0.25, h * 0.28);
+        const brackets = `
+          <path d="M ${x0.toFixed(1)} ${(y0 + bLen).toFixed(1)} L ${x0.toFixed(1)} ${y0.toFixed(1)} L ${(x0 + bLen).toFixed(1)} ${y0.toFixed(1)}
+                   M ${(x0 + w - bLen).toFixed(1)} ${y0.toFixed(1)} L ${(x0 + w).toFixed(1)} ${y0.toFixed(1)} L ${(x0 + w).toFixed(1)} ${(y0 + bLen).toFixed(1)}
+                   M ${x0.toFixed(1)} ${(y0 + h - bLen).toFixed(1)} L ${x0.toFixed(1)} ${(y0 + h).toFixed(1)} L ${(x0 + bLen).toFixed(1)} ${(y0 + h).toFixed(1)}
+                   M ${(x0 + w - bLen).toFixed(1)} ${(y0 + h).toFixed(1)} L ${(x0 + w).toFixed(1)} ${(y0 + h).toFixed(1)} L ${(x0 + w).toFixed(1)} ${(y0 + h - bLen).toFixed(1)}"
+                fill="none" stroke="${isSel ? '#ffffff' : accent}" stroke-width="${isSel ? '0.75' : '0.52'}" stroke-linecap="round" />
+        `;
+        const ly = y0 - pillH - 0.8 >= 3.2 ? y0 - pillH - 0.8 : Math.min(64.8 - pillH, y0 + h + 0.8);
+        return `
+          <g data-tac-id="${escapeHtml(pr.id)}" data-tac-label="${escapeHtml(labelTxt)}" style="cursor:pointer;">
+            <rect x="${x0.toFixed(1)}" y="${y0.toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" rx="1.2" fill="${isSel ? 'rgba(56,189,248,0.16)' : 'rgba(16,185,129,0.13)'}" stroke="${isSel ? '#ffffff' : accent}" stroke-opacity="${isSel ? '0.9' : '0.36'}" stroke-width="0.35" stroke-dasharray="1.6 1.2" />
+            ${brackets}
+            <text x="${cx.toFixed(1)}" y="${(cy + 1.2).toFixed(1)}" text-anchor="middle" fill="#6ee7b7" font-size="3.2" font-weight="700" opacity="0.88">▲</text>
+            ${isPinged ? `<circle class="map-ping-ring" cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${(Math.min(w, h) / 2 + 3.2).toFixed(1)}" fill="rgba(56,189,248,0.16)" stroke="#38bdf8" stroke-width="0.85" />` : ''}
+            <rect x="${(lx - pillW / 2).toFixed(1)}" y="${ly.toFixed(1)}" width="${pillW.toFixed(1)}" height="${pillH.toFixed(1)}" rx="0.9" fill="rgba(4,9,16,0.84)" stroke="${isSel ? '#ffffff' : accent}" stroke-opacity="0.6" stroke-width="0.28" />
+            <text x="${lx.toFixed(1)}" y="${(ly + pillH - 0.88).toFixed(1)}" text-anchor="middle" fill="${isSel ? '#ffffff' : '#a7f3d0'}" font-size="${pillFs.toFixed(2)}" font-weight="${isSel ? '700' : '600'}" font-family="JetBrains Mono, monospace">${escapeHtml(labelTxt)}</text>
+          </g>
+        `;
+      }
+
+      // Static cover / obstacle / building on painted backdrop: clean tactical POI pin + pill (show full outline only on select/ping)
+      const ly = cy - pillH - 1.9 >= 3.2 ? cy - pillH - 1.9 : Math.min(64.8 - pillH, cy + 2.1);
       return `
         <g data-tac-id="${escapeHtml(pr.id)}" data-tac-label="${escapeHtml(labelTxt)}" style="cursor:pointer;">
-          <rect x="${x0.toFixed(1)}" y="${y0.toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" rx="1.2" fill="${fill}" stroke="${isSel ? '#ffffff' : accent}" stroke-opacity="${isSel ? '0.9' : '0.32'}" stroke-width="0.35" ${pr.kind === 'exit' ? 'stroke-dasharray="1.6 1.2"' : ''} />
-          ${brackets}
-          ${exitChevrons}
-          ${isPinged ? `<circle class="map-ping-ring" cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${(Math.min(w, h) / 2 + 3.2).toFixed(1)}" fill="rgba(56,189,248,0.16)" stroke="#38bdf8" stroke-width="0.85" />` : ''}
-          <rect x="${(lx - pillW / 2).toFixed(1)}" y="${ly.toFixed(1)}" width="${pillW.toFixed(1)}" height="${pillH.toFixed(1)}" rx="0.9" fill="rgba(4,9,16,0.82)" stroke="${isSel ? '#ffffff' : accent}" stroke-opacity="0.55" stroke-width="0.28" />
-          <text x="${lx.toFixed(1)}" y="${(ly + pillH - 0.9).toFixed(1)}" text-anchor="middle" fill="${isSel ? '#ffffff' : '#e2ecf5'}" font-size="${pillFs.toFixed(2)}" font-weight="${isSel ? '700' : '600'}" font-family="JetBrains Mono, monospace">${escapeHtml(labelTxt)}</text>
+          <rect x="${x0.toFixed(1)}" y="${y0.toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" rx="1.2" fill="${isSel ? 'rgba(56,189,248,0.14)' : 'transparent'}" stroke="${isSel ? '#ffffff' : accent}" stroke-opacity="${isSel || isPinged ? '0.82' : '0'}" stroke-width="${isSel ? '0.6' : '0.4'}" stroke-dasharray="1.8 1.2" />
+          <circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${isSel ? '1.35' : '1.05'}" fill="rgba(4,9,16,0.82)" stroke="${isSel ? '#ffffff' : accent}" stroke-width="0.42" />
+          <circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="0.38" fill="${isSel ? '#ffffff' : accent}" />
+          ${isPinged ? `<circle class="map-ping-ring" cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="4.6" fill="rgba(56,189,248,0.16)" stroke="#38bdf8" stroke-width="0.85" />` : ''}
+          <rect x="${(lx - pillW / 2).toFixed(1)}" y="${ly.toFixed(1)}" width="${pillW.toFixed(1)}" height="${pillH.toFixed(1)}" rx="0.85" fill="rgba(4,9,16,0.78)" stroke="${isSel ? '#ffffff' : accent}" stroke-opacity="${isSel ? '0.85' : '0.42'}" stroke-width="0.26" />
+          <text x="${lx.toFixed(1)}" y="${(ly + pillH - 0.85).toFixed(1)}" text-anchor="middle" fill="${isSel ? '#ffffff' : '#e2ecf5'}" font-size="${pillFs.toFixed(2)}" font-weight="${isSel ? '700' : '600'}" font-family="JetBrains Mono, monospace">${escapeHtml(labelTxt)}</text>
         </g>
       `;
     }
@@ -626,6 +668,8 @@ export function buildTacticalMapSvgContent(tm, selectedId, large = false) {
 
     const showLabel = pr.kind !== 'road';
     const labelY = y0 - 1.1 > 4 ? y0 - 1.1 : y0 + h + 2.4;
+    const estW = Math.min(34, labelTxt.length * (fontSize * 0.5) + 2);
+    const labelX = Math.max(estW / 2 + 1.2, Math.min(100 - estW / 2 - 1.2, cx));
     const labelCol = pr.kind === 'exit' ? '#6ee7b7' : pr.kind === 'vehicle' ? '#7dd3fc' : '#cbd5e1';
 
     return `
@@ -634,7 +678,7 @@ export function buildTacticalMapSvgContent(tm, selectedId, large = false) {
         <rect x="${x0.toFixed(1)}" y="${y0.toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" rx="${rx}" fill="${fill}" stroke="${isSel ? '#ffffff' : stroke}" stroke-width="${isSel ? '0.85' : strokeW}" ${dash} />
         ${!(pr.kind === 'cover' && pr.cover === 'full') ? extra : ''}
         ${isPinged ? `<circle class="map-ping-ring" cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${(Math.min(w, h) / 2 + 3.2).toFixed(1)}" fill="rgba(56,189,248,0.16)" stroke="#38bdf8" stroke-width="0.85" />` : ''}
-        ${showLabel ? `<text x="${cx.toFixed(1)}" y="${labelY.toFixed(1)}" text-anchor="middle" fill="${labelCol}" font-size="${(fontSize * 0.84).toFixed(2)}" font-weight="${isSel ? '700' : '500'}" font-family="JetBrains Mono, monospace">${escapeHtml(labelTxt)}</text>` : ''}
+        ${showLabel ? `<text x="${labelX.toFixed(1)}" y="${labelY.toFixed(1)}" text-anchor="middle" fill="${labelCol}" font-size="${(fontSize * 0.84).toFixed(2)}" font-weight="${isSel ? '700' : '500'}" font-family="JetBrains Mono, monospace">${escapeHtml(labelTxt)}</text>` : ''}
       </g>
     `;
   }).join('');
@@ -683,21 +727,45 @@ export function buildTacticalMapSvgContent(tm, selectedId, large = false) {
       return `<path d="M ${cx.toFixed(1)} ${cy.toFixed(1)} L ${x1.toFixed(1)} ${y1.toFixed(1)} A ${len.toFixed(1)} ${len.toFixed(1)} 0 0 1 ${x2.toFixed(1)} ${y2.toFixed(1)} Z" fill="${fill}" stroke="${stroke}" stroke-width="0.26" pointer-events="none" />`;
     }).join('');
 
+  const placedPills = [];
+  const pillOverlaps = (box) => placedPills.some((p) => (
+    box.x < p.x + p.w + 0.6 && box.x + box.w + 0.6 > p.x
+    && box.y < p.y + p.h + 0.4 && box.y + box.h + 0.4 > p.y
+  ));
   const tokensSvg = actorMeta.map(({ a, cx, cy, crowded, hasNeighborBelow, hasNeighborAbove, tokR }) => {
     const isSel = a.id === selectedId;
     const isPinged = activePing?.targetId === a.id;
     const col = a.isMe ? '#f59e0b'
       : a.side === 'player' ? '#38bdf8'
       : a.side === 'enemy' ? '#ef4444'
+      : a.suspicious ? '#f59e0b'
       : '#22c55e';
     const shortName = shortTacticalLabel(a.label || a.id, a.side);
     const labelFs = crowded ? fontSize * 0.72 : fontSize * 0.86;
     const pillW = Math.min(28, Math.max(7.6, shortName.length * (labelFs * 0.64) + 2.2));
     const pillH = labelFs + 1.15;
-    const lx = Math.max(pillW / 2 + 0.8, Math.min(100 - pillW / 2 - 0.8, cx));
+    const clampLx = (x) => Math.max(pillW / 2 + 0.8, Math.min(100 - pillW / 2 - 0.8, x));
+    const clampLy = (y) => Math.max(2.6, Math.min(65 - pillH, y));
     const placeAbove = (hasNeighborBelow && !hasNeighborAbove) || cy > 57;
-    const ly = placeAbove ? Math.max(2.6, cy - tokR - pillH - 0.55) : Math.min(65 - pillH, cy + tokR + 0.55);
+    const yBelow = clampLy(cy + tokR + 0.55);
+    const yAbove = clampLy(cy - tokR - pillH - 0.55);
     const showPill = large || !crowded || a.isMe || isSel || isPinged || a.side === 'enemy';
+    let lx = clampLx(cx);
+    let ly = placeAbove ? yAbove : yBelow;
+    if (showPill) {
+      const candidates = [
+        { x: clampLx(cx), y: placeAbove ? yAbove : yBelow },
+        { x: clampLx(cx), y: placeAbove ? yBelow : yAbove },
+        { x: clampLx(cx + tokR + pillW / 2 + 0.6), y: clampLy(cy - pillH / 2) },
+        { x: clampLx(cx - tokR - pillW / 2 - 0.6), y: clampLy(cy - pillH / 2) },
+        { x: clampLx(cx), y: clampLy(yBelow + pillH + 0.5) },
+        { x: clampLx(cx), y: clampLy(yAbove - pillH - 0.5) }
+      ];
+      const chosen = candidates.find((c) => !pillOverlaps({ x: c.x - pillW / 2, y: c.y, w: pillW, h: pillH })) || candidates[0];
+      lx = chosen.x;
+      ly = chosen.y;
+      placedPills.push({ x: lx - pillW / 2, y: ly, w: pillW, h: pillH });
+    }
     const safeId = `${clipPrefix}_${String(a.id).replace(/[^a-zA-Z0-9_-]/g, '_')}`;
     const pingTag = isPinged ? `📍 ${String(activePing.byName || '').split(/\s+/)[0].slice(0, 10)}` : '';
     const pingW = Math.min(30, Math.max(12, pingTag.length * (fontSize * 0.56) + 3.0));
@@ -806,6 +874,7 @@ export function formatTacticalDetailHtml(tm, selectedId) {
     if (item.isMe) badges.push('<span class="badge amber">SEN</span>');
     else if (item.side === 'player') badges.push('<span class="badge cyan">EKİP</span>');
     else if (item.side === 'enemy') badges.push('<span class="badge red">⚠ DÜŞMAN</span>');
+    else if (item.suspicious) badges.push('<span class="badge amber">⚠ ŞÜPHELİ / GERGİN</span>');
     else badges.push('<span class="badge green">DOST / NPC</span>');
     if (Number.isFinite(item.hp) && Number.isFinite(item.maxHp)) {
       badges.push(`<span class="badge">HP ${item.hp}/${item.maxHp}</span>`);
@@ -1082,6 +1151,7 @@ export function renderTacticalMap() {
   if ($('tacticalMapScale')) {
     $('tacticalMapScale').textContent = tm ? (tm.scaleLabel || '1 kare ≈ 5m') : '';
   }
+  $('tacticalBackdropPending')?.classList.toggle('hidden', !(tm?.backdropPending && !tm?.backdropUrl));
   const actors = tm ? resolveTacticalActors(tm) : [];
   const allIds = new Set([
     ...actors.map((a) => a.id),
@@ -1163,6 +1233,7 @@ export function renderMapModal() {
 
   if (app.modalMapMode === 'tactical') {
     const tm = app.state.tacticalMap || null;
+    $('mapModalBackdropPending')?.classList.toggle('hidden', !(tm?.backdropPending && !tm?.backdropUrl));
     svg.setAttribute('viewBox', '0 0 100 66');
     svg.innerHTML = buildTacticalMapSvgContent(tm, app.selectedTacticalItem, true);
     if (subhead) {
@@ -1189,7 +1260,7 @@ export function renderMapModal() {
           id: a.id,
           icon: a.isMe ? '⭐' : a.side === 'player' ? '🧭' : a.side === 'enemy' ? '⚠' : '👤',
           label: a.label || a.id,
-          tag: a.isMe ? 'SEN' : a.side === 'enemy' ? 'DÜŞMAN' : a.side === 'player' ? 'EKİP' : 'NPC'
+          tag: a.isMe ? 'SEN' : a.side === 'enemy' ? 'DÜŞMAN' : a.side === 'player' ? 'EKİP' : a.suspicious ? 'ŞÜPHELİ' : 'NPC'
         })),
         ...props.map((p) => ({
           id: p.id,
@@ -1212,6 +1283,7 @@ export function renderMapModal() {
       `).join('');
     }
   } else if (app.modalMapMode === 'world') {
+    $('mapModalBackdropPending')?.classList.add('hidden');
     const wm = app.state.worldMap || defaultOfflineState().worldMap;
     const sectors = wm?.sectors || [];
     const sel = sectors.find((s) => s.id === app.selectedWorldSector) || sectors.find((s) => s.status === 'current') || sectors[0];
@@ -1227,6 +1299,7 @@ export function renderMapModal() {
       </button>
     `).join('');
   } else {
+    $('mapModalBackdropPending')?.classList.add('hidden');
     const m = app.state.map;
     if (!m) return;
     const nodes = m.nodes || [];

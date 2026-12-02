@@ -7,6 +7,16 @@
 // (Oyuncuya dönük yama notları docs/changelog.js'te ayrıca durur.)
 export const PROTOCOL_CHANGES = [
   {
+    version: '4.18',
+    changes: [
+      'DC çeşitliliği (10/13/16/19 bandı + flat_low_dc uyarısı) ve İrade (willpowerDelta) hatırlatması güçlendirildi.',
+      'Yeni mekânlara geçerken özel sahne görseli (kind: "scene") için writingAid.visual ve check-reply uyarısı eklendi.',
+      'Battlemap zemininde hareketli araç/insan/dron çizdirmeme kuralı, anlatı ↔ kroki props tutarlılığı, teslim sonrası hizalama notu ve düşmanlaşan (trust: -2 / combat) NPC jetonlarının otomatik kırmızıya dönmesi eklendi.',
+      'Ses/VN motoru yükseltildi: kesintisiz ses kuyruğu, P2P ses önceliği, tam TTS zaman damgasıyla (audioCues) otomatik sayfa ilerleme ve tıklanan girişten başlatma, kompakt 2-3 satırlık VN kutusu, renkli zar özet hapları, canlı lobi sınıf rozetleri ve Host açılış Devam/Yeni Oturum seçimi.'
+    ],
+    files: ['GM_PROTOCOL.md', 'protokol/HARITA_MEDYA.md', 'protokol/KAMPANYA.md', 'GORSEL_AJAN_PROTOKOLU.md']
+  },
+  {
     version: '4.17',
     changes: ['7. sınıf (Eşkıya / Kabadayı) + tüm 7 sınıf için köprü-yetkili imza sınıf pasifleri ve 3 yeni zar etiketi (intimidate, sleight, first_aid) eklendi (Sıhhiye ilk yardımda stres cezası almaz +1, Eşkıya insan gözdağında avantaj, Sokak Çocuğu kilit avantajı + el çabukluğu/gizlilik +1, Hacker eşyasız hack/tamir avantajı, Gazi tüm silahlara yeterlilik).'],
     files: ['GM_PROTOCOL.md', 'protokol/MEKANIK.md']

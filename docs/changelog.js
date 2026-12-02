@@ -3,6 +3,20 @@
 // Yeni sürüm çıkarırken: buraya kayıt ekle + index.html içindeki ?v= değerlerini güncelle.
 export const CHANGELOG = [
   {
+    version: '4.18',
+    date: '2026-12-03',
+    title: 'Oturum-1 Büyük Cila Paketi: Ses Senkronu, Akıllı VN, Kroki & Lobi',
+    items: [
+      '🎙️ Kesintisiz Ses Kuyruğu & Eşzamanlı P2P Yayını: Hızlı zar atıldığında çalan anlatım artık yarıda kesilmiyor, yeni ses sıraya girip bitince başlıyor; P2P aktarımında sesler görsellerin önüne alındı ve Host–oyuncu başlangıç gecikmesi hizalandı.',
+      '📖 TTS Senkronlu Kompakt VN Kutusu: Uzun anlatımlar sahnede otomatik 2–3 satırlık sayfalara bölünüyor (Log ve Hikâye Kitabı eksiksiz kalır), ses okundukça konuşmacı ve sayfalar tam zaman damgasıyla (audioCues) kendiliğinden ilerliyor; "▾" tuşuyla kutuyu küçültüp sahneyi tam görebilir, "▶ Dinle" ile bulunduğun replikten başlatabilirsin.',
+      '🎲 Anında Okunan Renkli Zar Sonuçları: Sahne altındaki zar özet hapları artık kesilmeden doğrudan "✅ Rüzgar (KAR): 16/12", "❌ 6/12" veya "🌟 KRİTİK 20!" olarak renk kodlu görünüyor.',
+      '🗺️ Gelişmiş Saha Krokisi: Hareketli araçlar (minibüs vb.) boyalı zemin üstünde bile gerçek kuşbakışı taktik araç olarak çiziliyor; düşmanlaşan NPC\'ler (trust −2 veya çatışma) otomatik kırmızı düşman halkasına, şüpheliler sarıya dönüyor; sabit nesneler temiz POI pinlerine geçti, sağ kenar etiket kesilmesi ve harita modalı 3 sekme taşması düzeltildi, çizilen zeminler için "🎨 Çiziliyor…" göstergesi eklendi.',
+      '🎒 Sol Panel "📊 Stat ▾" Daraltma: Stat kutularını tek tıkla gizleyip 5 slotluk envantere ferah alan açabilirsin (tercihin tarayıcıda saklanır).',
+      '👥 Canlı Lobi Sınıf Seçimi: Karakterini kilitlemeden önce bile hangi arkadaşının hangi sınıfa baktığını (👥 İsim) veya kilitlediğini (🔒 İsim) sınıf kartları üstünde anlık görürsün.',
+      '🛰️ Güvenli Host Açılış Seçimi: Mevcut bir oturum varken "Online Oda Kur"a bastığında artık "▶ Kaldığın Yerden Devam Et" veya "🆕 Yeni Oturum Başlat (Tur #0)" seçeneği çıkar — yeni oturum eski kaydı ASLA silmez, önce otomatik yedekler.'
+    ]
+  },
+  {
     version: '4.17',
     date: '2026-12-02',
     title: 'Yeni Sınıf (Eşkıya) & Tüm 7 Sınıf İçin İmza Pasif Yetenekler',

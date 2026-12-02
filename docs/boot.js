@@ -101,7 +101,7 @@ export async function init() {
   // A refresh of a tab that was in a room drops straight back into it
   const session = loadNetSession();
   if (session?.role === 'host' && !urlRoom) {
-    startHostMode();
+    startHostMode({ forceMode: 'continue' });
     return;
   }
   if (session?.role === 'client' && session.code && (!urlRoom || urlRoom.toUpperCase() === session.code)) {

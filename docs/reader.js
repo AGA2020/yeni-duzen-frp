@@ -1,6 +1,6 @@
 // Görsel roman okuyucu, NPC pencereleri, biyografi cilası
 // (docs/app.js'ten bölündü; ortak durum: state.js › app, DOM yardımcıları: dom.js)
-import { formatNarrationRate, resolveActiveSpeakerInfo } from './audio.js';
+import { findSyncedVnPageIndex, formatCompactRollPill, formatNarrationRate, paginateStoryEntries, resolveActiveSpeakerInfo } from './audio.js';
 import { formatActionHtml } from './composer.js';
 import { $, escapeHtml } from './dom.js';
 import { bridgeUrl } from './host.js';
@@ -177,7 +177,7 @@ export function closeLogModal() {
 export function getStoryEntries(state = app.state) {
   const feed = state?.feed || [];
   const story = feed.filter((e) => e && (e.type === 'narration' || e.type === 'npc' || e.type === 'broadcast'));
-  return story.length ? story : feed;
+  return paginateStoryEntries(story.length ? story : feed, 250);
 }
 
 export function stepVn(delta) {
@@ -185,6 +185,11 @@ export function stepVn(delta) {
   if (!entries.length) return;
   const cur = app.vnIndex < 0 ? entries.length - 1 : app.vnIndex;
   const next = Math.max(0, Math.min(entries.length - 1, cur + delta));
+  if (delta < 0 && audio.narrationId) {
+    app.vnManualBrowse = true;
+  } else if (next >= entries.length - 1) {
+    app.vnManualBrowse = false;
+  }
   if (next !== app.vnIndex) {
     app.vnIndex = next;
     renderVnDialogue();
@@ -194,29 +199,69 @@ export function stepVn(delta) {
 export function jumpVnLatest() {
   const entries = getStoryEntries();
   if (!entries.length) return;
+  app.vnManualBrowse = false;
   app.vnIndex = entries.length - 1;
   renderVnDialogue();
 }
 
-export function buildAudioButtonHtml(entry) {
+export function findSeekSecForPage(anchorEntry, pageEntry) {
+  if (!anchorEntry || !pageEntry) return 0;
+  const targetId = pageEntry.parentId || pageEntry.id;
+  const cues = Array.isArray(anchorEntry.audioCues) ? anchorEntry.audioCues : null;
+  if (!cues || !cues.length) return 0;
+  const cue = cues.find((c) => c.entryId === targetId);
+  if (!cue) return 0;
+  const base = Math.max(0, Number(cue.startSec) || 0);
+  if ((pageEntry.pageCount || 1) > 1 && Number(pageEntry.startFrac) > 0) {
+    const dur = Math.max(0, (Number(cue.endSec) || base) - base);
+    return Math.round((base + dur * pageEntry.startFrac) * 100) / 100;
+  }
+  return base;
+}
+
+export function buildAudioButtonHtml(entry, seekSec = 0) {
   if (!entry?.audioUrl) return '';
   const playing = audio.narrationId === entry.id;
   const playable = isAudioPlayable(entry.audioUrl);
   const loading = !playable && (app.requestedMedia.has(entry.audioUrl) || app.incomingChunks.has(entry.audioUrl));
   const idleLabel = entry.audioFilter === 'radio' ? '📻 Telsiz' : entry.audioFilter === 'broadcast' ? '📢 Yayın' : '▶ Dinle';
+  const seekAttr = seekSec > 0.1 ? ` data-seek-sec="${seekSec.toFixed(2)}"` : '';
   return playable
-    ? `<button type="button" class="feed-audio-btn${playing ? ' playing' : ''}" data-play-audio="${escapeHtml(entry.id)}" title="Sesli anlatımı oynat / durdur">${playing ? '⏹ Durdur' : idleLabel}</button>`
+    ? `<button type="button" class="feed-audio-btn${playing ? ' playing' : ''}" data-play-audio="${escapeHtml(entry.id)}"${seekAttr} title="Sesli anlatımı oynat / durdur">${playing ? '⏹ Durdur' : idleLabel}</button>`
     : loading
       ? `<button type="button" class="feed-audio-btn" disabled title="Ses indiriliyor...">⏳ İndiriliyor...</button>`
-      : `<button type="button" class="feed-audio-btn" data-play-audio="${escapeHtml(entry.id)}" title="Hosttan sesi indir ve dinle">📥 Dinle</button>`;
+      : `<button type="button" class="feed-audio-btn" data-play-audio="${escapeHtml(entry.id)}"${seekAttr} title="Hosttan sesi indir ve dinle">📥 Dinle</button>`;
 }
 
 export function findTurnAudioEntry(entry) {
   if (!entry) return null;
   if (entry.audioUrl) return entry;
   const feed = app.state?.feed || [];
+  const targetId = entry.parentId || entry.id;
+  const idx = feed.findIndex((e) => e && e.id === targetId);
+  if (idx >= 0) {
+    // Walk backwards within the same GM reply block (stops at turn boundary or non-story player/roll break)
+    for (let i = idx; i >= 0; i--) {
+      const cur = feed[i];
+      if (!cur || cur.turn !== entry.turn) break;
+      if (cur.audioUrl) return cur;
+      if (i < idx && (cur.type === 'action' || cur.type === 'roll')) break;
+    }
+  }
   const sameTurn = feed.filter((e) => e.turn === entry.turn && e.audioUrl);
   return sameTurn.length ? sameTurn[sameTurn.length - 1] : null;
+}
+
+export function syncVnToNarrationProgress(anchorId, currentSec, durationSec = 0) {
+  if (!anchorId || app.vnManualBrowse || !app.state) return;
+  const anchor = (app.state.feed || []).find((e) => e && e.id === anchorId);
+  if (!anchor) return;
+  const pages = getStoryEntries();
+  const targetIdx = findSyncedVnPageIndex(pages, anchor, currentSec, durationSec);
+  if (targetIdx >= 0 && targetIdx !== app.vnIndex) {
+    app.vnIndex = targetIdx;
+    renderVnDialogue();
+  }
 }
 
 export function renderSpeakingBanner(currentEntry = null) {
@@ -276,7 +321,13 @@ export function renderVnDialogue() {
   const isTurnSpeaking = Boolean(audio.narrationId && audioAnchor && audioAnchor.id === audio.narrationId);
   const moodInfo = npcMoodInfo(entry.mood);
   const moodClass = moodInfo ? ` mood-${moodInfo.cls}` : '';
-  box.className = `vn-dialogue-box type-${entry.type || 'narration'}${isTurnSpeaking ? ' is-speaking' : ''}${moodClass}`;
+  const collapsedClass = app.vnCollapsed ? ' is-collapsed' : '';
+  box.className = `vn-dialogue-box type-${entry.type || 'narration'}${isTurnSpeaking ? ' is-speaking' : ''}${moodClass}${collapsedClass}`;
+  const colBtn = $('btnToggleVnCollapse');
+  if (colBtn) {
+    colBtn.textContent = app.vnCollapsed ? '▸' : '▾';
+    colBtn.title = app.vnCollapsed ? 'Metin kutusunu aç' : 'Metin kutusunu küçült (sahne görselini tam gör)';
+  }
 
   // Portrait: prefer entry.portrait, else matched codex NPC portrait
   const matchedNpc = findCodexNpcBySpeaker(entry.speaker);
@@ -312,7 +363,8 @@ export function renderVnDialogue() {
 
   const audioSlot = $('vnAudioSlot');
   if (audioSlot) {
-    audioSlot.innerHTML = audioAnchor ? buildAudioButtonHtml(audioAnchor) : '';
+    const seekSec = audioAnchor ? findSeekSecForPage(audioAnchor, entry) : 0;
+    audioSlot.innerHTML = audioAnchor ? buildAudioButtonHtml(audioAnchor, seekSec) : '';
   }
   renderSpeakingBanner(entry);
 
@@ -333,21 +385,25 @@ export function renderVnDialogue() {
     }
   }
 
-  // Slim multiplayer summary strip: show latest 2 dice/action/system events from current turn
+  // Slim multiplayer summary strip: show latest dice/action/system events from current turn
   const stripEl = $('vnRecentStrip');
   if (stripEl) {
     const curTurn = app.state.turnNumber || 0;
     const recentMeta = (app.state.feed || [])
       .filter((e) => (e.type === 'roll' || e.type === 'action' || e.type === 'system') && (e.turn || 0) >= curTurn)
-      .slice(-2);
+      .slice(-3);
     if (recentMeta.length) {
       stripEl.innerHTML = recentMeta.map((m) => {
-        const icon = m.type === 'roll' ? '🎲' : m.type === 'action' ? '▸' : '⚙';
+        if (m.type === 'roll') {
+          const pill = formatCompactRollPill(m);
+          return `<span class="vn-recent-pill type-roll ${pill.cls}" title="${escapeHtml(pill.title)}">${escapeHtml(pill.text)}</span>`;
+        }
+        const icon = m.type === 'action' ? '▸' : '⚙';
         const body = m.type === 'action'
           ? String(m.text || '').replace(/\s*\[Tarz:[^\]\n]*\]/u, '').replace(/\s*\n?💬\s*/u, ' 💬 ')
           : (m.text || '');
         const brief = `${m.speaker ? `${m.speaker}: ` : ''}${body}`;
-        return `<span class="vn-recent-pill type-${escapeHtml(m.type)}" title="${escapeHtml(brief)}">${icon} ${escapeHtml(brief.length > 74 ? brief.slice(0, 72) + '…' : brief)}</span>`;
+        return `<span class="vn-recent-pill type-${escapeHtml(m.type)}" title="${escapeHtml(brief)}">${icon} ${escapeHtml(brief.length > 64 ? brief.slice(0, 62) + '…' : brief)}</span>`;
       }).join('');
     } else {
       stripEl.innerHTML = '';

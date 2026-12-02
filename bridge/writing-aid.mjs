@@ -533,29 +533,48 @@ export function balanceSummary(state, window = BALANCE_WINDOW) {
   return {
     rolls: recent.length,
     successRate: Math.round((successes / recent.length) * 100),
-    avgDc: dcs.length ? Math.round((dcs.reduce((a, b) => a + b, 0) / dcs.length) * 10) / 10 : null
+    avgDc: dcs.length ? Math.round((dcs.reduce((a, b) => a + b, 0) / dcs.length) * 10) / 10 : null,
+    maxDc: dcs.length ? Math.max(...dcs) : null
   };
 }
 
-/** Masa fazla rahat ya da fazla zor gidiyorsa GM'e ipucu (yoksa null). Aynı uyarı 5 turda bir. */
+/** Masa fazla rahat, fazla zor ya da tüm zorluklar 10–12'ye sıkışmışsa GM'e ipucu (yoksa null). Aynı uyarı 5 turda bir. */
 export function balanceHint(state, turn = state.turnNumber || 0) {
   const mem = memoryOf(state);
   const sum = balanceSummary(state);
-  if (!sum || sum.rolls < BALANCE_MIN_ROLLS) return null;
+  if (!sum) return null;
   const rate = sum.successRate / 100;
   let level = null;
-  if (rate >= BALANCE_EASY) level = 'easy';
-  else if (rate <= BALANCE_HARD) level = 'hard';
+  if (sum.rolls >= BALANCE_MIN_ROLLS && rate >= BALANCE_EASY) level = 'easy';
+  else if (sum.rolls >= BALANCE_MIN_ROLLS && rate <= BALANCE_HARD) level = 'hard';
+  else if (sum.rolls >= BALANCE_MIN_ROLLS && sum.maxDc != null && sum.maxDc <= 12) level = 'flat_low_dc';
   if (!level) return null;
   if (mem.balance.lastHintTurn != null && turn - mem.balance.lastHintTurn < BALANCE_REPEAT) return null;
   mem.balance.lastHintTurn = turn;
   bumpStat(state, 'balanceHints');
+  const hint = level === 'easy'
+    ? `Son ${sum.rolls} zarın ${percentTr(sum.successRate)} başarılı (ort. zorluk ${sum.avgDc ?? '?'}): masa fazla rahat. Riskli hamlelerde zorluğu 2–3 artır (Orta 13–14, Zor 16–17), başarıya bedel bağla.`
+    : level === 'hard'
+      ? `Son ${sum.rolls} zarın yalnızca ${percentTr(sum.successRate)} başarılı (ort. zorluk ${sum.avgDc ?? '?'}): oyuncular sürekli başarısız. Zorluğu biraz düşür, avantaj fırsatı ver ya da kısmi başarı anlat; nefes aldır.`
+      : `Son ${sum.rolls} zarın tamamı DC 10–12 bandına sıkışmış (maks DC ${sum.maxDc}): zorluklar tekdüze hissediliyor. Basit işlerde hiç zar isteme; gerçek tehdit, güvenlik ve çatışmada DC 13–14 (Orta), 16–17 (Zor) ve 19 (Ölümcül) bandını kullan.`;
+  return { ...sum, level, hint };
+}
+
+/** Oyuncular uzun süredir aynı hazır videoda kaldıysa özel sahne görseli (`kind: "scene"`) dürtüsü. */
+export function visualSceneHint(state, turn = state.turnNumber || 0) {
+  const mem = memoryOf(state);
+  if (turn < 4 || state.scene?.mediaPending) return null;
+  const url = String(state.scene?.mediaUrl || '');
+  const onStockVideo = state.scene?.mediaType === 'video' || /\.mp4(\?|$)/i.test(url);
+  if (!onStockVideo) return null;
+  const lastImg = typeof mem.scene.lastSceneImageTurn === 'number' ? mem.scene.lastSceneImageTurn : 0;
+  const since = turn - lastImg;
+  if (since < 4) return null;
+  if (mem.scene.lastVisualHintTurn != null && turn - mem.scene.lastVisualHintTurn < 4) return null;
+  mem.scene.lastVisualHintTurn = turn;
   return {
-    ...sum,
-    level,
-    hint: level === 'easy'
-      ? `Son ${sum.rolls} zarın ${percentTr(sum.successRate)} başarılı (ort. zorluk ${sum.avgDc ?? '?'}): masa fazla rahat. Riskli hamlelerde zorluğu 2–3 artır, başarıya bedel bağla (gürültü, mermi, zaman, sayaç).`
-      : `Son ${sum.rolls} zarın yalnızca ${percentTr(sum.successRate)} başarılı (ort. zorluk ${sum.avgDc ?? '?'}): oyuncular sürekli başarısız. Zorluğu biraz düşür, avantaj fırsatı ver ya da kısmi başarı anlat; nefes aldır.`
+    turnsWithoutSceneImage: since,
+    hint: `Son ${since} turdur hazır videoda kaldın — bu anı/mekânı canlandırmak için mediaRequests içine [{ kind: "scene", prompt: "..." }] ile özel sahne görseli ısmarla (turunu bekletmez, Görsel Ajanı paralelde çizer).`
   };
 }
 
@@ -601,7 +620,8 @@ export function buildWritingAid(state, { habits = [], callbacks = [], tempo = nu
     recapDraft: recap,
     prep,
     npcVoices: voices,
-    balance
+    balance,
+    visual: visualSceneHint(state, turn)
   };
 }
 
@@ -648,6 +668,10 @@ export function reviewReply(state, reply, addedEntries, { actions = [], eventTyp
   const mem = memoryOf(state);
   const notes = [];
   const turn = state.turnNumber || 0;
+  const requestedSceneImg = Array.isArray(reply?.mediaRequests) && reply.mediaRequests.some((m) => m?.kind === 'scene' || m?.kind === 'image');
+  if (requestedSceneImg || (reply?.scenePatch?.mediaType === 'image' && String(reply?.scenePatch?.mediaUrl || '').startsWith('/media/'))) {
+    mem.scene.lastSceneImageTurn = turn;
+  }
   const story = (addedEntries || []).filter((e) => ['narration', 'npc', 'broadcast'].includes(e.type) && e.text);
   const storyText = story.map((e) => e.text).join('\n');
 

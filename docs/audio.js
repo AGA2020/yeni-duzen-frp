@@ -95,6 +95,178 @@ export function resolveActiveSpeakerInfo(state, narrationId, currentEntry = null
   };
 }
 
+/**
+ * Splits long narration/dialogue text into compact 2–3 line VN pages at sentence boundaries
+ * without dropping a single word (pure helper, Node-testable).
+ */
+export function splitTextIntoVnPages(rawText, maxChars = 250) {
+  const clean = String(rawText || '').trim();
+  if (!clean) return [{ text: '', startFrac: 0, endFrac: 1 }];
+  if (clean.length <= maxChars) return [{ text: clean, startFrac: 0, endFrac: 1 }];
+
+  // Preserve explicit paragraphs first, then split long paragraphs at sentence boundaries
+  const paragraphs = clean.split(/\n+/).map((p) => p.trim()).filter(Boolean);
+  const sentences = [];
+  for (const para of paragraphs) {
+    const parts = para.match(/[^.!?…]+(?:[.!?…]+["”»']?|$)/g) || [para];
+    for (const s of parts) {
+      const t = s.trim();
+      if (t) sentences.push(t);
+    }
+  }
+  if (sentences.length <= 1) return [{ text: clean, startFrac: 0, endFrac: 1 }];
+
+  const chunks = [];
+  let cur = '';
+  for (const s of sentences) {
+    if (!cur) {
+      cur = s;
+    } else if (cur.length + 1 + s.length <= maxChars) {
+      cur = `${cur} ${s}`;
+    } else {
+      chunks.push(cur);
+      cur = s;
+    }
+  }
+  if (cur) chunks.push(cur);
+  // Avoid an awkward tiny trailing orphan (<55 chars) by merging into previous chunk if reasonable
+  if (chunks.length >= 2 && chunks[chunks.length - 1].length < 55 && chunks[chunks.length - 2].length + chunks[chunks.length - 1].length <= maxChars + 75) {
+    const tail = chunks.pop();
+    chunks[chunks.length - 1] = `${chunks[chunks.length - 1]} ${tail}`;
+  }
+
+  const totalLen = Math.max(1, chunks.reduce((acc, c) => acc + c.length, 0));
+  let offset = 0;
+  return chunks.map((text) => {
+    const startFrac = offset / totalLen;
+    offset += text.length;
+    const endFrac = offset / totalLen;
+    return { text, startFrac, endFrac };
+  });
+}
+
+export function paginateStoryEntries(entries = [], maxChars = 250) {
+  const pages = [];
+  for (const e of entries || []) {
+    if (!e) continue;
+    const parts = splitTextIntoVnPages(e.text || '', maxChars);
+    for (let i = 0; i < parts.length; i++) {
+      pages.push({
+        ...e,
+        parentId: e.id,
+        text: parts[i].text,
+        pageIndex: i,
+        pageCount: parts.length,
+        startFrac: parts[i].startFrac,
+        endFrac: parts[i].endFrac
+      });
+    }
+  }
+  return pages;
+}
+
+/**
+ * Given paginated VN pages, the currently playing audio anchor entry (with exact audioCues
+ * or fallback entries from that same reply), and currentSec, returns the matching page index.
+ */
+export function findSyncedVnPageIndex(pages, anchorEntry, currentSec, durationSec = 0) {
+  if (!Array.isArray(pages) || !pages.length || !anchorEntry) return -1;
+  const sec = Math.max(0, Number(currentSec) || 0);
+  const cues = Array.isArray(anchorEntry.audioCues) && anchorEntry.audioCues.length
+    ? anchorEntry.audioCues
+    : null;
+
+  if (cues) {
+    let activeCue = cues[0];
+    for (const c of cues) {
+      if (sec >= (Number(c.startSec) || 0) - 0.15) activeCue = c;
+    }
+    const matching = [];
+    pages.forEach((p, idx) => {
+      if (p.parentId === activeCue.entryId) matching.push({ p, idx });
+    });
+    if (!matching.length) return -1;
+    if (matching.length === 1) return matching[0].idx;
+    const cueDur = Math.max(0.5, (Number(activeCue.endSec) || 0) - (Number(activeCue.startSec) || 0));
+    const frac = Math.max(0, Math.min(0.999, (sec - (Number(activeCue.startSec) || 0)) / cueDur));
+    const hit = matching.find(({ p }) => frac >= p.startFrac && frac <= p.endFrac) || matching[matching.length - 1];
+    return hit.idx;
+  }
+
+  // Fallback for legacy turns without audioCues: walk pages anchored to this turn proportionally
+  const dur = Number(durationSec || anchorEntry.audioDurationSec || 0);
+  if (!(dur > 0)) return -1;
+  const startIdx = pages.findIndex((p) => p.parentId === anchorEntry.id);
+  if (startIdx < 0) return -1;
+  const group = [];
+  for (let i = startIdx; i < pages.length; i++) {
+    const p = pages[i];
+    if (p.turn !== anchorEntry.turn) break;
+    if (i > startIdx && p.audioUrl && p.parentId !== anchorEntry.id) break;
+    group.push({ p, idx: i });
+  }
+  if (group.length <= 1) return startIdx;
+  const totalChars = Math.max(1, group.reduce((acc, g) => acc + Math.max(1, (g.p.text || '').length), 0));
+  const targetChars = Math.max(0, Math.min(0.999, sec / dur)) * totalChars;
+  let acc = 0;
+  for (const g of group) {
+    acc += Math.max(1, (g.p.text || '').length);
+    if (targetChars <= acc) return g.idx;
+  }
+  return group[group.length - 1].idx;
+}
+
+const STAT_SHORT_TR = {
+  'GÜÇ': 'GÜÇ',
+  'ÇEVİKLİK': 'ÇEV',
+  'DAYAN.': 'DAY',
+  'DAYANIKLILIK': 'DAY',
+  'ZEKÂ': 'ZEK',
+  'ZEKA': 'ZEK',
+  'KARİZMA': 'KAR',
+  'KONTROL': 'KNT',
+  'NİŞAN': 'NİŞ',
+  'İRADE': 'İRD'
+};
+
+/** Formats a roll feed entry into a crisp, never-truncated outcome pill with color class. */
+export function formatCompactRollPill(entry) {
+  const sp = String(entry?.speaker || '');
+  const txt = String(entry?.text || '');
+  const fullTitle = `${sp ? `${sp}: ` : ''}${txt}`;
+  const firstName = sp.split(/\s*[·(]/)[0].trim().split(/\s+/)[0] || 'Oyuncu';
+  const statMatch = sp.match(/\(([^)]+)\)/);
+  const rawStat = statMatch ? statMatch[1].trim().toLocaleUpperCase('tr-TR') : '';
+  const statShort = STAT_SHORT_TR[rawStat] || rawStat.slice(0, 3);
+  const statTag = statShort ? ` (${statShort})` : '';
+
+  if (/ŞARJÖR BOŞ/i.test(txt)) {
+    return { text: `🔫 ${firstName}: BOŞ TETİK`, cls: 'roll-fail', title: fullTitle };
+  }
+  if (/İKNA ÇEKİŞMESİ/i.test(txt)) {
+    const totM = txt.match(/=\s*(-?\d+)/);
+    return { text: `⚖️ ${firstName}: ${totM ? totM[1] : '?'}`, cls: 'roll-contested', title: fullTitle };
+  }
+  const totM = txt.match(/=\s*(-?\d+)/);
+  const dcM = txt.match(/Zorluk\s+(\d+)/i);
+  const scorePart = totM ? (dcM ? `${totM[1]}/${dcM[1]}` : totM[1]) : '';
+
+  if (/KRİTİK BAŞARI/i.test(txt)) {
+    return { text: `🌟 ${firstName}${statTag}: KRİTİK 20!${scorePart ? ` (${scorePart})` : ''}`, cls: 'roll-crit', title: fullTitle };
+  }
+  if (/KRİTİK HATA/i.test(txt)) {
+    return { text: `💀 ${firstName}${statTag}: KRİTİK 1!${scorePart ? ` (${scorePart})` : ''}`, cls: 'roll-fail', title: fullTitle };
+  }
+  if (/→\s*BAŞARILI/i.test(txt)) {
+    return { text: `✅ ${firstName}${statTag}: ${scorePart || 'BAŞARILI'}`, cls: 'roll-ok', title: fullTitle };
+  }
+  if (/→\s*BAŞARISIZ/i.test(txt)) {
+    return { text: `❌ ${firstName}${statTag}: ${scorePart || 'BAŞARISIZ'}`, cls: 'roll-fail', title: fullTitle };
+  }
+  const fallback = `${firstName}${statTag}: ${scorePart || txt.slice(0, 36)}`;
+  return { text: `🎲 ${fallback}`, cls: '', title: fullTitle };
+}
+
 export class AudioEngine {
   constructor() {
     this.ctx = null;
@@ -116,7 +288,13 @@ export class AudioEngine {
     this.narrationGain = null;
     this.narrationId = null;
     this.narrationToken = 0;
+    this.narrationQueue = [];
+    this.narrationProgressTimer = null;
+    this.narrationStartCtxTime = 0;
+    this.narrationStartOffset = 0;
+    this.narrationDuration = 0;
     this.onNarrationChange = null;
+    this.onNarrationProgress = null;
   }
 
   ensureCtx() {
@@ -560,7 +738,66 @@ export class AudioEngine {
     }
   }
 
-  _playDirectNarration(entryId, srcUrl, token) {
+  _startProgressTicker(entryId, token) {
+    this._stopProgressTicker();
+    this.narrationProgressTimer = setInterval(() => {
+      if (this.narrationToken !== token || !this.narrationId) {
+        this._stopProgressTicker();
+        return;
+      }
+      const cur = this.getNarrationCurrentTime();
+      const dur = this.getNarrationDuration();
+      if (Number.isFinite(cur)) {
+        this.onNarrationProgress?.(entryId, cur, dur);
+      }
+    }, 240);
+  }
+
+  _stopProgressTicker() {
+    if (this.narrationProgressTimer) {
+      clearInterval(this.narrationProgressTimer);
+      this.narrationProgressTimer = null;
+    }
+  }
+
+  getNarrationCurrentTime() {
+    if (this.narrationEl) {
+      return Number(this.narrationEl.currentTime) || 0;
+    }
+    if (this.narrationSource && this.ctx && this.narrationStartCtxTime > 0) {
+      const elapsed = Math.max(0, this.ctx.currentTime - this.narrationStartCtxTime);
+      return this.narrationStartOffset + elapsed * this.narrationRate;
+    }
+    return 0;
+  }
+
+  getNarrationDuration() {
+    if (this.narrationEl && Number.isFinite(this.narrationEl.duration)) {
+      return this.narrationEl.duration;
+    }
+    return this.narrationDuration || 0;
+  }
+
+  _finishAndDrainQueue(token) {
+    if (this.narrationToken !== token) return;
+    this._stopProgressTicker();
+    this.narrationEl = null;
+    this._clearNarrationNodes();
+    this.narrationId = null;
+    this.narrationDuration = 0;
+    this.narrationStartCtxTime = 0;
+    this.narrationStartOffset = 0;
+    this.duckAmbient(false);
+    this.onNarrationChange?.(null, false);
+    if (this.narrationQueue.length > 0 && this.ttsEnabled) {
+      const next = this.narrationQueue.shift();
+      if (next?.srcUrl) {
+        this.playNarrationAudio(next.entryId, next.srcUrl, next.filterMode, { ...(next.opts || {}), keepQueue: true });
+      }
+    }
+  }
+
+  _playDirectNarration(entryId, srcUrl, token, startSec = 0) {
     try {
       const el = new Audio(srcUrl);
       el.volume = this.narrationVolume;
@@ -568,22 +805,28 @@ export class AudioEngine {
       el.preservesPitch = true;
       this.narrationEl = el;
       this.duckAmbient(true);
-      const finish = () => {
-        if (this.narrationToken !== token) return;
-        this.narrationEl = null;
-        this.narrationId = null;
-        this.duckAmbient(false);
-        this.onNarrationChange?.(null, false);
-      };
+      const safeStart = Math.max(0, Number(startSec) || 0);
+      if (safeStart > 0.05) {
+        el.addEventListener('loadedmetadata', () => {
+          if (this.narrationToken !== token) return;
+          try {
+            if (Number.isFinite(el.duration) && safeStart < el.duration - 0.25) {
+              el.currentTime = safeStart;
+            }
+          } catch { /* ignore */ }
+        }, { once: true });
+      }
+      const finish = () => this._finishAndDrainQueue(token);
       el.addEventListener('ended', finish);
       el.addEventListener('error', finish);
+      this._startProgressTicker(entryId, token);
       el.play().catch(finish);
     } catch {
       this.stopNarration();
     }
   }
 
-  async _playFilteredNarration(entryId, srcUrl, filterMode, token) {
+  async _playFilteredNarration(entryId, srcUrl, filterMode, token, startSec = 0) {
     try {
       if (!this.ensureCtx()) {
         this._playDirectNarration(entryId, srcUrl, token);
@@ -710,25 +953,24 @@ export class AudioEngine {
       }
 
       this.narrationNodes = createdNodes;
+      this.narrationDuration = decoded.duration || 0;
+      const safeOffset = Math.max(0, Math.min(Math.max(0, decoded.duration - 0.25), Number(startSec) || 0));
+      this.narrationStartOffset = safeOffset;
+      this.narrationStartCtxTime = ctx.currentTime + leadSec;
       src.onended = () => {
         if (this.narrationToken !== token) return;
         if (filterMode === 'radio') {
           this.playRadioSquelch(false, outGain);
         }
         const cleanupDelay = filterMode === 'radio' ? 140 : 280;
-        setTimeout(() => {
-          if (this.narrationToken !== token) return;
-          this._clearNarrationNodes();
-          this.narrationId = null;
-          this.duckAmbient(false);
-          this.onNarrationChange?.(null, false);
-        }, cleanupDelay);
+        setTimeout(() => this._finishAndDrainQueue(token), cleanupDelay);
       };
-      src.start(ctx.currentTime + leadSec);
+      this._startProgressTicker(entryId, token);
+      src.start(ctx.currentTime + leadSec, safeOffset);
     } catch {
       if (this.narrationToken === token) {
         this._clearNarrationNodes();
-        this._playDirectNarration(entryId, srcUrl, token);
+        this._playDirectNarration(entryId, srcUrl, token, startSec);
       }
     }
   }
@@ -745,22 +987,36 @@ export class AudioEngine {
     this.narrationGain = null;
   }
 
-  playNarrationAudio(entryId, srcUrl, filterMode = 'clean') {
+  enqueueNarration(entryId, srcUrl, filterMode = 'clean', opts = {}) {
     if (!srcUrl) return;
-    this.stopNarration();
+    if (!this.narrationId) {
+      this.playNarrationAudio(entryId, srcUrl, filterMode, { ...opts, keepQueue: true });
+      return;
+    }
+    if (this.narrationId === entryId || this.narrationQueue.some((q) => q.entryId === entryId)) return;
+    this.narrationQueue.push({ entryId, srcUrl, filterMode, opts });
+    if (this.narrationQueue.length > 3) this.narrationQueue = this.narrationQueue.slice(-3);
+  }
+
+  playNarrationAudio(entryId, srcUrl, filterMode = 'clean', opts = {}) {
+    if (!srcUrl) return;
+    this.stopNarration(!opts.keepQueue);
     const token = ++this.narrationToken;
     this.narrationId = entryId;
+    const startSec = Math.max(0, Number(opts.startSec) || 0);
     this.onNarrationChange?.(entryId, true);
 
     if (filterMode === 'radio' || filterMode === 'broadcast') {
-      this._playFilteredNarration(entryId, srcUrl, filterMode, token);
+      this._playFilteredNarration(entryId, srcUrl, filterMode, token, startSec);
     } else {
-      this._playDirectNarration(entryId, srcUrl, token);
+      this._playDirectNarration(entryId, srcUrl, token, startSec);
     }
   }
 
-  stopNarration() {
+  stopNarration(clearQueue = true) {
     this.narrationToken++;
+    this._stopProgressTicker();
+    if (clearQueue) this.narrationQueue = [];
     if (this.narrationEl) {
       try {
         this.narrationEl.pause();
@@ -769,6 +1025,9 @@ export class AudioEngine {
       this.narrationEl = null;
     }
     this._clearNarrationNodes();
+    this.narrationDuration = 0;
+    this.narrationStartCtxTime = 0;
+    this.narrationStartOffset = 0;
     this.duckAmbient(false);
     if (this.narrationId !== null) {
       this.narrationId = null;

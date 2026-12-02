@@ -81,9 +81,13 @@ export function checkReply(reply, state, packet = null) {
         if (!(target.inventory || []).some((i) => i.id === r.weaponId)) {
           warnings.push(`${label}: "${r.weaponId}" ${target.name}'in envanterinde yok. Silahları: ${firearms.map((f) => f.id).join(', ') || 'yok'}.`);
         }
-      } else if (r.weaponId === undefined && r.stat === 'aim' && !r.contested) {
-        if (firearms.length === 1) infos.push(`${label}: weaponId yok; tek silah "${firearms[0].id}" otomatik bağlanacak.`);
-        else if (firearms.length > 1) warnings.push(`${label}: ${target.name}'in birden fazla silahı var (${firearms.map((f) => f.id).join(', ')}); weaponId yaz, yoksa mermi düşmez.`);
+      } else if (r.weaponId === undefined && (r.stat === 'agi' || r.stat === 'aim') && !r.contested) {
+        const isFirearmIntent = r.stat === 'aim' || /ate[şs]|tüfek|tabanca|mermi|ni[şs]an|s[ıi]k/i.test(String(r.reason || ''));
+        if (isFirearmIntent && firearms.length === 1) {
+          infos.push(`${label}: ateşli silah zarıysa weaponId ("${firearms[0].id}") yazmayı unutma.`);
+        } else if (isFirearmIntent && firearms.length > 1) {
+          warnings.push(`${label}: ${target.name}'in birden fazla silahı var (${firearms.map((f) => f.id).join(', ')}); ateşli silah zarıysa weaponId yaz, yoksa mermi düşmez.`);
+        }
       }
       for (const key of ['clockOnFail', 'clockOnSuccess']) {
         if (r[key] && !clocks.has(r[key])) warnings.push(`${label}: ${key} "${r[key]}" adında sayaç yok.`);
@@ -107,6 +111,22 @@ export function checkReply(reply, state, packet = null) {
     const { jobs, problems } = normalizeMediaRequests(reply.mediaRequests, state, { extraNpcIds });
     warnings.push(...problems);
     if (jobs.length) infos.push(`${jobs.length} görsel işi Görsel Ajanına gidecek: ${jobs.map((j) => j.kind).join(', ')}.`);
+  }
+
+  // Yeni sahne/mekân geçişinde hazır videoya yapışıp özel sahne görseli istemeyi unutma uyarısı
+  const newSceneTitle = typeof reply.scenePatch?.title === 'string' ? reply.scenePatch.title.trim() : '';
+  const prevSceneTitle = typeof state?.scene?.title === 'string' ? state.scene.title.trim() : '';
+  const sceneChanged = Boolean(newSceneTitle && prevSceneTitle && newSceneTitle !== prevSceneTitle);
+  const nextMediaUrl = String(reply.scenePatch?.mediaUrl ?? state?.scene?.mediaUrl ?? '');
+  const nextIsVideo = (reply.scenePatch?.mediaType ?? state?.scene?.mediaType) === 'video' || /\.mp4(\?|$)/i.test(nextMediaUrl);
+  const explicitlySwitchedCore = Boolean(
+    reply.scenePatch?.mediaUrl
+    && reply.scenePatch.mediaUrl !== state?.scene?.mediaUrl
+    && /(crisis_|scene_resistance_hq|broadcast_solberg|enemy_overseer)/i.test(String(reply.scenePatch.mediaUrl))
+  );
+  const hasSceneReq = Array.isArray(reply.mediaRequests) && reply.mediaRequests.some((m) => m?.kind === 'scene' || m?.kind === 'image');
+  if (sceneChanged && nextIsVideo && !explicitlySwitchedCore && !hasSceneReq && packet?.eventType !== 'session_end') {
+    warnings.push('Yeni bir mekâna/sahneye geçtin ama hazır videoda kaldın ve mediaRequests içinde kind: "scene" yok. Özgün mekân/olaylar için Görsel Ajanına özel sahne görseli ısmarla.');
   }
 
   // Oturum sonu paketi: özet beklenir, zar istenmez

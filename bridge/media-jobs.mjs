@@ -70,6 +70,9 @@ export function normalizeMediaRequests(list, state, { turn = state?.turnNumber |
       kind,
       kindLabel: MEDIA_KINDS[kind].label,
       prompt: prompt.slice(0, 1500),
+      ...(kind === 'battlemap' ? {
+        constraints: '90 derece tam kuşbakışı YALNIZCA sabit mekân çiz (yol, bina, duvar, sabit barikat, rampa, enkaz). Hareketli oyuncu minibüsü, devriye araçları, insanlar, dronlar, yazı ve ızgara ASLA arka plana boyanmasın — onlar üst katmanda hareketli SVG olarak çizilir.'
+      } : {}),
       aspect: typeof raw.aspect === 'string' && /^\d{1,2}:\d{1,2}$/.test(raw.aspect) ? raw.aspect : MEDIA_KINDS[kind].aspect,
       fileName: `${id}.jpg`,
       target,
@@ -165,7 +168,11 @@ export function applyMediaResult(state, job, url) {
   if (job.kind === 'battlemap') {
     if (state.tacticalMap && (job.target?.mapTitle == null || state.tacticalMap.title === job.target.mapTitle)) {
       state.tacticalMap.backdropUrl = url;
-      return { applied: true, note: `🗺️ Battlemap hazır ve saha krokisine yerleştirildi: ${url}.` };
+      const localRel = `campaign${url}`;
+      return {
+        applied: true,
+        note: `🗺️ Battlemap hazır ve saha krokisine yerleştirildi: ${url}. HİZALAMA: ${localRel} dosyasını read_file ile incele (100×66 ızgara: x=0 sol..100 sağ, y=0 üst..66 alt) ve kayık kalan props/tokens konumlarını bu turdaki tacticalMapPatch ile tam nesnelerin üstüne çek.`
+      };
     }
     return { applied: false, note: `🗺️ ${url} hazır ama saha krokisi değişti; yerleştirilmedi. Uygunsa tacticalMapPatch.backdropUrl ile kullan.` };
   }

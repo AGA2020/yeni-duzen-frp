@@ -8,6 +8,7 @@
 - Yeni bir kampanyada oyuncular Tur 0/1'de **ateşli silah olmadan** (yalnızca gizlenebilir sivil/taktik ekipmanlarla) başlar. Açılış bölümünün ana hedefi çatışmadan kaçınarak, blöf, gizlilik ve dikkat dağıtmayla **Sektör 04 Direniş HQ'suna** sağ salim ulaşmaktır.
 - Ekip Direniş HQ'ya ulaşıp güvene geçtiğinde cephanelik açılır ve GM her hayattaki oyuncuya arketipinin imza silahını `playerPatches[id].inventoryAdd` ile teslim eder:
   - `veteran`: `ak47` (Yıpranmış AK-47 · 24/30 mermi)
+  - `outlaw`: `sawed_off` (Kesik Namlu Çifte · 6/8 fişek)
   - `smuggler`: `makarov` (Makarov Tabanca · 12/16 mermi)
   - `medic`: `pistol9` (Eski 9mm Tabanca · 10/15 mermi)
   - `techie`: `shotgun` (Kısa Namlu Av Tüfeği · 6/8 fişek)

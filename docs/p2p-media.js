@@ -285,18 +285,7 @@ export async function ensureAndBroadcastDynamicMedia(state) {
   const keepAudio = new Set();
   if (latestAudioUrl) keepAudio.add(latestAudioUrl);
 
-  for (const url of visualUrls) {
-    try {
-      const payload = await prepareMediaPayload(url);
-      for (const peerId of app.clientConns.keys()) {
-        enqueueMediaForPeer(peerId, url, payload, { onDemand: false });
-      }
-    } catch (err) {
-      console.warn('Media compress error:', err);
-    }
-  }
-
-  // Weak-uplink mode: narration audio is NOT auto-pushed; players fetch it with "📥 Dinle" when they want it
+  // Prioritize latest narration audio AHEAD of visuals so battlemaps/portraits never delay synced TTS
   if (latestAudioUrl && !app.lowBandwidth) {
     try {
       const payload = await prepareMediaPayload(latestAudioUrl);
@@ -307,6 +296,17 @@ export async function ensureAndBroadcastDynamicMedia(state) {
       }
     } catch (err) {
       console.warn('Audio media prep error:', err);
+    }
+  }
+
+  for (const url of visualUrls) {
+    try {
+      const payload = await prepareMediaPayload(url);
+      for (const peerId of app.clientConns.keys()) {
+        enqueueMediaForPeer(peerId, url, payload, { onDemand: false });
+      }
+    } catch (err) {
+      console.warn('Media compress error:', err);
     }
   }
 
@@ -336,7 +336,7 @@ export function requestMediaFromHost(url, playInfo = null) {
     if (playInfo) {
       app.pendingPlayAudio = null;
       app.playedAudioIds.add(playInfo.id);
-      audio.playNarrationAudio(playInfo.id, resolveMediaUrl(url), playInfo.filter || 'clean');
+      audio.playNarrationAudio(playInfo.id, resolveMediaUrl(url), playInfo.filter || 'clean', { startSec: playInfo.startSec || 0 });
     }
     return;
   }
@@ -357,14 +357,23 @@ export function hostFireAudioCue(entryId) {
   clearTimeout(cue.timer);
   app.pendingAudioCue = null;
 
+  let sentToPeers = 0;
   for (const conn of app.clientConns.values()) {
-    safeSend(conn, { type: 'audio_cue', entryId: cue.entryId, url: cue.url, filter: cue.filter });
+    if (conn.open) {
+      safeSend(conn, { type: 'audio_cue', entryId: cue.entryId, url: cue.url, filter: cue.filter });
+      sentToPeers++;
+    }
   }
-  const introOpen = $('introOverlay') && !$('introOverlay').classList.contains('hidden');
-  if (audio.ttsEnabled && !introOpen && !app.playedAudioIds.has(cue.entryId) && isAudioPlayable(cue.url)) {
-    app.playedAudioIds.add(cue.entryId);
-    audio.playNarrationAudio(cue.entryId, resolveMediaUrl(cue.url), cue.filter || 'clean');
-  }
+  const playLocally = () => {
+    const introOpen = $('introOverlay') && !$('introOverlay').classList.contains('hidden');
+    if (audio.ttsEnabled && !introOpen && !app.playedAudioIds.has(cue.entryId) && isAudioPlayable(cue.url)) {
+      app.playedAudioIds.add(cue.entryId);
+      audio.enqueueNarration(cue.entryId, resolveMediaUrl(cue.url), cue.filter || 'clean');
+    }
+  };
+  // Brief lead-in delay when clients are connected so WebRTC cue delivery + decode aligns with host playback
+  if (sentToPeers > 0) setTimeout(playLocally, 120);
+  else playLocally();
 }
 
 export function hostMaybeCompleteAudioCue() {
@@ -414,14 +423,14 @@ export function hostScheduleSyncedAudioCue(entry) {
     return;
   }
 
-  // Wait up to 4.5s for connected clients to finish downloading the compact Opus clip, then play together
+  // Wait up to 8s for connected clients to finish downloading the compact Opus clip, then play together
   app.pendingAudioCue = {
     url: entry.audioUrl,
     entryId: entry.id,
     filter: entry.audioFilter || 'clean',
     expectedPeers,
     readyPeers,
-    timer: setTimeout(() => hostFireAudioCue(entry.id), 4500)
+    timer: setTimeout(() => hostFireAudioCue(entry.id), 8000)
   };
 }
 
@@ -434,8 +443,8 @@ export function scheduleClientCueFallback(entry) {
     if (!audio.ttsEnabled || introOpen || app.playedAudioIds.has(entry.id)) return;
     if (!isAudioPlayable(entry.audioUrl)) return;
     app.playedAudioIds.add(entry.id);
-    audio.playNarrationAudio(entry.id, resolveMediaUrl(entry.audioUrl), entry.audioFilter || 'clean');
-  }, 5000);
+    audio.enqueueNarration(entry.id, resolveMediaUrl(entry.audioUrl), entry.audioFilter || 'clean');
+  }, 8500);
 }
 
 export function tryAutoPlayLatestNarration() {
@@ -451,13 +460,13 @@ export function tryAutoPlayLatestNarration() {
     return;
   }
   if (app.role === 'client') {
-    // Wait briefly for the host's synchronized audio_cue (with a 5s safety fallback)
+    // Wait briefly for the host's synchronized audio_cue (with an 8.5s safety fallback)
     if (app.lateAudioCue?.entryId === latest.id) {
       const cue = app.lateAudioCue;
       app.lateAudioCue = null;
       clearTimeout(app.clientCueFallbackTimer);
       app.playedAudioIds.add(latest.id);
-      audio.playNarrationAudio(latest.id, resolveMediaUrl(latest.audioUrl), cue.filter || latest.audioFilter || 'clean');
+      audio.enqueueNarration(latest.entryId || latest.id, resolveMediaUrl(latest.audioUrl), cue.filter || latest.audioFilter || 'clean');
       return;
     }
     scheduleClientCueFallback(latest);
@@ -465,5 +474,5 @@ export function tryAutoPlayLatestNarration() {
   }
 
   app.playedAudioIds.add(latest.id);
-  audio.playNarrationAudio(latest.id, resolveMediaUrl(latest.audioUrl), latest.audioFilter || 'clean');
+  audio.enqueueNarration(latest.id, resolveMediaUrl(latest.audioUrl), latest.audioFilter || 'clean');
 }

@@ -482,6 +482,18 @@ export function applyOutboxReply(reply, fileName, state) {
         if (idx >= 0) state.codex.npcs[idx] = mergedNpc;
         else state.codex.npcs.push(mergedNpc);
 
+        // If an NPC's trust reaches -2 (DÜŞMAN), automatically flip their tacticalMap token to enemy (red)
+        if (mergedNpc.trust === -2 && Array.isArray(state.tacticalMap?.tokens)) {
+          const npcNameKey = String(mergedNpc.name || '').trim().toLocaleLowerCase('tr-TR');
+          for (const tok of state.tacticalMap.tokens) {
+            if (!tok || tok.side === 'player') continue;
+            const tokKey = String(tok.label || '').trim().toLocaleLowerCase('tr-TR');
+            if (tok.id === mergedNpc.id || (npcNameKey && tokKey === npcNameKey)) {
+              tok.side = 'enemy';
+            }
+          }
+        }
+
         if (!existing || newForThisNpc > 0 || trustChanged) {
           unlockedNpcNames.push(mergedNpc.name || mergedNpc.id);
           totalNewFacts += Math.max(1, newForThisNpc);
@@ -647,6 +659,19 @@ export function applyOutboxReply(reply, fileName, state) {
         order
       };
 
+      // Sync combat enemies onto tacticalMap tokens so newly hostile NPCs never stay green
+      if (Array.isArray(state.tacticalMap?.tokens)) {
+        const enemyIdSet = new Set(enemies.map((e) => e.id));
+        const enemyNameSet = new Set(enemies.map((e) => String(e.name || '').trim().toLocaleLowerCase('tr-TR')).filter(Boolean));
+        for (const tok of state.tacticalMap.tokens) {
+          if (!tok || tok.side === 'player') continue;
+          const lbl = String(tok.label || '').trim().toLocaleLowerCase('tr-TR');
+          if (enemyIdSet.has(tok.id) || (lbl && enemyNameSet.has(lbl))) {
+            tok.side = 'enemy';
+          }
+        }
+      }
+
       if (shouldRoll && order.length > 0) {
         const line = order.map((a, i) => {
           const tb = a.tiebreaks?.length ? ` [TB:${a.tiebreaks.join('/')}]` : '';
@@ -760,11 +785,13 @@ export function applyOutboxReply(reply, fileName, state) {
         if (!target) return;
         target.audioUrl = res.url;
         target.audioFilter = res.filter;
+        if (Array.isArray(res.cues) && res.cues.length) target.audioCues = res.cues;
+        if (Number.isFinite(res.durationSec)) target.audioDurationSec = res.durationSec;
         writeJsonAtomic(PUBLIC_STATE_PATH, freshState);
         broadcastSSE('state_update', {
           state: freshState,
           whispersByPlayer: readJsonSafe(WHISPERS_PATH, {}),
-          audioReady: { entryId: anchorId, url: res.url, filter: res.filter }
+          audioReady: { entryId: anchorId, url: res.url, filter: res.filter, cues: res.cues, durationSec: res.durationSec }
         });
         console.log(`[tts] Ready (${res.model}, ${Math.round(res.bytes / 1024)} KB) -> ${res.url}`);
       })
