@@ -3,6 +3,15 @@
 // Yeni sürüm çıkarırken: buraya kayıt ekle + index.html içindeki ?v= değerlerini güncelle.
 export const CHANGELOG = [
   {
+    version: '4.13',
+    date: '2026-12-02',
+    title: 'Operasyonu Başlat İntro & Tek Kişilik Test Modu Düzeltmesi',
+    items: [
+      '🎬 Kesintisiz İntro Başlangıcı: "Operasyonu Başlat" butonuna tıklandığında önceki sekme önbelleği yüzünden intronun atlanması düzeltildi; oda çıkışında ve Tur #0 sıfırlamasında intro bayrağı temizleniyor ve video yükleme/oynatma akışı sağlamlaştırıldı.',
+      '🧪 Tek Kişilik Önizleme: Önizleme modunda "Operasyonu Başlat" artık sahneyi gerçekten oynanabilir duruma (playing) geçiriyor — hareket oku ve "🔎 Zayıf Nokta Ara" gibi oyun içi kontroller tek başına test edilebiliyor.'
+    ]
+  },
+  {
     version: '4.12',
     date: '2026-12-02',
     title: 'Scroll\'suz Kompakt Kroki Bilgi Kartı',

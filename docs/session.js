@@ -687,6 +687,7 @@ export function exitToEntryScreen(statusMessage = '') {
   app.givePickerFor = null;
   closePromotionModal();
   closeIntroSequence();
+  try { sessionStorage.removeItem('yd_intro_played'); } catch { /* ignore */ }
   $('lobbyScreen').classList.add('hidden');
   $('gameScreen').classList.add('hidden');
   $('entryScreen').classList.remove('hidden');

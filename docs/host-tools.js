@@ -265,6 +265,7 @@ export async function resetCampaign() {
       app.playedSfxIds.clear();
       app.seenCodexUnlockIds.clear();
       app.unreadCodex = false;
+      try { sessionStorage.removeItem('yd_intro_played'); } catch { /* ignore */ }
       audio.stopNarration();
       data.state.players = { [app.myPlayerId]: buildCharacterObject() };
       applyIncomingState(data.state, {});

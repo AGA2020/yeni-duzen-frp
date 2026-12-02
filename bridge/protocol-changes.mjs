@@ -7,6 +7,11 @@
 // (Oyuncuya dönük yama notları docs/changelog.js'te ayrıca durur.)
 export const PROTOCOL_CHANGES = [
   {
+    version: '4.13',
+    changes: ['Kural değişikliği yok: "Operasyonu Başlat" intro açılışı ve tek kişilik önizleme modunda oynanabilir faz geçişi düzeltildi.'],
+    files: []
+  },
+  {
     version: '4.12',
     changes: ['Kural değişikliği yok: sağdaki kroki bilgi kutusu kompaktlaştırıldı ("🔍 İncele" başlık satırına sabitlendi, alt butonlar tek satıra alındı).'],
     files: []

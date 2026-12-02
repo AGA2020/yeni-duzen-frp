@@ -14,7 +14,7 @@ import { isAudioPlayable, requestMediaFromHost, resolveMediaUrl } from './p2p-me
 import { closeMapModal, closeTacticalInspectModal, openMapModal, openTacticalInspectModal, renderCodex, renderMap, renderMapModal, renderTacticalMap, renderWhispers, renderWorldMap, resolveTacticalActors, syncMapSubtabUI, syncMoveIntentControls } from './panels.js';
 import { closePromotionModal, openPromotionModal, renderPromotionModal, submitPromotionClaim } from './promotion.js';
 import { closeLogModal, closeNpcModal, getStoryEntries, jumpVnLatest, openLogModal, openNpcModal, renderFeed, renderSpeakingBanner, requestBioPolish, stepVn } from './reader.js';
-import { renderLobby, renderSquadAndSheet, showGameScreen, showLobbyScreen } from './render.js';
+import { renderAll, renderLobby, renderSquadAndSheet, showGameScreen, showLobbyScreen } from './render.js';
 import { leaveOrCloseRoom, sendToHost, startClientMode, startHostMode, startSoloPreview } from './session.js';
 import { closeTeammateModal, notifyMyTyping, openTeammateModal, sendMapPing, transferItemToTeammate } from './squad.js';
 import { app, audio } from './state.js';
@@ -360,8 +360,12 @@ export function bindEvents() {
       app.draft.locked = true;
       pushMyCharacterUpdate();
     }
+    if (app.role === 'solo' && app.state) {
+      app.state.phase = 'playing';
+      renderAll();
+    }
     showGameScreen();
-    if ((app.state?.turnNumber || 0) <= 1 && !sessionStorage.getItem('yd_intro_played')) {
+    if ((app.state?.turnNumber || 0) <= 1) {
       openIntroSequence(false);
     }
     if (app.role === 'host') {

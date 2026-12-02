@@ -90,14 +90,18 @@ export function openIntroSequence(autoTriggered = false) {
   $('btnIntroMute').textContent = vid.muted ? '🔇 Ses Kapalı (Aç)' : '🔊 Ses Açık';
   introIdx = 0;
   vid.src = INTRO_MASTER_SRC;
-  vid.currentTime = 0;
+  try { vid.load(); } catch { /* ignore */ }
+  try { vid.currentTime = 0; } catch { /* ignore */ }
   audio.applyVideoVolumes();
   syncIntroOverlays();
-  vid.play().catch(() => {
-    vid.muted = true;
-    $('btnIntroMute').textContent = '🔇 Ses Kapalı (Aç)';
-    vid.play().catch(() => {});
-  });
+  const playPromise = vid.play();
+  if (playPromise && typeof playPromise.catch === 'function') {
+    playPromise.catch(() => {
+      vid.muted = true;
+      $('btnIntroMute').textContent = '🔇 Ses Kapalı (Aç)';
+      vid.play().catch(() => {});
+    });
+  }
 }
 
 export function closeIntroSequence() {
