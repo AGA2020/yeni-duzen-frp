@@ -3,7 +3,7 @@
 import { $, escapeHtml } from './dom.js';
 import { portraitForArchetype } from './game-data.js';
 import { defaultOfflineState } from './host.js';
-import { cleanMoveIntent, npcTrustInfo } from './items.js';
+import { buildTacticalInspectData, cleanMoveIntent, npcTrustInfo } from './items.js';
 import { resolveMediaUrl } from './p2p-media.js';
 import { app } from './state.js';
 
@@ -315,6 +315,16 @@ export function renderTacticalTokenIconSvg(a, cx, cy, tokR, col, fontSize) {
   return `<text x="${cx.toFixed(1)}" y="${(cy + fontSize * 0.36).toFixed(1)}" text-anchor="middle" fill="${col}" font-size="${(fontSize * 1.05).toFixed(2)}" font-weight="700" font-family="JetBrains Mono, monospace">${escapeHtml(initial)}</text>`;
 }
 
+export function findCombatEnemyForToken(token) {
+  const enemies = app.state?.combat?.enemies;
+  if (!Array.isArray(enemies) || !enemies.length || !token) return null;
+  const byId = enemies.find((e) => e && e.id === token.id);
+  if (byId) return byId;
+  const labelKey = String(token.label || '').trim().toLocaleLowerCase('tr-TR');
+  if (!labelKey) return null;
+  return enemies.find((e) => e && String(e.name || '').trim().toLocaleLowerCase('tr-TR') === labelKey) || null;
+}
+
 export function resolveTacticalActors(tm) {
   const players = Object.values(app.state?.players || {});
   const playersById = Object.fromEntries(players.map((p) => [p.id, p]));
@@ -341,14 +351,27 @@ export function resolveTacticalActors(tm) {
         portrait: resolveMediaUrl(pl.portrait || portraitForArchetype(pl.archetypeId))
       });
     } else {
-      const npc = npcById[t.id];
+      const npc = npcById[t.id] || codexNpcs.find((n) => n?.name && t.label && n.name.toLocaleLowerCase('tr-TR') === t.label.toLocaleLowerCase('tr-TR')) || null;
+      const combatEnemy = findCombatEnemyForToken(t);
       const knownPortrait = t.portrait || npc?.portrait || KNOWN_TACTICAL_PORTRAITS[String(t.id).toLowerCase()] || '';
+      const hp = Number.isFinite(Number(combatEnemy?.hp))
+        ? Number(combatEnemy.hp)
+        : (Number.isFinite(Number(t.hp)) ? Number(t.hp) : undefined);
+      const maxHp = Number.isFinite(Number(combatEnemy?.maxHp))
+        ? Number(combatEnemy.maxHp)
+        : (Number.isFinite(Number(t.maxHp)) ? Number(t.maxHp) : undefined);
+      const alive = combatEnemy ? combatEnemy.alive !== false : (t.alive !== false);
       actors.push({
         ...t,
         side: t.side || 'npc',
         isMe: false,
-        alive: true,
-        portrait: knownPortrait ? resolveMediaUrl(knownPortrait) : ''
+        alive,
+        ...(hp !== undefined ? { hp } : {}),
+        ...(maxHp !== undefined ? { maxHp } : {}),
+        cover: combatEnemy?.cover || t.cover || 'open',
+        portrait: knownPortrait ? resolveMediaUrl(knownPortrait) : '',
+        _combatEnemy: combatEnemy,
+        _npc: npc
       });
     }
   }
@@ -770,7 +793,16 @@ export function formatTacticalDetailHtml(tm, selectedId) {
   }
 
   const badges = [];
+  let inspectPreview = null;
   if (category === 'token') {
+    const player = item.side === 'player' ? app.state?.players?.[item.id] : null;
+    inspectPreview = buildTacticalInspectData({
+      token: item,
+      combatEnemy: item._combatEnemy || null,
+      npc: item._npc || null,
+      player,
+      myActor
+    });
     if (item.isMe) badges.push('<span class="badge amber">SEN</span>');
     else if (item.side === 'player') badges.push('<span class="badge cyan">EKİP</span>');
     else if (item.side === 'enemy') badges.push('<span class="badge red">⚠ DÜŞMAN</span>');
@@ -778,8 +810,16 @@ export function formatTacticalDetailHtml(tm, selectedId) {
     if (Number.isFinite(item.hp) && Number.isFinite(item.maxHp)) {
       badges.push(`<span class="badge">HP ${item.hp}/${item.maxHp}</span>`);
     }
+    if (inspectPreview?.armor !== null && inspectPreview?.armor !== undefined && inspectPreview.armor !== 0) {
+      badges.push(`<span class="badge">🛡️ Zırh ${escapeHtml(String(inspectPreview.armor))}</span>`);
+    }
     if (item.cover && item.cover !== 'open') {
-      badges.push(`<span class="badge cyan">🛡️ ${item.cover === 'full' ? 'TAM SİPER' : 'YARIM SİPER'}</span>`);
+      badges.push(`<span class="badge cyan">🧱 ${item.cover === 'full' ? 'TAM SİPER' : 'YARIM SİPER'}</span>`);
+    }
+    if (inspectPreview?.weaknesses?.length) {
+      badges.push(`<span class="badge amber" title="${escapeHtml(inspectPreview.weaknesses.join(', '))}">⚡ ${inspectPreview.weaknesses.length} Zayıflık</span>`);
+    } else if (inspectPreview?.hiddenWeakness) {
+      badges.push('<span class="badge" title="İncele → Zayıf Nokta Ara ile açılabilir">🔒 Gizli Zayıflık</span>');
     }
   } else if (category === 'prop') {
     const kindLabels = {
@@ -828,11 +868,175 @@ export function formatTacticalDetailHtml(tm, selectedId) {
     </div>
     <div style="font-size:0.78rem; line-height:1.45; color:var(--text-dim);">${escapeHtml(desc)}</div>
     <div class="tactical-detail-actions">
+      ${category === 'token' ? `<button type="button" class="btn-sm btn-inspect-tactical" data-inspect-tactical="${escapeHtml(item.id)}" title="Taktiksel inceleme kartını aç (krokide çift tıkla)">🔍 İncele</button>` : ''}
       ${canMoveToItem ? `<button type="button" class="btn-sm btn-move-here" data-move-x="${Number(item.x)}" data-move-y="${Number(item.y)}" data-move-label="${escapeHtml(label)}" title="Krokide buraya kesikli hareket oku bırak (takım ve GM görür)">🎯 Buraya İlerle</button>` : ''}
       <button type="button" class="btn-sm map-ping-btn" data-ping-mode="tactical" data-ping-target="${escapeHtml(item.id)}" data-ping-label="${escapeHtml(label)}" title="Bu hedefi tüm ekibin krokisinde işaretle">📍 Ekibe İşaretle (Ping)</button>
       ${!item.isMe ? `<button type="button" class="btn-sm" data-tac-action="${escapeHtml(actionSnippet)}" title="Bu konumu/hedefi aksiyon kutuna ekle">✍️ Aksiyona Ekle</button>` : ''}
     </div>
   `;
+}
+
+export function renderTacticalInspectModal() {
+  const modal = $('tacticalInspectModal');
+  const body = $('tacticalInspectBody');
+  if (!modal || !body || modal.classList.contains('hidden')) return;
+  const targetId = app.inspectedTacticalId;
+  const tm = app.state?.tacticalMap || null;
+  if (!tm || !targetId) {
+    closeTacticalInspectModal();
+    return;
+  }
+  const actors = resolveTacticalActors(tm);
+  const myActor = actors.find((a) => a.isMe) || actors.find((a) => a.side === 'player') || null;
+  const token = actors.find((a) => a.id === targetId);
+  if (!token) {
+    closeTacticalInspectModal();
+    return;
+  }
+  const player = token.side === 'player' ? app.state?.players?.[token.id] : null;
+  const info = buildTacticalInspectData({
+    token,
+    combatEnemy: token._combatEnemy || null,
+    npc: token._npc || null,
+    player,
+    myActor
+  });
+  if (!info) {
+    closeTacticalInspectModal();
+    return;
+  }
+
+  const titleEl = $('tacticalInspectTitle');
+  if (titleEl) {
+    titleEl.textContent = info.side === 'enemy'
+      ? `🔍 DÜŞMAN İNCELEMESİ — ${info.label}`
+      : `🔍 TAKTİKSEL İNCELEME — ${info.label}`;
+  }
+
+  const sideColor = info.isMe ? '#f59e0b' : info.side === 'player' ? '#38bdf8' : info.side === 'enemy' ? '#ef4444' : '#22c55e';
+  const coverLabel = info.cover === 'full' ? 'Tam Siper (−2 hasar)' : info.cover === 'half' ? 'Yarım Siper (−1 hasar)' : 'Açıkta';
+  const armorLabel = info.armor === null || info.armor === undefined
+    ? 'Bilinmiyor'
+    : (typeof info.armor === 'number' ? (info.armor > 0 ? `${info.armor} (−${info.armor} hasar)` : 'Yok (0)') : info.armor);
+
+  const heroBadges = [];
+  if (info.isMe) heroBadges.push('<span class="badge amber">SEN</span>');
+  else if (info.side === 'player') heroBadges.push('<span class="badge cyan">EKİP</span>');
+  else if (info.side === 'enemy') heroBadges.push('<span class="badge red">⚠ DÜŞMAN</span>');
+  else heroBadges.push('<span class="badge green">DOST / NPC</span>');
+  if (info.threat) heroBadges.push(`<span class="badge ${info.threat.cls}">${info.threat.icon} ${info.threat.label}</span>`);
+  if (info.condition) heroBadges.push(`<span class="badge ${info.condition.cls}">${info.condition.label}</span>`);
+  if (info.statusText) heroBadges.push(`<span class="badge">${escapeHtml(info.statusText)}</span>`);
+  if (info.trust) heroBadges.push(`<span class="badge ${info.trust.cls}" title="${escapeHtml(info.trust.tip)}">${info.trust.icon} ${info.trust.label}</span>`);
+
+  const emblemHtml = info.portrait
+    ? `<img class="inspect-portrait" src="${escapeHtml(info.portrait)}" alt="${escapeHtml(info.label)}" />`
+    : `<div class="inspect-emblem" style="border-color:${sideColor};">
+         <svg viewBox="0 0 24 24" aria-hidden="true">${renderTacticalTokenIconSvg(info, 12, 12, 8.2, sideColor, 6.2)}</svg>
+       </div>`;
+
+  const hpBarHtml = info.hpPct !== null
+    ? `<div class="inspect-hp-wrap">
+         <div class="inspect-hp-meta mono">
+           <span>CANLI SAĞLIK</span>
+           <strong>${info.hp} / ${info.maxHp} HP (%${info.hpPct})</strong>
+         </div>
+         <div class="inspect-hp-track">
+           <div class="inspect-hp-fill ${info.hpPct <= 30 ? 'low' : info.hpPct <= 60 ? 'mid' : ''}" style="width:${info.hpPct}%;"></div>
+         </div>
+       </div>`
+    : '';
+
+  const chipGroup = (title, items, cls, emptyHtml = '') => {
+    if (!items.length && !emptyHtml) return '';
+    return `
+      <div class="inspect-section">
+        <div class="inspect-section-title mono">${title}</div>
+        <div class="inspect-chips">
+          ${items.map((x) => `<span class="inspect-chip ${cls}">${escapeHtml(x)}</span>`).join('')}
+          ${emptyHtml}
+        </div>
+      </div>
+    `;
+  };
+
+  const hiddenWeakHtml = info.hiddenWeakness
+    ? '<span class="inspect-chip locked" title="Aksiyon olarak Zayıf Nokta Ara gönder — GM algı/ZEK sonucuna göre açar">🔒 Bilinmeyen Zayıflık · Derin inceleme gerekir</span>'
+    : '';
+
+  const canAct = app.state?.phase === 'playing' && app.state?.players?.[app.myPlayerId]?.alive !== false;
+  const canMove = !info.isMe && canAct && info.x !== null && info.y !== null;
+  const deepInspectSnippet = `${info.label} hedefini dikkatlice inceliyorum — zırh boşluğu, donanım veya zayıf nokta arıyorum.`;
+  const engageSnippet = info.side === 'enemy'
+    ? `${info.label} hedefine karşı hamle yapıyorum: `
+    : `${info.label} ile etkileşime geçiyorum: `;
+
+  body.innerHTML = `
+    <div class="inspect-hero side-${escapeHtml(info.side)}">
+      ${emblemHtml}
+      <div class="inspect-hero-meta">
+        <div class="inspect-name">${escapeHtml(info.label)}</div>
+        <div class="inspect-role mono">${escapeHtml(info.role)}</div>
+        <div class="inspect-badges">${heroBadges.join('')}</div>
+      </div>
+    </div>
+    ${hpBarHtml}
+    <div class="inspect-telemetry">
+      <div class="inspect-stat-box">
+        <span class="mono">🛡️ ZIRH</span>
+        <strong>${escapeHtml(armorLabel)}</strong>
+      </div>
+      <div class="inspect-stat-box">
+        <span class="mono">📏 MESAFE</span>
+        <strong>${info.distanceM !== null ? `~${info.distanceM}m` : (info.isMe ? 'Sen' : '—')}</strong>
+      </div>
+      <div class="inspect-stat-box">
+        <span class="mono">🧱 SİPER</span>
+        <strong>${escapeHtml(coverLabel)}</strong>
+      </div>
+      ${info.coneRangeM ? `<div class="inspect-stat-box">
+        <span class="mono">👁️ GÖRÜŞ KONİSİ</span>
+        <strong>~${info.coneRangeM}m</strong>
+      </div>` : ''}
+    </div>
+    ${info.weapon ? `
+      <div class="inspect-weapon-row">
+        <span class="mono">🔫 GÖRÜNEN SİLAH / TEÇHİZAT</span>
+        <strong>${escapeHtml(info.weapon)}</strong>
+      </div>
+    ` : ''}
+    ${chipGroup('⚡ ZAYIF NOKTALAR', info.weaknesses, 'weak', hiddenWeakHtml)}
+    ${chipGroup('🛡️ DİRENÇLER', info.resistances, 'resist')}
+    ${chipGroup('✦ ÖZELLİKLER & DONANIM', info.traits, 'trait')}
+    ${chipGroup('🩸 AKTİF DURUM ETKİLERİ', info.effects, 'effect')}
+    <div class="inspect-summary">
+      <div class="inspect-section-title mono">👁️ SAHA GÖZLEMİ</div>
+      <p>${escapeHtml(info.summary)}</p>
+    </div>
+    <div class="inspect-actions">
+      ${info.canDeepInspect && canAct ? `<button type="button" class="btn-sm btn-inspect-deep" data-tac-action="${escapeHtml(deepInspectSnippet)}" title="Hamle kutusuna detaylı inceleme / zayıf nokta arama aksiyonu yazar">🔎 Zayıf Nokta Ara (ZEK)</button>` : ''}
+      ${!info.isMe && canAct ? `<button type="button" class="btn-sm" data-tac-action="${escapeHtml(engageSnippet)}">✍️ ${info.side === 'enemy' ? 'Hedef Al' : 'Etkileşime Geç'}</button>` : ''}
+      ${info.npcId ? `<button type="button" class="btn-sm" data-npc-id="${escapeHtml(info.npcId)}">📁 NPC Dosyası</button>` : ''}
+      ${info.side === 'player' && !info.isMe ? `<button type="button" class="btn-sm" data-inspect-player="${escapeHtml(info.id)}">🎒 Tam Teçhizat</button>` : ''}
+      ${canMove ? `<button type="button" class="btn-sm btn-move-here" data-move-x="${info.x}" data-move-y="${info.y}" data-move-label="${escapeHtml(info.label)}">🎯 Buraya İlerle</button>` : ''}
+      <button type="button" class="btn-sm map-ping-btn" data-ping-mode="tactical" data-ping-target="${escapeHtml(info.id)}" data-ping-label="${escapeHtml(info.label)}">📍 Ping</button>
+    </div>
+  `;
+}
+
+export function openTacticalInspectModal(targetId) {
+  if (!targetId || !app.state?.tacticalMap) return;
+  app.inspectedTacticalId = targetId;
+  app.selectedTacticalItem = targetId;
+  $('tacticalInspectModal')?.classList.remove('hidden');
+  renderTacticalMap();
+  renderMapModal();
+  renderTacticalInspectModal();
+}
+
+export function closeTacticalInspectModal() {
+  app.inspectedTacticalId = null;
+  $('tacticalInspectModal')?.classList.add('hidden');
 }
 
 export function syncMoveIntentControls() {
@@ -897,6 +1101,7 @@ export function renderTacticalMap() {
     $('tacticalItemInfo').innerHTML = formatTacticalDetailHtml(tm, app.selectedTacticalItem);
   }
   syncMoveIntentControls();
+  renderTacticalInspectModal();
 }
 
 export function syncMapSubtabUI() {

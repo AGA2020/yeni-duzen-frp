@@ -3,6 +3,15 @@
 // Yeni sürüm çıkarırken: buraya kayıt ekle + index.html içindeki ?v= değerlerini güncelle.
 export const CHANGELOG = [
   {
+    version: '4.11',
+    date: '2026-12-02',
+    title: 'BG3 Tarzı Krokide Düşman & Aktör İnceleme (Examine)',
+    items: [
+      '🔍 Taktiksel İnceleme Kartı: Krokideki herhangi bir düşmana, NPC\'ye veya ekip arkadaşına çift tıklayarak (ya da detay kutusundaki "🔍 İncele" butonuyla) Baldur\'s Gate 3 tarzı inceleme penceresi açabilirsin — portre/birim ikonu, tehdit seviyesi, canlı HP barı, zırh, mesafe, siper, görüş konisi, silah/teçhizat, özellikler, dirençler, zayıf noktalar ve aktif durumlar tek kartta.',
+      '🔎 Zayıf Nokta Ara (ZEK): Çıplak gözle gizli kalan zayıflıklar "🔒 Bilinmeyen Zayıflık" olarak görünür; karttaki "🔎 Zayıf Nokta Ara" butonuyla tek tıkla inceleme hamlesi gönderebilir, GM\'in açtığı zayıf noktayı tüm ekibin krokisinde canlı görebilirsin.'
+    ]
+  },
+  {
     version: '4.10',
     date: '2026-12-02',
     title: 'Daha Ferah Sahne Görseli & Sıkışmayan Tim Barları',

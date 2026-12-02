@@ -461,6 +461,220 @@ export function npcMoodInfo(rawMood) {
   return NPC_MOODS[canon] || null;
 }
 
+export const THREAT_LEVELS = {
+  low: { id: 'low', label: 'DÜŞÜK TEHDİT', cls: 'green', icon: '▫️' },
+  medium: { id: 'medium', label: 'ORTA TEHDİT', cls: 'amber', icon: '⚠️' },
+  high: { id: 'high', label: 'YÜKSEK TEHDİT', cls: 'red', icon: '🔺' },
+  boss: { id: 'boss', label: 'KRİTİK TEHDİT', cls: 'red', icon: '☠️' }
+};
+
+const THREAT_ALIASES = {
+  düşük: 'low',
+  dusuk: 'low',
+  orta: 'medium',
+  yüksek: 'high',
+  yuksek: 'high',
+  kritik: 'boss',
+  patron: 'boss'
+};
+
+export function threatLevelInfo(raw) {
+  if (!raw || typeof raw !== 'string') return null;
+  const key = raw.trim().toLocaleLowerCase('tr-TR');
+  const canon = THREAT_ALIASES[key] || key;
+  return THREAT_LEVELS[canon] || null;
+}
+
+function cleanStringList(list, maxItems = 6, maxLen = 48) {
+  if (!Array.isArray(list)) return [];
+  const out = [];
+  const seen = new Set();
+  for (const raw of list) {
+    if (typeof raw !== 'string') continue;
+    const s = raw.trim().slice(0, maxLen);
+    if (!s) continue;
+    const key = s.toLocaleLowerCase('tr-TR');
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(s);
+    if (out.length >= maxItems) break;
+  }
+  return out;
+}
+
+/**
+ * Normalizes and optionally merges BG3-style tactical token inspection metadata.
+ * Preserves existing fields when a later patch only reveals a weakness or updates effects.
+ */
+export function cleanTokenInspect(raw, prev = null) {
+  const base = prev && typeof prev === 'object' ? { ...prev } : {};
+  const src = raw && typeof raw === 'object' ? raw : null;
+  if (!src && Object.keys(base).length === 0) return undefined;
+
+  const out = { ...base };
+  if (src) {
+    if (typeof src.role === 'string' && src.role.trim()) out.role = src.role.trim().slice(0, 48);
+    if (src.threat !== undefined) {
+      const ti = threatLevelInfo(src.threat);
+      if (ti) out.threat = ti.id;
+      else if (src.threat === null || src.threat === '') delete out.threat;
+    }
+    if (src.armor !== undefined && src.armor !== null && src.armor !== '') {
+      if (typeof src.armor === 'number' && Number.isFinite(src.armor)) {
+        out.armor = Math.max(0, Math.min(10, Math.round(src.armor)));
+      } else if (typeof src.armor === 'string' && src.armor.trim()) {
+        const num = Number(src.armor.trim());
+        out.armor = Number.isFinite(num) && /^\d+$/.test(src.armor.trim())
+          ? Math.max(0, Math.min(10, Math.round(num)))
+          : src.armor.trim().slice(0, 32);
+      }
+    }
+    if (typeof src.weapon === 'string' && src.weapon.trim()) out.weapon = src.weapon.trim().slice(0, 72);
+    if (typeof src.summary === 'string' && src.summary.trim()) out.summary = src.summary.trim().slice(0, 240);
+
+    const mergeListField = (field, addField, maxItems) => {
+      if (Array.isArray(src[field])) {
+        const cleaned = cleanStringList(src[field], maxItems);
+        if (cleaned.length) out[field] = cleaned;
+        else delete out[field];
+      }
+      if (Array.isArray(src[addField]) && src[addField].length) {
+        const merged = cleanStringList([...(out[field] || []), ...src[addField]], maxItems);
+        if (merged.length) out[field] = merged;
+      }
+    };
+
+    mergeListField('traits', 'traitsAdd', 6);
+    mergeListField('resistances', 'resistancesAdd', 4);
+    mergeListField('weaknesses', 'weaknessesAdd', 4);
+    mergeListField('effects', 'effectsAdd', 6);
+
+    const revealedWeakness = (Array.isArray(src.weaknesses) && src.weaknesses.length > 0)
+      || (Array.isArray(src.weaknessesAdd) && src.weaknessesAdd.length > 0);
+    if (typeof src.hiddenWeakness === 'boolean') {
+      out.hiddenWeakness = src.hiddenWeakness;
+    } else if (revealedWeakness && out.hiddenWeakness === true) {
+      out.hiddenWeakness = false;
+    }
+  }
+
+  for (const key of ['traits', 'resistances', 'weaknesses', 'effects']) {
+    if (Array.isArray(out[key]) && out[key].length === 0) delete out[key];
+  }
+  return Object.keys(out).length > 0 ? out : undefined;
+}
+
+export function conditionFromHp(hp, maxHp, alive = true) {
+  if (alive === false || (Number.isFinite(hp) && hp <= 0)) {
+    return { label: 'ETKİSİZ', cls: 'red' };
+  }
+  if (!Number.isFinite(hp) || !Number.isFinite(maxHp) || maxHp <= 0) return null;
+  const ratio = hp / maxHp;
+  if (ratio >= 0.9) return { label: 'SAĞLIKLI', cls: 'green' };
+  if (ratio >= 0.6) return { label: 'HAFİF YARALI', cls: 'cyan' };
+  if (ratio >= 0.3) return { label: 'YARALI', cls: 'amber' };
+  return { label: 'AĞIR YARALI', cls: 'red' };
+}
+
+/**
+ * Pure helper that merges tacticalMap token, combat.enemies entry, codex NPC, and player state
+ * into a unified BG3-style tactical inspection view model.
+ */
+export function buildTacticalInspectData({ token, combatEnemy = null, npc = null, player = null, myActor = null } = {}) {
+  if (!token || typeof token !== 'object') return null;
+  const side = player ? 'player' : (token.side || 'npc');
+  const isMe = Boolean(token.isMe);
+  const alive = player ? player.alive !== false : (combatEnemy ? combatEnemy.alive !== false : token.alive !== false);
+
+  const inspect = cleanTokenInspect(
+    combatEnemy?.inspect || (combatEnemy ? {
+      armor: combatEnemy.armor,
+      weapon: combatEnemy.weapon,
+      traits: combatEnemy.traits,
+      resistances: combatEnemy.resistances,
+      weaknesses: combatEnemy.weaknesses,
+      effects: combatEnemy.effects,
+      threat: combatEnemy.threat,
+      role: combatEnemy.role,
+      hiddenWeakness: combatEnemy.hiddenWeakness
+    } : null),
+    token.inspect
+  ) || {};
+
+  const hp = player && Number.isFinite(Number(player.hp))
+    ? Number(player.hp)
+    : (Number.isFinite(Number(combatEnemy?.hp))
+      ? Number(combatEnemy.hp)
+      : (Number.isFinite(Number(token.hp)) ? Number(token.hp) : null));
+  const maxHp = player && Number.isFinite(Number(player.maxHp))
+    ? Number(player.maxHp)
+    : (Number.isFinite(Number(combatEnemy?.maxHp))
+      ? Number(combatEnemy.maxHp)
+      : (Number.isFinite(Number(token.maxHp)) ? Number(token.maxHp) : null));
+  const hpPct = (hp !== null && maxHp !== null && maxHp > 0)
+    ? Math.max(0, Math.min(100, Math.round((hp / maxHp) * 100)))
+    : null;
+
+  const condition = conditionFromHp(hp, maxHp, alive);
+  const armorVal = player
+    ? armorOf(player)
+    : (inspect.armor !== undefined ? inspect.armor : (token.armor !== undefined ? token.armor : null));
+
+  let weapon = inspect.weapon || '';
+  if (!weapon && player) {
+    const loadout = assignLoadoutSlots(player.inventory || []);
+    const weapons = [loadout.primary?.name, loadout.sidearm?.name].filter(Boolean);
+    weapon = weapons.join(' · ');
+  }
+
+  const effects = cleanStringList([
+    ...(Array.isArray(player?.statusEffects) ? player.statusEffects : []),
+    ...(Array.isArray(inspect.effects) ? inspect.effects : []),
+    ...(Array.isArray(token.effects) ? token.effects : [])
+  ], 6);
+
+  const cover = player?.cover || token.cover || combatEnemy?.cover || 'open';
+  const distanceM = (myActor && token.id !== myActor.id && Number.isFinite(Number(token.x)) && Number.isFinite(Number(token.y)) && Number.isFinite(Number(myActor.x)) && Number.isFinite(Number(myActor.y)))
+    ? Math.max(1, Math.round(Math.hypot(Number(token.x) - Number(myActor.x), Number(token.y) - Number(myActor.y)) * 0.5))
+    : null;
+
+  const coneRangeM = Number.isFinite(Number(token.cone)) ? Math.max(2, Math.round(Number(token.cone) * 0.5)) : null;
+
+  return {
+    id: token.id,
+    label: player?.name || token.label || npc?.name || token.id,
+    side,
+    isMe,
+    alive,
+    portrait: token.portrait || npc?.portrait || player?.portrait || '',
+    icon: token.icon || '',
+    role: inspect.role || player?.archetype || npc?.role || (side === 'enemy' ? 'Düşman Birimi' : side === 'player' ? 'Direnişçi' : 'Saha Aktörü'),
+    threat: threatLevelInfo(inspect.threat),
+    hp,
+    maxHp,
+    hpPct,
+    condition,
+    statusText: combatEnemy?.status || token.status || npc?.status || '',
+    armor: armorVal,
+    cover,
+    distanceM,
+    facing: Number.isFinite(Number(token.facing)) ? Number(token.facing) : null,
+    coneRangeM,
+    weapon,
+    traits: inspect.traits || [],
+    resistances: inspect.resistances || [],
+    weaknesses: inspect.weaknesses || [],
+    hiddenWeakness: Boolean(inspect.hiddenWeakness),
+    effects,
+    summary: inspect.summary || token.note || npc?.notes || 'Çıplak gözle ek bir taktiksel detay seçilemiyor.',
+    trust: npc ? npcTrustInfo(npc.trust) : null,
+    npcId: npc?.id || null,
+    x: Number.isFinite(Number(token.x)) ? Number(token.x) : null,
+    y: Number.isFinite(Number(token.y)) ? Number(token.y) : null,
+    canDeepInspect: side === 'enemy' && alive !== false
+  };
+}
+
 // Short human-readable summary of what an item mechanically does
 export function describeRule(item) {
   const rule = itemRule(item);

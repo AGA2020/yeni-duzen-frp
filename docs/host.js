@@ -181,9 +181,59 @@ export function defaultOfflineState() {
         { id: 'drone_scan', label: 'Dron Tarama Işığı', kind: 'danger', x: 52, y: 49, r: 10.5, desc: 'Kırmızı lazer tarama alanı — içine girenler fark edilir.' }
       ],
       tokens: [
-        { id: 'marek', label: 'Marek', side: 'npc', portrait: 'assets/npc_marek.jpg', x: 27.5, y: 52.5, note: 'Direksiyonda, motor rölantide.' },
-        { id: 'pk_guard', label: 'Asayiş Devriyesi', side: 'enemy', icon: 'guard', x: 82.5, y: 44, facing: 180, cone: 20, note: 'Barikat arkasında geçişleri denetliyor.' },
-        { id: 'pk_drone', label: 'Tarama Dronu', side: 'enemy', icon: 'drone', x: 61.5, y: 49, facing: 195, cone: 18, note: 'Alçaktan süzülerek araçları tarıyor.' }
+        {
+          id: 'marek',
+          label: 'Marek',
+          side: 'npc',
+          portrait: 'assets/npc_marek.jpg',
+          x: 27.5,
+          y: 52.5,
+          note: 'Direksiyonda, motor rölantide.',
+          inspect: {
+            role: 'Direniş Kuryesi & Sürücü',
+            weapon: 'Kısa Namlu Tabanca (torpidoda)',
+            traits: ['Sektör 04 Yollarını Ezbere Bilir', 'Soğukkanlı Sürücü']
+          }
+        },
+        {
+          id: 'pk_guard',
+          label: 'Asayiş Devriyesi',
+          side: 'enemy',
+          icon: 'guard',
+          cover: 'full',
+          x: 82.5,
+          y: 44,
+          facing: 180,
+          cone: 20,
+          note: 'Barikat arkasında geçişleri denetliyor.',
+          inspect: {
+            role: 'Asayiş Piyadesi',
+            threat: 'medium',
+            armor: 1,
+            weapon: 'Darbe Tüfeği & Şok Copu',
+            traits: ['Kask Telsizi', 'Beton Barikat Arkası'],
+            hiddenWeakness: true
+          }
+        },
+        {
+          id: 'pk_drone',
+          label: 'Tarama Dronu',
+          side: 'enemy',
+          icon: 'drone',
+          x: 61.5,
+          y: 49,
+          facing: 195,
+          cone: 18,
+          note: 'Alçaktan süzülerek araçları tarıyor.',
+          inspect: {
+            role: 'Otonom Keşif Dronu',
+            threat: 'medium',
+            armor: 0,
+            weapon: 'Lazer Tarayıcı & Şok Atıcı',
+            traits: ['Havada Asılı', 'Kırmızı Lazer Tarama'],
+            weaknesses: ['EMP / Sinyal Bozucu']
+          }
+        }
       ]
     },
     worldMap: {

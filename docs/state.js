@@ -76,6 +76,7 @@ export const app = {
   syncStats: { patched: 0, full: 0, patchMisses: 0 }, // client only: how state_sync arrived (diagnostics/tests)
   pendingReady: null, // client only: "Hazır" pressed while the host was unreachable -> { turn, draftAction, coverIntent, moveIntent }
   moveIntentMode: false, // tactical battlemap click-to-set movement arrow mode
+  inspectedTacticalId: null, // active token id in BG3-style tactical inspect modal
   lastStateJson: '', // host dedup for identical back-to-back SSE + HTTP broadcasts
   lastStateRev: 0, // client latest applied stateRev
   lastSyncRequestAt: 0, // client throttle for sync_request

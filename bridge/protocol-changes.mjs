@@ -7,6 +7,11 @@
 // (Oyuncuya dönük yama notları docs/changelog.js'te ayrıca durur.)
 export const PROTOCOL_CHANGES = [
   {
+    version: '4.11',
+    changes: ['BG3 tarzı kroki inceleme kartı (tokens[].inspect & combatPatch.enemies): düşman/aktör jetonlarına role, threat, armor, weapon, traits, resistances, weaknesses, effects ve hiddenWeakness eklenebilir; oyuncu "Zayıf Nokta Ara" yaptığında yalnız weaknesses güncellenir, köprü eski alanları koruyarak birleştirir.'],
+    files: ['protokol/HARITA_MEDYA.md']
+  },
+  {
     version: '4.10',
     changes: ['Kural değişikliği yok: ayrı replik kutusu kaldırılıp ana sahne görseli ferahlatıldı (tırnak içi sözler otomatik actions[].speech olarak ayıklanıyor) ve Tim Durumu 3\'lü bar etiketleri (HP / STR / İRD) rahatlatıldı.'],
     files: []

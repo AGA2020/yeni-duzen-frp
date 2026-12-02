@@ -1,6 +1,6 @@
 // GM cevabını oyun durumuna uygulama
 // (bridge/gm-bridge.mjs'ten bölündü; giriş noktası ve zamanlayıcılar gm-bridge.mjs'te)
-import { ROLL_TAGS, STAT_LABELS, WILLPOWER_MAX, armorOf, bleedOutTurnsOf, maxStressOf, normalizeNpcTrust, npcMoodInfo, npcTrustInfo, willpowerOf, willpowerTierInfo } from '../../docs/items.js';
+import { ROLL_TAGS, STAT_LABELS, WILLPOWER_MAX, armorOf, bleedOutTurnsOf, cleanTokenInspect, maxStressOf, normalizeNpcTrust, npcMoodInfo, npcTrustInfo, willpowerOf, willpowerTierInfo } from '../../docs/items.js';
 import { normalizeMediaRequests, writeJobs } from '../media-jobs.mjs';
 import { VALID_STATS } from '../reply-check.mjs';
 import { appendStory, storyRecordFromFeed } from '../story-book.mjs';
@@ -580,28 +580,44 @@ export function applyOutboxReply(reply, fileName, state) {
     const ongoingCombat = Boolean(state.combat?.active || (cp && cp.active === true));
     if (ongoingCombat) {
       let enemies = Array.isArray(state.combat?.enemies) ? state.combat.enemies.map((e) => ({ ...e })) : [];
+      const normalizeCombatEnemy = (e, fallbackId, prev = null) => {
+        const eid = String(e.id || prev?.id || fallbackId);
+        const rawInspect = e.inspect && typeof e.inspect === 'object' ? { ...e.inspect } : {};
+        for (const k of ['role', 'threat', 'armor', 'weapon', 'traits', 'resistances', 'weaknesses', 'effects', 'hiddenWeakness', 'summary']) {
+          if (e[k] !== undefined && rawInspect[k] === undefined) rawInspect[k] = e[k];
+        }
+        const mergedInspect = cleanTokenInspect(Object.keys(rawInspect).length ? rawInspect : null, prev?.inspect);
+        const out = {
+          id: eid,
+          name: String(e.name || prev?.name || eid).slice(0, 48),
+          ...(e.ctrl !== undefined ? { ctrl: Number(e.ctrl) || 0 } : (prev?.ctrl !== undefined ? { ctrl: prev.ctrl } : {})),
+          agi: e.agi !== undefined ? (Number(e.agi) || 0) : (prev?.agi || 0),
+          alive: e.alive !== undefined ? e.alive !== false : (prev?.alive !== false)
+        };
+        if (Number.isFinite(Number(e.hp))) out.hp = Math.max(0, Math.round(Number(e.hp)));
+        else if (prev?.hp !== undefined) out.hp = prev.hp;
+        if (Number.isFinite(Number(e.maxHp))) out.maxHp = Math.max(1, Math.round(Number(e.maxHp)));
+        else if (prev?.maxHp !== undefined) out.maxHp = prev.maxHp;
+        if (e.cover && ['open', 'half', 'full'].includes(e.cover)) out.cover = e.cover;
+        else if (prev?.cover) out.cover = prev.cover;
+        if (typeof e.status === 'string' && e.status.trim()) out.status = e.status.trim().slice(0, 48);
+        else if (prev?.status) out.status = prev.status;
+        if (mergedInspect) out.inspect = mergedInspect;
+        return out;
+      };
       if (cp) {
         if (Array.isArray(cp.enemies)) {
-          enemies = cp.enemies.filter((e) => e && e.name).map((e, i) => ({
-            id: String(e.id || `enemy_${i + 1}`),
-            name: String(e.name).slice(0, 48),
-            ...(e.ctrl !== undefined ? { ctrl: Number(e.ctrl) || 0 } : {}),
-            agi: Number(e.agi) || 0,
-            alive: e.alive !== false
-          }));
+          const prevById = Object.fromEntries(enemies.map((x) => [x.id, x]));
+          enemies = cp.enemies
+            .filter((e) => e && e.name)
+            .map((e, i) => normalizeCombatEnemy(e, `enemy_${i + 1}`, prevById[String(e.id || '')] || null));
         }
         if (Array.isArray(cp.enemiesAdd)) {
           for (const e of cp.enemiesAdd) {
             if (!e || !e.name) continue;
             const eid = String(e.id || `enemy_${enemies.length + 1}`);
             const idx = enemies.findIndex((x) => x.id === eid);
-            const clean = {
-              id: eid,
-              name: String(e.name).slice(0, 48),
-              ...(e.ctrl !== undefined ? { ctrl: Number(e.ctrl) || 0 } : {}),
-              agi: Number(e.agi) || 0,
-              alive: e.alive !== false
-            };
+            const clean = normalizeCombatEnemy(e, eid, idx >= 0 ? enemies[idx] : null);
             if (idx >= 0) enemies[idx] = clean;
             else enemies.push(clean);
           }

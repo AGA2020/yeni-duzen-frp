@@ -11,7 +11,7 @@ import { hostSubmitTurnToBridge, queueItemUse } from './host.js';
 import { closeIntroSequence, jumpIntroNextChapter, openIntroSequence, syncIntroOverlays } from './intro.js';
 import { STAT_MAX_LOBBY, STAT_MIN_LOBBY } from './items.js';
 import { isAudioPlayable, requestMediaFromHost, resolveMediaUrl } from './p2p-media.js';
-import { closeMapModal, openMapModal, renderCodex, renderMap, renderMapModal, renderTacticalMap, renderWhispers, renderWorldMap, syncMapSubtabUI, syncMoveIntentControls } from './panels.js';
+import { closeMapModal, closeTacticalInspectModal, openMapModal, openTacticalInspectModal, renderCodex, renderMap, renderMapModal, renderTacticalMap, renderWhispers, renderWorldMap, resolveTacticalActors, syncMapSubtabUI, syncMoveIntentControls } from './panels.js';
 import { closePromotionModal, openPromotionModal, renderPromotionModal, submitPromotionClaim } from './promotion.js';
 import { closeLogModal, closeNpcModal, getStoryEntries, jumpVnLatest, openLogModal, openNpcModal, renderFeed, renderSpeakingBanner, requestBioPolish, stepVn } from './reader.js';
 import { renderLobby, renderSquadAndSheet, showGameScreen, showLobbyScreen } from './render.js';
@@ -697,6 +697,12 @@ export function bindEvents() {
       sendMapPing(pingBtn.dataset.pingMode, pingBtn.dataset.pingTarget, pingBtn.dataset.pingLabel);
       return;
     }
+    const inspectTacBtn = e.target.closest('[data-inspect-tactical]');
+    if (inspectTacBtn) {
+      e.stopPropagation();
+      openTacticalInspectModal(inspectTacBtn.dataset.inspectTactical);
+      return;
+    }
     const tacActionBtn = e.target.closest('[data-tac-action]');
     if (tacActionBtn) {
       e.stopPropagation();
@@ -707,6 +713,7 @@ export function bindEvents() {
       }
       const snippet = tacActionBtn.dataset.tacAction || '';
       input.value = input.value.trim() ? `${input.value.trim()} ${snippet}` : snippet;
+      closeTacticalInspectModal();
       closeMapModal();
       input.focus();
       notifyMyTyping(true);
@@ -747,6 +754,7 @@ export function bindEvents() {
     const npcBtn = e.target.closest('[data-npc-id]');
     if (npcBtn && npcBtn.dataset.npcId && !e.target.closest('[data-play-video]')) {
       e.stopPropagation();
+      closeTacticalInspectModal();
       openNpcModal(npcBtn.dataset.npcId);
       return;
     }
@@ -767,7 +775,7 @@ export function bindEvents() {
     const tag = document.activeElement?.tagName;
     if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
     if ($('gameScreen')?.classList.contains('hidden')) return;
-    const anyModalOpen = ['logModal', 'npcModal', 'promotionModal', 'teammateModal', 'mapModal', 'profileModal', 'recapModal', 'savesModal', 'patchNotes', 'rulesModal', 'lightbox', 'introOverlay']
+    const anyModalOpen = ['logModal', 'npcModal', 'tacticalInspectModal', 'promotionModal', 'teammateModal', 'mapModal', 'profileModal', 'recapModal', 'savesModal', 'patchNotes', 'rulesModal', 'lightbox', 'introOverlay']
       .some((id) => $(id) && !$(id).classList.contains('hidden'));
     if (anyModalOpen) return;
     if (e.key === 'ArrowRight' || e.key === ' ') {
@@ -848,6 +856,15 @@ export function bindEvents() {
   $('btnCloseMap')?.addEventListener('click', closeMapModal);
   $('mapModal')?.addEventListener('click', (e) => {
     if (e.target === $('mapModal')) closeMapModal();
+  });
+  $('btnCloseTacticalInspect')?.addEventListener('click', closeTacticalInspectModal);
+  $('tacticalInspectModal')?.addEventListener('click', (e) => {
+    if (e.target === $('tacticalInspectModal')) closeTacticalInspectModal();
+    const plBtn = e.target.closest('[data-inspect-player]');
+    if (plBtn && plBtn.dataset.inspectPlayer) {
+      closeTacticalInspectModal();
+      openTeammateModal(plBtn.dataset.inspectPlayer);
+    }
   });
 
   const toggleMoveMode = () => {
@@ -930,6 +947,18 @@ export function bindEvents() {
       sendMapPing('world', worldEl.dataset.worldSector, worldEl.dataset.sectorLabel || worldEl.dataset.worldSector);
     }
   };
+  const handleTacticalDblClickInspect = (e) => {
+    const tacEl = e.target.closest('[data-tac-id]');
+    if (!tacEl || !app.state?.tacticalMap) return;
+    const actors = resolveTacticalActors(app.state.tacticalMap);
+    if (!actors.some((a) => a.id === tacEl.dataset.tacId)) return;
+    e.preventDefault();
+    openTacticalInspectModal(tacEl.dataset.tacId);
+  };
+  $('tacticalMapSvg')?.addEventListener('dblclick', handleTacticalDblClickInspect);
+  $('mapModalSvg')?.addEventListener('dblclick', (e) => {
+    if (app.modalMapMode === 'tactical') handleTacticalDblClickInspect(e);
+  });
   $('tacticalMapSvg')?.addEventListener('contextmenu', handleMapRightClickPing);
   $('mapSvg').addEventListener('contextmenu', handleMapRightClickPing);
   $('worldMapSvg').addEventListener('contextmenu', handleMapRightClickPing);
@@ -1128,6 +1157,7 @@ export function bindEvents() {
       if ($('profileModal') && !$('profileModal').classList.contains('hidden')) closeProfileModal();
       if ($('logModal') && !$('logModal').classList.contains('hidden')) closeLogModal();
       if ($('npcModal') && !$('npcModal').classList.contains('hidden')) closeNpcModal();
+      if ($('tacticalInspectModal') && !$('tacticalInspectModal').classList.contains('hidden')) closeTacticalInspectModal();
       if ($('promotionModal') && !$('promotionModal').classList.contains('hidden')) closePromotionModal();
       if ($('teammateModal') && !$('teammateModal').classList.contains('hidden')) closeTeammateModal();
       if ($('mapModal') && !$('mapModal').classList.contains('hidden')) closeMapModal();

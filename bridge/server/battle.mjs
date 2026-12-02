@@ -1,6 +1,6 @@
 // Anlık saha krokisi (tacticalMapPatch) & çatışma inisiyatifi
 // (bridge/gm-bridge.mjs'ten bölündü; giriş noktası ve zamanlayıcılar gm-bridge.mjs'te)
-import { isLegacyStats, statModOf, statModifier } from '../../docs/items.js';
+import { cleanTokenInspect, isLegacyStats, statModOf, statModifier } from '../../docs/items.js';
 import { rollDie } from './rules.mjs';
 
 export function defaultOpeningTacticalMap() {
@@ -20,9 +20,59 @@ export function defaultOpeningTacticalMap() {
       { id: 'drone_scan', label: 'Dron Tarama Işığı', kind: 'danger', x: 52, y: 49, r: 10.5, desc: 'Kırmızı lazer tarama alanı — içine girenler fark edilir.' }
     ],
     tokens: [
-      { id: 'marek', label: 'Marek', side: 'npc', portrait: 'assets/npc_marek.jpg', x: 27.5, y: 52.5, note: 'Direksiyonda, motor rölantide.' },
-      { id: 'pk_guard', label: 'Asayiş Devriyesi', side: 'enemy', icon: 'guard', x: 82.5, y: 44, facing: 180, cone: 20, note: 'Barikat arkasında geçişleri denetliyor.' },
-      { id: 'pk_drone', label: 'Tarama Dronu', side: 'enemy', icon: 'drone', x: 61.5, y: 49, facing: 195, cone: 18, note: 'Alçaktan süzülerek araçları tarıyor.' }
+      {
+        id: 'marek',
+        label: 'Marek',
+        side: 'npc',
+        portrait: 'assets/npc_marek.jpg',
+        x: 27.5,
+        y: 52.5,
+        note: 'Direksiyonda, motor rölantide.',
+        inspect: {
+          role: 'Direniş Kuryesi & Sürücü',
+          weapon: 'Kısa Namlu Tabanca (torpidoda)',
+          traits: ['Sektör 04 Yollarını Ezbere Bilir', 'Soğukkanlı Sürücü']
+        }
+      },
+      {
+        id: 'pk_guard',
+        label: 'Asayiş Devriyesi',
+        side: 'enemy',
+        icon: 'guard',
+        cover: 'full',
+        x: 82.5,
+        y: 44,
+        facing: 180,
+        cone: 20,
+        note: 'Barikat arkasında geçişleri denetliyor.',
+        inspect: {
+          role: 'Asayiş Piyadesi',
+          threat: 'medium',
+          armor: 1,
+          weapon: 'Darbe Tüfeği & Şok Copu',
+          traits: ['Kask Telsizi', 'Beton Barikat Arkası'],
+          hiddenWeakness: true
+        }
+      },
+      {
+        id: 'pk_drone',
+        label: 'Tarama Dronu',
+        side: 'enemy',
+        icon: 'drone',
+        x: 61.5,
+        y: 49,
+        facing: 195,
+        cone: 18,
+        note: 'Alçaktan süzülerek araçları tarıyor.',
+        inspect: {
+          role: 'Otonom Keşif Dronu',
+          threat: 'medium',
+          armor: 0,
+          weapon: 'Lazer Tarayıcı & Şok Atıcı',
+          traits: ['Havada Asılı', 'Kırmızı Lazer Tarama'],
+          weaknesses: ['EMP / Sinyal Bozucu']
+        }
+      }
     ]
   };
 }
@@ -70,9 +120,11 @@ export function applyTacticalMapPatch(state, patch) {
 
   const upsertById = (arr, item, normalize) => {
     if (!item || typeof item !== 'object' || !item.id) return;
-    const clean = normalize(item);
-    const idx = arr.findIndex((x) => x.id === clean.id);
-    if (idx >= 0) arr[idx] = { ...arr[idx], ...clean };
+    const id = String(item.id).slice(0, 48);
+    const idx = arr.findIndex((x) => x.id === id);
+    const prev = idx >= 0 ? arr[idx] : null;
+    const clean = normalize(item, prev);
+    if (idx >= 0) arr[idx] = { ...prev, ...clean };
     else arr.push(clean);
   };
 
@@ -116,18 +168,33 @@ export function applyTacticalMapPatch(state, patch) {
 
   if (Array.isArray(patch.tokens)) {
     for (const t of patch.tokens) {
-      upsertById(base.tokens, t, (it) => ({
-        id: String(it.id).slice(0, 48),
-        label: String(it.label || it.id).slice(0, 40),
-        side: ['player', 'ally', 'npc', 'enemy'].includes(it.side) ? it.side : 'npc',
-        x: clampCoord(it.x, 4, 96, 50),
-        y: clampCoord(it.y, 5, 61, 33),
-        facing: Number.isFinite(Number(it.facing)) ? Number(it.facing) : undefined,
-        cone: Number.isFinite(Number(it.cone)) ? clampCoord(it.cone, 6, 40, 18) : undefined,
-        portrait: it.portrait ? String(it.portrait).slice(0, 220) : undefined,
-        icon: it.icon ? String(it.icon).slice(0, 20) : undefined,
-        note: it.note ? String(it.note).slice(0, 200) : undefined
-      }));
+      upsertById(base.tokens, t, (it, prev) => {
+        const mergedInspect = cleanTokenInspect(it.inspect, prev?.inspect);
+        const out = {
+          id: String(it.id).slice(0, 48),
+          label: String(it.label || prev?.label || it.id).slice(0, 40),
+          side: ['player', 'ally', 'npc', 'enemy'].includes(it.side) ? it.side : (prev?.side || 'npc'),
+          x: it.x !== undefined ? clampCoord(it.x, 4, 96, prev?.x ?? 50) : (prev?.x ?? 50),
+          y: it.y !== undefined ? clampCoord(it.y, 5, 61, prev?.y ?? 33) : (prev?.y ?? 33),
+          facing: Number.isFinite(Number(it.facing)) ? Number(it.facing) : prev?.facing,
+          cone: Number.isFinite(Number(it.cone)) ? clampCoord(it.cone, 6, 40, 18) : prev?.cone,
+          portrait: it.portrait ? String(it.portrait).slice(0, 220) : prev?.portrait,
+          icon: it.icon ? String(it.icon).slice(0, 20) : prev?.icon,
+          note: it.note ? String(it.note).slice(0, 200) : prev?.note
+        };
+        if (it.cover && ['open', 'half', 'full'].includes(it.cover)) out.cover = it.cover;
+        else if (prev?.cover) out.cover = prev.cover;
+        if (Number.isFinite(Number(it.hp))) out.hp = Math.max(0, Math.round(Number(it.hp)));
+        else if (prev?.hp !== undefined) out.hp = prev.hp;
+        if (Number.isFinite(Number(it.maxHp))) out.maxHp = Math.max(1, Math.round(Number(it.maxHp)));
+        else if (prev?.maxHp !== undefined) out.maxHp = prev.maxHp;
+        if (typeof it.alive === 'boolean') out.alive = it.alive;
+        else if (prev?.alive !== undefined) out.alive = prev.alive;
+        if (typeof it.status === 'string' && it.status.trim()) out.status = it.status.trim().slice(0, 48);
+        else if (prev?.status) out.status = prev.status;
+        if (mergedInspect) out.inspect = mergedInspect;
+        return out;
+      });
     }
   }
 
@@ -143,16 +210,25 @@ export function applyTacticalMapPatch(state, patch) {
         existing.y = clampCoord(y, 5, 61, existing.y);
         if (!Array.isArray(dest) && dest.note) existing.note = String(dest.note).slice(0, 200);
         if (!Array.isArray(dest) && Number.isFinite(Number(dest.facing))) existing.facing = Number(dest.facing);
+        if (!Array.isArray(dest) && dest.inspect) {
+          const merged = cleanTokenInspect(dest.inspect, existing.inspect);
+          if (merged) existing.inspect = merged;
+        }
       } else {
         const player = state.players?.[tid];
-        base.tokens.push({
+        const nextTok = {
           id: tid,
           label: player?.name || (!Array.isArray(dest) && dest.label) || tid,
           side: player ? 'player' : ((!Array.isArray(dest) && dest.side) || 'npc'),
           x: clampCoord(x, 4, 96, 50),
           y: clampCoord(y, 5, 61, 33),
           note: !Array.isArray(dest) && dest.note ? String(dest.note).slice(0, 200) : undefined
-        });
+        };
+        if (!Array.isArray(dest) && dest.inspect) {
+          const merged = cleanTokenInspect(dest.inspect);
+          if (merged) nextTok.inspect = merged;
+        }
+        base.tokens.push(nextTok);
       }
     }
   }
