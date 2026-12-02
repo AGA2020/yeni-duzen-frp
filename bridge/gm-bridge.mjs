@@ -11,6 +11,7 @@ import { synthesizeTurnAudio, getTtsConfig } from './tts.mjs';
 import { polishCharacterBio } from './bio-polish.mjs';
 import { recordActions, detectHabits, buildWritingAid, reviewReply, findPlanLeak, recordMoment, pickCallbacks, writingReport, bumpStat, parseActionExtras, tempoHint, recapDraft } from './writing-aid.mjs';
 import { VALID_STATS } from './reply-check.mjs';
+import { normalizeMediaRequests, writeJobs, listJobs, resolveMediaFile, applyMediaResult, archiveJob, pendingSummary, clearMediaPending, JOB_TIMEOUT_MS } from './media-jobs.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -31,6 +32,7 @@ const INBOX_DIR = path.join(CAMPAIGN_DIR, 'inbox');
 const STAGED_TURN_PATH = path.join(INBOX_DIR, '.turn-submission.pending');
 const OUTBOX_DIR = path.join(CAMPAIGN_DIR, 'outbox');
 const DRAFTS_DIR = path.join(OUTBOX_DIR, 'drafts');
+const MEDIA_JOBS_DIR = path.join(CAMPAIGN_DIR, 'media_jobs');
 const LOGS_DIR = path.join(CAMPAIGN_DIR, 'logs');
 const PROCESSED_DIR = path.join(LOGS_DIR, 'processed');
 const SAVES_DIR = path.join(CAMPAIGN_DIR, 'saves');
@@ -40,7 +42,7 @@ const WHISPERS_PATH = path.join(CAMPAIGN_DIR, 'whispers.json');
 const SESSION_LOG_PATH = path.join(LOGS_DIR, 'session_01.jsonl');
 const DIAGNOSTICS_PATH = path.join(LOGS_DIR, 'host_diagnostics.json');
 
-for (const dir of [DOCS_DIR, MEDIA_DIR, INBOX_DIR, OUTBOX_DIR, DRAFTS_DIR, LOGS_DIR, PROCESSED_DIR, SAVES_DIR]) {
+for (const dir of [DOCS_DIR, MEDIA_DIR, INBOX_DIR, OUTBOX_DIR, DRAFTS_DIR, MEDIA_JOBS_DIR, LOGS_DIR, PROCESSED_DIR, SAVES_DIR]) {
   fs.mkdirSync(dir, { recursive: true });
 }
 
@@ -88,7 +90,8 @@ const GM_BRIEF = [
   'Eşya kullanımları tur gönderilirken uygulanır (actions[].itemUse); HP/stres değişimlerini tekrar ekleme.',
   'İkna Çekişmesi (contested: true, stat: "wil"): görevi/ekibi tehlikeye atan çelişkili hamlelerde (ör. sessiz geçilecek noktada çatışma açma) herkese aç; çatışma içi bireysel hamle ve planlı dağılma (ör. 2\'ye ayrılan tünel) serbesttir.',
   'Çatışma İnisiyatifi: combatPatch: { active: true, enemies: [{ id, name, agi }] } ile köprü tüm dost/düşman için 1d20+ÇEVİKLİK (eşitlikte tekrar zar) atıp combat.order oluşturur; aksiyonları yüksekten düşüğe o sırayla çöz.',
-  'Anlık Saha Krokisi: önemli yeni mekân/çatışmalarda 90° kuşbakışı AI battlemap üretip tacticalMapPatch: { replace: true, backdropUrl: "/media/battlemap_tX.jpg", title, props, zones, tokens } kur; aynı mekânda yeni tehdit/hareket için yalnızca tokens / tokenMoves yaz.',
+  'Anlık Saha Krokisi: önemli yeni mekân/çatışmalarda tacticalMapPatch: { replace: true, title, props, zones, tokens } kur ve 90° kuşbakışı battlemap\'i mediaRequests ile Görsel Ajanına ısmarla (hazır olunca köprü backdropUrl\'e kendisi yerleştirir); aynı mekânda yeni tehdit/hareket için yalnızca tokens / tokenMoves yaz.',
+  'Görseller: kendin üretip turu bekletme. mediaRequests: [{ kind: "scene" | "battlemap" | "portrait" (npcId ile) | "image", prompt: "oyuncuların göreceği, somut, sırsız tarif" }] yaz (en fazla 3). Ayrı Görsel Ajanı paralelde üretir; hazır olunca köprü yerleştirir ve sana "bilgi" notu düşer. mediaJobs alanı bekleyen işleri gösterir.',
   'Tekrarsız açılış: her start_campaign paketinde temel çerçeveyi (sivil örtü, Marek\'in minibüsü, 3. Bulvar → Direniş HQ & cephanelik hedefi) koru ama önceki denemelerin ilk sahne krizini/aynı ikincil NPC olayını tekrarlama; bu oturuma özel taze bir açılış engeli kur.',
   'Prova: cevabı önce campaign/outbox/drafts/ içine yaz, sonra `node bridge/check-reply.mjs campaign/outbox/drafts/<dosya>.json --send` çalıştır. Hata varsa gönderilmez; uyarı/üslup notlarını düzeltip tekrar çalıştır.',
   'Yazım döngüsü: PLANLA (her hamleye bir sonuç, zar sonuçlarına sadakat, 1 komplikasyon, konuşan NPC ve niyeti, net bir seçimle kapanış) → YAZ → DENETLE. Plan yalnızca düşünme adımında kalır; outbox\'a, feed metnine veya fısıltıya ASLA yazılmaz (köprü sızıntıyı reddeder).',
@@ -1415,6 +1418,17 @@ function applyOutboxReply(reply, fileName, state) {
     }
   }
 
+  // Görsel Ajanı işleri: GM görseli kendisi üretmez, kuyruğa ısmarlar
+  if (reply.mediaRequests != null) {
+    const { jobs, problems } = normalizeMediaRequests(reply.mediaRequests, state);
+    for (const msg of problems) noteGm('uyarı', msg);
+    writeJobs(MEDIA_JOBS_DIR, jobs);
+    for (const job of jobs) {
+      if (job.kind === 'scene' && state.scene) state.scene.mediaPending = job.id;
+      if (job.kind === 'battlemap' && state.tacticalMap) state.tacticalMap.backdropPending = job.id;
+    }
+  }
+
   const request = state.pendingGmRequest;
   // Writing review: style notes for the GM's next packet + spotlight/opening memory
   const requestPacket = request?.inboxFile ? readJsonSafe(path.join(INBOX_DIR, request.inboxFile), null) : null;
@@ -1510,6 +1524,7 @@ function buildInboxPacket(state, { eventType, actions = [], resolvedRolls = [], 
     tacticalMap: state.tacticalMap || null,
     coverAvailable: sceneCoverMax(state),
     squadEffects: state.squadEffects || [],
+    mediaJobs: pendingSummary(MEDIA_JOBS_DIR),
     writingAid: compactWritingAid(buildWritingAid(state, { habits, callbacks, tempo, recap })),
     rosterSnapshot: Object.values(state.players || {}).map((p) => ({
       id: p.id,
@@ -1929,6 +1944,54 @@ function resetCampaignToTurn0() {
 
 migrateLegacyInbox();
 setInterval(pollOutbox, 250);
+
+// Görsel Ajanı teslimatları: hazır görseli yerleştir, başarısız/zaman aşımı işleri GM'e bildir
+function pollMediaJobs() {
+  try {
+    const jobs = listJobs(MEDIA_JOBS_DIR);
+    if (!jobs.length) return;
+    const now = Date.now();
+    let state = null;
+    let changed = false;
+    for (const job of jobs) {
+      const timedOut = !job.result && now - Date.parse(job.createdAt) > JOB_TIMEOUT_MS;
+      if (!job.result && !timedOut) continue;
+      state ??= readJsonSafe(PUBLIC_STATE_PATH, {});
+      if (job.sessionId && job.sessionId !== state.gmSessionId) {
+        archiveJob(MEDIA_JOBS_DIR, job.id, 'stale_');
+        continue;
+      }
+      changed = true;
+      if (timedOut) {
+        clearMediaPending(state, job.id);
+        noteGm('uyarı', `Görsel işi ${job.id} ${Math.round(JOB_TIMEOUT_MS / 60000)} dakikada teslim edilmedi ve iptal edildi. Görsel Ajanı çalışıyor mu?`);
+        archiveJob(MEDIA_JOBS_DIR, job.id, 'timeout_');
+        continue;
+      }
+      if (job.result.status === 'done') {
+        const file = resolveMediaFile(MEDIA_DIR, job.result.url);
+        if (file) {
+          noteGm('bilgi', applyMediaResult(state, job, file.url).note);
+          archiveJob(MEDIA_JOBS_DIR, job.id);
+          console.log(`[media] ${job.id} -> ${file.url}`);
+          continue;
+        }
+        noteGm('uyarı', `Görsel işi ${job.id} teslim edildi ama dosya (${job.result.url}) campaign/media/ içinde yok.`);
+      } else {
+        noteGm('uyarı', `Görsel Ajanı ${job.id} işini üretemedi: ${job.result.reason || 'sebep yok'}.`);
+      }
+      clearMediaPending(state, job.id);
+      archiveJob(MEDIA_JOBS_DIR, job.id, 'failed_');
+    }
+    if (changed && state) {
+      writeJsonAtomic(PUBLIC_STATE_PATH, state);
+      broadcastSSE('state_update', { state, whispersByPlayer: readJsonSafe(WHISPERS_PATH, {}) });
+    }
+  } catch (err) {
+    console.error('[media] Job poll error:', err.message);
+  }
+}
+setInterval(pollMediaJobs, 700);
 setInterval(() => broadcastSSE('ping', { ts: Date.now() }), 20000);
 
 const server = http.createServer(async (req, res) => {

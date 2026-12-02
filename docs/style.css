@@ -1859,6 +1859,9 @@ input:focus, textarea:focus, select:focus {
   font-size: 0.68rem;
   color: var(--text-muted);
 }
+.media-pending-pill { animation: mediaPendingPulse 1.6s ease-in-out infinite; }
+@keyframes mediaPendingPulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.45; } }
+@media (prefers-reduced-motion: reduce) { .media-pending-pill { animation: none; } }
 .writing-report {
   display: grid;
   gap: 6px;

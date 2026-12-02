@@ -3,6 +3,7 @@
 // Köprü yine son sözü söyler; bu araç hataları cevap masaya ulaşmadan yakalamak içindir.
 import { ROLL_TAGS } from '../docs/items.js';
 import { findPlanLeak, reviewReply } from './writing-aid.mjs';
+import { normalizeMediaRequests } from './media-jobs.mjs';
 
 export const VALID_STATS = ['aim', 'agi', 'end', 'int', 'wil'];
 const VALID_COVER = ['none', 'half', 'full'];
@@ -98,6 +99,14 @@ export function checkReply(reply, state, packet = null) {
   // Fısıltılar
   for (const w of Array.isArray(reply.whispers) ? reply.whispers : []) {
     if (!players[w?.playerId]) warnings.push(`whispers: bilinmeyen oyuncu id'si "${w?.playerId}".`);
+  }
+
+  // Görsel Ajanı istekleri
+  if (reply.mediaRequests != null) {
+    const extraNpcIds = (Array.isArray(reply.codexAdd?.npcs) ? reply.codexAdd.npcs : []).map((n) => n?.id).filter(Boolean);
+    const { jobs, problems } = normalizeMediaRequests(reply.mediaRequests, state, { extraNpcIds });
+    warnings.push(...problems);
+    if (jobs.length) infos.push(`${jobs.length} görsel işi Görsel Ajanına gidecek: ${jobs.map((j) => j.kind).join(', ')}.`);
   }
 
   // Kullanılan anılar

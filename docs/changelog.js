@@ -3,6 +3,17 @@
 // Yeni sürüm çıkarırken: buraya kayıt ekle + index.html içindeki ?v= değerlerini güncelle.
 export const CHANGELOG = [
   {
+    version: '3.41',
+    date: '2026-12-02',
+    title: 'Görsel Ajanı: Paralel Sahne, Battlemap & Portre Üretimi',
+    items: [
+      '🎨 Görsel Ajanı: GM artık yeni sahne görseli, 90° battlemap veya NPC portresi için turu bekletmiyor. İsteği kuyruğa bırakıyor, Antigravity\'de ayrı çalışan Görsel Ajanı görseli paralelde üretiyor.',
+      '🖼️ Hazır görsel köprü tarafından otomatik yerleştiriliyor: sahne görseli sahneye, battlemap saha krokisinin arka planına, portre NPC dosyasına. Sahne o arada değiştiyse eski görsel yeni sahneye yapıştırılmıyor.',
+      '⏳ Sahne görseli yoldayken sahne başlığının yanında "🎨 Görsel hazırlanıyor…" rozeti görünüyor.',
+      '🛡️ Görsel Ajanı hikâyenin sırlarını hiç okumuyor; yalnızca GM\'in oyunculara görünecek şekilde yazdığı tarifi görüyor. Ajan çalışmıyorsa iş 20 dakikada iptal ediliyor ve GM görseli eskisi gibi kendisi üretiyor.'
+    ]
+  },
+  {
     version: '3.40',
     date: '2026-12-02',
     title: 'GM Prova Aracı (check-reply) & Tur Paketi Diyeti',

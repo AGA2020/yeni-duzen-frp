@@ -1,6 +1,6 @@
 # ANTIGRAVITY GM PROTOKOLÜ (UZUN KAMPANYA & SIFIR SPOILER)
 
-**Protokol sürümü: 3.40** — Her tur paketinin `protocolVersion` alanı bu sayıyla eşleşmeli. Eşleşmiyorsa bu dosya güncellenmiş demektir. Cevap yazmadan önce baştan oku.
+**Protokol sürümü: 3.41** — Her tur paketinin `protocolVersion` alanı bu sayıyla eşleşmeli. Eşleşmiyorsa bu dosya güncellenmiş demektir. Cevap yazmadan önce baştan oku.
 
 Yeni bir sohbette GM modunu devraldığında önce **bu dosyayı (GM_PROTOCOL.md) baştan sona**, ardından **yalnızca şu 4 kampanya dosyasını** oku:
 1. `campaign/public_state.json`
@@ -12,7 +12,7 @@ Yeni bir sohbette GM modunu devraldığında önce **bu dosyayı (GM_PROTOCOL.md
 1. Yerel köprünün çalıştığından emin ol (`node bridge/gm-bridge.mjs`, varsayılan port `3847`, `IsDaemon: true`).
 2. `node bridge/wait-for-turn.mjs` komutunu arka planda başlat (`WaitMsBeforeAsync: 500`, `NotificationTimeoutSeconds: 600`).
 3. Oyuncular aksiyonlarını kilitlediğinde veya istenen zarı attığında `wait-for-turn.mjs` gelen JSON paketini basıp çıkar ve seni otomatik uyandırır.
-4. Turu değerlendir; gerekiyorsa `image-generator` ile yeni sahne/NPC görseli üretip `campaign/media/` içine kopyala.
+4. Turu değerlendir. Yeni görsel gerekiyorsa **kendin üretip turu bekletme**; cevabına `mediaRequests` yaz, ayrı çalışan **Görsel Ajanı** paralelde üretir (bkz. **Görsel Ajanı**). Görsel Ajanı çalışmıyorsa (iş `mediaJobs` içinde sahiplenilmeden bekliyor ya da zaman aşımı notu geldiyse) eskisi gibi `image-generator` ile kendin üret.
 5. Bekleyen paketteki `sessionId` ve `requestId` değerlerini yanıtın üst düzey alanlarına aynen kopyala. Cevabı **önce taslak olarak** `campaign/outbox/drafts/reply_<turn>.json` içine yaz, ardından prova aracıyla denetleyip gönder:
    ```
    node bridge/check-reply.mjs campaign/outbox/drafts/reply_<turn>.json --send
@@ -42,6 +42,7 @@ Her tur paketinin en üstünde şu alanlar bulunur:
   - `tempo`: Sahne 4+ turdur ilerlemiyorsa (sayaç, çatışma veya sahne değişmediyse) gelir: `sceneTitle`, `turnsInScene`, `turnsSinceProgress`, `hint`. Bkz. **Tempo**.
   - `recapDraft`: Son "Önceki Bölümde" özetinden beri 3+ anı ve 6+ tur biriktiyse gelir: `sinceTurn`, `beats` (tur tur anılar), `hint`.
   - `callbacks`: Anı bankasından en fazla 2 eski anı (`id`, `turnsAgo`, `tone`, `players`, `text`). Bkz. **Anılar & Geri Çağırma**.
+- `mediaJobs`: Görsel Ajanında bekleyen görsel işleri (`id`, `kind`, `claimed`, `ageSec`). Bekleyen iş yoksa gelmez. Bkz. **Görsel Ajanı**.
 - `rosterSnapshot[].bio`: Uzun ve değişmez olduğu için yalnızca `"full"` paketlerde gelir. Mizaç (`temperament`), amaç (`motive`), statlar ve teçhizat her pakette vardır.
 - `rosterSnapshot[].loadout`: Her oyuncunun silah id'leri ve mermisi (`weapons`), avantaj sağlayan etiketleri (`advantageTags`), zırhı (`armor`) ve kullanılabilir eşyaları (`usableItems`). `weaponId` ve `tags` yazarken buradan bak.
 
@@ -198,7 +199,28 @@ Baskıyı ve uzun hedefleri görünür kılmak için sahnenin altında dilimli s
 - **Videolar (5/5 Tam Set — `docs/assets/`):** `assets/scene_opening_convoy.mp4` (15 sn hareketli açılış), `assets/broadcast_solberg.mp4` (15 sn Türkçe sesli Chairman Solberg yayını), `assets/scene_resistance_hq.mp4` (15 sn hareketli yeraltı Direniş HQ döngüsü), `assets/enemy_peacekeepers.mp4` (15 sn Asayiş Devriyesi & Kırmızı Tarama Dronu videosu), `assets/enemy_overseer.mp4` (15 sn Ağır Zırhlı Uzaylı Gözetmen + indirme aracı karşılaşma videosu).
 - **Sahneler & Düşmanlar:** `assets/scene_opening_convoy.jpg`, `assets/scene_resistance_hq.jpg`, `assets/enemy_peacekeepers.jpg`, `assets/enemy_overseer.jpg`.
 - **NPC Portreleri:** `assets/npc_chairman_solberg.jpg`, `assets/npc_marek.jpg`, `assets/npc_elena.jpg`, `assets/npc_tarik.jpg`.
-- **ÖNEMLİ — Videolara Sıkışıp Kalma (`image-generator`):** Hazır videolar atmosferik açılış, ana üs ve ilk düşman karşılaşması için kullanılır; ancak **anlık olayları tek başına temsil edemez**. Yeni mekânlarda (ör. tünel kovalamacası, viyadük gece pususu, yıkık depo), kritik dönüm noktalarında (alev duvarı, patlama, sorgu sahnesi) ve yeni önemli NPC'lerde mutlaka `image-generator` ile **o anı birebir tasvir eden özel görsel** üretip `campaign/media/` içine kopyala (`mediaType: "image"`, `mediaUrl: "/media/..."`). Yeni P2P medya kanalı sıkıştırılmış görselleri ~50–90 KB olarak yarım saniyede tüm oyunculara iletir.
+- **ÖNEMLİ — Videolara Sıkışıp Kalma (`image-generator`):** Hazır videolar atmosferik açılış, ana üs ve ilk düşman karşılaşması için kullanılır; ancak **anlık olayları tek başına temsil edemez**. Yeni mekânlarda (ör. tünel kovalamacası, viyadük gece pususu, yıkık depo), kritik dönüm noktalarında (alev duvarı, patlama, sorgu sahnesi) ve yeni önemli NPC'lerde mutlaka `image-generator` ile **o anı birebir tasvir eden özel görsel** iste: `mediaRequests` ile Görsel Ajanına ısmarla. Hazır olunca köprü `mediaType: "image"`, `mediaUrl: "/media/..."` olarak kendisi yerleştirir. Yeni P2P medya kanalı sıkıştırılmış görselleri ~50–90 KB olarak yarım saniyede tüm oyunculara iletir.
+
+## Görsel Ajanı (`mediaRequests`, `mediaJobs`)
+Görsel üretimi yavaştır ve tur boyunca oyuncuları bekletir. Bu yüzden görseller ayrı bir Antigravity ajanına, **Görsel Ajanına**, devredilir. Görsel Ajanı kendi protokolüyle çalışır: `GORSEL_AJAN_PROTOKOLU.md`. Sen anlatıyı yazıp gönderirken o görseli paralelde üretir.
+
+Cevabına en fazla 3 iş yaz:
+```json
+"mediaRequests": [
+  { "id": "depo", "kind": "scene", "prompt": "Yağmurda yarı yıkık bir liman deposu; kırık çatıdan sızan sodyum ışığı, ıslak beton, devrik forkliftler, uzakta kırmızı tarama dronu ışığı." },
+  { "kind": "battlemap", "prompt": "Liman deposu iç mekânı: sol altta yükleme rampası, ortada iki sıra konteyner (tam siper), sağ üstte ofis kapısı, kuzeyde kırık çatı açıklığı." },
+  { "kind": "portrait", "npcId": "liman_bekcisi", "prompt": "50'lerinde, sakallı, yorgun gözlü liman bekçisi; yamalı yağmurluk, boynunda eski bir düdük." }
+]
+```
+- `kind`:
+  - `scene`: 16:9 sahne görseli. Hazır olunca o sahne hâlâ aynıysa `scene.mediaUrl` olarak yerleştirilir.
+  - `battlemap`: 90° kuşbakışı harita. Saha krokisi aynıysa `tacticalMap.backdropUrl` olarak yerleştirilir.
+  - `portrait`: 1:1 portre. `npcId` codex'te olmalı (aynı cevapta `codexAdd` ile ekleyebilirsin). Hazır olunca NPC dosyasına eklenir.
+  - `image`: Serbest görsel. Yerleştirilmez; sen istediğin yerde kullanırsın.
+- **`prompt` oyuncuların göreceği şeyi anlatır.** Somut yaz: mekân, ışık, nesneler, yerleşim. **Gizli bilgi yazma**; görsel oyunculara gösterilecek. Görsel Ajanı sırları bilmez ve bilmemeli.
+- Hazır olunca köprü görseli yerleştirir ve bir sonraki paketinde `"bilgi"` notu olarak dosya adresini bildirir. Sahne o arada değiştiyse görseli yerleştirmez, yalnızca adresini bildirir.
+- Tur paketindeki `mediaJobs` bekleyen işleri gösterir (`claimed: false` = henüz kimse almadı). Bir iş 20 dakikada teslim edilmezse iptal edilir ve sana uyarı düşer. Görsel Ajanı çalışmıyor demektir; o zaman kendin üret.
+- Sahne görseli beklenirken oyuncular sahne başlığının yanında "🎨 Görsel hazırlanıyor…" rozetini görür.
 
 ## Sesli Anlatım & Diyalog Biçimlendirme Kuralı
 - `type: "npc"` ve `type: "broadcast"` kayıtlarının `text` alanına **yalnızca karakterin ağzından çıkan doğrudan repliği** yaz (`"O telsiz Asayiş frekansı! Canlı yakalayın!"`).
@@ -328,7 +350,7 @@ Baskıyı ve uzun hedefleri görünür kılmak için sahnenin altında dilimli s
 ## Prosedürel Sahne SFX (`sfx`) ve Bölüm Terfisi (`promotionPatch`)
 - **`tacticalMapPatch` (Anlık Saha Krokisi — `100×66` koordinat, `10 birim ≈ 5m`):**
   - Oyuncular ana ekranda sağ panelin tepesinde sabit duran **🎯 Anlık Saha Krokisi** (ve büyük harita modalı) üzerinden o anki olayın krokisini (araç, siperler, çıkışlar, tarama/duman alanları, tüm oyuncular ve düşmanlar) Fısıltı sekmesiyle aynı anda canlı görür.
-  - **Önemli yeni çatışma veya ana mekâna geçerken (Viyadük pususu, Metro Tüneli, HQ, Depo, Fabrika vb.):** `image-generator` ile **90° tam kuşbakışı (top-down, insan/yazı/ızgara içermeyen) yeni bir AI battlemap görseli** üretip `campaign/media/battlemap_t<turn>.jpg` içine kopyala, görsele bakarak nesne koordinatlarını hizala ve `"replace": true`, `"backdropUrl": "/media/battlemap_t<turn>.jpg"`, `title`, `props` (`kind`: `"road" | "building" | "vehicle" | "cover" | "exit" | "obstacle"`, `cover`: `"half" | "full"`), `zones` (`kind`: `"danger" | "smoke" | "safe"`), `tokens` (`side`: `"player" | "ally" | "npc" | "enemy"`, isteğe bağlı `portrait`, `icon`: `"drone" | "alien" | "guard"`, `facing` derece + `cone` görüş menzili) kur. Köprü/Host bu görseli P2P üzerinden tüm oyunculara otomatik yollar. (Yalnızca 1 turluk hızlı geçiş sahnelerinde `backdropUrl` olmadan vektör kroki yeterlidir.)
+  - **Önemli yeni çatışma veya ana mekâna geçerken (Viyadük pususu, Metro Tüneli, HQ, Depo, Fabrika vb.):** **90° tam kuşbakışı (top-down, insan/yazı/ızgara içermeyen) yeni bir AI battlemap görselini** `mediaRequests` (`kind: "battlemap"`) ile Görsel Ajanına ısmarla. Yerleşimi **sen belirle** ve prompt'a aynısını yaz ("minibüs sol altta, devrik otobüs ortada, ara sokak sağ üstte"). Ardından `"replace": true`, `title`, `props` (`kind`: `"road" | "building" | "vehicle" | "cover" | "exit" | "obstacle"`, `cover`: `"half" | "full"`), `zones` (`kind`: `"danger" | "smoke" | "safe"`), `tokens` (`side`: `"player" | "ally" | "npc" | "enemy"`, isteğe bağlı `portrait`, `icon`: `"drone" | "alien" | "guard"`, `facing` derece + `cone` görüş menzili) kur. Görsel hazır olunca köprü onu `backdropUrl`'e kendisi yerleştirir ve Host P2P üzerinden tüm oyunculara yollar. Gerekirse sonraki turda görsele bakıp `props`/`tokens` konumlarını ince ayarla. Görsel Ajanı çalışmıyorsa eskisi gibi kendin üretip `"backdropUrl": "/media/battlemap_t<turn>.jpg"` yaz. (Yalnızca 1 turluk hızlı geçiş sahnelerinde `backdropUrl` olmadan vektör kroki yeterlidir.)
   - **Aynı mekânda yeni tehdit inerse veya birimler hareket ederse (ör. Uzaylı Komutan inişi, takviye, duman):** `replace: true` KULLANMA; mevcut arka planı koruyup yeni birimleri `tokens` ile indir, hareket edenler için kısa `"tokenMoves": { "id": [x, y] }` (veya `{ x, y, facing, note }`), eklenen/kalkan alanlar için `zones` / `zonesRemove` veya düşen düşmanlar için `tokensRemove` yaz.
   - Güncel kroki her tur paketinde `tacticalMap` alanında sana geri verilir; gerekirse `"clear": true` ile temizleyebilirsin.
 - **`sfx` (isteğe bağlı):** Tur uygulandığında tüm oyuncuların tarayıcısında sıfır indirmeli Web Audio API ses efekti tetikler. Geçerli değerler: `"gunfire"`, `"explosion"`, `"alarm"`, `"plasma"`, `"heartbeat"`, `"door_breach"`, `"radio_burst"`. (İstersen `scenePatch.sfx` içine de yazabilirsin.)

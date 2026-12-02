@@ -3363,6 +3363,7 @@ function renderStage() {
   $('stageTitle').textContent = sc.title || 'Sektör 04';
   $('stageSubtitle').textContent = sc.subtitle || '';
   $('stageCard').className = `stage-card vn-stage atmo-${sc.atmosphere || 'rain'}`;
+  $('stageMediaPending')?.classList.toggle('hidden', !sc.mediaPending);
 
   const resolved = resolveMediaUrl(sc.mediaUrl || 'assets/scene_opening_convoy.jpg');
   const isVideo = sc.mediaType === 'video' || /\.(mp4|webm)(\?|$)/i.test(resolved);

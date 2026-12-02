@@ -8,6 +8,7 @@ campaign/inbox/
 campaign/outbox/
 campaign/logs/
 campaign/media/
+campaign/media_jobs/
 campaign/saves/
 *.tmp.*
 .DS_Store
