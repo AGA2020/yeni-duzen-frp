@@ -99,6 +99,32 @@ export function renderLobby() {
   $('charBio').disabled = isLocked;
   if ($('charMotive')) $('charMotive').disabled = isLocked;
 
+  const profListEl = $('savedProfilesList');
+  if (profListEl) {
+    const profiles = Array.isArray(app.savedProfiles) ? app.savedProfiles : [];
+    const curNameKey = String(app.draft.name || '').trim().toLocaleLowerCase('tr-TR');
+    if (profiles.length === 0) {
+      profListEl.innerHTML = '<span class="saved-profiles-empty">Karakterini kaydedip sonraki kampanyalarda veya yedek direnişçide tek tıkla geri çağırabilirsin.</span>';
+    } else {
+      profListEl.innerHTML = profiles.map((p) => {
+        const arch = ARCHETYPES.find((a) => a.id === p.archetype);
+        const isCurrent = curNameKey && p.name.toLocaleLowerCase('tr-TR') === curNameKey;
+        return `
+          <div class="saved-profile-chip ${isCurrent ? 'is-active' : ''}">
+            <button type="button" class="saved-profile-load" data-load-profile="${escapeHtml(p.id)}" ${isLocked ? 'disabled' : ''} title="${isLocked ? 'Yüklemek için önce karakter kilidini aç' : `${escapeHtml(p.name)} profilini forma yükle`}">
+              <img src="${escapeHtml(resolveMediaUrl(p.portrait || portraitForArchetype(p.archetype)))}" alt="" />
+              <span class="saved-profile-meta">
+                <strong>${escapeHtml(p.name)}</strong>
+                <small class="mono">${escapeHtml(arch?.label || p.archetype)} · ${p.age}</small>
+              </span>
+            </button>
+            <button type="button" class="saved-profile-del" data-delete-profile="${escapeHtml(p.id)}" title="Kayıtlı profili sil" aria-label="${escapeHtml(p.name)} profilini sil">✕</button>
+          </div>
+        `;
+      }).join('');
+    }
+  }
+
   if ($('temperamentChips')) {
     $('temperamentChips').innerHTML = TEMPERAMENTS.map((t) => `
       <button type="button" class="temp-chip ${app.draft.temperament === t.label ? 'selected' : ''}" data-temp="${escapeHtml(t.label)}" ${isLocked ? 'disabled' : ''}>

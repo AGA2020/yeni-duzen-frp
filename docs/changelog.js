@@ -3,6 +3,14 @@
 // Yeni sürüm çıkarırken: buraya kayıt ekle + index.html içindeki ?v= değerlerini güncelle.
 export const CHANGELOG = [
   {
+    version: '4.14',
+    date: '2026-12-02',
+    title: 'Kayıtlı Karakter Profilleri (Personas)',
+    items: [
+      '💾 Profilleri Kaydet & Tek Tıkla Yükle: Lobide oluşturduğun karakterleri (ad, yaş, kuşak, sınıf, portre, stat dağılımı, mizaç, hikâye ve amaç) tarayıcıya kaydedebilir; yeni kampanyalarda, önizlemede veya yedek direnişçi çıkarırken tek tıkla geri çağırabilirsin (12 profile kadar, %100 yerel).'
+    ]
+  },
+  {
     version: '4.13',
     date: '2026-12-02',
     title: 'Operasyonu Başlat İntro & Tek Kişilik Test Modu Düzeltmesi',

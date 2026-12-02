@@ -7,6 +7,11 @@
 // (Oyuncuya dönük yama notları docs/changelog.js'te ayrıca durur.)
 export const PROTOCOL_CHANGES = [
   {
+    version: '4.14',
+    changes: ['Kural değişikliği yok: lobi karakter oluşturucuya yerel Kayıtlı Profiller (Personas) kaydet/yükle/sil çubuğu eklendi.'],
+    files: []
+  },
+  {
     version: '4.13',
     changes: ['Kural değişikliği yok: "Operasyonu Başlat" intro açılışı ve tek kişilik önizleme modunda oynanabilir faz geçişi düzeltildi.'],
     files: []

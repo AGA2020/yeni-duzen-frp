@@ -1,6 +1,6 @@
 // Oyun verisi: kuşaklar, arketipler, statlar
 // (docs/app.js'ten bölündü; ortak durum: state.js › app, DOM yardımcıları: dom.js)
-import { STAT_BASE, STAT_MAX_LOBBY } from './items.js';
+import { STAT_BASE, STAT_MAX_LOBBY, STAT_MIN_LOBBY } from './items.js';
 // ================= GAME DATA DEFINITIONS =================
 export const GENERATIONS = [
   {
@@ -228,4 +228,129 @@ export function recommendedAllocFor(archId, genId) {
     raiseTo(k, STAT_MAX_LOBBY);
   }
   return alloc;
+}
+
+export const STORAGE_KEY_PROFILES = 'yd_saved_profiles_v1';
+export const MAX_SAVED_PROFILES = 12;
+
+export function normalizeSavedProfile(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const split = splitCharacterName(raw.name || '');
+  const firstName = String(raw.firstName ?? split.firstName ?? '').trim().slice(0, 24);
+  const lastName = String(raw.lastName ?? split.lastName ?? '').trim().slice(0, 24);
+  const callsign = String(raw.callsign ?? split.callsign ?? '').trim().slice(0, 20);
+  const name = formatCharacterName(firstName, lastName, callsign) || String(raw.name || '').trim().slice(0, 64);
+  if (!name) return null;
+
+  const gen = GENERATIONS.find((g) => g.id === raw.generation) || GENERATIONS[1];
+  const arch = ARCHETYPES.find((a) => a.id === raw.archetype) || ARCHETYPES[0];
+  const ageNum = Number(raw.age);
+  const age = Number.isFinite(ageNum) ? Math.max(18, Math.min(75, Math.round(ageNum))) : gen.ageDefault;
+
+  // Validate stat allocation against v4.0 lobby rules; fall back to clean preset if invalid/legacy
+  const rawAlloc = raw.alloc && typeof raw.alloc === 'object' ? raw.alloc : null;
+  let alloc = null;
+  if (rawAlloc) {
+    const clean = {};
+    let spent = 0;
+    let valid = true;
+    for (const st of STATS_META) {
+      const v = Math.round(Number(rawAlloc[st.key] || 0));
+      if (!Number.isFinite(v)) { valid = false; break; }
+      const score = STAT_BASE + (gen.bonuses[st.key] || 0) + v;
+      if (score < STAT_MIN_LOBBY || score > STAT_MAX_LOBBY) { valid = false; break; }
+      clean[st.key] = v;
+      spent += v;
+    }
+    if (valid && spent <= MAX_FREE_POINTS && spent >= 0) alloc = clean;
+  }
+  if (!alloc) alloc = recommendedAllocFor(arch.id, gen.id);
+
+  const portrait = typeof raw.portrait === 'string' && raw.portrait.trim()
+    ? raw.portrait.trim().slice(0, 220)
+    : portraitForArchetype(arch.id);
+
+  return {
+    id: String(raw.id || `prof_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`).slice(0, 48),
+    firstName,
+    lastName,
+    callsign,
+    name,
+    age,
+    generation: gen.id,
+    archetype: arch.id,
+    portrait,
+    portraitManual: Boolean(raw.portraitManual),
+    alloc,
+    temperament: String(raw.temperament || '').trim().slice(0, 48),
+    bio: String(raw.bio || '').trim().slice(0, 600),
+    motive: String(raw.motive || '').trim().slice(0, 220),
+    savedAt: typeof raw.savedAt === 'string' && raw.savedAt ? raw.savedAt : new Date().toISOString()
+  };
+}
+
+export function parseSavedProfiles(rawJson) {
+  if (!rawJson) return [];
+  try {
+    const arr = typeof rawJson === 'string' ? JSON.parse(rawJson) : rawJson;
+    if (!Array.isArray(arr)) return [];
+    const out = [];
+    const seen = new Set();
+    for (const item of arr) {
+      const clean = normalizeSavedProfile(item);
+      if (!clean || seen.has(clean.id)) continue;
+      seen.add(clean.id);
+      out.push(clean);
+      if (out.length >= MAX_SAVED_PROFILES) break;
+    }
+    return out;
+  } catch {
+    return [];
+  }
+}
+
+export function upsertSavedProfile(list = [], draft = {}) {
+  const existingList = Array.isArray(list) ? list.map((p) => normalizeSavedProfile(p)).filter(Boolean) : [];
+  const candidate = normalizeSavedProfile({ ...draft, savedAt: new Date().toISOString() });
+  if (!candidate) return { profiles: existingList, saved: null, updated: false };
+
+  const key = candidate.name.toLocaleLowerCase('tr-TR');
+  const dupIdx = existingList.findIndex((p) => p.name.toLocaleLowerCase('tr-TR') === key);
+  let updated = false;
+  let saved = candidate;
+  let next;
+  if (dupIdx >= 0) {
+    updated = true;
+    saved = { ...candidate, id: existingList[dupIdx].id };
+    next = [saved, ...existingList.filter((_, i) => i !== dupIdx)];
+  } else {
+    next = [saved, ...existingList];
+  }
+  return { profiles: next.slice(0, MAX_SAVED_PROFILES), saved, updated };
+}
+
+export function deleteSavedProfile(list = [], id) {
+  if (!id) return Array.isArray(list) ? list : [];
+  return (Array.isArray(list) ? list : []).filter((p) => p && p.id !== id);
+}
+
+export function draftFromSavedProfile(profile) {
+  const clean = normalizeSavedProfile(profile);
+  if (!clean) return null;
+  return {
+    firstName: clean.firstName,
+    lastName: clean.lastName,
+    callsign: clean.callsign,
+    name: clean.name,
+    age: clean.age,
+    generation: clean.generation,
+    archetype: clean.archetype,
+    portrait: clean.portrait,
+    portraitManual: clean.portraitManual,
+    alloc: { ...clean.alloc },
+    temperament: clean.temperament,
+    bio: clean.bio,
+    motive: clean.motive,
+    locked: false
+  };
 }

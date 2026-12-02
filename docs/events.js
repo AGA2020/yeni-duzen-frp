@@ -5,7 +5,7 @@ import { pushMyCharacterUpdate, sendPlayerWhisper, setMyMoveIntent, toggleMyRead
 import { validateAlloc } from './character.js';
 import { composeActionText, saveComposerDraft, setActionStyle, updateComposerNudge } from './composer.js';
 import { $, computeStats, escapeHtml, showToast } from './dom.js';
-import { ARCHETYPES, GENERATIONS, MAX_FREE_POINTS, PORTRAIT_PRESETS, STATS_META, TEMPERAMENTS, formatCharacterName, portraitForArchetype, recommendedAllocFor, splitCharacterName } from './game-data.js';
+import { ARCHETYPES, GENERATIONS, MAX_FREE_POINTS, PORTRAIT_PRESETS, STATS_META, TEMPERAMENTS, deleteSavedProfile, draftFromSavedProfile, formatCharacterName, portraitForArchetype, recommendedAllocFor, splitCharacterName, upsertSavedProfile } from './game-data.js';
 import { closeRecapModal, closeSavesModal, createCampaignSave, downloadStoryBook, endSession, exportCampaignLogMarkdown, exportHostDiagnostics, loadCampaignSave, openRecapModal, openSavesModal, refreshWritingReport, renderRecapModal, resetCampaign, togglePlayerAfk } from './host-tools.js';
 import { hostSubmitTurnToBridge, queueItemUse } from './host.js';
 import { closeIntroSequence, jumpIntroNextChapter, openIntroSequence, syncIntroOverlays } from './intro.js';
@@ -17,7 +17,7 @@ import { closeLogModal, closeNpcModal, getStoryEntries, jumpVnLatest, openLogMod
 import { renderAll, renderLobby, renderSquadAndSheet, showGameScreen, showLobbyScreen } from './render.js';
 import { leaveOrCloseRoom, sendToHost, startClientMode, startHostMode, startSoloPreview } from './session.js';
 import { closeTeammateModal, notifyMyTyping, openTeammateModal, sendMapPing, transferItemToTeammate } from './squad.js';
-import { app, audio } from './state.js';
+import { app, audio, persistSavedProfiles } from './state.js';
 
 // ================= WIRE UP EVENTS =================
 export function bindEvents() {
@@ -341,6 +341,52 @@ export function bindEvents() {
   }
 
   $('btnRandomizeChar').addEventListener('click', () => randomizeCharPart('all'));
+  $('btnSaveCharProfile')?.addEventListener('click', () => {
+    syncDraftFullName();
+    if (!app.draft.firstName?.trim() && !app.draft.name?.trim()) {
+      showToast('Profili kaydetmek için önce karakterine bir isim yaz!');
+      $('charFirstName')?.focus();
+      return;
+    }
+    const { profiles, saved, updated } = upsertSavedProfile(app.savedProfiles, app.draft);
+    if (!saved) {
+      showToast('Profil kaydedilemedi.');
+      return;
+    }
+    app.savedProfiles = profiles;
+    persistSavedProfiles();
+    renderLobby();
+    showToast(updated
+      ? `💾 "${saved.name}" profili güncellendi!`
+      : `💾 "${saved.name}" profili tarayıcıya kaydedildi!`);
+  });
+  $('savedProfilesList')?.addEventListener('click', (e) => {
+    const delBtn = e.target.closest('[data-delete-profile]');
+    if (delBtn) {
+      const id = delBtn.dataset.deleteProfile;
+      const target = (app.savedProfiles || []).find((p) => p.id === id);
+      app.savedProfiles = deleteSavedProfile(app.savedProfiles, id);
+      persistSavedProfiles();
+      renderLobby();
+      if (target) showToast(`🗑️ "${target.name}" profili silindi.`);
+      return;
+    }
+    const loadBtn = e.target.closest('[data-load-profile]');
+    if (!loadBtn) return;
+    if (app.draft.locked) {
+      showToast('Başka profil yüklemek için önce karakter kilidini aç.');
+      return;
+    }
+    const id = loadBtn.dataset.loadProfile;
+    const found = (app.savedProfiles || []).find((p) => p.id === id);
+    const nextDraft = draftFromSavedProfile(found);
+    if (!nextDraft) return;
+    app.draft = nextDraft;
+    try { localStorage.setItem('yd_char_name', nextDraft.name); } catch { /* ignore */ }
+    renderLobby();
+    audio.playDiceRoll();
+    showToast(`📂 "${nextDraft.name}" profili yüklendi!`);
+  });
   $('lobbyScreen')?.addEventListener('click', (e) => {
     const btn = e.target.closest('[data-rand-part]');
     if (!btn || btn.disabled) return;

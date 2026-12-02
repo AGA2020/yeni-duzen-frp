@@ -1,7 +1,7 @@
 // Uygulama durumu (app), ses motoru, oyuncu kimliği
 // (docs/app.js'ten bölündü; ortak durum: state.js › app, DOM yardımcıları: dom.js)
 import { AudioEngine } from './audio.js';
-import { formatCharacterName, splitCharacterName } from './game-data.js';
+import { STORAGE_KEY_PROFILES, formatCharacterName, parseSavedProfiles, splitCharacterName } from './game-data.js';
 
 // Uygulama sürümü: modüller index.html importmap'inde ?v=X ile yüklenir (teknik raporda kullanılır)
 export const APP_VERSION_QS = new URL(import.meta.url).searchParams.get('v') || '';
@@ -42,6 +42,20 @@ export function loadHostPlayerSecrets() {
 export function saveHostPlayerSecrets() {
   try {
     localStorage.setItem('yd_host_player_secrets', JSON.stringify(Object.fromEntries(app.playerSecrets)));
+  } catch { /* ignore */ }
+}
+
+export function loadSavedProfiles() {
+  try {
+    return parseSavedProfiles(localStorage.getItem(STORAGE_KEY_PROFILES));
+  } catch {
+    return [];
+  }
+}
+
+export function persistSavedProfiles() {
+  try {
+    localStorage.setItem(STORAGE_KEY_PROFILES, JSON.stringify(app.savedProfiles || []));
   } catch { /* ignore */ }
 }
 
@@ -97,6 +111,7 @@ export const app = {
   playedAudioIds: new Set(), // feed entry ids already auto-played
 
   // Character builder draft
+  savedProfiles: loadSavedProfiles(),
   draft: (() => {
     const saved = splitCharacterName(localStorage.getItem('yd_char_name') || '');
     return {
