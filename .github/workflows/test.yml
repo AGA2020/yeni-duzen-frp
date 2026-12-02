@@ -46,7 +46,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
-      YD_BROWSER_TEST_DEPS: ${{ runner.temp }}/browser-deps
+      YD_BROWSER_TEST_DEPS: /tmp/yd-browser-deps
       YD_HOST_BROWSER: chromium
       YD_CLIENT_BROWSER: chromium
       PLAYWRIGHT_VERSION: 1.63.0
