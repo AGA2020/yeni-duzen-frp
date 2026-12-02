@@ -32,7 +32,7 @@ jobs:
       - name: Sözdizimi denetimi (node --check)
         run: |
           set -e
-          for f in bridge/*.mjs docs/*.js tests/*.mjs tests/browser/*.mjs; do node --check "$f"; done
+          for f in bridge/*.mjs bridge/server/*.mjs docs/*.js tests/*.mjs tests/browser/*.mjs; do node --check "$f"; done
       - name: Gizli dosya denetimi (gm_secret, whispers, saves, .env repoda olmamalı)
         run: |
           set -e

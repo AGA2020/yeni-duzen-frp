@@ -130,7 +130,8 @@ export function sendJson(res, status, data, req = res?._req) {
 export function serveStaticFile(res, baseDir, relPath, req = res?._req) {
   const safePath = path.normalize(relPath).replace(/^(\.\.(\/|\\|$))+/, '');
   const fullPath = path.resolve(baseDir, safePath);
-  if (!fullPath.startsWith(baseDir)) {
+  const baseWithSep = baseDir.endsWith(path.sep) ? baseDir : `${baseDir}${path.sep}`;
+  if (fullPath !== baseDir && !fullPath.startsWith(baseWithSep)) {
     res.writeHead(403);
     res.end('Forbidden');
     return;

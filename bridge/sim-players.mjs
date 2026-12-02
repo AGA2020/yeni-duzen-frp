@@ -164,13 +164,15 @@ function printNewFeed(state, { initial = false } = {}) {
 async function main() {
   if (!TOKEN) {
     console.error('❌ Host anahtarı bulunamadı. Köprüyü (node bridge/gm-bridge.mjs) başlattığından emin ol ya da --token ile ver.');
-    process.exit(1);
+    process.exitCode = 1;
+    return;
   }
   try {
     await fetch(`${BASE}/api/health`);
   } catch {
     console.error(`❌ Köprüye ulaşılamadı (${BASE}). Önce: node bridge/gm-bridge.mjs`);
-    process.exit(1);
+    process.exitCode = 1;
+    return;
   }
 
   if (flag('geri-yukle')) {
@@ -178,7 +180,8 @@ async function main() {
     const prova = (saves || []).find((s) => s.label === PROVA_LABEL);
     if (!prova) {
       console.error(`❌ "${PROVA_LABEL}" adlı bir yedek yok.`);
-      process.exit(1);
+      process.exitCode = 1;
+      return;
     }
     await api('POST', '/api/saves/load', { id: prova.id });
     console.log(`✅ Provadan önceki kampanya geri yüklendi (${prova.id}, Tur #${prova.turnNumber ?? 0}).`);
@@ -205,7 +208,8 @@ async function main() {
     const st = await getState();
     if (st.phase === 'lobby') {
       console.error('❌ Kampanya lobide. Botlarla yeni bir prova için --yeni kullan (mevcut durum önce yedeklenir).');
-      process.exit(1);
+      process.exitCode = 1;
+      return;
     }
     botIds = Object.values(st.players || {}).filter((p) => p.alive !== false).map((p) => p.id);
     printNewFeed(st, { initial: true });
@@ -296,5 +300,5 @@ async function main() {
 
 main().catch((err) => {
   console.error(`❌ ${err.message}`);
-  process.exit(1);
+  process.exitCode = 1;
 });

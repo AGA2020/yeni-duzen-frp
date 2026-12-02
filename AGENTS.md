@@ -11,9 +11,9 @@ Bu dosya OpenAI Codex ve repoda çalışan diğer kodlama ajanları için proje 
   - `.env` ve `.env.*` (yerel API anahtarları — yalnızca `.env.example` repodadır)
 - `.gitignore` bu yolları hariç tutar; her commit öncesi `git status --short` ile kontrol et.
 
-## Güncel Mimari (`v3.11`)
+## Güncel Mimari
 - **`docs/`** — GitHub Pages (`https://aga2020.github.io/yeni-duzen-frp/`) üzerinden yayınlanan tamamen statik, **sıfır npm bağımlılıklı** (vanilla HTML/CSS/ES module JS) çok oyunculu FRP arayüzü:
-  - `docs/index.html` — Giriş, Lobi & Karakter Oluşturucu, 3 kolonlu Taktiksel HUD, 30 sn Bölüm 1 Sinematik İntro, Önceki Bölümde (Recap) ve Host Oturum Kayıtları modalları.
+  - `docs/index.html` — Giriş, Lobi & Karakter Oluşturucu, 3 kolonlu Taktiksel HUD, 57 sn Bölüm 1 Sinematik İntro, Önceki Bölümde (Recap) ve Host Oturum Kayıtları modalları.
   - `docs/app.js` — yalnızca giriş noktası (`init()`); kod konulara göre modüllerde: `state.js` (ortak `app` durumu, ses motoru, oyuncu kimliği), `dom.js`, `game-data.js`, `character.js`, `p2p-media.js`, `host.js`, `session.js` (bağlanma, `handleHostMessage`), `squad.js`, `promotion.js`, `render.js`, `reader.js`, `composer.js`, `panels.js` (fısıltı/harita/saha krokisi/dosya), `actions.js`, `events.js` (`bindEvents`), `intro.js`, `host-tools.js` (kayıtlar, karne, hikâye kitabı, oturum sonu), `boot.js` (`init`, yama notları). Modüller birbirini **sürümsüz göreli yolla** (`'./state.js'`) içe aktarır; sürümü `index.html`'deki **importmap** verir. Yeni modül eklersen importmap'e de ekle (`tests/v354_modules.test.mjs` denetler; eksik içe aktarmayı da yakalar). Hiçbir modül `app.js`'i içe aktarmaz.
   - `docs/items.js` — Hem tarayıcı modülleri hem köprü (`bridge/server/rules.mjs` vb.) tarafından ortak kullanılan eşya kuralları, zırh, avantaj etiketleri (`ROLL_TAGS`) ve kullanım tanımları.
   - `docs/audio.js` — Web Audio API ortam ambiyansı, perküsif SFX, ayrı Ortam/Anlatıcı ses mikseri, otomatik ortam kısma (auto-ducking) ve Telsiz (`radio`) / Megafon (`broadcast`) DSP filtreleri.
