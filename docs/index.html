@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=3.37" />
+  <link rel="stylesheet" href="style.css?v=3.38" />
   <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 </head>
 <body>
@@ -46,7 +46,7 @@
       <div style="display:flex; justify-content:space-between; align-items:center; margin-top:14px; gap:8px;">
         <button id="btnSoloPreview" class="btn-ghost btn-sm">🧪 Tek Başına Önizleme / Karakter Testi</button>
         <button id="btnVersion" type="button" class="version-btn" title="Yama notlarını aç" aria-haspopup="dialog">
-          <span id="versionLabel">v3.37</span> · Yama Notları<span id="versionNewDot" class="version-new hidden">YENİ</span>
+          <span id="versionLabel">v3.38</span> · Yama Notları<span id="versionNewDot" class="version-new hidden">YENİ</span>
         </button>
       </div>
 
@@ -521,6 +521,14 @@
           Yedekler yalnızca yerel köprüde (<code>campaign/saves/</code>) saklanır; gizli GM dosyaları tarayıcıya asla açılmaz. Yükleme/sıfırlama öncesi otomatik güvenlik yedeği alınır.
         </div>
         <div id="savesList" class="saves-list"></div>
+        <div class="writing-report">
+          <div class="writing-report-head">
+            <strong>✍️ GM Yazım Karnesi</strong>
+            <button id="btnRefreshWriting" type="button" class="btn-ghost btn-sm" aria-label="Yazım karnesini yenile">↻</button>
+          </div>
+          <div class="mono writing-report-note">Bu oturumda GM'in aldığı üslup notları ve köprünün önerilerinden ne kadarının kullanıldığı. Sezgisel bir ölçümdür.</div>
+          <div id="writingReport" class="writing-report-body"></div>
+        </div>
         <div class="saves-danger-zone">
           <div>
             <strong style="font-size:0.82rem; color:#fca5a5;">Yeni Kampanya Başlat</strong>
@@ -676,6 +684,6 @@
   </div>
   <div id="toast" class="toast hidden"></div>
 
-  <script type="module" src="app.js?v=3.37"></script>
+  <script type="module" src="app.js?v=3.38"></script>
 </body>
 </html>

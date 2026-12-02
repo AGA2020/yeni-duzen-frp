@@ -6158,6 +6158,7 @@ function bindEvents() {
     if (e.target === $('savesModal')) closeSavesModal();
   });
   $('btnCreateSave')?.addEventListener('click', () => createCampaignSave());
+  $('btnRefreshWriting')?.addEventListener('click', () => refreshWritingReport());
   $('btnResetCampaign')?.addEventListener('click', () => resetCampaign());
   $('savesList')?.addEventListener('click', (e) => {
     const btn = e.target.closest('[data-load-save]');
@@ -6410,7 +6411,32 @@ async function openSavesModal() {
     return;
   }
   $('savesModal')?.classList.remove('hidden');
-  await refreshSavesList();
+  await Promise.all([refreshSavesList(), refreshWritingReport()]);
+}
+
+async function refreshWritingReport() {
+  const el = $('writingReport');
+  if (!el) return;
+  el.innerHTML = '<div class="mono" style="font-size:0.72rem; color:var(--text-muted);">Karne yükleniyor...</div>';
+  try {
+    const res = await bridgeFetch('/api/writing-stats', { cache: 'no-store' });
+    const data = await res.json();
+    if (!res.ok || !data.ok) throw new Error(data.error || `HTTP ${res.status}`);
+    const r = data.rates || {};
+    const badge = (label, value, cls = 'cyan') => (value == null ? '' : `<span class="badge ${cls}">${escapeHtml(label)}: %${value}</span>`);
+    const rates = [
+      badge('Karşılanan hamle', r.addressedPct, r.addressedPct >= 90 ? 'cyan' : 'amber'),
+      badge('Sahneye alınan sessiz oyuncu', r.quietAnsweredPct),
+      badge('NPC tepkisi', r.habitsAnsweredPct),
+      badge('Kullanılan anı', r.callbacksAnsweredPct)
+    ].join('');
+    el.innerHTML = `
+      ${rates ? `<div class="writing-report-rates">${rates}</div>` : ''}
+      <ul>${(data.lines || []).map((l) => `<li>${escapeHtml(l)}</li>`).join('')}</ul>
+    `;
+  } catch (err) {
+    el.innerHTML = `<div class="mono" style="font-size:0.72rem; color:#fca5a5;">Karne okunamadı: ${escapeHtml(err.message)}</div>`;
+  }
 }
 
 function closeSavesModal() {

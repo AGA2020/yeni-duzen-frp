@@ -9,7 +9,7 @@ import { CURRENT_VERSION } from '../docs/changelog.js';
 import { DIAGNOSTIC_LIMIT, DIAGNOSTIC_OPERATIONS, diagnosticHistory, normalizeDiagnosticEvent } from '../docs/diagnostics.js';
 import { synthesizeTurnAudio, getTtsConfig } from './tts.mjs';
 import { polishCharacterBio } from './bio-polish.mjs';
-import { recordActions, detectHabits, buildWritingAid, reviewReply, findPlanLeak } from './writing-aid.mjs';
+import { recordActions, detectHabits, buildWritingAid, reviewReply, findPlanLeak, recordMoment, pickCallbacks, writingReport, bumpStat } from './writing-aid.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -90,6 +90,7 @@ const GM_BRIEF = [
   'Anlık Saha Krokisi: önemli yeni mekân/çatışmalarda 90° kuşbakışı AI battlemap üretip tacticalMapPatch: { replace: true, backdropUrl: "/media/battlemap_tX.jpg", title, props, zones, tokens } kur; aynı mekânda yeni tehdit/hareket için yalnızca tokens / tokenMoves yaz.',
   'Tekrarsız açılış: her start_campaign paketinde temel çerçeveyi (sivil örtü, Marek\'in minibüsü, 3. Bulvar → Direniş HQ & cephanelik hedefi) koru ama önceki denemelerin ilk sahne krizini/aynı ikincil NPC olayını tekrarlama; bu oturuma özel taze bir açılış engeli kur.',
   'Yazım döngüsü: PLANLA (her hamleye bir sonuç, zar sonuçlarına sadakat, 1 komplikasyon, konuşan NPC ve niyeti, net bir seçimle kapanış) → YAZ → DENETLE. Plan yalnızca düşünme adımında kalır; outbox\'a, feed metnine veya fısıltıya ASLA yazılmaz (köprü sızıntıyı reddeder).',
+  'writingAid.callbacks: köprünün kaydettiği eski anılar (kritik zarlar, boşa düşen tetik, kırılmalar, ölümler, dolan sayaçlar). Uygun düşerse birini NPC repliğinde veya anlatıda an; andıysan cevabına "usedCallbacks": ["<id>"] yaz. Tonu (dram/komik/zafer) gözet.',
   'writingAid: quietPlayers (son turlarda adı geçmeyenler → bu turda öne çıkar), recentOpenings (bu kalıplarla açma), habits (tekrar eden davranış → uygun NPC karakterin davranışına, oyuncunun kendisine değil, kendi üslubuyla takılabilir/tepki verebilir; gerilimli dram anında değil, dozunda; mümkünse mekanik bir sonuç da bağla).',
   'gmNotes alanındaki uyarılar bir önceki cevabındaki hatalardır; bu cevapta düzelt. "üslup" notları yazım kalitesi içindir.'
 ];
@@ -588,6 +589,10 @@ function normalizeClock(raw, prev) {
 function markClockIfFull(state, clock) {
   if (clock.filled >= clock.segments && clock.completedTurn == null) {
     clock.completedTurn = state.turnNumber || 0;
+    recordMoment(state, {
+      kind: clock.kind === 'danger' ? 'clock_danger' : 'clock_goal',
+      text: clock.kind === 'danger' ? `Tehlike sayacı doldu: ${clock.label}` : `Hedef tamamlandı: ${clock.label}`
+    });
     pushSystemFeed(
       state,
       'SAYAÇ',
@@ -804,6 +809,7 @@ function applyOutboxReply(reply, fileName, state) {
 
   const planKeys = ['plan', 'gmPlan', 'writingPlan', 'draft', 'checklist'].filter((k) => Object.hasOwn(reply, k));
   if (planKeys.length) {
+    bumpStat(state, 'planField');
     noteGm('bilgi', `Cevaptaki ${planKeys.join(', ')} alanı yok sayıldı. Planı outbox'a hiç yazma; yalnızca düşünme adımında tut.`);
   }
 
@@ -937,6 +943,7 @@ function applyOutboxReply(reply, fileName, state) {
             if (other.id !== pid && other.alive !== false) addStress(other, 2);
           }
           pushSystemFeed(state, 'STRES', `🕯️ ${p.name} düştü. Ayakta kalan herkes +2 stres aldı.`);
+          recordMoment(state, { kind: 'death', playerIds: [p.id], text: `${p.name} düştü — ${patch.deathCause || 'saha operasyonunda'}` });
         }
       }
       if (typeof patch.dyingTurns === 'number') {
@@ -1453,7 +1460,7 @@ function applyOutboxReply(reply, fileName, state) {
 }
 
 // Brief + notes go first: wait-for-turn prints this packet to the GM agent every turn
-function buildInboxPacket(state, { eventType, actions = [], resolvedRolls = [], habits = [], extra = {} }) {
+function buildInboxPacket(state, { eventType, actions = [], resolvedRolls = [], habits = [], callbacks = [], extra = {} }) {
   return {
     protocolVersion: CURRENT_VERSION,
     gmNotes: takeGmNotes(),
@@ -1469,7 +1476,7 @@ function buildInboxPacket(state, { eventType, actions = [], resolvedRolls = [], 
     tacticalMap: state.tacticalMap || null,
     coverAvailable: sceneCoverMax(state),
     squadEffects: state.squadEffects || [],
-    writingAid: buildWritingAid(state, { habits }),
+    writingAid: buildWritingAid(state, { habits, callbacks }),
     rosterSnapshot: Object.values(state.players || {}).map((p) => ({
       id: p.id,
       name: p.name,
@@ -1581,6 +1588,10 @@ function rejectOutboxReply(file, err, state) {
   archiveOutboxReply(file, 'rejected_');
   const request = state.pendingGmRequest;
   if (!request) return;
+  if (err?.planLeak) {
+    bumpStat(state, 'planLeak');
+    writeJsonAtomic(PUBLIC_STATE_PATH, state);
+  }
   noteGm('hata', `${file} uygulanamadı (${err.message}). Bu cevaptaki HİÇBİR değişiklik işlenmedi; şemaya uygun düzeltip yeni bir dosya adıyla tekrar yaz.`);
 
   const original = readJsonSafe(path.join(INBOX_DIR, request.inboxFile), null);
@@ -1629,7 +1640,7 @@ function pollOutbox() {
           throw new Error('Cevapta bekleyen paketin sessionId ve requestId alanları gerekli.');
         }
         const leak = findPlanLeak(parsed);
-        if (leak) throw new Error(leak);
+        if (leak) throw Object.assign(new Error(leak), { planLeak: true });
         applyOutboxReply(parsed, file, state);
       } catch (err) {
         const current = readJsonSafe(PUBLIC_STATE_PATH, {});
@@ -1924,6 +1935,13 @@ const server = http.createServer(async (req, res) => {
       turnNumber: state.turnNumber || 0,
       phase: state.phase || 'lobby'
     }, req);
+  }
+
+  // GM yazım karnesi (oturum boyunca biriken üslup ve öneri sayaçları)
+  if (req.method === 'GET' && pathname === '/api/writing-stats') {
+    if (!requireHostAuth()) return;
+    const state = readJsonSafe(PUBLIC_STATE_PATH, {});
+    return sendJson(res, 200, { ok: true, turnNumber: state.turnNumber || 0, ...writingReport(state) }, req);
   }
 
   if (req.method === 'GET' && pathname === '/api/diagnostics') {
@@ -2360,8 +2378,18 @@ const server = http.createServer(async (req, res) => {
         // Consequences: Breaking outcome, critical-failure stress, roll-linked clocks
         const roller = state.players?.[r.playerId];
         const targetRoll = (state.pendingRolls || []).find((pr) => pr.id === r.id);
+        if (r.outOfAmmo) {
+          recordMoment(state, { kind: 'empty_mag', playerIds: [r.playerId], text: `${r.playerName} kritik anda tetiğe bastı ama ${r.ammo?.name || 'silah'} tık diye boşa düştü — "${r.reason}"` });
+        } else if (!isBreaking && !isContested && (r.natural === 20 || r.natural === 1)) {
+          recordMoment(state, { kind: r.natural === 20 ? 'nat20' : 'nat1', playerIds: [r.playerId], text: `${r.playerName} doğal ${r.natural} attı — "${r.reason}"` });
+        }
         if (isBreaking) {
           resolveBreakingRoll(state, roller, r);
+          if (roller) {
+            recordMoment(state, r.breakEffect
+              ? { kind: 'breaking', playerIds: [roller.id], text: `${roller.name} stres altında kırıldı (${r.breakEffect})` }
+              : { kind: 'rallied', playerIds: [roller.id], text: `${roller.name} kırılmanın eşiğinden dişlerini sıkıp geri döndü` });
+          }
         } else {
           if (r.natural === 1 && roller) {
             addStress(roller, 1);
@@ -2424,6 +2452,11 @@ const server = http.createServer(async (req, res) => {
             broadcastSSE('state_update', { state, whispersByPlayer: readJsonSafe(WHISPERS_PATH, {}) });
             return sendJson(res, 200, { ok: true, tiebreaker: true, roll: rolled, state });
           } else if (leaders.length === 1) {
+            recordMoment(state, {
+              kind: 'contest_win',
+              playerIds: [leaders[0].playerId, ...contestedGroup.map((pr) => pr.playerId).filter((id) => id !== leaders[0].playerId)],
+              text: `${leaders[0].playerName} ikna çekişmesini kazandı — "${String(leaders[0].reason || '').replace(/^BERABERLİK BOZMA:\s*/, '')}"`
+            });
             state.feed.push({
               id: `win_${Date.now()}_${crypto.randomBytes(2).toString('hex')}`,
               turn: state.turnNumber || 0,
@@ -2475,15 +2508,18 @@ const server = http.createServer(async (req, res) => {
       }
 
       let habits = [];
+      let callbacks = [];
       if ((body.eventType || 'player_turn') === 'player_turn' && Array.isArray(body.actions)) {
         recordActions(state, body.actions, state.turnNumber || 0);
         habits = detectHabits(state, state.turnNumber || 0);
+        callbacks = pickCallbacks(state, state.turnNumber || 0);
       }
 
       const { inboxFile, inboxPacket } = queueInboxPacket(state, {
         eventType: body.eventType || 'player_turn',
         actions: body.actions || [],
         habits,
+        callbacks,
         resolvedRolls: body.eventType === 'roll_result' ? state.pendingRolls : [],
         extra
       }, submissionId);

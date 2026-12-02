@@ -1824,6 +1824,27 @@ input:focus, textarea:focus, select:focus {
   font-size: 0.68rem;
   color: var(--text-muted);
 }
+.writing-report {
+  display: grid;
+  gap: 6px;
+  padding: 10px 12px;
+  margin-bottom: 14px;
+  border-radius: 8px;
+  background: rgba(15, 23, 36, 0.85);
+  border: 1px solid var(--border);
+}
+.writing-report-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.84rem;
+}
+.writing-report-note { font-size: 0.68rem; color: var(--text-muted); }
+.writing-report-body { display: grid; gap: 4px; }
+.writing-report-body ul { margin: 0; padding-left: 18px; display: grid; gap: 3px; }
+.writing-report-body li { font-family: var(--font-mono); font-size: 0.72rem; color: var(--text); }
+.writing-report-rates { display: flex; flex-wrap: wrap; gap: 6px; }
 .saves-danger-zone {
   display: flex;
   align-items: center;

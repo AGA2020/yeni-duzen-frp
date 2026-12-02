@@ -1,6 +1,6 @@
 # ANTIGRAVITY GM PROTOKOLÜ (UZUN KAMPANYA & SIFIR SPOILER)
 
-**Protokol sürümü: 3.37** — Her tur paketinin `protocolVersion` alanı bu sayıyla eşleşmeli. Eşleşmiyorsa bu dosya güncellenmiş demektir. Cevap yazmadan önce baştan oku.
+**Protokol sürümü: 3.38** — Her tur paketinin `protocolVersion` alanı bu sayıyla eşleşmeli. Eşleşmiyorsa bu dosya güncellenmiş demektir. Cevap yazmadan önce baştan oku.
 
 Yeni bir sohbette GM modunu devraldığında önce **bu dosyayı (GM_PROTOCOL.md) baştan sona**, ardından **yalnızca şu 4 kampanya dosyasını** oku:
 1. `campaign/public_state.json`
@@ -31,6 +31,7 @@ Her tur paketinin en üstünde şu alanlar bulunur:
   - `quietPlayers`: Son 2+ GM turunda adı geçmeyen, yaşayan ve AFK olmayan oyuncular. Bu turda onlara bir an ayır.
   - `recentOpenings`: Son anlatıların ilk kelimeleri. Bu kalıplarla açma.
   - `habits`: Son hamlelerinde belirgin bir alışkanlık görünen oyuncular (`habit`, `count`, `examples`). Aynı alışkanlık en fazla 4 turda bir gelir. Kullanıp kullanmamak sana kalmış.
+  - `callbacks`: Anı bankasından en fazla 2 eski anı (`id`, `turnsAgo`, `tone`, `players`, `text`). Bkz. **Anılar & Geri Çağırma**.
 - `rosterSnapshot[].loadout`: Her oyuncunun silah id'leri ve mermisi (`weapons`), avantaj sağlayan etiketleri (`advantageTags`), zırhı (`armor`) ve kullanılabilir eşyaları (`usableItems`). `weaponId` ve `tags` yazarken buradan bak.
 
 Ek kurallar:
@@ -67,6 +68,16 @@ Bir oyuncu sürekli aynı şeyi yapıyorsa (ör. her tur "ateş ediyorum"), sahn
 - **Zamanlama:** Takılmalar çatışma sonrasına, araç içine veya bekleme anlarına uyar. Gerilimli dram anlarında, ölüm veya kayıp sahnelerinde espri yapma.
 - **Doz:** Bir oturumda aynı oyuncuya en fazla bir iki kez. `habits` gelmesi bir zorunluluk değil, bir fırsattır.
 - **Mümkünse mekanik bir karşılık bağla:** mermi azalması, gürültü sayacı (`clockPatch`), devriyenin fark etmesi, NPC'nin güveninin değişmesi. Böylece takılma hem komik olur hem dünyanın mantığını hatırlatır.
+
+## Anılar & Geri Çağırma (`writingAid.callbacks`, `usedCallbacks`)
+Köprü kendi çözdüğü unutulmaz anları otomatik kaydeder: doğal 20 ve doğal 1 zarları, kritik anda boşa düşen tetik, kırılma veya kırılmanın eşiğinden dönüş, ölümler, kazanılan ikna çekişmeleri, dolan tehlike/hedef sayaçları. En az 3 tur önce yaşanmış anılar oyuncu turu paketlerinde `writingAid.callbacks` olarak gelir.
+- Uygun düşerse birini **NPC repliğinde veya anlatıda an**. Örnek: *"Geçen sefer de 'kontrolüm altında' demiştin, Kartal."*
+- **Tonu gözet:** `dram` (ölüm, kırılma) anıları saygıyla anılır, alay konusu olmaz. `komik` ve `komik/acı` anılar takılmaya uygundur. `zafer` anıları moral verir.
+- Bir anıyı kullandıysan cevabının üst düzeyine `"usedCallbacks": ["<id>"]` yaz. Kullanılan anı bir daha önerilmez ve host'un yazım karnesine işlenir.
+- Anmak zorunlu değil. Zorlama bir gönderme, hiç anmamaktan kötüdür.
+
+## Yazım Karnesi (Host)
+Köprü oturum boyunca şunları sayar: aldığın üslup notları, karşılık bulan hamle oranı, sessiz oyuncu, alışkanlık ve anı önerilerinden kullandıkların, plan sızıntısı redleri. Host bunu Oturum Kayıtları penceresinde görür (`GET /api/writing-stats`). Amaç ceza değil, eşikleri ve önerileri ayarlamaktır.
 
 ## Adil Oyun: Zarlar ve Karakterler Köprüde/Host'ta Belirlenir
 - Zarı **sadece `gm-bridge.mjs` atar** (`crypto.randomInt`). Oyuncu tarayıcısı yalnızca bekleyen bir zarı "at" diye isteyebilir; sonuç (doğal zar, bonus, toplam, başarı) köprüde hesaplanır. `resolvedRolls` içindeki sonuçlara güvenebilirsin.

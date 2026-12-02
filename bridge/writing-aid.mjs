@@ -9,6 +9,9 @@ const HABIT_COOLDOWN = 4;     // aynı alışkanlık en erken bu kadar tur sonra
 const QUIET_AFTER = 2;        // bu kadar GM turu boyunca adı geçmeyen oyuncu "sessiz" sayılır
 const OPENINGS_LIMIT = 4;
 const LONG_REPLY_CHARS = 2600;
+const MOMENTS_LIMIT = 24;     // anı bankasında tutulan en fazla anı
+const CALLBACK_MIN_AGE = 3;   // anı en erken bu kadar tur sonra geri çağrılır
+const CALLBACKS_PER_TURN = 2;
 
 const norm = (s) => String(s ?? '').toLocaleLowerCase('tr').replace(/\s+/g, ' ').trim();
 const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -59,19 +62,136 @@ export function mentionsPlayer(text, player) {
   );
 }
 
+// Oturum boyunca biriken yazım karnesi sayaçları
+export const STAT_KEYS = [
+  'gmReplies', 'actionsReviewed', 'unaddressed', 'npcStage', 'repeatOpening', 'tooLong', 'planLeak', 'planField',
+  'quietOffered', 'quietAnswered', 'habitsOffered', 'habitsAnswered', 'callbacksOffered', 'callbacksAnswered', 'moments'
+];
+
+const isObj = (v) => v && typeof v === 'object' && !Array.isArray(v);
+
 export function emptyWritingMemory() {
-  return { actionHistory: {}, lastMentionedTurn: {}, openings: [], habitFlags: {} };
+  return {
+    actionHistory: {}, lastMentionedTurn: {}, openings: [], habitFlags: {},
+    moments: [], pending: { quiet: [], habits: [], callbacks: [] },
+    stats: Object.fromEntries(STAT_KEYS.map((k) => [k, 0]))
+  };
 }
 
 function memoryOf(state) {
-  const m = state.writingMemory && typeof state.writingMemory === 'object' ? state.writingMemory : {};
+  const m = isObj(state.writingMemory) ? state.writingMemory : {};
+  const fresh = emptyWritingMemory();
+  const pending = isObj(m.pending) ? m.pending : {};
   state.writingMemory = {
-    actionHistory: m.actionHistory && typeof m.actionHistory === 'object' ? m.actionHistory : {},
-    lastMentionedTurn: m.lastMentionedTurn && typeof m.lastMentionedTurn === 'object' ? m.lastMentionedTurn : {},
-    openings: Array.isArray(m.openings) ? m.openings : [],
-    habitFlags: m.habitFlags && typeof m.habitFlags === 'object' ? m.habitFlags : {}
+    actionHistory: isObj(m.actionHistory) ? m.actionHistory : fresh.actionHistory,
+    lastMentionedTurn: isObj(m.lastMentionedTurn) ? m.lastMentionedTurn : fresh.lastMentionedTurn,
+    openings: Array.isArray(m.openings) ? m.openings : fresh.openings,
+    habitFlags: isObj(m.habitFlags) ? m.habitFlags : fresh.habitFlags,
+    moments: Array.isArray(m.moments) ? m.moments : fresh.moments,
+    pending: {
+      quiet: Array.isArray(pending.quiet) ? pending.quiet : [],
+      habits: Array.isArray(pending.habits) ? pending.habits : [],
+      callbacks: Array.isArray(pending.callbacks) ? pending.callbacks : []
+    },
+    stats: { ...fresh.stats, ...(isObj(m.stats) ? m.stats : {}) }
   };
   return state.writingMemory;
+}
+
+export function bumpStat(state, key, n = 1) {
+  const mem = memoryOf(state);
+  mem.stats[key] = (Number(mem.stats[key]) || 0) + n;
+}
+
+// ================= ANI BANKASI (geri çağırma) =================
+// Köprünün kendi çözdüğü olaylar: GM'in hatırlamasına gerek kalmadan sonraki turlarda anılabilir.
+export const MOMENT_KINDS = {
+  death: { tone: 'dram', weight: 5 },
+  nat20: { tone: 'zafer', weight: 4 },
+  nat1: { tone: 'komik/acı', weight: 4 },
+  breaking: { tone: 'dram', weight: 4 },
+  rallied: { tone: 'zafer', weight: 3 },
+  empty_mag: { tone: 'komik', weight: 3 },
+  contest_win: { tone: 'gerilim', weight: 3 },
+  clock_danger: { tone: 'gerilim', weight: 3 },
+  clock_goal: { tone: 'zafer', weight: 2 }
+};
+
+/** Bir anıyı bankaya ekler (aynı tur + tür + metin tekrar eklenmez). */
+export function recordMoment(state, { kind, playerIds = [], text }) {
+  if (!MOMENT_KINDS[kind] || !String(text || '').trim()) return null;
+  const mem = memoryOf(state);
+  const turn = state.turnNumber || 0;
+  const clean = String(text).trim().slice(0, 160);
+  if (mem.moments.some((m) => m.turn === turn && m.kind === kind && m.text === clean)) return null;
+  const moment = {
+    id: `m_${turn}_${mem.moments.length}_${Math.random().toString(36).slice(2, 6)}`,
+    turn, kind, tone: MOMENT_KINDS[kind].tone,
+    playerIds: playerIds.filter(Boolean), text: clean, offered: 0
+  };
+  mem.moments = [...mem.moments, moment].slice(-MOMENTS_LIMIT);
+  bumpStat(state, 'moments');
+  return moment;
+}
+
+/**
+ * Bu tur GM'e önerilecek eski anılar: en az CALLBACK_MIN_AGE tur önce yaşanmış, en az önerilmiş,
+ * en ağır ve en eski olanlar. Seçilenlerin öneri sayacı artar.
+ */
+export function pickCallbacks(state, turn = state.turnNumber || 0, limit = CALLBACKS_PER_TURN) {
+  const mem = memoryOf(state);
+  const picked = mem.moments
+    .filter((m) => turn - m.turn >= CALLBACK_MIN_AGE && m.usedTurn == null)
+    .sort((a, b) => (a.offered - b.offered)
+      || ((MOMENT_KINDS[b.kind]?.weight || 0) - (MOMENT_KINDS[a.kind]?.weight || 0))
+      || (a.turn - b.turn))
+    .slice(0, limit);
+  for (const m of picked) {
+    m.offered += 1;
+    m.lastOffered = turn;
+  }
+  return picked.map((m) => ({
+    id: m.id,
+    turnsAgo: turn - m.turn,
+    tone: m.tone,
+    players: m.playerIds.map((id) => state.players?.[id]?.name).filter(Boolean),
+    text: m.text
+  }));
+}
+
+// ================= YAZIM KARNESİ =================
+const pct = (a, b) => (b > 0 ? Math.round((a / b) * 100) : null);
+
+/** Host'a gösterilen oturum özeti: ham sayaçlar + okunabilir satırlar. */
+export function writingReport(state) {
+  const mem = memoryOf(state);
+  const s = mem.stats;
+  const styleIssues = s.unaddressed + s.npcStage + s.repeatOpening + s.tooLong;
+  const lines = [];
+  lines.push(`GM ${s.gmReplies} cevap yazdı; ${styleIssues} üslup notu aldı (cevap başına ${s.gmReplies ? (styleIssues / s.gmReplies).toFixed(2) : '0'}).`);
+  if (s.actionsReviewed) {
+    lines.push(`Oyuncu hamlelerinin %${pct(s.actionsReviewed - s.unaddressed, s.actionsReviewed)}'i anlatıda karşılık buldu (${s.unaddressed}/${s.actionsReviewed} karşılıksız).`);
+  }
+  if (s.npcStage) lines.push(`NPC repliğine sahne tasviri karıştı: ${s.npcStage} kez.`);
+  if (s.repeatOpening) lines.push(`Aynı kalıpla açılan anlatı: ${s.repeatOpening} kez.`);
+  if (s.tooLong) lines.push(`Seslendirme için fazla uzun anlatı: ${s.tooLong} kez.`);
+  if (s.planLeak || s.planField) lines.push(`Plan sızıntısı reddi: ${s.planLeak} · outbox'ta plan alanı: ${s.planField}.`);
+  if (s.quietOffered) lines.push(`Sessiz oyuncu hatırlatması: ${s.quietOffered} · ardından sahneye alınan: ${s.quietAnswered} (%${pct(s.quietAnswered, s.quietOffered)}).`);
+  if (s.habitsOffered) lines.push(`Alışkanlık önerisi: ${s.habitsOffered} · NPC'nin tepki verdiği: ${s.habitsAnswered} (%${pct(s.habitsAnswered, s.habitsOffered)}).`);
+  if (s.callbacksOffered) lines.push(`Anı önerisi: ${s.callbacksOffered} · anlatıda anılan: ${s.callbacksAnswered} (%${pct(s.callbacksAnswered, s.callbacksOffered)}).`);
+  lines.push(`Anı bankasında ${mem.moments.length} anı var.`);
+  return {
+    stats: { ...s },
+    rates: {
+      addressedPct: pct(s.actionsReviewed - s.unaddressed, s.actionsReviewed),
+      quietAnsweredPct: pct(s.quietAnswered, s.quietOffered),
+      habitsAnsweredPct: pct(s.habitsAnswered, s.habitsOffered),
+      callbacksAnsweredPct: pct(s.callbacksAnswered, s.callbacksOffered),
+      styleNotesPerReply: s.gmReplies ? Number((styleIssues / s.gmReplies).toFixed(2)) : 0
+    },
+    momentCount: mem.moments.length,
+    lines
+  };
 }
 
 /** Oyuncu turu gönderildiğinde hamleleri oyuncu başına kısa geçmişe ekler. */
@@ -128,7 +248,7 @@ export function detectHabits(state, turn) {
 }
 
 /** Tur paketindeki `writingAid` alanı: planlama için hazır malzeme. */
-export function buildWritingAid(state, { habits = [] } = {}) {
+export function buildWritingAid(state, { habits = [], callbacks = [] } = {}) {
   const mem = memoryOf(state);
   const turn = state.turnNumber || 0;
   const quietPlayers = [];
@@ -140,11 +260,20 @@ export function buildWritingAid(state, { habits = [] } = {}) {
       quietPlayers.push({ playerId: p.id, name: p.name, turnsSinceMentioned: since });
     }
   }
+  mem.pending = {
+    quiet: quietPlayers.map((q) => q.playerId),
+    habits: habits.map((h) => h.playerId),
+    callbacks: callbacks.map((c) => ({ id: c.id }))
+  };
+  bumpStat(state, 'quietOffered', quietPlayers.length);
+  bumpStat(state, 'habitsOffered', habits.length);
+  bumpStat(state, 'callbacksOffered', callbacks.length);
   return {
     reminder: 'Önce kısa plan (her hamleye bir sonuç, zarlara sadakat, 1 komplikasyon, konuşan NPC ve niyeti, net bir seçimle kapanış), sonra yaz, sonra denetle. Planı ASLA outbox\'a yazma.',
     quietPlayers,
     recentOpenings: mem.openings.slice(-OPENINGS_LIMIT),
-    habits
+    habits,
+    callbacks
   };
 }
 
@@ -204,8 +333,9 @@ export function reviewReply(state, reply, addedEntries, { actions = [], eventTyp
       const p = state.players?.[act?.playerId];
       if (!p || seen.has(p.id) || p.alive === false || !String(act.text || '').trim()) continue;
       seen.add(p.id);
+      bumpStat(state, 'actionsReviewed');
       if (mentionsPlayer(storyText, p) || patched.has(p.id) || rolled.has(p.id)) continue;
-      notes.push({ level: 'üslup', text: `${p.name} hamlesinin ("${String(act.text).trim().slice(0, 80)}") anlatıda karşılığı yok: adı geçmedi, yaması veya zarı da yok. Bir sonraki cevapta sonucunu göster.` });
+      notes.push({ level: 'üslup', kind: 'unaddressed', text: `${p.name} hamlesinin ("${String(act.text).trim().slice(0, 80)}") anlatıda karşılığı yok: adı geçmedi, yaması veya zarı da yok. Bir sonraki cevapta sonucunu göster.` });
     }
   }
 
@@ -213,7 +343,7 @@ export function reviewReply(state, reply, addedEntries, { actions = [], eventTyp
   for (const e of story) {
     if (e.type === 'narration') continue;
     if (/\*[^*\n]{3,}\*|^\s*\([^)]{3,}\)|\([^)]*(?:yor|arak|erek)\)/u.test(e.text)) {
-      notes.push({ level: 'üslup', text: `"${e.speaker || 'NPC'}" repliğinde *yıldızlı* veya (parantezli) sahne tasviri var. Seslendirici bunu da okur; tasviri üstteki narration bloğuna taşı.` });
+      notes.push({ level: 'üslup', kind: 'npcStage', text: `"${e.speaker || 'NPC'}" repliğinde *yıldızlı* veya (parantezli) sahne tasviri var. Seslendirici bunu da okur; tasviri üstteki narration bloğuna taşı.` });
       break;
     }
   }
@@ -221,13 +351,29 @@ export function reviewReply(state, reply, addedEntries, { actions = [], eventTyp
   // 3) Tekrarlanan açılış
   const opening = openingOf(addedEntries);
   if (opening && mem.openings.some((o) => sameOpening(o, opening))) {
-    notes.push({ level: 'üslup', text: `Anlatı yine aynı kalıpla açıldı ("${opening}…"). Yeni sahne/turda farklı bir duyu, ses veya hareketle aç.` });
+    notes.push({ level: 'üslup', kind: 'repeatOpening', text: `Anlatı yine aynı kalıpla açıldı ("${opening}…"). Yeni sahne/turda farklı bir duyu, ses veya hareketle aç.` });
   }
 
   // 4) Uzunluk (seslendirme ve okuma temposu)
   if (storyText.length > LONG_REPLY_CHARS) {
-    notes.push({ level: 'üslup', text: `Anlatı ${storyText.length} karakter; ${LONG_REPLY_CHARS} üstü metin seslendirmede uzun sürer. Bir sonraki turda daha kısa ve vurucu yaz.` });
+    notes.push({ level: 'üslup', kind: 'tooLong', text: `Anlatı ${storyText.length} karakter; ${LONG_REPLY_CHARS} üstü metin seslendirmede uzun sürer. Bir sonraki turda daha kısa ve vurucu yaz.` });
   }
+
+  // Önerilerin karşılık bulup bulmadığı (karne için; GM'e not üretmez)
+  const addressed = (pid) => {
+    const p = state.players?.[pid];
+    return Boolean(p) && (mentionsPlayer(storyText, p) || patched.has(pid) || rolled.has(pid));
+  };
+  const npcText = story.filter((e) => e.type !== 'narration').map((e) => e.text).join('\n');
+  bumpStat(state, 'gmReplies');
+  bumpStat(state, 'quietAnswered', mem.pending.quiet.filter(addressed).length);
+  bumpStat(state, 'habitsAnswered', mem.pending.habits.filter((pid) => mentionsPlayer(npcText, state.players?.[pid])).length);
+  // Anılar: GM kullandığı anıları reply.usedCallbacks ile bildirir; kullanılan anı bir daha önerilmez
+  const used = new Set(Array.isArray(reply?.usedCallbacks) ? reply.usedCallbacks.filter((id) => typeof id === 'string') : []);
+  for (const m of mem.moments) if (used.has(m.id) && m.usedTurn == null) m.usedTurn = turn;
+  bumpStat(state, 'callbacksAnswered', mem.pending.callbacks.filter((c) => used.has(c.id)).length);
+  mem.pending = { quiet: [], habits: [], callbacks: [] };
+  for (const n of notes) if (n.kind) bumpStat(state, n.kind);
 
   // Hafızayı güncelle
   for (const p of Object.values(state.players || {})) {

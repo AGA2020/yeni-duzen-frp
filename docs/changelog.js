@@ -3,6 +3,16 @@
 // Yeni sürüm çıkarırken: buraya kayıt ekle + index.html içindeki ?v= değerlerini güncelle.
 export const CHANGELOG = [
   {
+    version: '3.38',
+    date: '2026-12-02',
+    title: 'Anı Bankası (Geri Çağırma) & GM Yazım Karnesi',
+    items: [
+      '📜 Anı bankası: köprü unutulmaz anları kendiliğinden kaydeder: doğal 20 ve doğal 1 zarları, kritik anda tık diye boşa düşen tetik, kırılmalar ve kırılmanın eşiğinden dönüşler, ölümler, kazanılan ikna çekişmeleri, dolan sayaçlar.',
+      '🔁 Geri çağırma: en az 3 tur önce yaşanmış anılar GM\'e önerilir; NPC\'ler artık "Geçen sefer de böyle demiştin, Kartal" diyebilir. Dram anıları saygıyla, komik anılar takılarak anılır; kullanılan anı bir daha önerilmez.',
+      '📊 GM Yazım Karnesi: Host, Oturum Kayıtları penceresinde GM\'in üslup notlarını, karşılık bulan hamle oranını ve sessiz oyuncu, NPC tepkisi ve anı önerilerinden ne kadarının kullanıldığını görür.'
+    ]
+  },
+  {
     version: '3.37',
     date: '2026-12-02',
     title: 'GM Yazım Döngüsü (Planla → Yaz → Denetle) & NPC Takılmaları',
