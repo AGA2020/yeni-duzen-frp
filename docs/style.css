@@ -2997,6 +2997,33 @@ input:focus, textarea:focus, select:focus {
 .tactical-detail-actions .map-ping-btn {
   margin-top: 0;
 }
+.fresh-opening-toggle {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin-bottom: 10px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(56, 189, 248, 0.28);
+  background: rgba(56, 189, 248, 0.07);
+  font-size: 0.77rem;
+  color: var(--text);
+  line-height: 1.38;
+  cursor: pointer;
+  user-select: none;
+}
+.fresh-opening-toggle input[type="checkbox"] {
+  margin-top: 2px;
+  accent-color: var(--amber);
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+  cursor: pointer;
+}
+.fresh-opening-toggle small {
+  color: var(--text-dim);
+  font-size: 0.72rem;
+}
 @media (max-height: 760px) {
   .pinned-battlemap-wrap,
   .pinned-battlemap-wrap .map-svg {

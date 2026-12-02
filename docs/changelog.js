@@ -3,6 +3,14 @@
 // Yeni sürüm çıkarırken: buraya kayıt ekle + index.html içindeki ?v= değerlerini güncelle.
 export const CHANGELOG = [
   {
+    version: '3.34',
+    date: '2026-12-02',
+    title: 'Tekrarsız Yeni Başlangıç Seçeneği (Farklı Açılış Olayı)',
+    items: [
+      '🎲 Host Lobisinde "Farklı Açılış Olayı" seçeneği eklendi: yeni bir deneme başlatıldığında işaretlenirse köprü GM paketine freshOpeningHook: true ve açılış yönergesi ekler; böylece GM önceki denemelerin ilk sahne krizini tekrarlamadan sıfır spoiler ile yepyeni bir açılış karşılaşması kurar.'
+    ]
+  },
+  {
     version: '3.33',
     date: '2026-12-02',
     title: 'AI Kuşbakışı Taktik Harita (Hibrit Battlemap) & Gelişmiş Token/İkon Katmanı',
