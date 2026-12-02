@@ -7,6 +7,11 @@
 // (Oyuncuya dönük yama notları docs/changelog.js'te ayrıca durur.)
 export const PROTOCOL_CHANGES = [
   {
+    version: '3.49',
+    changes: ['Kural değişikliği yok: P2P akış yaması, fısıltı tekrarının kesilmesi ve host için Zayıf Bağlantı Modu.'],
+    files: []
+  },
+  {
     version: '3.48',
     changes: ['Kural değişikliği yok: GM\'e özel hafıza (writingMemory, gmBriefState) artık oyunculara gönderilmiyor; zayıf bağlantı için ses sıkıştırma uyarısı.'],
     files: []

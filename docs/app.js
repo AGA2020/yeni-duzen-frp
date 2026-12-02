@@ -1,4 +1,5 @@
 import { AudioEngine } from './audio.js';
+import { buildStateSyncMessage, applyFeedPatch, createUploadBudget } from './sync.js';
 
 // Shared rule modules are loaded with the same ?v= as app.js so a version bump refreshes them too
 const APP_VERSION_QS = new URL(import.meta.url).searchParams.get('v') || '';
@@ -255,6 +256,10 @@ const app = {
   rollsInFlight: new Set(), // rollIds currently being resolved (host only)
   turnSubmission: null,
   stateRev: 0, // monotonic revision counter for host state_sync & ping auto-resync
+  lowBandwidth: (() => { try { return localStorage.getItem('yd_low_bandwidth') === '1'; } catch { return false; } })(), // host only: weak-uplink mode
+  whispersSentFor: new WeakMap(), // host only: conn -> last whispers JSON sent (skip unchanged resends)
+  uploadBudget: null, // host only: token bucket for media uploads in weak-uplink mode
+  syncStats: { patched: 0, full: 0, patchMisses: 0 }, // client only: how state_sync arrived (diagnostics/tests)
   lastStateJson: '', // host dedup for identical back-to-back SSE + HTTP broadcasts
   lastStateRev: 0, // client latest applied stateRev
   lastSyncRequestAt: 0, // client throttle for sync_request
@@ -583,6 +588,8 @@ function applyCharacterRules(playerId, incoming, state) {
 const MEDIA_CHUNK_BYTES = 16384; // 16 KB binary chunks — WebRTC SCTP sweet spot
 const MEDIA_MAX_BUFFERED = 131072; // 128 KB backpressure ceiling (Chrome hard limit is ~16 MB)
 const MEDIA_MAX_CACHED_AUDIOS = 2; // Keep only recent audio buffers in host RAM; older ones fetch on-demand
+if (typeof window !== 'undefined') window.__ydSyncStats = () => ({ ...app.syncStats });
+const LOW_BW_BYTES_PER_SEC = 48 * 1024; // weak-uplink mode: media upload cap (~384 kbps), leaves room for Discord
 
 function safeSend(conn, payload) {
   if (!conn || !conn.open) return false;
@@ -758,6 +765,16 @@ async function pumpPeerMedia(peerId) {
 
         const start = idx * MEDIA_CHUNK_BYTES;
         const slice = bytes.slice(start, start + MEDIA_CHUNK_BYTES);
+        // Weak-uplink mode: one shared budget across all players, so media never starves voice chat
+        if (app.lowBandwidth) {
+          app.uploadBudget ??= createUploadBudget(LOW_BW_BYTES_PER_SEC);
+          const waitMs = app.uploadBudget.take(slice.byteLength);
+          if (waitMs > 0) await sleep(waitMs);
+          if (!conn.open) {
+            completed = false;
+            break;
+          }
+        }
         const ok = safeSend(conn, {
           type: 'media_chunk',
           key: job.key,
@@ -855,7 +872,8 @@ async function ensureAndBroadcastDynamicMedia(state) {
     }
   }
 
-  if (latestAudioUrl) {
+  // Weak-uplink mode: narration audio is NOT auto-pushed; players fetch it with "📥 Dinle" when they want it
+  if (latestAudioUrl && !app.lowBandwidth) {
     try {
       const payload = await prepareMediaPayload(latestAudioUrl);
       for (const peerId of app.clientConns.keys()) {
@@ -1259,7 +1277,9 @@ function sendStateToPeer(conn, playerId = null) {
   safeSend(conn, { type: 'state_sync', rev: app.stateRev, state: app.state });
   const pid = playerId || app.peerToPlayer.get(conn.peer);
   if (pid) {
-    safeSend(conn, { type: 'whispers_sync', whispers: app.whispersByPlayer[pid] || [] });
+    const list = app.whispersByPlayer[pid] || [];
+    safeSend(conn, { type: 'whispers_sync', whispers: list });
+    app.whispersSentFor.set(conn, JSON.stringify(list));
   }
 }
 
@@ -1267,17 +1287,23 @@ function broadcastStateToPeers({ forceState = false } = {}) {
   if (app.role !== 'host' || !app.state) return;
   const stateChanged = bumpHostStateRev();
   if (stateChanged || forceState) {
+    // Only the feed tail travels on routine updates (the feed is most of the state); peers that
+    // can't apply it ask for a full sync. One message object is built once and shared by all peers.
+    const msg = buildStateSyncMessage(app.state, app.stateRev);
     for (const conn of app.clientConns.values()) {
       if (!conn.open) continue;
-      safeSend(conn, { type: 'state_sync', rev: app.stateRev, state: app.state });
+      safeSend(conn, msg);
     }
   }
-  // Strictly route private whispers ONLY to each target player's peer connection
+  // Strictly route private whispers ONLY to each target player's peer connection — and only when they changed
   for (const [playerId, peerId] of app.playerToPeer.entries()) {
     const conn = app.clientConns.get(peerId);
     if (conn && conn.open) {
       const list = app.whispersByPlayer[playerId] || [];
+      const json = JSON.stringify(list);
+      if (app.whispersSentFor.get(conn) === json) continue;
       safeSend(conn, { type: 'whispers_sync', whispers: list });
+      app.whispersSentFor.set(conn, json);
     }
   }
   ensureAndBroadcastDynamicMedia(app.state);
@@ -2635,6 +2661,19 @@ function clientNetTick() {
 function handleHostMessage(msg) {
   if (!msg || !msg.type) return;
   if (msg.type === 'state_sync' && msg.state) {
+    if (msg.feedPatch) {
+      // Routine update carries only the feed tail: merge it into our feed, or ask for a full snapshot
+      const merged = app.state ? applyFeedPatch(app.state.feed, msg.feedPatch) : null;
+      if (!merged) {
+        app.syncStats.patchMisses += 1;
+        requestStateSync(); // throttled; the 5 s ping also notices the missed revision
+        return;
+      }
+      app.syncStats.patched += 1;
+      msg = { ...msg, state: { ...msg.state, feed: merged } };
+    } else {
+      app.syncStats.full += 1;
+    }
     if (typeof msg.rev === 'number') {
       app.lastStateRev = Math.max(app.lastStateRev || 0, msg.rev);
     }
@@ -6227,6 +6266,14 @@ function bindEvents() {
   });
   $('btnCreateSave')?.addEventListener('click', () => createCampaignSave());
   $('btnRefreshWriting')?.addEventListener('click', () => refreshWritingReport());
+  $('lowBandwidthToggle')?.addEventListener('change', (e) => {
+    app.lowBandwidth = Boolean(e.target.checked);
+    app.uploadBudget = null;
+    try { localStorage.setItem('yd_low_bandwidth', app.lowBandwidth ? '1' : '0'); } catch { /* ignore */ }
+    showToast(app.lowBandwidth
+      ? '📶 Zayıf Bağlantı Modu açık: medya yavaş ve sınırlı gider, sesler istenince gönderilir.'
+      : '📶 Zayıf Bağlantı Modu kapalı: medya tam hızla, sesler otomatik gönderilir.');
+  });
   $('btnResetCampaign')?.addEventListener('click', () => resetCampaign());
   $('savesList')?.addEventListener('click', (e) => {
     const btn = e.target.closest('[data-load-save]');
@@ -6479,6 +6526,7 @@ async function openSavesModal() {
     return;
   }
   $('savesModal')?.classList.remove('hidden');
+  if ($('lowBandwidthToggle')) $('lowBandwidthToggle').checked = app.lowBandwidth;
   await Promise.all([refreshSavesList(), refreshWritingReport()]);
 }
 

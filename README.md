@@ -22,6 +22,10 @@
 5. *(İsteğe bağlı, önerilir)* **Hazırlık:** Oyundan önce Antigravity'de bir sohbete *"`HAZIRLIK_AJANI_PROTOKOLU.md` dosyasını oku ve tam hazırlık yap"* de. GM'in tur başına düşünme yükü azalır; yakıt oyun ortasında değil öncesinde harcanır. Oyun sırasında GM, sahne değişince hazırlığı kendi alt ajanıyla tazeler.
 6. *(İsteğe bağlı, önerilir)* **Görsel Ajanı:** Antigravity'de **ikinci bir sohbet** aç ve *"`GORSEL_AJAN_PROTOKOLU.md` dosyasını oku ve Görsel Ajanı olarak çalış"* de. GM görsel istediğinde bu ajan paralelde üretir; oyuncular görsel için beklemez. Açmazsan GM görselleri eskisi gibi kendisi üretir.
 
+### Zayıf İnternet İçin (Host)
+- **Sesleri sıkıştır:** Köprü penceresinde "ffmpeg bulunamadı" uyarısı görürsen `winget install Gyan.FFmpeg` kur ve köprüyü yeniden başlat. Sıkıştırılmamış sesler ~8 kat büyüktür ve her oyuncuya senin yükleme hattından gider.
+- **Zayıf Bağlantı Modu:** Oyunda **💾 Kayıtlar** penceresinden aç. Medya gönderimi ~384 kbps ile sınırlanır (Discord'a pay kalır), anlatıcı sesleri otomatik gönderilmez; oyuncular "📥 Dinle" ile ister.
+
 ### 3. Tek Başına Prova (Bot Oyuncular)
 Arkadaşlar gelmeden önce tüm sistemi (GM, Görsel Ajanı, hazırlık defteri) bot oyuncularla deneyebilirsin:
 1. Köprüyü başlat (`node bridge/gm-bridge.mjs`) ve Antigravity'de GM sohbetini aç. **Tarayıcıda Host sekmesi açma**; host'u bot aracı oynar.

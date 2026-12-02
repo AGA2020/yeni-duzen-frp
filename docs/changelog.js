@@ -3,6 +3,16 @@
 // Yeni sürüm çıkarırken: buraya kayıt ekle + index.html içindeki ?v= değerlerini güncelle.
 export const CHANGELOG = [
   {
+    version: '3.49',
+    date: '2026-12-02',
+    title: 'Zayıf Bağlantı: Akış Yaması, Sessiz Fısıltı Eşitlemesi & Zayıf Bağlantı Modu',
+    items: [
+      '📶 Host artık her güncellemede oyunculara akışın (anlatı geçmişi) tamamını değil yalnızca son 20 kaydını yolluyor; oyuncu bunu kendi akışıyla birleştiriyor. Uzun bir oturumda rutin güncellemeler ~%70 küçüldü. Bir parça kaçarsa oyuncu otomatik olarak tam eşitleme istiyor.',
+      '🤫 Fısıltılar yalnızca değiştiğinde gönderiliyor; her güncellemede her oyuncuya tekrar yollanmıyor.',
+      '🐢 Host için "Zayıf Bağlantı Modu" (💾 Kayıtlar penceresi): görsel/ses gönderimini ~384 kbps ile sınırlıyor, böylece Discord\'a hep pay kalıyor; anlatıcı seslerini otomatik göndermiyor, oyuncular "📥 Dinle" ile istiyor. Ayar tarayıcıda hatırlanıyor.'
+    ]
+  },
+  {
     version: '3.48',
     date: '2026-12-02',
     title: 'Zayıf Bağlantı: Daha Hafif Durum Paketi & Ses Sıkıştırma Uyarısı',

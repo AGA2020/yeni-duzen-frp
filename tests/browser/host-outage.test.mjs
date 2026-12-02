@@ -177,3 +177,68 @@ test('Host P2P bağlantısı tur gönderilirken 30 saniye kopar ve iki tarayıc�
   await b.gmReply({ turnNumber: 5, phase: 'playing', tts: false });
   await Promise.all([expectTurn(host.page, 5), expectTurn(client.page, 5)]);
 });
+
+test('Uzun akışta rutin güncellemeler yalnız son kayıtları taşır; oyuncunun akışı Host\'la birebir aynı kalır', { timeout: 90_000 }, async (t) => {
+  const hostPlayer = makePlayer('p_host2', 'Yama Host', { locked: true });
+  const remotePlayer = makePlayer('p_client2', 'Yama Oyuncu', { locked: true });
+  const oldFeed = Array.from({ length: 60 }, (_, i) => ({
+    id: `old_${i}`, turn: 1 + Math.floor(i / 6), timestamp: '2046-11-30T19:40:00Z', type: i % 4 ? 'narration' : 'npc',
+    speaker: i % 4 ? 'SAHNE' : 'MAREK', text: `Eski kayıt ${i}: yağmur, beton ve uzak sirenler.`
+  }));
+  const b = await startBridge({
+    state: baseState({ feed: oldFeed, players: { [hostPlayer.id]: hostPlayer, [remotePlayer.id]: remotePlayer } })
+  });
+  t.after(() => b.stop());
+  const signaling = await startSignaling();
+  t.after(() => signaling.close());
+  const hostBrowser = await chromium.launch({ channel: process.env.YD_HOST_BROWSER || 'chrome' });
+  t.after(() => hostBrowser.close());
+  const clientBrowser = await chromium.launch({ channel: process.env.YD_CLIENT_BROWSER || 'msedge' });
+  t.after(() => clientBrowser.close());
+
+  const host = await newPlayerPage(hostBrowser, { player: hostPlayer, bridge: b, signalPort: signaling.port, isHost: true, isOffline: () => false });
+  const client = await newPlayerPage(clientBrowser, { player: remotePlayer, bridge: b, signalPort: signaling.port });
+  await host.page.locator('#btnHostRoom').click();
+  const room = host.page.locator('#lobbyRoomBadge');
+  await room.waitFor({ state: 'visible' });
+  await client.page.locator('#inputRoomCode').fill((await room.textContent()).replace(/^ODA:\s*/, ''));
+  await client.page.locator('#btnJoinRoom').click();
+  await client.page.locator('#lobbyRoomBadge').waitFor({ state: 'visible' });
+  await host.page.locator('#btnStartCampaign').click();
+  await waitFor(() => b.latestInbox()?.eventType === 'start_campaign', { what: 'campaign start' });
+  await b.gmReply({ turnNumber: 11, phase: 'playing', tts: false, feedEntries: [{ type: 'narration', speaker: 'SAHNE', text: 'Yeni kayıt A1' }] });
+  await Promise.all([expectTurn(host.page, 11), expectTurn(client.page, 11)]);
+
+  for (let turn = 12; turn <= 14; turn++) {
+    await b.gmReply({
+      turnNumber: turn, phase: 'playing', tts: false,
+      feedEntries: [
+        { type: 'narration', speaker: 'SAHNE', text: `Yeni kayıt T${turn}-1` },
+        { type: 'npc', speaker: 'MAREK', text: `Yeni kayıt T${turn}-2` },
+        { type: 'narration', speaker: 'SAHNE', text: `Yeni kayıt T${turn}-3` }
+      ]
+    });
+    await Promise.all([expectTurn(host.page, turn), expectTurn(client.page, turn)]);
+  }
+
+  const feedTexts = (page) => page.evaluate(() => [...document.querySelectorAll('#feedList .feed-entry')].map((el) => el.textContent.replace(/\s+/g, ' ').trim()));
+  await waitFor(async () => (await feedTexts(client.page)).some((x) => x.includes('Yeni kayıt T14-3')), { what: 'client feed caught up' });
+  const [hostFeed, clientFeed] = await Promise.all([feedTexts(host.page), feedTexts(client.page)]);
+  assert.ok(hostFeed.length > 40, `akış yamanın devreye gireceği kadar uzun olmalı (${hostFeed.length})`);
+  assert.deepEqual(clientFeed, hostFeed, 'oyuncunun akışı Host\'unkiyle birebir aynı');
+  assert.ok(clientFeed.some((x) => x.includes('Eski kayıt 30')), 'eski kayıtlar yamada kaybolmaz');
+  const stats = await client.page.evaluate(() => window.__ydSyncStats());
+  assert.ok(stats.patched >= 4, `rutin güncellemeler yamalı gelmeli (${JSON.stringify(stats)})`);
+  assert.equal(stats.patchMisses, 0, 'yama hiç ıskalamamalı');
+
+  // Host: Zayıf Bağlantı Modu düğmesi kalıcı olarak açılır/kapanır
+  await host.page.locator('#btnSavesHud').click();
+  const toggle = host.page.locator('#lowBandwidthToggle');
+  await toggle.waitFor({ state: 'visible' });
+  assert.equal(await toggle.isChecked(), false);
+  await toggle.check();
+  assert.equal(await host.page.evaluate(() => localStorage.getItem('yd_low_bandwidth')), '1');
+  await host.page.getByText(/Zayıf Bağlantı Modu açık/).waitFor({ state: 'visible' });
+  await toggle.uncheck();
+  assert.equal(await host.page.evaluate(() => localStorage.getItem('yd_low_bandwidth')), '0');
+});

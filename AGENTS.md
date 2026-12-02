@@ -17,6 +17,7 @@ Bu dosya OpenAI Codex ve repoda çalışan diğer kodlama ajanları için proje 
   - `docs/app.js` — PeerJS (WebRTC P2P) Host/Client senkronizasyonu, sunucu-yetkili zar/İkna Çekişmesi, eşya kullanımı, fısıltılar, yerel/küresel SVG harita, Dosya (Codex), P2P medya/ses chunking, Host AFK kontrolü ve kayıt/sıfırlama akışları.
   - `docs/items.js` — Hem `docs/app.js` hem `bridge/gm-bridge.mjs` tarafından ortak kullanılan eşya kuralları, zırh, avantaj etiketleri (`ROLL_TAGS`) ve kullanım tanımları.
   - `docs/audio.js` — Web Audio API ortam ambiyansı, perküsif SFX, ayrı Ortam/Anlatıcı ses mikseri, otomatik ortam kısma (auto-ducking) ve Telsiz (`radio`) / Megafon (`broadcast`) DSP filtreleri.
+  - `docs/sync.js` — P2P durum eşitleme yardımcıları: rutin `state_sync` akışın yalnızca son 20 kaydını (`feedPatch`) taşır, oyuncu birleştirir, ıskalarsa `sync_request` ile tam durum ister; Zayıf Bağlantı Modu için medya yükleme bütçesi (token kovası).
   - `docs/changelog.js` — Yama notları listesi (`CURRENT_VERSION` en üstteki kayıttan okunur).
   - `docs/style.css` — Karanlık CRT / askeri-distopya HUD stilleri.
   - `docs/assets/` — Karakter/NPC portreleri, sahne görselleri ve 5 adet Omni 1.2 Flash MP4 klibi (`scene_opening_convoy.mp4`, `broadcast_solberg.mp4`, `scene_resistance_hq.mp4`, `enemy_peacekeepers.mp4`, `enemy_overseer.mp4`).
