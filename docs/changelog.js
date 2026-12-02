@@ -3,6 +3,15 @@
 // Yeni sürüm çıkarırken: buraya kayıt ekle + index.html içindeki ?v= değerlerini güncelle.
 export const CHANGELOG = [
   {
+    version: '4.3',
+    date: '2026-12-02',
+    title: 'Konuşan NPC Portre Vurgusu & Yerel Anlatım Hızı (1.0x / 1.15x / 1.3x)',
+    items: [
+      '🎙️ Canlı Konuşmacı Portresi: Gemini AI sesli anlatımı çalarken sahnede o an konuşan NPC\'nin (veya Anlatıcı\'nın) portresi, animasyonlu ses dalgası ve telsiz/yayın etiketi canlı parlar; portreye tıklayıp NPC dosyasını hemen açabilirsin.',
+      '⚡ Kişisel Anlatım Hızı: Her oyuncu kendi tarayıcısında üst çubuktan (1.0x) veya 🎛️ Ses mikserinden anlatım hızını 1.0x / 1.15x / 1.3x olarak anında değiştirebilir (telsiz ve megafon filtreli seslerde de çalışır, tercihin kaydedilir).'
+    ]
+  },
+  {
     version: '4.2',
     date: '2026-12-02',
     title: 'Anlık Saha Krokisinde Hareket Oku (XCOM Koordinasyonu)',

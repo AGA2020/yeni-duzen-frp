@@ -1,4 +1,99 @@
 // Procedural Web Audio API soundscape & SFX (zero external audio dependencies)
+export const NARRATION_RATES = [1, 1.15, 1.3];
+
+export function normalizeNarrationRate(raw) {
+  const n = Number(raw);
+  if (!Number.isFinite(n)) return 1;
+  let best = NARRATION_RATES[0];
+  let bestDiff = Math.abs(n - best);
+  for (const r of NARRATION_RATES) {
+    const d = Math.abs(n - r);
+    if (d < bestDiff) {
+      best = r;
+      bestDiff = d;
+    }
+  }
+  return best;
+}
+
+export function formatNarrationRate(rate) {
+  const r = normalizeNarrationRate(rate);
+  return r === 1 ? '1.0x' : `${r}x`;
+}
+
+const SPEAKER_GENERIC_TITLES = new Set(['komutan', 'subay', 'chairman', 'asayiş', 'doktor', 'sürücü', 'lider', 'memur', 'ajan', 'teğmen', 'yüzbaşı', 'başkan']);
+
+/**
+ * Resolves who is currently speaking during active TTS narration for the live stage portrait pill.
+ * Pure helper (Node-safe for direct unit testing).
+ */
+export function resolveActiveSpeakerInfo(state, narrationId, currentEntry = null, knownPortraits = {}) {
+  if (!narrationId || !state) return null;
+  if (narrationId === '__recap__' || String(narrationId).startsWith('recap')) {
+    return {
+      kind: 'recap',
+      speaker: state.recap?.title || 'Önceki Bölümde',
+      portrait: '',
+      npcId: '',
+      filter: 'clean',
+      extraSpeakers: 0
+    };
+  }
+  const feed = Array.isArray(state.feed) ? state.feed : [];
+  const playingEntry = feed.find((e) => e.id === narrationId) || null;
+  if (!playingEntry) {
+    return { kind: 'narrator', speaker: 'ANLATICI', portrait: '', npcId: '', filter: 'clean', extraSpeakers: 0 };
+  }
+  const sameTurnNpc = feed.filter((e) => e.turn === playingEntry.turn && (e.type === 'npc' || e.type === 'broadcast'));
+  let focus = null;
+  if (currentEntry && currentEntry.turn === playingEntry.turn && (currentEntry.type === 'npc' || currentEntry.type === 'broadcast')) {
+    focus = currentEntry;
+  } else if (playingEntry.type === 'npc' || playingEntry.type === 'broadcast') {
+    focus = playingEntry;
+  } else if (sameTurnNpc.length > 0) {
+    focus = sameTurnNpc[0];
+  }
+
+  const filter = playingEntry.audioFilter || focus?.audioFilter || 'clean';
+  if (!focus) {
+    return { kind: 'narrator', speaker: 'ANLATICI', portrait: '', npcId: '', filter, extraSpeakers: 0 };
+  }
+
+  const normTr = (s) => String(s || '').toLocaleLowerCase('tr-TR');
+  const rawSpeaker = String(focus.speaker || 'NPC').trim();
+  const normSp = normTr(rawSpeaker);
+  const npcs = state.codex?.npcs || [];
+  let matchedNpc = null;
+  for (const npc of npcs) {
+    if (!npc?.name) continue;
+    const normNpc = normTr(npc.name);
+    const firstTok = normNpc.split(/[\s()"'—–-]+/).find((w) => w.length >= 4 && !SPEAKER_GENERIC_TITLES.has(w));
+    if (normSp.includes(normNpc) || (firstTok && normSp.includes(firstTok))) {
+      matchedNpc = npc;
+      break;
+    }
+  }
+  let portrait = focus.portrait || matchedNpc?.portrait || '';
+  if (!portrait && knownPortraits) {
+    for (const [key, url] of Object.entries(knownPortraits)) {
+      if (normSp.includes(key)) {
+        portrait = url;
+        break;
+      }
+    }
+  }
+  const uniqueSpeakers = new Set(sameTurnNpc.map((e) => normTr(e.speaker || '')));
+  const extraSpeakers = Math.max(0, uniqueSpeakers.size - 1);
+  return {
+    kind: focus.type === 'broadcast' ? 'broadcast' : 'npc',
+    speaker: rawSpeaker,
+    portrait,
+    npcId: matchedNpc?.id || '',
+    filter,
+    extraSpeakers
+  };
+}
+
 export class AudioEngine {
   constructor() {
     this.ctx = null;
@@ -7,6 +102,7 @@ export class AudioEngine {
     this.enabled = false;
     this.ambientVolume = this._readSavedVol('yd_vol_ambient', 0.35);
     this.narrationVolume = this._readSavedVol('yd_vol_narration', 0.75);
+    this.narrationRate = this._readSavedRate('yd_narration_rate', 1);
     this.videoVolume = this._readSavedVol('yd_vol_video', 0.45);
     this.videoDucked = false;
     this.volume = this.ambientVolume;
@@ -14,6 +110,7 @@ export class AudioEngine {
     this.activeNodes = [];
     this.ttsEnabled = true;
     this.narrationEl = null;
+    this.narrationSource = null;
     this.narrationNodes = [];
     this.narrationGain = null;
     this.narrationId = null;
@@ -49,6 +146,38 @@ export class AudioEngine {
     } catch {
       return fallback;
     }
+  }
+
+  _readSavedRate(key, fallback) {
+    try {
+      const raw = localStorage.getItem(key);
+      return raw === null ? fallback : normalizeNarrationRate(raw);
+    } catch {
+      return fallback;
+    }
+  }
+
+  setNarrationRate(rate) {
+    this.narrationRate = normalizeNarrationRate(rate);
+    try { localStorage.setItem('yd_narration_rate', String(this.narrationRate)); } catch { /* ignore */ }
+    if (this.narrationEl) {
+      try {
+        this.narrationEl.playbackRate = this.narrationRate;
+        this.narrationEl.preservesPitch = true;
+      } catch { /* ignore */ }
+    }
+    if (this.narrationSource?.playbackRate) {
+      try {
+        this.narrationSource.playbackRate.value = this.narrationRate;
+      } catch { /* ignore */ }
+    }
+    return this.narrationRate;
+  }
+
+  cycleNarrationRate() {
+    const idx = NARRATION_RATES.indexOf(normalizeNarrationRate(this.narrationRate));
+    const next = NARRATION_RATES[(idx + 1) % NARRATION_RATES.length];
+    return this.setNarrationRate(next);
   }
 
   setAmbientVolume(v) {
@@ -434,6 +563,8 @@ export class AudioEngine {
     try {
       const el = new Audio(srcUrl);
       el.volume = this.narrationVolume;
+      el.playbackRate = this.narrationRate;
+      el.preservesPitch = true;
       this.narrationEl = el;
       this.duckAmbient(true);
       const finish = () => {
@@ -476,6 +607,8 @@ export class AudioEngine {
 
       const src = ctx.createBufferSource();
       src.buffer = decoded;
+      src.playbackRate.value = this.narrationRate;
+      this.narrationSource = src;
       const createdNodes = [src, outGain];
 
       let leadSec = 0;
@@ -607,6 +740,7 @@ export class AudioEngine {
       } catch { /* ignore */ }
     }
     this.narrationNodes = [];
+    this.narrationSource = null;
     this.narrationGain = null;
   }
 

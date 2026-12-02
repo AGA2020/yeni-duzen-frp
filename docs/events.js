@@ -1,5 +1,6 @@
 // Olay bağlama (bindEvents)
 // (docs/app.js'ten bölündü; ortak durum: state.js › app, DOM yardımcıları: dom.js)
+import { formatNarrationRate } from './audio.js';
 import { pushMyCharacterUpdate, sendPlayerWhisper, setMyMoveIntent, toggleMyReady } from './actions.js';
 import { validateAlloc } from './character.js';
 import { composeActionText, saveComposerDraft, setActionStyle, updateComposerNudge } from './composer.js';
@@ -12,7 +13,7 @@ import { STAT_MAX_LOBBY, STAT_MIN_LOBBY } from './items.js';
 import { isAudioPlayable, requestMediaFromHost, resolveMediaUrl } from './p2p-media.js';
 import { closeMapModal, openMapModal, renderCodex, renderMap, renderMapModal, renderTacticalMap, renderWhispers, renderWorldMap, syncMapSubtabUI, syncMoveIntentControls } from './panels.js';
 import { closePromotionModal, openPromotionModal, renderPromotionModal, submitPromotionClaim } from './promotion.js';
-import { closeLogModal, closeNpcModal, getStoryEntries, jumpVnLatest, openLogModal, openNpcModal, renderFeed, requestBioPolish, stepVn } from './reader.js';
+import { closeLogModal, closeNpcModal, getStoryEntries, jumpVnLatest, openLogModal, openNpcModal, renderFeed, renderSpeakingBanner, requestBioPolish, stepVn } from './reader.js';
 import { renderLobby, renderSquadAndSheet, showGameScreen, showLobbyScreen } from './render.js';
 import { leaveOrCloseRoom, sendToHost, startClientMode, startHostMode, startSoloPreview } from './session.js';
 import { closeTeammateModal, notifyMyTyping, openTeammateModal, sendMapPing, transferItemToTeammate } from './squad.js';
@@ -947,9 +948,36 @@ export function bindEvents() {
     if ($('ambientVolPct')) $('ambientVolPct').textContent = `${Math.round(audio.ambientVolume * 100)}%`;
     if ($('narrationVolPct')) $('narrationVolPct').textContent = `${Math.round(audio.narrationVolume * 100)}%`;
     if ($('videoVolPct')) $('videoVolPct').textContent = `${Math.round(audio.videoVolume * 100)}%`;
+    const rateLabel = formatNarrationRate(audio.narrationRate);
+    if ($('narrationRateVal')) $('narrationRateVal').textContent = rateLabel;
+    if ($('btnNarrationSpeed')) {
+      $('btnNarrationSpeed').textContent = rateLabel;
+      $('btnNarrationSpeed').classList.toggle('is-fast', audio.narrationRate !== 1);
+    }
+    document.querySelectorAll('[data-narration-rate]').forEach((b) => {
+      b.classList.toggle('active', Number(b.dataset.narrationRate) === audio.narrationRate);
+    });
     audio.applyVideoVolumes();
   };
   syncMixerUI();
+  document.querySelectorAll('[data-narration-rate]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const r = audio.setNarrationRate(btn.dataset.narrationRate);
+      syncMixerUI();
+      renderSpeakingBanner();
+      showToast(`⚡ Anlatım hızı: ${formatNarrationRate(r)}`);
+    });
+  });
+  $('btnNarrationSpeed')?.addEventListener('click', () => {
+    const r = audio.cycleNarrationRate();
+    syncMixerUI();
+    renderSpeakingBanner();
+    showToast(`⚡ Anlatım hızı: ${formatNarrationRate(r)}`);
+  });
+  $('stageSpeakerBanner')?.addEventListener('click', () => {
+    const npcId = $('stageSpeakerBanner')?.dataset.npcId;
+    if (npcId) openNpcModal(npcId);
+  });
   $('btnAudioToggle').addEventListener('click', () => {
     const on = audio.toggle();
     $('btnAudioToggle').textContent = on ? '🔊' : '🔇';
@@ -987,6 +1015,7 @@ export function bindEvents() {
   audio.onNarrationChange = (_entryId, playing) => {
     $('btnStopNarration')?.classList.toggle('hidden', !playing);
     if (app.state) renderFeed();
+    renderSpeakingBanner();
     if ($('recapModal') && !$('recapModal').classList.contains('hidden')) renderRecapModal();
   };
   const handleAudioPlayBtn = (e) => {

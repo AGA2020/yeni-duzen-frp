@@ -22,6 +22,7 @@ import {
   willpowerTierInfo
 } from '../docs/items.js';
 import { ARCHETYPES, GENERATIONS, MAX_FREE_POINTS, recommendedAllocFor } from '../docs/game-data.js';
+import { AudioEngine, NARRATION_RATES, formatNarrationRate, normalizeNarrationRate, resolveActiveSpeakerInfo } from '../docs/audio.js';
 import { baseState, GEAR, makePlayer, startBridge } from './helpers.mjs';
 
 function makeV4Player(id, name, extra = {}) {
@@ -320,5 +321,43 @@ describe('v4.0 köprü mekaniği (zar, siper, kırılma, inisiyatif, irade, terf
     } finally {
       await b.stop();
     }
+  });
+
+  test('v4.3 yerel anlatım hızı (1.0x / 1.15x / 1.3x) ve konuşan NPC portre çözümü', () => {
+    assert.deepEqual(NARRATION_RATES, [1, 1.15, 1.3]);
+    assert.equal(normalizeNarrationRate(1), 1);
+    assert.equal(normalizeNarrationRate(1.16), 1.15);
+    assert.equal(normalizeNarrationRate(2), 1.3);
+    assert.equal(normalizeNarrationRate('bad'), 1);
+    assert.equal(formatNarrationRate(1), '1.0x');
+    assert.equal(formatNarrationRate(1.15), '1.15x');
+    assert.equal(formatNarrationRate(1.3), '1.3x');
+
+    const eng = new AudioEngine();
+    assert.equal(eng.narrationRate, 1);
+    assert.equal(eng.cycleNarrationRate(), 1.15);
+    assert.equal(eng.cycleNarrationRate(), 1.3);
+    assert.equal(eng.cycleNarrationRate(), 1);
+
+    const mockState = {
+      codex: { npcs: [{ id: 'marek', name: 'Marek (Sürücü)', portrait: 'assets/npc_marek.jpg' }] },
+      feed: [
+        { id: 'e1', turn: 1, type: 'narration', speaker: 'SAHNE', text: 'Yağmur yağıyor.', audioUrl: '/media/t1.wav' },
+        { id: 'e2', turn: 1, type: 'npc', speaker: 'MAREK (SÜRÜCÜ)', text: '"Eğilin!"', audioFilter: 'radio' },
+        { id: 'e3', turn: 2, type: 'narration', speaker: 'SAHNE', text: 'Sessizlik.', audioUrl: '/media/t2.wav' }
+      ]
+    };
+    const spNpc = resolveActiveSpeakerInfo(mockState, 'e1');
+    assert.equal(spNpc.kind, 'npc');
+    assert.equal(spNpc.speaker, 'MAREK (SÜRÜCÜ)');
+    assert.equal(spNpc.portrait, 'assets/npc_marek.jpg');
+    assert.equal(spNpc.npcId, 'marek');
+    assert.equal(spNpc.filter, 'radio');
+
+    const spNar = resolveActiveSpeakerInfo(mockState, 'e3');
+    assert.equal(spNar.kind, 'narrator');
+    assert.equal(spNar.speaker, 'ANLATICI');
+
+    assert.equal(resolveActiveSpeakerInfo(mockState, null), null);
   });
 });

@@ -7,6 +7,11 @@
 // (Oyuncuya dönük yama notları docs/changelog.js'te ayrıca durur.)
 export const PROTOCOL_CHANGES = [
   {
+    version: '4.3',
+    changes: ['Kural değişikliği yok: sesli anlatımda konuşan NPC portre vurgusu ve her oyuncu için yerel anlatım hızı (1.0x / 1.15x / 1.3x) eklendi.'],
+    files: []
+  },
+  {
     version: '4.2',
     changes: ['Anlık Saha Krokisi Hareket Oku (moveIntent): oyuncu krokide hedef nokta seçerse actions[].moveIntent ({ x, y, label? }) gelir; yol açıksa tacticalMapPatch.tokenMoves ile o noktaya taşı, tehlikeliyse zar iste.'],
     files: ['protokol/HARITA_MEDYA.md']

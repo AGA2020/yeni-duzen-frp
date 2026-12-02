@@ -1,9 +1,11 @@
 // Görsel roman okuyucu, NPC pencereleri, biyografi cilası
 // (docs/app.js'ten bölündü; ortak durum: state.js › app, DOM yardımcıları: dom.js)
+import { formatNarrationRate, resolveActiveSpeakerInfo } from './audio.js';
 import { formatActionHtml } from './composer.js';
 import { $, escapeHtml } from './dom.js';
 import { bridgeUrl } from './host.js';
 import { isAudioPlayable, resolveMediaUrl, safeSend } from './p2p-media.js';
+import { KNOWN_TACTICAL_PORTRAITS } from './panels.js';
 import { app, audio } from './state.js';
 
 // ================= VISUAL NOVEL READER, NPC POPUPS & BIO POLISH =================
@@ -209,6 +211,41 @@ export function findTurnAudioEntry(entry) {
   return sameTurn.length ? sameTurn[sameTurn.length - 1] : null;
 }
 
+export function renderSpeakingBanner(currentEntry = null) {
+  const banner = $('stageSpeakerBanner');
+  if (!banner) return;
+  const info = resolveActiveSpeakerInfo(app.state, audio.narrationId, currentEntry, KNOWN_TACTICAL_PORTRAITS);
+  if (!info) {
+    banner.classList.add('hidden');
+    banner.innerHTML = '';
+    return;
+  }
+  const filterPrefix = info.filter === 'radio' ? '📻 TELSİZ · ' : info.filter === 'broadcast' ? '📢 YAYIN · ' : '';
+  const roleWord = info.kind === 'recap' ? 'ÖZET' : 'KONUŞUYOR';
+  const rateChip = audio.narrationRate && audio.narrationRate !== 1
+    ? `<span class="sp-rate mono">${escapeHtml(formatNarrationRate(audio.narrationRate))}</span>`
+    : '';
+  const extraChip = info.extraSpeakers > 0
+    ? `<span class="sp-extra mono">+${info.extraSpeakers}</span>`
+    : '';
+  const portraitHtml = info.portrait
+    ? `<img class="sp-avatar" src="${escapeHtml(resolveMediaUrl(info.portrait))}" alt="${escapeHtml(info.speaker)}" />`
+    : `<span class="sp-avatar sp-avatar-icon">${info.kind === 'broadcast' ? '📢' : info.kind === 'recap' ? '📜' : '🎙️'}</span>`;
+  const inner = `
+    ${portraitHtml}
+    <div class="sp-meta">
+      <div class="sp-name">${escapeHtml(info.speaker)}${extraChip}</div>
+      <div class="sp-status mono">${filterPrefix}${roleWord}</div>
+    </div>
+    <span class="sp-eq" aria-hidden="true"><i></i><i></i><i></i></span>
+    ${rateChip}
+  `;
+  banner.className = `stage-speaker-banner kind-${info.kind}${info.npcId ? ' clickable' : ''}`;
+  banner.dataset.npcId = info.npcId || '';
+  banner.title = info.npcId ? `${info.speaker} dosyasını aç` : `${info.speaker} konuşuyor`;
+  banner.innerHTML = inner;
+}
+
 export function renderVnDialogue() {
   const box = $('vnDialogueBox');
   if (!box || !app.state) return;
@@ -225,7 +262,9 @@ export function renderVnDialogue() {
   const entry = entries[idx];
   const remaining = entries.length - 1 - idx;
 
-  box.className = `vn-dialogue-box type-${entry.type || 'narration'}`;
+  const audioAnchor = findTurnAudioEntry(entry);
+  const isTurnSpeaking = Boolean(audio.narrationId && audioAnchor && audioAnchor.id === audio.narrationId);
+  box.className = `vn-dialogue-box type-${entry.type || 'narration'}${isTurnSpeaking ? ' is-speaking' : ''}`;
 
   // Portrait: prefer entry.portrait, else matched codex NPC portrait
   const matchedNpc = findCodexNpcBySpeaker(entry.speaker);
@@ -235,10 +274,12 @@ export function renderVnDialogue() {
     if (rawPortrait) {
       portraitEl.src = resolveMediaUrl(rawPortrait);
       portraitEl.classList.remove('hidden');
+      portraitEl.classList.toggle('is-speaking', isTurnSpeaking);
       portraitEl.dataset.npcId = matchedNpc?.id || '';
       portraitEl.style.cursor = matchedNpc ? 'pointer' : '';
     } else {
       portraitEl.classList.add('hidden');
+      portraitEl.classList.remove('is-speaking');
       portraitEl.removeAttribute('src');
       delete portraitEl.dataset.npcId;
     }
@@ -247,9 +288,10 @@ export function renderVnDialogue() {
   const speakerEl = $('vnSpeaker');
   if (speakerEl) {
     const spLabel = entry.speaker || 'GM';
-    speakerEl.innerHTML = matchedNpc
+    const eqMini = isTurnSpeaking ? ' <span class="sp-eq sp-eq-mini" aria-hidden="true"><i></i><i></i><i></i></span>' : '';
+    speakerEl.innerHTML = (matchedNpc
       ? `<button type="button" class="npc-link npc-link-speaker" data-npc-id="${escapeHtml(matchedNpc.id)}" title="${escapeHtml(matchedNpc.name)} dosyasını aç">${escapeHtml(spLabel)}</button>`
-      : escapeHtml(spLabel);
+      : escapeHtml(spLabel)) + eqMini;
   }
 
   const turnTag = $('vnTurnTag');
@@ -259,9 +301,9 @@ export function renderVnDialogue() {
 
   const audioSlot = $('vnAudioSlot');
   if (audioSlot) {
-    const audioAnchor = findTurnAudioEntry(entry);
     audioSlot.innerHTML = audioAnchor ? buildAudioButtonHtml(audioAnchor) : '';
   }
+  renderSpeakingBanner(entry);
 
   $('vnCounter').textContent = `${idx + 1}/${entries.length}`;
   $('btnVnPrev').disabled = idx <= 0;
