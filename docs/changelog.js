@@ -3,6 +3,15 @@
 // Yeni sürüm çıkarırken: buraya kayıt ekle + index.html içindeki ?v= değerlerini güncelle.
 export const CHANGELOG = [
   {
+    version: '4.8',
+    date: '2026-12-02',
+    title: 'NPC Duygu / Ruh Hali Etiketi, Portre Atmosferi & TTS Ton Senkronu',
+    items: [
+      '🎭 Canlı Ruh Hali & Portre Atmosferi: NPC ve yayın repliklerinde karakterin o anki ruh hali (Gergin · Öfkeli · Korkmuş · Alaycı · Sıcak · Kararlı · Yaralı) diyalog kutusunda, sahne konuşmacı bandında ve geçmişte renkli rozet ve portre parıltısıyla görünür.',
+      '🎙️ Seslendirme Ton Senkronu: Aynı ruh hali Gemini 3.8 TTS speechMetadata katmanına da otomatik iletilir — yani NPC ekranda öfkeli veya korkmuş görünürken sesi de o duyguyla çıkar.'
+    ]
+  },
+  {
     version: '4.7',
     date: '2026-12-02',
     title: 'Otomatik NPC Güven Derecesi & Roleplay Anı/Yemin Hafızası',

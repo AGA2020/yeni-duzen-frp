@@ -435,6 +435,32 @@ export function npcTrustInfo(rawTrust) {
   return map[String(level)] || null;
 }
 
+export const NPC_MOODS = {
+  gergin: { id: 'gergin', label: 'GERGİN', icon: '⚡', cls: 'amber', ttsHint: 'tense, guarded, speaking through clenched teeth' },
+  öfkeli: { id: 'öfkeli', label: 'ÖFKELİ', icon: '🔥', cls: 'red', ttsHint: 'angry, sharp, intense raised voice' },
+  korkmuş: { id: 'korkmuş', label: 'KORKMUŞ', icon: '😰', cls: 'cyan', ttsHint: 'frightened, breathless, trembling urgent tone' },
+  alaycı: { id: 'alaycı', label: 'ALAYCI', icon: '😏', cls: 'purple', ttsHint: 'sarcastic, dry, mocking amused edge' },
+  sıcak: { id: 'sıcak', label: 'SICAK', icon: '🤝', cls: 'green', ttsHint: 'warm, reassuring, gentle sincere tone' },
+  kararlı: { id: 'kararlı', label: 'KARARLI', icon: '🛡️', cls: 'cyan', ttsHint: 'resolute, steady, commanding conviction' },
+  yaralı: { id: 'yaralı', label: 'YARALI', icon: '🩸', cls: 'red', ttsHint: 'wounded, strained, pained breathy voice' }
+};
+
+const NPC_MOOD_ALIASES = {
+  ofkeli: 'öfkeli',
+  korkmus: 'korkmuş',
+  alayci: 'alaycı',
+  sicak: 'sıcak',
+  kararli: 'kararlı',
+  yarali: 'yaralı'
+};
+
+export function npcMoodInfo(rawMood) {
+  if (!rawMood || typeof rawMood !== 'string') return null;
+  const key = rawMood.trim().toLocaleLowerCase('tr-TR');
+  const canon = NPC_MOOD_ALIASES[key] || key;
+  return NPC_MOODS[canon] || null;
+}
+
 // Short human-readable summary of what an item mechanically does
 export function describeRule(item) {
   const rule = itemRule(item);

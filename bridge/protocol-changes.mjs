@@ -7,6 +7,11 @@
 // (Oyuncuya dönük yama notları docs/changelog.js'te ayrıca durur.)
 export const PROTOCOL_CHANGES = [
   {
+    version: '4.8',
+    changes: ['NPC Duygu / Ruh Hali (feedEntries[].mood: gergin|öfkeli|korkmuş|alaycı|sıcak|kararlı|yaralı): isteğe bağlı; VN diyalog/konuşmacı portresini renklendirir ve Gemini TTS speechMetadata tonunu otomatik uyarlar.'],
+    files: ['protokol/YAZIM.md']
+  },
+  {
     version: '4.7',
     changes: [
       'NPC Güven Derecesi (codexAdd.npcs[].trust / trustDelta, −2..+2 → DÜŞMAN/ŞÜPHELİ/TEMKİNLİ/GÜVENİYOR/SADIK): yalnız dönüm noktalarında değiştir; köprü akışa kısa bildirim düşer ve Dosya kartında gösterir (dış tavır, sıfır spoiler).',

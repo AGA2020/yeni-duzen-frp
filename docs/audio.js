@@ -89,6 +89,7 @@ export function resolveActiveSpeakerInfo(state, narrationId, currentEntry = null
     speaker: rawSpeaker,
     portrait,
     npcId: matchedNpc?.id || '',
+    mood: focus.mood || '',
     filter,
     extraSpeakers
   };

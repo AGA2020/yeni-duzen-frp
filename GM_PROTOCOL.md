@@ -1,6 +1,6 @@
 # ANTIGRAVITY GM PROTOKOLÜ — ÇEKİRDEK (UZUN KAMPANYA & SIFIR SPOILER)
 
-**Protokol sürümü: 4.7** — Her tur paketinin `protocolVersion` alanı bu sayıyla eşleşmeli.
+**Protokol sürümü: 4.8** — Her tur paketinin `protocolVersion` alanı bu sayıyla eşleşmeli.
 - **Yeni bir sohbette:** Bu çekirdek dosyayı baştan sona oku, ardından aşağıdaki kampanya dosyalarını ve `protokol/KAMPANYA.md` dosyasını oku. Diğer ekleri (`protokol/*.md`) yalnızca **Ekler Dizini**'ndeki durumlar oluşunca oku.
 - **Aynı sohbette sürüm değişirse:** Her şeyi baştan okuma. Paketteki `protocolChanges` alanı neyin değiştiğini ve **hangi dosyaları** yeniden okuman gerektiğini söyler; yalnızca onları oku.
 
@@ -75,7 +75,7 @@ Her cevapta bu üç adımı izle.
 - Anlatı seslendirme için makul uzunlukta mı? Yaklaşık 2600 karakteri aşma.
 
 ## Sesli Anlatım & Diyalog Biçimlendirme Kuralı
-- `type: "npc"` ve `type: "broadcast"` kayıtlarının `text` alanına **yalnızca karakterin ağzından çıkan doğrudan repliği** yaz (`"O telsiz Asayiş frekansı! Canlı yakalayın!"`).
+- `type: "npc"` ve `type: "broadcast"` kayıtlarının `text` alanına **yalnızca karakterin ağzından çıkan doğrudan repliği** yaz (`"O telsiz Asayiş frekansı! Canlı yakalayın!"`). İsteğe bağlı `"mood": "gergin|öfkeli|korkmuş|alaycı|sıcak|kararlı|yaralı"` eklersen hem portre atmosferi/duygu rozeti hem Gemini TTS ses tonu otomatik uyarlanır.
 - 3. tekil şahıs hareket/mimik tasvirlerini (`Elena belindeki tabancayı çekiyor; yüzü taş gibi sertleşmiş.`) asla `npc` bloğuna karıştırma — bunları daima üstteki `type: "narration"` (`SAHNE`) bloğuna yaz. Böylece Anlatıcı (`Charon`) tasviri okur, her NPC ise yalnızca kendi sabit sesiyle konuşur.
 
 ## Adil Oyun: Zarlar ve Karakterler Köprüde/Host'ta Belirlenir

@@ -53,6 +53,7 @@ Son 6 turda konuşan en fazla 3 NPC'nin son 3 repliği oyuncu turu paketlerinde 
 - O NPC'yi **aynı sesle** sürdür: aynı kelime dağarcığı, hitap biçimi, argo ya da resmiyet düzeyi, cümle uzunluğu, takıntılar. Marek dün "lan" diyorduysa bugün kibar bir memura dönüşmesin; tabii bunun hikâyesel bir sebebi yoksa.
 - Ses değişecekse (korku, yas, ihanet) bunu anlatıda **göster**, sessizce kaydırma.
 - Aynı NPC'nin farklı yazımları (`MAREK (SÜRÜCÜ)`, `Marek`) tek kişi sayılır. Yine de `speaker` alanında tutarlı bir yazım kullan.
+- **NPC Duygu / Ruh Hali (`feedEntries[].mood`, isteğe bağlı):** `npc` veya `broadcast` bloklarına tek kelimelik `mood` (`gergin` | `öfkeli` | `korkmuş` | `alaycı` | `sıcak` | `kararlı` | `yaralı`) ekleyebilirsin. Yazdığında hem VN diyalog kutusunda ve sahne konuşmacı bandında renkli duygu rozeti/portre parıltısı görünür, hem de Gemini TTS seslendirme tonu (`speechMetadata.style`) aynı duyguyla konuşur. Nötr repliklerde boş bırak.
 
 ## Zorluk Dengesi (`writingAid.balance`)
 Köprü attığı her zarı kaydeder (ikna çekişmesi ve kırılma zarları hariç). Son 12 zarda en az 8 zar varsa ve başarı oranı **%85 ve üstü** ya da **%30 ve altıysa** pakete şu alan gelir: `{ rolls, successRate, avgDc, level: "easy" | "hard", hint }`. Aynı uyarı 5 turda bir tekrarlanır.

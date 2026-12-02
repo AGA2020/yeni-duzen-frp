@@ -3513,3 +3513,40 @@ input:focus, textarea:focus, select:focus {
 .npc-trust-pips .tp.on.cls-mid { background: #94a3b8; border-color: #cbd5e1; }
 .npc-trust-pips .tp.on.cls-cyan { background: var(--cyan); border-color: #bae6fd; }
 .npc-trust-pips .tp.on.cls-green { background: var(--green); border-color: #86efac; }
+
+/* ================= NPC MOOD CHIP & PORTRAIT ATMOSPHERE (v4.8) ================= */
+.vn-mood-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 999px;
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  background: rgba(15, 23, 42, 0.72);
+  color: var(--text-dim);
+  vertical-align: middle;
+  margin-left: 5px;
+  letter-spacing: 0.04em;
+}
+
+.vn-mood-pill.mood-red { border-color: rgba(239, 68, 68, 0.55); background: rgba(239, 68, 68, 0.16); color: #fecaca; }
+.vn-mood-pill.mood-amber { border-color: rgba(245, 158, 11, 0.55); background: rgba(245, 158, 11, 0.16); color: #fde68a; }
+.vn-mood-pill.mood-cyan { border-color: rgba(56, 189, 248, 0.55); background: rgba(56, 189, 248, 0.16); color: #bae6fd; }
+.vn-mood-pill.mood-purple { border-color: rgba(167, 139, 250, 0.55); background: rgba(167, 139, 250, 0.18); color: #ddd6fe; }
+.vn-mood-pill.mood-green { border-color: rgba(34, 197, 94, 0.55); background: rgba(34, 197, 94, 0.16); color: #bbf7d0; }
+
+.vn-portrait.mood-red { border-color: rgba(239, 68, 68, 0.78); box-shadow: 0 0 14px rgba(239, 68, 68, 0.38); }
+.vn-portrait.mood-amber { border-color: rgba(245, 158, 11, 0.75); box-shadow: 0 0 14px rgba(245, 158, 11, 0.34); }
+.vn-portrait.mood-cyan { border-color: rgba(56, 189, 248, 0.75); box-shadow: 0 0 14px rgba(56, 189, 248, 0.34); }
+.vn-portrait.mood-purple { border-color: rgba(167, 139, 250, 0.75); box-shadow: 0 0 14px rgba(167, 139, 250, 0.34); }
+.vn-portrait.mood-green { border-color: rgba(34, 197, 94, 0.75); box-shadow: 0 0 14px rgba(34, 197, 94, 0.34); }
+
+.stage-speaker-banner.mood-red { border-color: rgba(239, 68, 68, 0.72); box-shadow: 0 4px 18px rgba(0, 0, 0, 0.5), 0 0 16px rgba(239, 68, 68, 0.3); }
+.stage-speaker-banner.mood-red .sp-avatar { border-color: #ef4444; box-shadow: 0 0 12px rgba(239, 68, 68, 0.55); }
+.stage-speaker-banner.mood-amber { border-color: rgba(245, 158, 11, 0.72); }
+.stage-speaker-banner.mood-amber .sp-avatar { border-color: #f59e0b; }
+.stage-speaker-banner.mood-green { border-color: rgba(34, 197, 94, 0.72); }
+.stage-speaker-banner.mood-green .sp-avatar { border-color: #22c55e; }

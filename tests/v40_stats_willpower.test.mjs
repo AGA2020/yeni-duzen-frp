@@ -16,6 +16,7 @@ import {
   migrateLegacyPlayer,
   migrateLegacyStats,
   normalizeNpcTrust,
+  npcMoodInfo,
   npcTrustInfo,
   statModOf,
   statModifier,
@@ -25,6 +26,7 @@ import {
 } from '../docs/items.js';
 import { ARCHETYPES, GENERATIONS, MAX_FREE_POINTS, recommendedAllocFor } from '../docs/game-data.js';
 import { AudioEngine, NARRATION_RATES, formatNarrationRate, normalizeNarrationRate, resolveActiveSpeakerInfo } from '../docs/audio.js';
+import { pickVoiceForEntry } from '../bridge/tts.mjs';
 import { baseState, GEAR, makePlayer, startBridge } from './helpers.mjs';
 
 function makeV4Player(id, name, extra = {}) {
@@ -411,6 +413,41 @@ describe('v4.0 köprü mekaniği (zar, siper, kırılma, inisiyatif, irade, terf
       const moments = disk.writingMemory?.moments || [];
       assert.ok(moments.some((m) => m.kind === 'vow' && m.text.includes('yemin etti')), 'memoryAdd anı bankasına kaydedilmeli');
       assert.ok(moments.some((m) => m.kind === 'trust_shift'), 'güven değişimi anı bankasına kaydedilmeli');
+    } finally {
+      await b.stop();
+    }
+  });
+
+  test('v4.8 NPC ruh hali (mood): normalize edilir, TTS tonuna işlenir ve konuşmacı bandına aktarılır', async () => {
+    assert.equal(npcMoodInfo('ofkeli').id, 'öfkeli');
+    assert.equal(npcMoodInfo('ÖFKELİ').cls, 'red');
+    assert.equal(npcMoodInfo('korkmus').id, 'korkmuş');
+    assert.equal(npcMoodInfo('bilinmeyen'), null);
+
+    const angryMarek = pickVoiceForEntry({ type: 'npc', speaker: 'MAREK (SÜRÜCÜ)', mood: 'öfkeli' });
+    assert.equal(angryMarek.voiceName, 'Fenrir');
+    assert.match(angryMarek.style, /angry/i, 'mood TTS speechMetadata style alanına eklenmeli');
+
+    const p1 = makeV4Player('p1', 'Bora');
+    const b = await startBridge({
+      state: baseState({ phase: 'playing', turnNumber: 1, players: { p1 } })
+    });
+    try {
+      await b.post('/api/turn', {
+        eventType: 'player_turn',
+        actions: [{ playerId: 'p1', playerName: 'Bora', text: 'Marek\'le konuşuyorum.' }]
+      });
+      await b.gmReply({
+        phase: 'playing',
+        feedEntries: [
+          { type: 'npc', speaker: 'MAREK (SÜRÜCÜ)', mood: 'ofkeli', text: '"Bizi öldürteceksin!"' }
+        ]
+      });
+      const st = await b.state();
+      const npcEntry = st.feed.find((e) => e.type === 'npc');
+      assert.equal(npcEntry.mood, 'öfkeli');
+      const sp = resolveActiveSpeakerInfo(st, npcEntry.id);
+      assert.equal(sp.mood, 'öfkeli');
     } finally {
       await b.stop();
     }

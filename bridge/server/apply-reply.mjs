@@ -1,6 +1,6 @@
 // GM cevabını oyun durumuna uygulama
 // (bridge/gm-bridge.mjs'ten bölündü; giriş noktası ve zamanlayıcılar gm-bridge.mjs'te)
-import { ROLL_TAGS, STAT_LABELS, WILLPOWER_MAX, armorOf, bleedOutTurnsOf, maxStressOf, normalizeNpcTrust, npcTrustInfo, willpowerOf, willpowerTierInfo } from '../../docs/items.js';
+import { ROLL_TAGS, STAT_LABELS, WILLPOWER_MAX, armorOf, bleedOutTurnsOf, maxStressOf, normalizeNpcTrust, npcMoodInfo, npcTrustInfo, willpowerOf, willpowerTierInfo } from '../../docs/items.js';
 import { normalizeMediaRequests, writeJobs } from '../media-jobs.mjs';
 import { VALID_STATS } from '../reply-check.mjs';
 import { appendStory, storyRecordFromFeed } from '../story-book.mjs';
@@ -59,6 +59,7 @@ export function applyOutboxReply(reply, fileName, state) {
   if (!Array.isArray(state.feed)) state.feed = [];
   if (Array.isArray(reply.feedEntries)) {
     for (const item of reply.feedEntries) {
+      const moodInfo = npcMoodInfo(item.mood);
       const entry = {
         id: item.id || `gm_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`,
         turn: state.turnNumber,
@@ -66,6 +67,7 @@ export function applyOutboxReply(reply, fileName, state) {
         type: item.type || 'narration',
         speaker: item.speaker || 'GM',
         portrait: item.portrait || null,
+        ...(moodInfo ? { mood: moodInfo.id } : {}),
         text: item.text || ''
       };
       state.feed.push(entry);

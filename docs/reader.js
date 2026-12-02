@@ -4,7 +4,7 @@ import { formatNarrationRate, resolveActiveSpeakerInfo } from './audio.js';
 import { formatActionHtml } from './composer.js';
 import { $, escapeHtml } from './dom.js';
 import { bridgeUrl } from './host.js';
-import { npcTrustInfo } from './items.js';
+import { npcMoodInfo, npcTrustInfo } from './items.js';
 import { isAudioPlayable, resolveMediaUrl, safeSend } from './p2p-media.js';
 import { KNOWN_TACTICAL_PORTRAITS } from './panels.js';
 import { app, audio } from './state.js';
@@ -229,6 +229,8 @@ export function renderSpeakingBanner(currentEntry = null) {
     return;
   }
   const filterPrefix = info.filter === 'radio' ? '📻 TELSİZ · ' : info.filter === 'broadcast' ? '📢 YAYIN · ' : '';
+  const moodInfo = npcMoodInfo(info.mood);
+  const moodPart = moodInfo ? `${moodInfo.icon} ${moodInfo.label} · ` : '';
   const roleWord = info.kind === 'recap' ? 'ÖZET' : 'KONUŞUYOR';
   const rateChip = audio.narrationRate && audio.narrationRate !== 1
     ? `<span class="sp-rate mono">${escapeHtml(formatNarrationRate(audio.narrationRate))}</span>`
@@ -243,12 +245,12 @@ export function renderSpeakingBanner(currentEntry = null) {
     ${portraitHtml}
     <div class="sp-meta">
       <div class="sp-name">${escapeHtml(info.speaker)}${extraChip}</div>
-      <div class="sp-status mono">${filterPrefix}${roleWord}</div>
+      <div class="sp-status mono">${filterPrefix}${moodPart}${roleWord}</div>
     </div>
     <span class="sp-eq" aria-hidden="true"><i></i><i></i><i></i></span>
     ${rateChip}
   `;
-  banner.className = `stage-speaker-banner kind-${info.kind}${info.npcId ? ' clickable' : ''}`;
+  banner.className = `stage-speaker-banner kind-${info.kind}${moodInfo ? ` mood-${moodInfo.cls}` : ''}${info.npcId ? ' clickable' : ''}`;
   banner.dataset.npcId = info.npcId || '';
   banner.title = info.npcId ? `${info.speaker} dosyasını aç` : `${info.speaker} konuşuyor`;
   banner.innerHTML = inner;
@@ -272,7 +274,9 @@ export function renderVnDialogue() {
 
   const audioAnchor = findTurnAudioEntry(entry);
   const isTurnSpeaking = Boolean(audio.narrationId && audioAnchor && audioAnchor.id === audio.narrationId);
-  box.className = `vn-dialogue-box type-${entry.type || 'narration'}${isTurnSpeaking ? ' is-speaking' : ''}`;
+  const moodInfo = npcMoodInfo(entry.mood);
+  const moodClass = moodInfo ? ` mood-${moodInfo.cls}` : '';
+  box.className = `vn-dialogue-box type-${entry.type || 'narration'}${isTurnSpeaking ? ' is-speaking' : ''}${moodClass}`;
 
   // Portrait: prefer entry.portrait, else matched codex NPC portrait
   const matchedNpc = findCodexNpcBySpeaker(entry.speaker);
@@ -281,13 +285,11 @@ export function renderVnDialogue() {
   if (portraitEl) {
     if (rawPortrait) {
       portraitEl.src = resolveMediaUrl(rawPortrait);
-      portraitEl.classList.remove('hidden');
-      portraitEl.classList.toggle('is-speaking', isTurnSpeaking);
+      portraitEl.className = `vn-portrait${isTurnSpeaking ? ' is-speaking' : ''}${moodClass}`;
       portraitEl.dataset.npcId = matchedNpc?.id || '';
       portraitEl.style.cursor = matchedNpc ? 'pointer' : '';
     } else {
-      portraitEl.classList.add('hidden');
-      portraitEl.classList.remove('is-speaking');
+      portraitEl.className = 'vn-portrait hidden';
       portraitEl.removeAttribute('src');
       delete portraitEl.dataset.npcId;
     }
@@ -296,10 +298,11 @@ export function renderVnDialogue() {
   const speakerEl = $('vnSpeaker');
   if (speakerEl) {
     const spLabel = entry.speaker || 'GM';
+    const moodPill = moodInfo ? ` <span class="vn-mood-pill mood-${moodInfo.cls}">${moodInfo.icon} ${moodInfo.label}</span>` : '';
     const eqMini = isTurnSpeaking ? ' <span class="sp-eq sp-eq-mini" aria-hidden="true"><i></i><i></i><i></i></span>' : '';
     speakerEl.innerHTML = (matchedNpc
       ? `<button type="button" class="npc-link npc-link-speaker" data-npc-id="${escapeHtml(matchedNpc.id)}" title="${escapeHtml(matchedNpc.name)} dosyasını aç">${escapeHtml(spLabel)}</button>`
-      : escapeHtml(spLabel)) + eqMini;
+      : escapeHtml(spLabel)) + moodPill + eqMini;
   }
 
   const turnTag = $('vnTurnTag');
@@ -444,6 +447,8 @@ export function renderFeed() {
       : '';
     if (typeof e.turn === 'number' && e.turn > 0) lastTurn = e.turn;
     const audioBtnHtml = buildAudioButtonHtml(e);
+    const moodInfo = npcMoodInfo(e.mood);
+    const moodHtml = moodInfo ? `<span class="vn-mood-pill mood-${moodInfo.cls}">${moodInfo.icon} ${moodInfo.label}</span>` : '';
     const speakerHtml = matchedNpc
       ? `<button type="button" class="npc-link npc-link-speaker" data-npc-id="${escapeHtml(matchedNpc.id)}">${escapeHtml(e.speaker || 'GM')}</button>`
       : escapeHtml(e.speaker || 'GM');
@@ -453,6 +458,7 @@ export function renderFeed() {
         <div class="feed-head">
           ${portraitUrl ? `<img class="feed-portrait" src="${escapeHtml(portraitUrl)}" alt="" />` : ''}
           <span class="feed-speaker">${speakerHtml}</span>
+          ${moodHtml}
           ${audioBtnHtml}
           ${typeof e.turn === 'number' && e.turn > 0 ? `<span class="mono" style="font-size:0.65rem; color:var(--text-muted); margin-left:auto;">T#${e.turn}</span>` : ''}
         </div>

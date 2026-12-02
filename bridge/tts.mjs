@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { npcMoodInfo } from '../docs/items.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -196,65 +197,68 @@ const NARRATOR_PROFILE = {
 };
 
 // Fixed per-character voice map: every recurring NPC and narrator keeps the EXACT same voice every scene.
+function applyMoodStyle(profile, entry) {
+  const mood = npcMoodInfo(entry?.mood);
+  if (!mood || !profile) return profile;
+  return { ...profile, style: `${profile.style}, ${mood.ttsHint}` };
+}
+
 export function pickVoiceForEntry(entry) {
   const type = entry?.type || 'narration';
   if (type === 'narration') return NARRATOR_PROFILE;
 
   const speaker = String(entry?.speaker || '').toLowerCase().replace(/\u0307/g, '');
+  let base;
   if (type === 'broadcast' || /(solberg|chairman|yay[ıi]n|hoparlör|megafon|anons)/i.test(speaker)) {
-    return {
+    base = {
       voiceName: 'Orus',
       filter: 'broadcast',
       style: 'cold calculating 64-year-old statesman, calm authoritative state broadcast tone'
     };
-  }
-  if (/(elena|varga)/i.test(speaker)) {
-    return {
+  } else if (/(elena|varga)/i.test(speaker)) {
+    base = {
       voiceName: 'Kore',
       filter: 'clean',
       style: 'stern battle-hardened 51-year-old female resistance commander, resolute and controlled'
     };
-  }
-  if (/(maya|kad[ıi]n|zeynep|selin|ece|nehir|defne|doktor)/i.test(speaker)) {
-    return {
+  } else if (/(maya|kad[ıi]n|zeynep|selin|ece|nehir|defne|doktor)/i.test(speaker)) {
+    base = {
       voiceName: 'Aoede',
       filter: 'clean',
       style: 'clear expressive female survivor speaking urgently in a tense underground resistance'
     };
-  }
-  if (/(marek|sürücü)/i.test(speaker)) {
-    return {
+  } else if (/(marek|sürücü)/i.test(speaker)) {
+    base = {
       voiceName: 'Fenrir',
       filter: 'clean',
       style: 'gritty weathered 48-year-old underground driver, rough urgent voice'
     };
-  }
-  if (/(tar[ıi]k|silahç[ıi])/i.test(speaker)) {
-    return {
+  } else if (/(tar[ıi]k|silahç[ıi])/i.test(speaker)) {
+    base = {
       voiceName: 'Orus',
       filter: 'clean',
       style: 'grounded calm 31-year-old resistance gunsmith and mechanic, pragmatic tone'
     };
-  }
-  if (/(lukas)/i.test(speaker)) {
-    return {
+  } else if (/(lukas)/i.test(speaker)) {
+    base = {
       voiceName: 'Puck',
       filter: 'clean',
       style: 'young 21-year-old nervous frightened resistance courier, breathless and anxious'
     };
-  }
-  if (/(kael|asayi[şs]|devriye|memur|telsiz|subay|komuta|dron)/i.test(speaker)) {
-    return {
+  } else if (/(kael|asayi[şs]|devriye|memur|telsiz|subay|komuta|dron)/i.test(speaker)) {
+    base = {
       voiceName: 'Puck',
       filter: 'radio',
       style: 'cold curt occupation peacekeeper officer speaking over helmet radio'
     };
+  } else {
+    base = {
+      voiceName: 'Fenrir',
+      filter: 'clean',
+      style: 'gritty weathered underground survivor speaking urgently in a dark city'
+    };
   }
-  return {
-    voiceName: 'Fenrir',
-    filter: 'clean',
-    style: 'gritty weathered underground survivor speaking urgently in a dark city'
-  };
+  return applyMoodStyle(base, entry);
 }
 
 /**
