@@ -4,7 +4,7 @@ import { pushMyCharacterUpdate, sendPlayerWhisper, toggleMyReady } from './actio
 import { validateAlloc } from './character.js';
 import { composeActionText, saveComposerDraft, setActionStyle, updateComposerNudge } from './composer.js';
 import { $, computeStats, escapeHtml, showToast } from './dom.js';
-import { ARCHETYPES, GENERATIONS, MAX_FREE_POINTS, PORTRAIT_PRESETS, STATS_META, TEMPERAMENTS, formatCharacterName, portraitForArchetype, splitCharacterName } from './game-data.js';
+import { ARCHETYPES, GENERATIONS, MAX_FREE_POINTS, PORTRAIT_PRESETS, STATS_META, TEMPERAMENTS, formatCharacterName, portraitForArchetype, recommendedAllocFor, splitCharacterName } from './game-data.js';
 import { closeRecapModal, closeSavesModal, createCampaignSave, downloadStoryBook, endSession, exportCampaignLogMarkdown, exportHostDiagnostics, loadCampaignSave, openRecapModal, openSavesModal, refreshWritingReport, renderRecapModal, resetCampaign, togglePlayerAfk } from './host-tools.js';
 import { hostSubmitTurnToBridge, queueItemUse } from './host.js';
 import { closeIntroSequence, jumpIntroNextChapter, openIntroSequence, syncIntroOverlays } from './intro.js';
@@ -134,6 +134,14 @@ export function bindEvents() {
       app.draft.portrait = portraitForArchetype(app.draft.archetype);
     }
     renderLobby();
+  });
+
+  $('btnApplyRecommendedStats')?.addEventListener('click', () => {
+    if (app.draft.locked) return;
+    app.draft.alloc = recommendedAllocFor(app.draft.archetype, app.draft.generation);
+    renderLobby();
+    const arch = ARCHETYPES.find((a) => a.id === app.draft.archetype);
+    showToast(`✨ ${arch?.label || 'Sınıf'} için dengeli stat dağılımı uygulandı!`);
   });
 
   $('statsBuilder').addEventListener('click', (e) => {
@@ -729,7 +737,7 @@ export function bindEvents() {
     const tag = document.activeElement?.tagName;
     if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
     if ($('gameScreen')?.classList.contains('hidden')) return;
-    const anyModalOpen = ['logModal', 'npcModal', 'promotionModal', 'teammateModal', 'mapModal', 'profileModal', 'recapModal', 'savesModal', 'patchNotes', 'lightbox', 'introOverlay']
+    const anyModalOpen = ['logModal', 'npcModal', 'promotionModal', 'teammateModal', 'mapModal', 'profileModal', 'recapModal', 'savesModal', 'patchNotes', 'rulesModal', 'lightbox', 'introOverlay']
       .some((id) => $(id) && !$(id).classList.contains('hidden'));
     if (anyModalOpen) return;
     if (e.key === 'ArrowRight' || e.key === ' ') {
@@ -1028,7 +1036,19 @@ export function bindEvents() {
       if ($('promotionModal') && !$('promotionModal').classList.contains('hidden')) closePromotionModal();
       if ($('teammateModal') && !$('teammateModal').classList.contains('hidden')) closeTeammateModal();
       if ($('mapModal') && !$('mapModal').classList.contains('hidden')) closeMapModal();
+      if ($('rulesModal') && !$('rulesModal').classList.contains('hidden')) $('rulesModal').classList.add('hidden');
     }
+  });
+
+  // One-click Rules Quick-Reference Modal
+  const openRulesModal = () => $('rulesModal')?.classList.remove('hidden');
+  const closeRulesModal = () => $('rulesModal')?.classList.add('hidden');
+  for (const id of ['btnRulesLobby', 'btnRulesHud', 'btnOpenRulesFromCard']) {
+    $(id)?.addEventListener('click', openRulesModal);
+  }
+  $('btnCloseRulesModal')?.addEventListener('click', closeRulesModal);
+  $('rulesModal')?.addEventListener('click', (e) => {
+    if (e.target === $('rulesModal')) closeRulesModal();
   });
 
   // Lightbox

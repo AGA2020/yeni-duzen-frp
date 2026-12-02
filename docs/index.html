@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=4.0" />
+  <link rel="stylesheet" href="style.css?v=4.1" />
   <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 </head>
 <body>
@@ -46,7 +46,7 @@
       <div style="display:flex; justify-content:space-between; align-items:center; margin-top:14px; gap:8px;">
         <button id="btnSoloPreview" class="btn-ghost btn-sm">🧪 Tek Başına Önizleme / Karakter Testi</button>
         <button id="btnVersion" type="button" class="version-btn" title="Yama notlarını aç" aria-haspopup="dialog">
-          <span id="versionLabel">v4.0</span> · Yama Notları<span id="versionNewDot" class="version-new hidden">YENİ</span>
+          <span id="versionLabel">v4.1</span> · Yama Notları<span id="versionNewDot" class="version-new hidden">YENİ</span>
         </button>
       </div>
 
@@ -66,6 +66,7 @@
         <span id="lobbyRoomBadge" class="room-badge">ODA: ---</span>
         <button id="btnCopyRoomCode" class="btn-sm">📋 Kodu Kopyala</button>
         <button id="btnCopyInviteLink" class="btn-sm">🔗 Davet Linki</button>
+        <button id="btnRulesLobby" type="button" class="btn-sm" title="Saha Kuralları &amp; v4.0 Stat/İrade Kopya Kâğıdı">❓ Kurallar</button>
         <button id="btnEnterGameView" class="btn-primary btn-sm hidden">▶ Oyun Ekranına Geç</button>
         <button id="btnFullscreenLobby" class="btn-sm" title="Tam ekran aç / kapat">⛶</button>
         <button id="btnSavesLobby" class="btn-sm hidden" title="Oturum Yedekleri & Kampanya Sıfırlama">💾 Kayıtlar</button>
@@ -138,12 +139,14 @@
 
         <div class="panel-title" style="margin-top:6px;">
           <span>📊 STAT DAĞILIMI (0–20 · 10 NÖTR · D&amp;D MOD)</span>
-          <div style="display:flex; align-items:center; gap:6px;">
+          <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+            <button type="button" id="btnApplyRecommendedStats" class="btn-sm" title="Seçili sınıfa ve kuşağa göre puan israf etmeden dengeli stat dağıt">✨ Sınıfa Göre Dağıt</button>
             <button type="button" class="btn-rand-mini" data-rand-part="stats" title="Stat puanlarını rastgele dağıt">🎲</button>
             <span id="statPointsLeft" class="badge cyan">KALAN PUAN: 0</span>
           </div>
         </div>
         <div id="statsBuilder" class="stats-builder"></div>
+        <div id="lobbyStatSummary" class="lobby-stat-summary"></div>
         <div class="willpower-lobby-note mono">🧠 <strong>İRADE: 10/10</strong> — Dinamik kararlılık puanı (tüm karakterler 10 başlar; mizacınla çelişen ya da travmatik anlarda düşer, düşükken KONTROL zarı gerekir).</div>
 
         <div class="field" style="margin-bottom:10px;">
@@ -210,12 +213,15 @@
         </div>
 
         <div class="panel">
-          <div class="panel-title"><span>📖 KISA SAHA KURALLARI</span></div>
+          <div class="panel-title">
+            <span>📖 KISA SAHA KURALLARI (v4.0)</span>
+            <button type="button" id="btnOpenRulesFromCard" class="btn-ghost btn-sm">❓ Tam Kopya Kâğıdı</button>
+          </div>
           <ul style="margin:0; padding-left:17px; font-size:0.8rem; color:var(--text-dim); line-height:1.55; display:grid; gap:5px;">
-            <li><strong style="color:var(--text);">Zar:</strong> <span class="mono" style="color:var(--cyan);">1d20 + Stat</span> (Kolay 10 · Orta 13 · Zor 16 · Ölümcül 19). Doğal 20 kritik başarı, Doğal 1 kritik hata (+1 Stres).</li>
-            <li><strong style="color:var(--text);">Statlar:</strong> <span class="mono">ZEKÂ</span> hem teknoloji/hack hem ilk yardım verir; <span class="mono">İRADE</span> blöf, panik ve liderliği yönetir.</li>
-            <li><strong style="color:var(--text);">İkna Çekişmesi &amp; Özgürlük:</strong> Bireysel hamleler (çatışma içi kararlar, planlı dağılma, 2'ye ayrılan tünel) serbesttir; ancak görevi/ekibi tehlikeye atan çelişkili kararlarda (ör. sessiz geçilecek noktada çatışma açmak) herkes <span class="mono">1d20 + İRADE</span> (+ bonus/ceza) atar, en yüksek yönü belirler.</li>
-            <li><strong style="color:var(--text);">Hayatta Kalma &amp; Silah Yeterliliği:</strong> Basit silahları herkes cezasız kullanır; <strong>Uzman silahlar</strong> yeterlilik ister (yoksa <span class="mono">2d20↓</span> Dezavantaj). Stres sınırında (10; <span class="mono">DAYAN. +3/+4</span>'te 11/12) Kırılma Zarı açılır; 0 HP'de 2 tur (<span class="mono">DAYAN. +3</span>'te 3 tur) içinde kurtarılmazsan karakter kalıcı ölür.</li>
+            <li><strong style="color:var(--text);">Zar &amp; D&amp;D Modu:</strong> <span class="mono" style="color:var(--cyan);">1d20 + Mod</span> (<span class="mono">10–11: +0 · 12–13: +1 · 14–15: +2 · 16–17: +3 · 18–19: +4</span>). Zorluk: Kolay 10 · Orta 13 · Zor 16 · Ölümcül 19. Doğal 20 kritik başarı, Doğal 1 kritik hata (+1 Stres).</li>
+            <li><strong style="color:var(--text);">6 Stat:</strong> Ateşli silahlar ve gizlilik <span class="mono">ÇEVİKLİK</span>; yakın dövüş <span class="mono">GÜÇ</span>; HP/direnç <span class="mono">DAYAN.</span>; hack/tıp <span class="mono">ZEKÂ</span>; ikna/blöf <span class="mono">KARİZMA</span>; inisiyatif ve kırılma <span class="mono">KONTROL</span>.</li>
+            <li><strong style="color:var(--text);">Dinamik İrade (0–10):</strong> Herkes 10 başlar. Mizacınla çelişen karar veya travmada düşer: <span class="mono">5–6 TEREDDÜT</span>, <span class="mono">1–4 SARSILMIŞ</span> (kritik anda zor <span class="mono">KONTROL</span> zarı), <span class="mono">0 ÇÖKÜŞ</span> (istemsiz tepki).</li>
+            <li><strong style="color:var(--text);">Hayatta Kalma &amp; İkna:</strong> Uzman silahlar yeterlilik ister (yoksa <span class="mono">2d20↓</span>). Maks streste (10; <span class="mono">DAYAN. 16/18/20</span>'de 11/12/13) <span class="mono">KONTROL</span> kırılma zarı açılır; 0 HP'de 2–4 turda kurtarılmazsan kalıcı ölüm. Ortak tehlikeli kararlarda <span class="mono">KARİZMA</span> çekişmesi açılır.</li>
           </ul>
         </div>
       </div>
@@ -241,6 +247,7 @@
       <div class="topbar-right">
         <span id="hudTurnBadge" class="badge cyan">TUR #0</span>
         <button id="btnHudRoomCopy" class="btn-sm mono" title="Oda kodunu kopyala">DZN-0000</button>
+        <button id="btnRulesHud" type="button" class="btn-sm" title="Saha Kuralları &amp; v4.0 Stat/İrade Kopya Kâğıdı">❓</button>
         <button id="btnRecap" class="btn-sm" title="Önceki Bölümde... (Oturum Özeti)">📜</button>
         <button id="btnSavesHud" class="btn-sm hidden" title="Oturum Yedekleri & Kampanya Sıfırlama">💾</button>
         <button id="btnPlayIntro" class="btn-sm" title="30 sn Bölüm 1 Sinematik İntrosunu İzle">🎬</button>
@@ -691,6 +698,84 @@
     </div>
   </div>
 
+  <div id="rulesModal" class="patch-notes hidden" role="dialog" aria-modal="true" aria-labelledby="rulesModalTitle">
+    <div class="patch-notes-card" style="max-width:760px;">
+      <div class="patch-notes-head">
+        <h2 id="rulesModalTitle">❓ SAHA KURALLARI — v4.0 KOPYA KÂĞIDI</h2>
+        <button id="btnCloseRulesModal" type="button" class="btn-ghost btn-sm" aria-label="Kapat">✕</button>
+      </div>
+      <div class="patch-notes-body rules-modal-body">
+        <div class="rules-card">
+          <h3>🎲 6 Stat (0–20 D&amp;D Ölçeği) &amp; Zar Modu</h3>
+          <div class="mod-table mono">
+            <span>6–7: <b class="neg">−2</b></span>
+            <span>8–9: <b class="neg">−1</b></span>
+            <span>10–11: <b>+0</b></span>
+            <span>12–13: <b class="pos">+1</b></span>
+            <span>14–15: <b class="pos">+2</b></span>
+            <span>16–17: <b class="pos">+3</b></span>
+            <span>18–19: <b class="pos">+4</b></span>
+            <span>20: <b class="pos">+5</b></span>
+          </div>
+          <ul class="rules-list">
+            <li><strong>GÜÇ (STR):</strong> Yakın dövüş, kapı zorlama, ağır yük.</li>
+            <li><strong>ÇEVİKLİK (AGI):</strong> Ateşli silah atışları, gizlilik, kaçınma, sipere koşma.</li>
+            <li><strong>DAYANIKLILIK (END):</strong> Maks HP (<span class="mono">10 + mod + sınıf</span>), zehir/acı direnci, yüksek stres kapasitesi.</li>
+            <li><strong>ZEKÂ (INT):</strong> Hack, elektronik, ilk yardım/tıp, iz ve delil analizi.</li>
+            <li><strong>KARİZMA (CHA):</strong> İkna, blöf, pazarlık, gözdağı, ekip içi <em>İkna Çekişmesi</em>.</li>
+            <li><strong>KONTROL (CTRL):</strong> Çatışma inisiyatifi (<span class="mono">1d20 + mod</span>), Kırılma Zarı, soğukkanlılık, etrafı gözetleme.</li>
+          </ul>
+          <p class="rules-foot mono">Lobide 10 taban + kuşak (+2/+2) + 10 serbest puan (6–18 arası). Bölüm terfisi seçilen statı +2 artırır (maks 20).</p>
+        </div>
+
+        <div class="rules-grid">
+          <div class="rules-card">
+            <h3>🧠 Dinamik İrade (0–10)</h3>
+            <ul class="rules-list">
+              <li><span class="badge cyan">7–10 KARARLI</span> Karakter tam kontrolünde.</li>
+              <li><span class="badge amber">5–6 TEREDDÜT</span> İçsel zorlanma; çelişkili hamlelerde risk artar.</li>
+              <li><span class="badge red">1–4 SARSILMIŞ</span> Mizacınla veya çıkarınla çelişen ağır eylemde zor <strong>KONTROL</strong> zarı gerekir; başarısızlıkta donma, geri adım veya ters tepki.</li>
+              <li><span class="badge red">0 ÇÖKÜŞ</span> Anlık dürtü tepkisi yaşanır, ardından İrade <span class="mono">3/10</span>'a toparlanır.</li>
+            </ul>
+            <p class="rules-foot">Herkes 10/10 başlar; travma, ihanet veya mizacınla çelişen kararlarda düşer, dinlenme ve zaferle toparlanır.</p>
+          </div>
+
+          <div class="rules-card">
+            <h3>😰 Stres, Kırılma &amp; Can Çekişme</h3>
+            <ul class="rules-list">
+              <li><strong>0–4 SAKİN:</strong> Ceza yok.</li>
+              <li><strong>5–7 GERGİN:</strong> <span class="mono">KONTROL</span> dışındaki tüm zarlarda <span class="mono">−1</span>.</li>
+              <li><strong>8–9 PANİK:</strong> Tüm zarlarda <span class="mono">−2</span>.</li>
+              <li><strong>MAKS STRES:</strong> Otomatik <strong>Kırılma Zarı</strong> (<span class="mono">KONTROL · DC 12</span>). Başarı → stres −2; başarısızlık → stres −4 + psikolojik etki.</li>
+              <li><strong>Yüksek DAYAN.:</strong> <span class="mono">16–17 (+3)</span> → 11 stres / 3t can çekişme · <span class="mono">18–19 (+4)</span> → 12 stres / 3t · <span class="mono">20 (+5)</span> → 13 stres / 4t.</li>
+            </ul>
+          </div>
+
+          <div class="rules-card">
+            <h3>🛡️ Siper, Zırh &amp; Zorluk</h3>
+            <ul class="rules-list">
+              <li><strong>Zorluklar:</strong> Kolay <span class="mono">10</span> · Orta <span class="mono">13</span> · Zor <span class="mono">16</span> · Ölümcül <span class="mono">19</span>.</li>
+              <li><strong>Doğal 20 / 1:</strong> 20 her zaman başarı; 1 her zaman başarısız ve <span class="mono">+1 Stres</span>.</li>
+              <li><strong>Yarım Siper:</strong> Gelen hasar <span class="mono">−1</span> · Savunma zarları <span class="mono">+2</span>.</li>
+              <li><strong>Tam Siper:</strong> Gelen hasar <span class="mono">−2</span> · Savunma <span class="mono">+4</span> · Ateşli silah atışları <span class="mono">−2</span>.</li>
+              <li><strong>Zırh (Yelek):</strong> Gelen isabeti ayrıca <span class="mono">−1</span> azaltır (siperle toplanır).</li>
+            </ul>
+          </div>
+
+          <div class="rules-card">
+            <h3>🎒 5 Slot &amp; Silah Yeterliliği</h3>
+            <ul class="rules-list">
+              <li><strong>Slotlar:</strong> 1 Ana Silah · 2 Yan Silah (tabanca/bıçak) · 3–5 Ekipman. Zırh ve istihbarat belgeleri slot yemez.</li>
+              <li><strong>Basit Silahlar:</strong> Tabanca, av tüfeği, kasatura, levye — herkes cezasız kullanır.</li>
+              <li><strong>Uzman Silahlar:</strong> AK-47, M4, susturuculu .22, uzaylı silahları — yeterlilik yoksa otomatik <strong>Dezavantaj (<span class="mono">2d20↓</span>)</strong>.</li>
+              <li><strong>Avantaj (<span class="mono">2d20↑</span>):</strong> Uygun ekipman (Sahte Kart, Maymuncuk, Bypass, Duman, Bozucu) veya taktik üstünlük otomatik uygulanır.</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <div id="patchNotes" class="patch-notes hidden" role="dialog" aria-modal="true" aria-labelledby="patchNotesTitle">
     <div class="patch-notes-card">
       <div class="patch-notes-head">
@@ -717,32 +802,32 @@
   <script type="importmap">
   {
     "imports": {
-      "./actions.js": "./actions.js?v=4.0",
-      "./audio.js": "./audio.js?v=4.0",
-      "./boot.js": "./boot.js?v=4.0",
-      "./changelog.js": "./changelog.js?v=4.0",
-      "./character.js": "./character.js?v=4.0",
-      "./composer.js": "./composer.js?v=4.0",
-      "./diagnostics.js": "./diagnostics.js?v=4.0",
-      "./dom.js": "./dom.js?v=4.0",
-      "./events.js": "./events.js?v=4.0",
-      "./game-data.js": "./game-data.js?v=4.0",
-      "./host-tools.js": "./host-tools.js?v=4.0",
-      "./host.js": "./host.js?v=4.0",
-      "./intro.js": "./intro.js?v=4.0",
-      "./items.js": "./items.js?v=4.0",
-      "./p2p-media.js": "./p2p-media.js?v=4.0",
-      "./panels.js": "./panels.js?v=4.0",
-      "./promotion.js": "./promotion.js?v=4.0",
-      "./reader.js": "./reader.js?v=4.0",
-      "./render.js": "./render.js?v=4.0",
-      "./session.js": "./session.js?v=4.0",
-      "./squad.js": "./squad.js?v=4.0",
-      "./state.js": "./state.js?v=4.0",
-      "./sync.js": "./sync.js?v=4.0"
+      "./actions.js": "./actions.js?v=4.1",
+      "./audio.js": "./audio.js?v=4.1",
+      "./boot.js": "./boot.js?v=4.1",
+      "./changelog.js": "./changelog.js?v=4.1",
+      "./character.js": "./character.js?v=4.1",
+      "./composer.js": "./composer.js?v=4.1",
+      "./diagnostics.js": "./diagnostics.js?v=4.1",
+      "./dom.js": "./dom.js?v=4.1",
+      "./events.js": "./events.js?v=4.1",
+      "./game-data.js": "./game-data.js?v=4.1",
+      "./host-tools.js": "./host-tools.js?v=4.1",
+      "./host.js": "./host.js?v=4.1",
+      "./intro.js": "./intro.js?v=4.1",
+      "./items.js": "./items.js?v=4.1",
+      "./p2p-media.js": "./p2p-media.js?v=4.1",
+      "./panels.js": "./panels.js?v=4.1",
+      "./promotion.js": "./promotion.js?v=4.1",
+      "./reader.js": "./reader.js?v=4.1",
+      "./render.js": "./render.js?v=4.1",
+      "./session.js": "./session.js?v=4.1",
+      "./squad.js": "./squad.js?v=4.1",
+      "./state.js": "./state.js?v=4.1",
+      "./sync.js": "./sync.js?v=4.1"
     }
   }
   </script>
-  <script type="module" src="app.js?v=4.0"></script>
+  <script type="module" src="app.js?v=4.1"></script>
 </body>
 </html>

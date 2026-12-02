@@ -3,7 +3,10 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  STAT_BASE,
   STAT_KEYS,
+  STAT_MAX_LOBBY,
+  STAT_MIN_LOBBY,
   WILLPOWER_MAX,
   bleedOutTurnsOf,
   formatMod,
@@ -17,6 +20,7 @@ import {
   willpowerOf,
   willpowerTierInfo
 } from '../docs/items.js';
+import { ARCHETYPES, GENERATIONS, MAX_FREE_POINTS, recommendedAllocFor } from '../docs/game-data.js';
 import { baseState, GEAR, makePlayer, startBridge } from './helpers.mjs';
 
 function makeV4Player(id, name, extra = {}) {
@@ -84,6 +88,25 @@ describe('v4.0 statModifier & yüksek DAYAN. kuralları', () => {
     assert.equal(willpowerTierInfo(5).tier, 'TEREDDÜT');
     assert.equal(willpowerTierInfo(3).tier, 'SARSILMIŞ');
     assert.equal(willpowerTierInfo(0).tier, 'ÇÖKÜŞ');
+  });
+
+  test('recommendedAllocFor tüm 18 sınıf × kuşak birleşiminde çift sayılı ve geçerli dağılım üretir', () => {
+    for (const arch of ARCHETYPES) {
+      assert.equal(arch.primaryStats.length, 2, `${arch.id} 2 ana stata sahip olmalı`);
+      for (const gen of GENERATIONS) {
+        const alloc = recommendedAllocFor(arch.id, gen.id);
+        const spent = STAT_KEYS.reduce((s, k) => s + alloc[k], 0);
+        assert.equal(spent, MAX_FREE_POINTS, `${arch.id}+${gen.id}: tam ${MAX_FREE_POINTS} puan harcamalı`);
+        for (const k of STAT_KEYS) {
+          const score = STAT_BASE + (gen.bonuses[k] || 0) + alloc[k];
+          assert.ok(score >= STAT_MIN_LOBBY && score <= STAT_MAX_LOBBY, `${arch.id}+${gen.id} ${k}=${score} sınırda`);
+          assert.equal(score % 2, 0, `${arch.id}+${gen.id} ${k}=${score} çift sayı olmalı (puan israfı yok)`);
+        }
+        const topKey = arch.primaryStats[0];
+        const topScore = STAT_BASE + (gen.bonuses[topKey] || 0) + alloc[topKey];
+        assert.ok(topScore >= 16, `${arch.id}+${gen.id} ana statı (${topKey}=${topScore}) en az 16 olmalı`);
+      }
+    }
   });
 });
 

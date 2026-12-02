@@ -1,5 +1,6 @@
 // Oyun verisi: kuşaklar, arketipler, statlar
 // (docs/app.js'ten bölündü; ortak durum: state.js › app, DOM yardımcıları: dom.js)
+import { STAT_BASE, STAT_MAX_LOBBY } from './items.js';
 // ================= GAME DATA DEFINITIONS =================
 export const GENERATIONS = [
   {
@@ -35,6 +36,8 @@ export const ARCHETYPES = [
     desc: 'Çatışma tecrübesi yüksek. Eski dünya tüfeklerine hâkim.',
     gearText: 'Kasatura · Sargı Bezi (Ateşli silah yok)',
     hqWeaponText: 'AK-47 (24 mermi)',
+    primaryStats: ['agi', 'end'],
+    statPriority: ['agi', 'end', 'str', 'ctrl', 'int', 'cha'],
     hpBonus: 2,
     hqWeapon: { id: 'ak47', name: 'Yıpranmış AK-47', type: 'weapon', ammo: 24, maxAmmo: 30, desc: '7.62mm eski dünya tüfeği. İnsan asayişe ölümcül, ağır uzaylı zırhına karşı zayıf.' },
     inventory: [
@@ -48,6 +51,8 @@ export const ARCHETYPES = [
     desc: 'Kontrol noktalarını, ara sokakları ve karaborsayı avucunun içi gibi bilir.',
     gearText: 'Sahte Kimlik · Levye (Ateşli silah yok)',
     hqWeaponText: 'Makarov (12 mermi)',
+    primaryStats: ['cha', 'agi'],
+    statPriority: ['cha', 'agi', 'ctrl', 'end', 'int', 'str'],
     hpBonus: 1,
     hqWeapon: { id: 'makarov', name: 'Makarov Tabanca', type: 'weapon', ammo: 12, maxAmmo: 16, desc: 'Gizlemesi kolay, eski 9mm tabanca.' },
     inventory: [
@@ -61,6 +66,8 @@ export const ARCHETYPES = [
     desc: 'Ağır yaraları ve uzaylı silahı yanıklarını hayatta tutabilen nadir insanlardan.',
     gearText: 'Travma Çantası (2) · Ağrı Kesici (Ateşli silah yok)',
     hqWeaponText: '9mm Tabanca (10 mermi)',
+    primaryStats: ['int', 'ctrl'],
+    statPriority: ['int', 'ctrl', 'end', 'cha', 'agi', 'str'],
     hpBonus: 0,
     hqWeapon: { id: 'pistol9', name: 'Eski 9mm Tabanca', type: 'weapon', ammo: 10, maxAmmo: 15, desc: 'Öz savunma için hafif tabanca.' },
     inventory: [
@@ -74,6 +81,8 @@ export const ARCHETYPES = [
     desc: 'Tarama dronlarını kör edebilir, eski elektroniklerle harikalar yaratır.',
     gearText: 'Sinyal Bozucu (2) · Bypass Kiti (Ateşli silah yok)',
     hqWeaponText: 'Kısa Av Tüfeği (6 fişek)',
+    primaryStats: ['int', 'agi'],
+    statPriority: ['int', 'agi', 'ctrl', 'end', 'cha', 'str'],
     hpBonus: 0,
     hqWeapon: { id: 'shotgun', name: 'Kısa Namlu Av Tüfeği', type: 'weapon', ammo: 6, maxAmmo: 8, desc: 'Yakın mesafede yıkıcı, çok gürültülü.' },
     inventory: [
@@ -87,6 +96,8 @@ export const ARCHETYPES = [
     desc: 'İmparatorluk düzeninin içinden kaçtı. Telsiz kodlarını ve devriye düzenini bilir.',
     gearText: 'Çatlak Yelek · Devriye Telsizi (Ateşli silah yok)',
     hqWeaponText: 'M4 Karabina (20 mermi)',
+    primaryStats: ['end', 'ctrl'],
+    statPriority: ['end', 'ctrl', 'agi', 'str', 'cha', 'int'],
     hpBonus: 2,
     hqWeapon: { id: 'm4', name: 'Eski Stok M4 Karabina', type: 'weapon', ammo: 20, maxAmmo: 30, desc: '5.56mm hassas tüfek. İnsan hedeflere etkili.' },
     inventory: [
@@ -100,6 +111,8 @@ export const ARCHETYPES = [
     desc: 'Gölgelerde ilerler, kilit açar ve çatışmaya girmeden hedefi etkisizleştirir.',
     gearText: 'Maymuncuk · Duman Bombası (Ateşli silah yok)',
     hqWeaponText: 'Susturuculu .22 (14 mermi)',
+    primaryStats: ['agi', 'cha'],
+    statPriority: ['agi', 'cha', 'ctrl', 'int', 'end', 'str'],
     hpBonus: 0,
     hqWeapon: { id: 'silenced22', name: 'Susturuculu .22 Tabanca', type: 'weapon', ammo: 14, maxAmmo: 20, desc: 'Sessiz atış, düşük hasar, kafa/zayıf nokta odaklı.' },
     inventory: [
@@ -180,3 +193,39 @@ export function portraitForArchetype(archId) {
 
 export const PEER_PREFIX = 'yeniduzen20-';
 export const MAX_FREE_POINTS = 10;
+
+/**
+ * Builds an even-aligned (zero wasted odd-point) v4.0 lobby stat allocation
+ * tailored to the chosen archetype and generation. Always spends exactly MAX_FREE_POINTS.
+ */
+export function recommendedAllocFor(archId, genId) {
+  const arch = ARCHETYPES.find((a) => a.id === archId) || ARCHETYPES[0];
+  const gen = GENERATIONS.find((g) => g.id === genId) || GENERATIONS[0];
+  const alloc = { str: 0, agi: 0, end: 0, int: 0, cha: 0, ctrl: 0 };
+  const scoreOf = (k) => STAT_BASE + (gen.bonuses[k] || 0) + alloc[k];
+  let left = MAX_FREE_POINTS;
+  const order = arch.statPriority || STATS_META.map((s) => s.key);
+
+  const raiseTo = (k, target) => {
+    const capped = Math.min(STAT_MAX_LOBBY, target);
+    while (left >= 2 && scoreOf(k) + 2 <= capped) {
+      alloc[k] += 2;
+      left -= 2;
+    }
+  };
+
+  if (order[0]) raiseTo(order[0], 16);
+  if (order[1]) raiseTo(order[1], 14);
+  if (order[1] && left >= 4) raiseTo(order[1], 16);
+
+  // Spend any remaining +2 steps on the next stats in priority order (prefer raising 10→12 before stacking higher)
+  for (const k of order.slice(2)) {
+    if (left < 2) break;
+    if (scoreOf(k) < 12) raiseTo(k, 12);
+  }
+  for (const k of order) {
+    if (left < 2) break;
+    raiseTo(k, STAT_MAX_LOBBY);
+  }
+  return alloc;
+}

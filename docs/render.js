@@ -147,15 +147,22 @@ export function renderLobby() {
   const left = MAX_FREE_POINTS - spent;
   $('statPointsLeft').textContent = `KALAN PUAN: ${left}`;
   const computed = computeStats(app.draft.generation, app.draft.alloc);
+  const selectedArch = ARCHETYPES.find((a) => a.id === app.draft.archetype) || ARCHETYPES[0];
+  const primarySet = new Set(selectedArch?.primaryStats || []);
+  const btnRec = $('btnApplyRecommendedStats');
+  if (btnRec) btnRec.disabled = isLocked;
 
   $('statsBuilder').innerHTML = STATS_META.map((s) => {
     const val = computed[s.key];
     const mod = statModifier(val);
+    const isPrimary = primarySet.has(s.key);
+    const isOdd = val % 2 !== 0;
+    const modTip = isOdd ? `Tek sayı (${val}) — +1 eklersen mod ${formatMod(mod + 1)} olur` : `Zar modu ${formatMod(mod)}`;
     return `
-      <div class="stat-box" title="${escapeHtml(s.title || '')}">
-        <div class="s-label">${s.label}</div>
+      <div class="stat-box ${isPrimary ? 'is-primary' : ''}" title="${escapeHtml(s.title || '')}">
+        <div class="s-label">${s.label}${isPrimary ? ' <span class="s-primary-tag" title="Seçili sınıfın ana statı">★ ANA</span>' : ''}</div>
         <div class="s-val">${val}</div>
-        <div class="s-mod ${mod > 0 ? 'pos' : mod < 0 ? 'neg' : ''}">${formatMod(mod)}</div>
+        <div class="s-mod ${mod > 0 ? 'pos' : mod < 0 ? 'neg' : ''}" title="${escapeHtml(modTip)}">${formatMod(mod)}</div>
         <div class="stat-btns">
           <button data-stat-dec="${s.key}" ${isLocked || val <= STAT_MIN_LOBBY ? 'disabled' : ''}>−</button>
           <button data-stat-inc="${s.key}" ${isLocked || left <= 0 || val >= STAT_MAX_LOBBY ? 'disabled' : ''}>+</button>
@@ -163,6 +170,26 @@ export function renderLobby() {
       </div>
     `;
   }).join('');
+
+  const summaryEl = $('lobbyStatSummary');
+  if (summaryEl) {
+    const previewMaxHp = Math.max(6, 10 + statModifier(computed.end) + (selectedArch?.hpBonus || 0));
+    const previewPlayer = { stats: computed };
+    const previewMaxStress = maxStressOf(previewPlayer);
+    const previewBleed = bleedOutTurnsOf(previewPlayer);
+    const hasOdd = STATS_META.some((s) => computed[s.key] % 2 !== 0);
+    summaryEl.innerHTML = `
+      <div class="lss-items mono">
+        <span title="10 + DAYAN. modu + sınıf bonusu">❤️ HP: <strong>${previewMaxHp}</strong></span>
+        <span title="DAYAN. 16+/18+/20'de 11/12/13 stres ve 3–4 tur can çekişme">😰 Maks Stres: <strong>${previewMaxStress}</strong> (${previewBleed}t)</span>
+        <span title="Ateşli silahlar ve kaçınma (ÇEVİKLİK modu)">🔫 Ateşli: <strong>${formatMod(statModifier(computed.agi))}</strong></span>
+        <span title="Yakın dövüş ve güç işleri (GÜÇ modu)">🥊 Yakın: <strong>${formatMod(statModifier(computed.str))}</strong></span>
+        <span title="İkna, blöf ve pazarlık (KARİZMA modu)">💬 İkna: <strong>${formatMod(statModifier(computed.cha))}</strong></span>
+        <span title="Çatışma inisiyatifi ve kırılma zarı (KONTROL modu)">⚡ İnisiyatif: <strong>${formatMod(statModifier(computed.ctrl))}</strong></span>
+      </div>
+      ${hasOdd && left === 0 ? '<div class="lss-tip mono">💡 Tek sayılı statlar mod artırmaz — çift sayılar eşiktir (12→+1, 14→+2, 16→+3, 18→+4).</div>' : ''}
+    `;
+  }
 
   // Connected roster
   const players = Object.values(app.state.players || {});

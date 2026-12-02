@@ -7,6 +7,11 @@
 // (Oyuncuya dönük yama notları docs/changelog.js'te ayrıca durur.)
 export const PROTOCOL_CHANGES = [
   {
+    version: '4.1',
+    changes: ['Kural değişikliği yok: lobide canlı stat özeti, sınıfa göre dengeli dağılım butonu ve oyuncular için 1-tık Kurallar kopya kâğıdı eklendi.'],
+    files: []
+  },
+  {
     version: '4.0',
     changes: [
       '6 Stat (0–20 D&D ölçeği, 10 nötr, mod ⌊(skor−10)/2⌋): str (GÜÇ), agi (ÇEVİKLİK — ateşli silahlar + weaponId), end (DAYAN.), int (ZEKÂ), cha (KARİZMA — ikna çekişmesi), ctrl (KONTROL — kırılma zarı & çatışma inisiyatifi).',

@@ -3,6 +3,16 @@
 // Yeni sürüm çıkarırken: buraya kayıt ekle + index.html içindeki ?v= değerlerini güncelle.
 export const CHANGELOG = [
   {
+    version: '4.1',
+    date: '2026-12-02',
+    title: 'Lobi Canlı Stat Özeti, Sınıfa Göre Dağıt & 1-Tık Kurallar Kopya Kâğıdı',
+    items: [
+      '✨ Sınıfa Göre Dağıt & Ana Stat Vurgusu: Seçilen sınıfa göre iki ana stat kutusunda "★ ANA" rozeti yanar; tek tıkla o sınıfa ve kuşağa uygun, tek sayılarda puan israf etmeyen dengeli v4.0 dağılımı kurulur.',
+      '📊 Canlı Karakter Özeti Şeridi: Lobide stat dağıtırken HP, Maks Stres (can çekişme turu), Ateşli (ÇEV), Yakın (GÜÇ), İkna (KAR) ve İnisiyatif (KNT) değerleri anlık hesaplanır.',
+      '❓ 1-Tık Kurallar Kopya Kâğıdı: Lobi ve HUD üst çubuğundan açılan sade rehberle 0–20 D&D mod tablosu, Dinamik İrade kademeleri, Stres/Kırılma, Siper ve 5-slot/silah yeterliliği her an elinin altında.'
+    ]
+  },
+  {
     version: '4.0',
     date: '2026-12-02',
     title: '6 Stat (0–20 D&D Ölçeği) & Dinamik İrade (0–10)',
