@@ -245,6 +245,37 @@ input:focus, textarea:focus, select:focus {
   gap: 14px;
 }
 
+.entry-grid.remote-mode #joinBox {
+  order: -1;
+  border-color: rgba(245, 158, 11, 0.65);
+  background: rgba(24, 34, 48, 0.78);
+  box-shadow: 0 0 18px rgba(245, 158, 11, 0.14);
+}
+
+.entry-grid.remote-mode #hostBox {
+  order: 2;
+  opacity: 0.64;
+  transition: opacity 0.16s ease;
+}
+
+.entry-grid.remote-mode #hostBox:hover {
+  opacity: 0.92;
+}
+
+.entry-grid.remote-mode #btnHostRoom {
+  background: rgba(30, 41, 59, 0.85);
+  border: 1px solid var(--border);
+  color: var(--text-dim);
+  box-shadow: none;
+}
+
+.host-remote-hint {
+  margin-top: 8px;
+  font-size: 0.68rem;
+  color: var(--amber);
+  line-height: 1.4;
+}
+
 .entry-box {
   padding: 15px;
   border-radius: 10px;

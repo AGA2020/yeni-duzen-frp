@@ -7,6 +7,11 @@
 // (Oyuncuya dönük yama notları docs/changelog.js'te ayrıca durur.)
 export const PROTOCOL_CHANGES = [
   {
+    version: '4.4',
+    changes: ['Kural değişikliği yok: GitHub Pages oyuncu modunda "Odaya Katıl" kutusu üste alınıp öne çıkarıldı; "Online Oda Kur" ikincil olarak alta alındı.'],
+    files: []
+  },
+  {
     version: '4.3',
     changes: ['Kural değişikliği yok: sesli anlatımda konuşan NPC portre vurgusu ve her oyuncu için yerel anlatım hızı (1.0x / 1.15x / 1.3x) eklendi.'],
     files: []

@@ -103,6 +103,8 @@ export async function detectBridge() {
           app.bridgeBase = base;
           pill.className = 'bridge-pill online';
           pill.innerHTML = `<span>🟢 ANTIGRAVITY GM KÖPRÜSÜ BAĞLI</span><span>Tur #${data.turnNumber || 0}</span>`;
+          $('entryGrid')?.classList.remove('remote-mode');
+          $('hostRemoteHint')?.classList.add('hidden');
           return;
         }
       }
@@ -113,7 +115,11 @@ export async function detectBridge() {
   app.bridgeBase = '';
   pill.className = 'bridge-pill remote';
   pill.innerHTML = `<span>🌐 GITHUB PAGES OYUNCU MODU</span><span>Oda Kodu ile Katıl</span>`;
-  $('hostBox').style.opacity = '0.88';
+  $('entryGrid')?.classList.add('remote-mode');
+  $('hostRemoteHint')?.classList.remove('hidden');
+  if ($('entryScreen') && !$('entryScreen').classList.contains('hidden') && $('inputRoomCode') && !$('inputRoomCode').value) {
+    $('inputRoomCode').focus();
+  }
 }
 
 export function defaultOfflineState() {

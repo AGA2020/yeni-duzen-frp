@@ -3,6 +3,14 @@
 // Yeni sürüm çıkarırken: buraya kayıt ekle + index.html içindeki ?v= değerlerini güncelle.
 export const CHANGELOG = [
   {
+    version: '4.4',
+    date: '2026-12-02',
+    title: 'Giriş Ekranı Misafir Oyuncu Düzeni',
+    items: [
+      '🔗 GitHub Pages Oyuncu Modu (yerel GM köprüsü algılanmadığında): "Odaya Katıl" kutusu otomatik en üste çıkar, oda kodu kutusu odaklanır ve "Online Oda Kur" kutusu ikincil olarak alta alınır — arkadaşlar yanlışlıkla oda kurmaya tıklamaz.'
+    ]
+  },
+  {
     version: '4.3',
     date: '2026-12-02',
     title: 'Konuşan NPC Portre Vurgusu & Yerel Anlatım Hızı (1.0x / 1.15x / 1.3x)',
