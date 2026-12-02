@@ -7,6 +7,11 @@
 // (Oyuncuya dönük yama notları docs/changelog.js'te ayrıca durur.)
 export const PROTOCOL_CHANGES = [
   {
+    version: '4.9',
+    changes: ['Otomatik oturum ön hazırlığı: GM oturumu açıp wait-for-turn.mjs\'i başlattığında hazirlik.md yoksa, 12+ saat eskiyse veya Tur 0 ise oyuncudan ekstra prompt beklemeden arka planda hazırlık alt ajanını ("tam" mod) kendisi çıkarır.'],
+    files: ['GM_PROTOCOL.md', 'protokol/AJANLAR.md']
+  },
+  {
     version: '4.8',
     changes: ['NPC Duygu / Ruh Hali (feedEntries[].mood: gergin|öfkeli|korkmuş|alaycı|sıcak|kararlı|yaralı): isteğe bağlı; VN diyalog/konuşmacı portresini renklendirir ve Gemini TTS speechMetadata tonunu otomatik uyarlar.'],
     files: ['protokol/YAZIM.md']

@@ -1,6 +1,6 @@
 # ANTIGRAVITY GM PROTOKOLÜ — ÇEKİRDEK (UZUN KAMPANYA & SIFIR SPOILER)
 
-**Protokol sürümü: 4.8** — Her tur paketinin `protocolVersion` alanı bu sayıyla eşleşmeli.
+**Protokol sürümü: 4.9** — Her tur paketinin `protocolVersion` alanı bu sayıyla eşleşmeli.
 - **Yeni bir sohbette:** Bu çekirdek dosyayı baştan sona oku, ardından aşağıdaki kampanya dosyalarını ve `protokol/KAMPANYA.md` dosyasını oku. Diğer ekleri (`protokol/*.md`) yalnızca **Ekler Dizini**'ndeki durumlar oluşunca oku.
 - **Aynı sohbette sürüm değişirse:** Her şeyi baştan okuma. Paketteki `protocolChanges` alanı neyin değiştiğini ve **hangi dosyaları** yeniden okuman gerektiğini söyler; yalnızca onları oku.
 
@@ -14,6 +14,7 @@ Okunacak kampanya dosyaları:
 ## Canlı Oturum Döngüsü (Otonom, Sıfır API Key)
 1. Yerel köprünün çalıştığından emin ol (`node bridge/gm-bridge.mjs`, varsayılan port `3847`, `IsDaemon: true`).
 2. `node bridge/wait-for-turn.mjs` komutunu arka planda başlat (`WaitMsBeforeAsync: 500`, `NotificationTimeoutSeconds: 600`).
+   - **Otomatik ön hazırlık (oyuncudan uzun talimat bekleme):** `campaign/gm_secret/hazirlik.md` yoksa, 12 saatten eskiyse veya `public_state.json` Tur 0 (yeni kampanya) ise `wait-for-turn.mjs` çalışırken hemen arka planda bir **hazırlık alt ajanı** (`tam` mod, `HAZIRLIK_AJANI_PROTOKOLU.md`) çıkar; oyuncular lobide karakter kurarken defter sessizce hazırlanır. Kullanıcıya tek kelime spoiler vermeden yalnızca *"Köprü açık, hazırım."* de.
 3. Oyuncular aksiyonlarını kilitlediğinde veya istenen zarı attığında `wait-for-turn.mjs` gelen JSON paketini basıp çıkar ve seni otomatik uyandırır.
 4. Turu değerlendir. Yeni görsel gerekiyorsa **kendin üretip turu bekletme**; cevabına `mediaRequests` yaz, ayrı çalışan **Görsel Ajanı** paralelde üretir (bkz. `protokol/AJANLAR.md` › Görsel Ajanı). Görsel Ajanı sohbeti açık değilse görseli kendin üretme; gönderimden sonra bir **görsel alt ajanı** çıkar (bkz. `protokol/AJANLAR.md` › Alt Ajanlar).
 5. Bekleyen paketteki `sessionId` ve `requestId` değerlerini yanıtın üst düzey alanlarına aynen kopyala. Cevabı **önce taslak olarak** `campaign/outbox/drafts/reply_<turn>.json` içine yaz, ardından prova aracıyla denetleyip gönder:

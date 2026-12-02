@@ -3,6 +3,14 @@
 // Yeni sürüm çıkarırken: buraya kayıt ekle + index.html içindeki ?v= değerlerini güncelle.
 export const CHANGELOG = [
   {
+    version: '4.9',
+    date: '2026-12-02',
+    title: 'GM Otomatik Oturum Ön Hazırlığı',
+    items: [
+      '📚 Sıfır Ekstra Talimat: GM sohbetini başlattığında, oyuncular lobide karakterlerini oluştururken GM artık arka planda hazırlık defterini (taze açılış olasılıkları, dallanmalar, yan NPC\'ler, ipuçları) kendisi sessizce hazırlıyor — kullanıcıya tek kelime spoiler vermeden.'
+    ]
+  },
+  {
     version: '4.8',
     date: '2026-12-02',
     title: 'NPC Duygu / Ruh Hali Etiketi, Portre Atmosferi & TTS Ton Senkronu',

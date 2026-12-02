@@ -70,7 +70,7 @@ Cevabına en fazla 3 iş yaz:
 
 ## Hazırlık Defteri (`campaign/gm_secret/hazirlik.md`, `writingAid.prep`)
 Hazırlık Ajanı (`HAZIRLIK_AJANI_PROTOKOLU.md`) senin için **olay örgüsü değil malzeme** hazırlar: sahnedeki NPC'lerin istekleri, korkuları ve sırları; ortam ayrıntıları; olası sonraki mekânlar ve hazır görsel prompt'ları; hazır komplikasyonlar; NPC replik bankası; oyuncu kancaları; açık iplikler.
-- **Oyundan önce:** Host, oyun başlamadan ayrı bir sohbette "tam" hazırlık yaptırır. Yakıt oyun dışında harcanır.
+- **Oturum açılışında otomatik:** GM oturuma başladığında `hazirlik.md` yoksa, 12+ saat eskiyse ya da kampanya Tur 0 ise kullanıcıdan ayrıca talimat beklemeden `wait-for-turn.mjs`'i başlattığı an arka planda `tam` modda hazırlık alt ajanını kendisi çıkarır (oyuncular lobide hazırlanırken defter sessizce dolar, sıfır spoiler).
 - **Planlarken:** Defterde şimdiki sahnenin bölümüne bak. Hazır NPC tarzları, ortam ayrıntıları ve prompt'lar düşünme süresini kısaltır. Defter bir öneridir, zorunluluk değildir. Oyuncuların hamlesi deftere uymuyorsa deftere değil masaya uy.
 - **Kullandığını işaretle:** Bir komplikasyonu kullanınca defterde `- [x] KULLANILDI` yap. Hazırlık alt ajanı sonraki tazelemede onu siler, yerine yenisini koyar.
 - **`writingAid.prep` alanı:** Köprü defterin içeriğini okumaz; yalnızca var olup olmadığına ve güncellenme zamanına bakar. Alan şu durumlarda gelir:
