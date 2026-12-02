@@ -1,6 +1,6 @@
 # ANTIGRAVITY GM PROTOKOLÜ (UZUN KAMPANYA & SIFIR SPOILER)
 
-**Protokol sürümü: 3.41** — Her tur paketinin `protocolVersion` alanı bu sayıyla eşleşmeli. Eşleşmiyorsa bu dosya güncellenmiş demektir. Cevap yazmadan önce baştan oku.
+**Protokol sürümü: 3.42** — Her tur paketinin `protocolVersion` alanı bu sayıyla eşleşmeli. Eşleşmiyorsa bu dosya güncellenmiş demektir. Cevap yazmadan önce baştan oku.
 
 Yeni bir sohbette GM modunu devraldığında önce **bu dosyayı (GM_PROTOCOL.md) baştan sona**, ardından **yalnızca şu 4 kampanya dosyasını** oku:
 1. `campaign/public_state.json`
@@ -12,7 +12,7 @@ Yeni bir sohbette GM modunu devraldığında önce **bu dosyayı (GM_PROTOCOL.md
 1. Yerel köprünün çalıştığından emin ol (`node bridge/gm-bridge.mjs`, varsayılan port `3847`, `IsDaemon: true`).
 2. `node bridge/wait-for-turn.mjs` komutunu arka planda başlat (`WaitMsBeforeAsync: 500`, `NotificationTimeoutSeconds: 600`).
 3. Oyuncular aksiyonlarını kilitlediğinde veya istenen zarı attığında `wait-for-turn.mjs` gelen JSON paketini basıp çıkar ve seni otomatik uyandırır.
-4. Turu değerlendir. Yeni görsel gerekiyorsa **kendin üretip turu bekletme**; cevabına `mediaRequests` yaz, ayrı çalışan **Görsel Ajanı** paralelde üretir (bkz. **Görsel Ajanı**). Görsel Ajanı çalışmıyorsa (iş `mediaJobs` içinde sahiplenilmeden bekliyor ya da zaman aşımı notu geldiyse) eskisi gibi `image-generator` ile kendin üret.
+4. Turu değerlendir. Yeni görsel gerekiyorsa **kendin üretip turu bekletme**; cevabına `mediaRequests` yaz, ayrı çalışan **Görsel Ajanı** paralelde üretir (bkz. **Görsel Ajanı**). Görsel Ajanı sohbeti açık değilse görseli kendin üretme; gönderimden sonra bir **görsel alt ajanı** çıkar (bkz. **Alt Ajanlar**).
 5. Bekleyen paketteki `sessionId` ve `requestId` değerlerini yanıtın üst düzey alanlarına aynen kopyala. Cevabı **önce taslak olarak** `campaign/outbox/drafts/reply_<turn>.json` içine yaz, ardından prova aracıyla denetleyip gönder:
    ```
    node bridge/check-reply.mjs campaign/outbox/drafts/reply_<turn>.json --send
@@ -21,8 +21,10 @@ Yeni bir sohbette GM modunu devraldığında önce **bu dosyayı (GM_PROTOCOL.md
    - `⚠️ UYARI` ve `🖋️ ÜSLUP` notları gönderimi engellemez, ama göndermeden önce düzeltmen beklenir. Düzeltip tekrar çalıştır; temiz çıkınca `--send` taslağı outbox'a taşır.
    - Köprü eşleşen cevabı uygular ve güncel durumu oyunculara yayınlar.
    - Taslağı **doğrudan `campaign/outbox/` köküne yazma**: köprü onu denetimi beklemeden hemen alır.
-6. Her sahne/bölüm geçişinde `story_ledger.md` ve `npcs.json`'ı güncelle.
-7. Tekrar `node bridge/wait-for-turn.mjs` başlatıp sonraki turu bekle.
+6. **Gönderimden sonra (oyuncular okurken):**
+   - Görsel istediysen ~3 sn bekleyip `node bridge/media-job.mjs list` çalıştır. İş hâlâ "bekliyor" ise Görsel Ajanı sohbeti açık değildir; bir görsel alt ajanı çıkar.
+   - Sahne veya bölüm geçişi olduysa `story_ledger.md` ve `npcs.json` güncellemesini bir **arşivci alt ajanına** ver.
+7. Alt ajanları beklemeden hemen `node bridge/wait-for-turn.mjs` ile sonraki turu beklemeye başla.
 
 ## Köprünün Sana Geri Bildirimi (Her Tur Paketinde)
 Her tur paketinin en üstünde şu alanlar bulunur:
@@ -201,6 +203,29 @@ Baskıyı ve uzun hedefleri görünür kılmak için sahnenin altında dilimli s
 - **NPC Portreleri:** `assets/npc_chairman_solberg.jpg`, `assets/npc_marek.jpg`, `assets/npc_elena.jpg`, `assets/npc_tarik.jpg`.
 - **ÖNEMLİ — Videolara Sıkışıp Kalma (`image-generator`):** Hazır videolar atmosferik açılış, ana üs ve ilk düşman karşılaşması için kullanılır; ancak **anlık olayları tek başına temsil edemez**. Yeni mekânlarda (ör. tünel kovalamacası, viyadük gece pususu, yıkık depo), kritik dönüm noktalarında (alev duvarı, patlama, sorgu sahnesi) ve yeni önemli NPC'lerde mutlaka `image-generator` ile **o anı birebir tasvir eden özel görsel** iste: `mediaRequests` ile Görsel Ajanına ısmarla. Hazır olunca köprü `mediaType: "image"`, `mediaUrl: "/media/..."` olarak kendisi yerleştirir. Yeni P2P medya kanalı sıkıştırılmış görselleri ~50–90 KB olarak yarım saniyede tüm oyunculara iletir.
 
+## Alt Ajanlar (Subagent) ile Hızlanma
+Antigravity alt ajan çıkarabiliyor. Doğru kullanılırsa oyuncuların beklemesini kısaltır, yanlış kullanılırsa uzatır. **Tek kural: alt ajan kritik yolu tıkamaz.** Kritik yol, paketin gelmesinden cevabın gönderilmesine kadar geçen süredir; oyuncular bu sürede bekler. Alt ajanlar ya bu yolun **dışında paralel** çalışır ya da cevap **gönderildikten sonra**.
+
+**Alt ajana VERİLECEK işler:**
+| Alt ajan | Ne zaman | Görev tanımı |
+|---|---|---|
+| **Görsel alt ajanı** | Gönderimden sonra, Görsel Ajanı sohbeti kapalıysa | "`GORSEL_AJAN_PROTOKOLU.md` dosyasını oku. `node bridge/wait-for-media-job.mjs --once` → üret → `media-job.mjs done` döngüsünü `MEDIA_QUEUE_EMPTY` görene kadar çalıştır, sonra bitir." Birden fazla görsel işi varsa iki alt ajan paralel çalışabilir; iş sahiplenme atomik olduğu için aynı işi ikisi alamaz. |
+| **Arşivci alt ajanı** | Sahne/bölüm geçişinden sonra | Ona bu turda ne değiştiğini kısa bir devir notuyla ver: yeni NPC'ler, açığa çıkan sırlar, verilen sözler, ölümler. "`campaign/gm_secret/story_ledger.md` ve `npcs.json` dosyalarını bu nota göre güncelle; başka dosyaya dokunma." |
+| **Özet alt ajanı** | `writingAid.recapDraft` geldiyse ve bölüm kapanıyorsa | "Şu anıları anlatıcı üslubuyla 4–6 cümlelik 'Önceki Bölümde' özetine çevir, metni bana döndür." Özeti sonraki cevabında `recapPatch` olarak **sen** gönderirsin. |
+| **Harita hizalama alt ajanı** | Battlemap hazır notu geldikten sonra | "`/media/<dosya>` görseline bak, şu `props`/`tokens` listesinin koordinatlarını görseldeki nesnelere hizala, düzeltilmiş listeyi döndür." Düzeltmeyi sonraki cevabında **sen** gönderirsin. |
+
+**Alt ajana VERİLMEYECEK işler:**
+- **Turun anlatısı ve NPC replikleri.** Tek kalem kuralı: alt ajanı başlatmak zaman alır, bağlamı yeniden kurulur ve üslup dağılır. Yazıyı daima sen yazarsın.
+- **Mekanik kararlar** (zar, hasar, sonuç). Bunlar o turun bağlamına bağlıdır.
+- **Outbox'a ya da `public_state.json`'a yazmak.** Cevabı yalnızca sen ve yalnızca `check-reply --send` ile gönderirsin. Alt ajanlar sana metin veya liste döndürür.
+
+**Gizlilik:**
+- Görsel alt ajanı, Görsel Ajanı protokolüne tabidir: gizli dosyaları okumaz.
+- Arşivci GM tarafıdır ve `gm_secret` dosyalarını yalnızca o yazar. O çalışırken sen aynı dosyalara yazma.
+- Hiçbir alt ajan oyunculara doğrudan bir şey göndermez.
+
+**Hız ölçüsü:** Alt ajan gerçekten hızlandırıyor mu? Paketin gelişinden `--send` anına kadar geçen süre kısalmıyorsa o işi alt ajana vermeyi bırak.
+
 ## Görsel Ajanı (`mediaRequests`, `mediaJobs`)
 Görsel üretimi yavaştır ve tur boyunca oyuncuları bekletir. Bu yüzden görseller ayrı bir Antigravity ajanına, **Görsel Ajanına**, devredilir. Görsel Ajanı kendi protokolüyle çalışır: `GORSEL_AJAN_PROTOKOLU.md`. Sen anlatıyı yazıp gönderirken o görseli paralelde üretir.
 
@@ -219,7 +244,7 @@ Cevabına en fazla 3 iş yaz:
   - `image`: Serbest görsel. Yerleştirilmez; sen istediğin yerde kullanırsın.
 - **`prompt` oyuncuların göreceği şeyi anlatır.** Somut yaz: mekân, ışık, nesneler, yerleşim. **Gizli bilgi yazma**; görsel oyunculara gösterilecek. Görsel Ajanı sırları bilmez ve bilmemeli.
 - Hazır olunca köprü görseli yerleştirir ve bir sonraki paketinde `"bilgi"` notu olarak dosya adresini bildirir. Sahne o arada değiştiyse görseli yerleştirmez, yalnızca adresini bildirir.
-- Tur paketindeki `mediaJobs` bekleyen işleri gösterir (`claimed: false` = henüz kimse almadı). Bir iş 20 dakikada teslim edilmezse iptal edilir ve sana uyarı düşer. Görsel Ajanı çalışmıyor demektir; o zaman kendin üret.
+- Tur paketindeki `mediaJobs` bekleyen işleri gösterir (`claimed: false` = henüz kimse almadı). Bir iş 20 dakikada teslim edilmezse iptal edilir ve sana uyarı düşer. Görsel Ajanı çalışmıyor demektir; o zaman görsel alt ajanı çıkar (bkz. **Alt Ajanlar**).
 - Sahne görseli beklenirken oyuncular sahne başlığının yanında "🎨 Görsel hazırlanıyor…" rozetini görür.
 
 ## Sesli Anlatım & Diyalog Biçimlendirme Kuralı

@@ -3,6 +3,15 @@
 // Yeni sürüm çıkarırken: buraya kayıt ekle + index.html içindeki ?v= değerlerini güncelle.
 export const CHANGELOG = [
   {
+    version: '3.42',
+    date: '2026-12-02',
+    title: 'GM Alt Ajanları: Kritik Yolun Dışında Paralel İş',
+    items: [
+      '⚡ GM artık yan işleri alt ajanlara devrediyor: görsel üretimi (Görsel Ajanı sohbeti kapalıysa), arşiv güncellemesi, "Önceki Bölümde" taslağı ve battlemap hizalaması. Bunlar oyuncular anlatıyı okurken paralel yürüyor; GM hemen sonraki tura hazırlanıyor.',
+      '✍️ Turun anlatısı, mekanik kararlar ve cevabın gönderilmesi ise daima GM\'de: tek kalem, tutarlı üslup ve sıfır spoiler korunuyor.'
+    ]
+  },
+  {
     version: '3.41',
     date: '2026-12-02',
     title: 'Görsel Ajanı: Paralel Sahne, Battlemap & Portre Üretimi',

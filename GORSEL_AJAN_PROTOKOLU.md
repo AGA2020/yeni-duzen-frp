@@ -22,6 +22,8 @@ Sen bu masanın **Görsel Ajanısın**. GM (ayrı bir Antigravity ajanı) hikây
    GM'e bildirilir ve görseli kendisi üretir.
 4. Tekrar 1. adıma dön. `node bridge/media-job.mjs list` kuyruğu gösterir.
 
+**GM'in alt ajanı olarak çalışıyorsan** sürekli bekleme. 1. adımda `node bridge/wait-for-media-job.mjs --once` kullan. Kuyruk boşsa `MEDIA_QUEUE_EMPTY` basar ve çıkar; o zaman görevin bitmiştir. Kurallar aynıdır: gizli dosyaları okumazsın ve sırları GM'e sormazsın.
+
 **Hız:** Bir işi 2–3 dakikada bitirmeyi hedefle. 20 dakikada teslim edilmeyen iş iptal edilir.
 
 ## Görsel Türleri (`kind`)

@@ -69,6 +69,22 @@ describe('görsel iş kuyruğu — saf fonksiyonlar', () => {
     }
   });
 
+  test('--once: kuyruk boşsa hemen çıkar (alt ajan takılmaz), iş varsa alır', () => {
+    const dir = tmpDir();
+    try {
+      const env = { ...process.env, YD_CAMPAIGN_DIR: dir };
+      let res = spawnSync(process.execPath, [WAIT, '--once'], { env, encoding: 'utf8', timeout: 5000 });
+      assert.equal(res.status, 3);
+      assert.match(res.stdout, /MEDIA_QUEUE_EMPTY/);
+      writeJobs(path.join(dir, 'media_jobs'), normalizeMediaRequests([{ id: 'q', kind: 'image', prompt: PROMPT }], state()).jobs);
+      res = spawnSync(process.execPath, [WAIT, '--once'], { env, encoding: 'utf8', timeout: 5000 });
+      assert.equal(res.status, 0);
+      assert.match(res.stdout, /MEDIA_JOB_ARRIVED: image_t007_q/);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   test('medya dosyası yalnız campaign/media içinden ve görsel uzantılı çözülür', () => {
     const dir = tmpDir();
     try {
