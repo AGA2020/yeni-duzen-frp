@@ -103,7 +103,7 @@ describe('anı bankası & karne — köprü', () => {
       });
       const rolled = await b.roll('r1', 'p_ali');
       assert.equal(rolled.json.roll.natural, 1);
-      let s = await b.state();
+      let s = b.diskState();
       assert.equal(s.writingMemory.moments.length, 1);
       assert.equal(s.writingMemory.moments[0].kind, 'nat1');
       const momentId = s.writingMemory.moments[0].id;

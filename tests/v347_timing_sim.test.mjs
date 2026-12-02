@@ -43,8 +43,10 @@ describe('GM cevap süresi', () => {
       assert.equal(report.timing.count, 1);
       assert.ok(report.timing.avgSec >= 1, `en az 1 sn ölçülmeli (${report.timing.avgSec})`);
       assert.equal(report.timing.withMediaAvgSec, report.timing.avgSec);
-      const s = await b.state();
-      assert.equal(s.writingMemory.timings[0].eventType, 'player_turn');
+      assert.equal(b.diskState().writingMemory.timings[0].eventType, 'player_turn');
+      const health = (await b.rawGet('/api/health')).json;
+      assert.ok(['opus', 'wav'].includes(health.audio), 'sağlık uç noktası ses sıkıştırma durumunu söyler');
+      assert.equal(JSON.stringify(health).includes('writingMemory'), false);
     } finally {
       await b.stop();
     }

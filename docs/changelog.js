@@ -3,6 +3,15 @@
 // Yeni sürüm çıkarırken: buraya kayıt ekle + index.html içindeki ?v= değerlerini güncelle.
 export const CHANGELOG = [
   {
+    version: '3.48',
+    date: '2026-12-02',
+    title: 'Zayıf Bağlantı: Daha Hafif Durum Paketi & Ses Sıkıştırma Uyarısı',
+    items: [
+      '📶 Host\'un her güncellemede tüm oyunculara yolladığı oyun durumu yaklaşık %20 hafifledi: GM\'e özel yazım hafızası artık oyunculara gönderilmiyor, yalnızca köprüde kalıyor.',
+      '🔊 Köprü açılışta ses sıkıştırmasını (ffmpeg) denetliyor. Yoksa uyarıyor: sıkıştırılmamış anlatıcı sesleri yaklaşık 8 kat büyük ve her oyuncuya host\'un yükleme hattından gidiyor; zayıf bağlantıda Discord dahil her şeyi tıkayabiliyor.'
+    ]
+  },
+  {
     version: '3.47',
     date: '2026-12-02',
     title: 'GM Cevap Süresi Ölçümü & Bot Oyuncularla Prova',

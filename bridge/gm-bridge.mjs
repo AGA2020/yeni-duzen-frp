@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { itemRule, armorOf, rollAdvantage, ROLL_TAGS, PERKS_BY_ID, hasPerk, weaponTierOf, isProficientWithWeapon, playerProficiencies, assignLoadoutSlots, canFitInLoadout, maxStressOf, bleedOutTurnsOf } from '../docs/items.js';
 import { CURRENT_VERSION } from '../docs/changelog.js';
 import { DIAGNOSTIC_LIMIT, DIAGNOSTIC_OPERATIONS, diagnosticHistory, normalizeDiagnosticEvent } from '../docs/diagnostics.js';
-import { synthesizeTurnAudio, getTtsConfig } from './tts.mjs';
+import { synthesizeTurnAudio, getTtsConfig, audioCodecInfo } from './tts.mjs';
 import { polishCharacterBio } from './bio-polish.mjs';
 import { recordActions, detectHabits, buildWritingAid, reviewReply, findPlanLeak, recordMoment, pickCallbacks, writingReport, bumpStat, parseActionExtras, tempoHint, recapDraft, prepHint, recordTiming } from './writing-aid.mjs';
 import { VALID_STATS } from './reply-check.mjs';
@@ -748,8 +748,23 @@ function sseEvent(eventName, payload) {
   return `event: ${eventName}\ndata: ${JSON.stringify(payload)}\n\n`;
 }
 
+// Tarayıcıya giden durumdan GM'e özel defter tutma alanlarını çıkar. Host bu durumu her
+// güncellemede P2P ile HER oyuncuya ayrı ayrı yollar; zayıf yükleme hattında her bayt önemli.
+const BRIDGE_ONLY_FIELDS = ['writingMemory', 'gmBriefState'];
+function browserState(state) {
+  if (!state || typeof state !== 'object' || Array.isArray(state)) return state;
+  if (!BRIDGE_ONLY_FIELDS.some((k) => Object.hasOwn(state, k))) return state;
+  const out = { ...state };
+  for (const k of BRIDGE_ONLY_FIELDS) delete out[k];
+  return out;
+}
+function browserPayload(data) {
+  if (!data || typeof data !== 'object' || Array.isArray(data) || !data.state || typeof data.state !== 'object') return data;
+  return { ...data, state: browserState(data.state) };
+}
+
 function broadcastSSE(eventName, payload) {
-  const chunk = sseEvent(eventName, payload);
+  const chunk = sseEvent(eventName, browserPayload(payload));
   for (const res of sseClients) {
     try {
       res.write(chunk);
@@ -827,7 +842,7 @@ function sendJson(res, status, data, req = res?._req) {
     'Cache-Control': 'no-store',
     ...corsHeaders(req)
   });
-  res.end(JSON.stringify(data));
+  res.end(JSON.stringify(browserPayload(data)));
 }
 
 function serveStaticFile(res, baseDir, relPath, req = res?._req) {
@@ -2061,7 +2076,8 @@ const server = http.createServer(async (req, res) => {
       mode: 'gm-bridge',
       campaignTitle: state.campaignTitle || 'YENİ DÜZEN',
       turnNumber: state.turnNumber || 0,
-      phase: state.phase || 'lobby'
+      phase: state.phase || 'lobby',
+      audio: audioCodecInfo().codec
     }, req);
   }
 
@@ -2700,6 +2716,11 @@ server.listen(PORT, '127.0.0.1', () => {
   console.log(`  YENİ DÜZEN FRP — ANTIGRAVITY GM KÖPRÜSÜ HAZIR`);
   console.log(`  Host Yetkili Adres:   http://localhost:${PORT}/#host_token=${encodeURIComponent(HOST_TOKEN)}`);
   console.log(`  Host Yetki Anahtarı:  ${HOST_TOKEN}`);
+  if (getTtsConfig().enabled && audioCodecInfo().codec !== 'opus') {
+    console.log('  ⚠️  ffmpeg bulunamadı: anlatıcı sesleri SIKIŞTIRILMADAN (~8 kat büyük WAV) gönderilecek.');
+    console.log('      Host olarak her oyuncuya sesi senin yükleme hattın taşır; zayıf bağlantıda Discord dahil her şey takılır.');
+    console.log('      Çözüm (Windows):  winget install Gyan.FFmpeg   → köprüyü yeniden başlat.');
+  }
   console.log(`  Kural Protokolü: v${CURRENT_VERSION}`);
   console.log(`  Inbox:  ${INBOX_DIR}`);
   console.log(`  Outbox: ${OUTBOX_DIR}`);

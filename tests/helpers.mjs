@@ -154,6 +154,10 @@ export async function startBridge({
     async state() {
       return (await b.get('/api/state')).json.state;
     },
+    /** Köprünün diskteki tam durumu (tarayıcıya gitmeyen GM alanları dahil: writingMemory, gmBriefState). */
+    diskState() {
+      return JSON.parse(fs.readFileSync(path.join(dir, 'public_state.json'), 'utf8'));
+    },
     files(sub) {
       const d = path.join(dir, sub);
       return fs.existsSync(d) ? fs.readdirSync(d).filter((f) => f.endsWith('.json')).sort() : [];

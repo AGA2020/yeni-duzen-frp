@@ -7,6 +7,11 @@
 // (Oyuncuya dönük yama notları docs/changelog.js'te ayrıca durur.)
 export const PROTOCOL_CHANGES = [
   {
+    version: '3.48',
+    changes: ['Kural değişikliği yok: GM\'e özel hafıza (writingMemory, gmBriefState) artık oyunculara gönderilmiyor; zayıf bağlantı için ses sıkıştırma uyarısı.'],
+    files: []
+  },
+  {
     version: '3.47',
     changes: ['Kural değişikliği yok: köprü artık GM cevap süresini ölçüp host karnesine yazıyor; bot oyunculu prova aracı eklendi.'],
     files: []

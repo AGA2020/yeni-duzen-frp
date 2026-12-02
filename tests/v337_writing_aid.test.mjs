@@ -135,8 +135,8 @@ describe('yazım yardımı — köprü', () => {
       assert.equal(pkt.writingAid.habits[0].habit, 'ateş etmek');
       assert.equal(pkt.gmNotes.length, 0);
 
-      const s = await b.state();
-      assert.equal(s.writingMemory.actionHistory.p_ali.length, 3);
+      assert.equal(b.diskState().writingMemory.actionHistory.p_ali.length, 3);
+      assert.equal((await b.state()).writingMemory, undefined, 'GM hafızası tarayıcıya/P2P\'ye gitmez');
     } catch (err) {
       err.message += `\n--- bridge output ---\n${b.output}`;
       throw err;

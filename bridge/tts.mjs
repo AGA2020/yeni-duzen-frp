@@ -163,6 +163,11 @@ function resolveFfmpegBin() {
   return null;
 }
 
+/** Ses sıkıştırması var mı? (ffmpeg + libopus). Yoksa sesler ~8 kat büyük WAV olarak gider. */
+export function audioCodecInfo() {
+  return resolveFfmpegBin() ? { codec: 'opus', kbPerSec: 4 } : { codec: 'wav', kbPerSec: 32 };
+}
+
 export function tryCompressWavToOpus(wavBuf) {
   const bin = resolveFfmpegBin();
   if (!bin) return null;
