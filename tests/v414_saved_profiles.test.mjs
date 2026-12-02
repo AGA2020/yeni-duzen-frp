@@ -104,12 +104,13 @@ test('v4.14 parseSavedProfiles handles corrupt JSON and draftFromSavedProfile re
   assert.equal(draft.bio, 'Saha hemşiresi.');
 });
 
-test('v4.14 Lobby wires Saved Profiles UI bar and handlers', () => {
+test('v4.14 Lobby wires Saved Profiles top-bar button, modal, and handlers', () => {
   const html = fs.readFileSync(path.join(ROOT, 'docs', 'index.html'), 'utf8');
   const render = fs.readFileSync(path.join(ROOT, 'docs', 'render.js'), 'utf8');
   const events = fs.readFileSync(path.join(ROOT, 'docs', 'events.js'), 'utf8');
 
-  assert.match(html, /id="savedProfilesBar"/);
+  assert.match(html, /id="btnSavedProfilesLobby"/);
+  assert.match(html, /id="savedProfilesModal"/);
   assert.match(html, /id="btnSaveCharProfile"/);
   assert.match(html, /id="savedProfilesList"/);
   assert.match(render, /data-load-profile=/);

@@ -14,7 +14,7 @@ import { isAudioPlayable, requestMediaFromHost, resolveMediaUrl } from './p2p-me
 import { closeMapModal, closeTacticalInspectModal, openMapModal, openTacticalInspectModal, renderCodex, renderMap, renderMapModal, renderTacticalMap, renderWhispers, renderWorldMap, resolveTacticalActors, syncMapSubtabUI, syncMoveIntentControls } from './panels.js';
 import { closePromotionModal, openPromotionModal, renderPromotionModal, submitPromotionClaim } from './promotion.js';
 import { closeLogModal, closeNpcModal, getStoryEntries, jumpVnLatest, openLogModal, openNpcModal, renderFeed, renderSpeakingBanner, requestBioPolish, stepVn } from './reader.js';
-import { renderAll, renderLobby, renderSquadAndSheet, showGameScreen, showLobbyScreen } from './render.js';
+import { renderAll, renderLobby, renderSavedProfilesModal, renderSquadAndSheet, showGameScreen, showLobbyScreen } from './render.js';
 import { leaveOrCloseRoom, sendToHost, startClientMode, startHostMode, startSoloPreview } from './session.js';
 import { closeTeammateModal, notifyMyTyping, openTeammateModal, sendMapPing, transferItemToTeammate } from './squad.js';
 import { app, audio, persistSavedProfiles } from './state.js';
@@ -341,10 +341,22 @@ export function bindEvents() {
   }
 
   $('btnRandomizeChar').addEventListener('click', () => randomizeCharPart('all'));
+  const openSavedProfilesModal = () => {
+    syncDraftFullName();
+    renderSavedProfilesModal();
+    $('savedProfilesModal')?.classList.remove('hidden');
+  };
+  const closeSavedProfilesModal = () => $('savedProfilesModal')?.classList.add('hidden');
+  $('btnSavedProfilesLobby')?.addEventListener('click', openSavedProfilesModal);
+  $('btnCloseSavedProfiles')?.addEventListener('click', closeSavedProfilesModal);
+  $('savedProfilesModal')?.addEventListener('click', (e) => {
+    if (e.target === $('savedProfilesModal')) closeSavedProfilesModal();
+  });
   $('btnSaveCharProfile')?.addEventListener('click', () => {
     syncDraftFullName();
     if (!app.draft.firstName?.trim() && !app.draft.name?.trim()) {
       showToast('Profili kaydetmek için önce karakterine bir isim yaz!');
+      closeSavedProfilesModal();
       $('charFirstName')?.focus();
       return;
     }
@@ -384,6 +396,7 @@ export function bindEvents() {
     app.draft = nextDraft;
     try { localStorage.setItem('yd_char_name', nextDraft.name); } catch { /* ignore */ }
     renderLobby();
+    closeSavedProfilesModal();
     audio.playDiceRoll();
     showToast(`📂 "${nextDraft.name}" profili yüklendi!`);
   });
@@ -825,7 +838,7 @@ export function bindEvents() {
     const tag = document.activeElement?.tagName;
     if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
     if ($('gameScreen')?.classList.contains('hidden')) return;
-    const anyModalOpen = ['logModal', 'npcModal', 'tacticalInspectModal', 'promotionModal', 'teammateModal', 'mapModal', 'profileModal', 'recapModal', 'savesModal', 'patchNotes', 'rulesModal', 'lightbox', 'introOverlay']
+    const anyModalOpen = ['logModal', 'npcModal', 'tacticalInspectModal', 'promotionModal', 'teammateModal', 'mapModal', 'profileModal', 'recapModal', 'savesModal', 'savedProfilesModal', 'patchNotes', 'rulesModal', 'lightbox', 'introOverlay']
       .some((id) => $(id) && !$(id).classList.contains('hidden'));
     if (anyModalOpen) return;
     if (e.key === 'ArrowRight' || e.key === ' ') {
@@ -1212,6 +1225,7 @@ export function bindEvents() {
       if ($('teammateModal') && !$('teammateModal').classList.contains('hidden')) closeTeammateModal();
       if ($('mapModal') && !$('mapModal').classList.contains('hidden')) closeMapModal();
       if ($('rulesModal') && !$('rulesModal').classList.contains('hidden')) $('rulesModal').classList.add('hidden');
+      if ($('savedProfilesModal') && !$('savedProfilesModal').classList.contains('hidden')) closeSavedProfilesModal();
     }
   });
 

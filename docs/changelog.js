@@ -3,6 +3,14 @@
 // Yeni sürüm çıkarırken: buraya kayıt ekle + index.html içindeki ?v= değerlerini güncelle.
 export const CHANGELOG = [
   {
+    version: '4.15',
+    date: '2026-12-02',
+    title: 'Kayıtlı Profiller Üst Menüye Taşındı',
+    items: [
+      '🧹 Daha Temiz Lobi Formu: Kayıtlı Karakter Profilleri kutusu formun tepesinden kaldırılıp lobi üst menüsündeki "💾 Profiller" butonuna taşındı; tıklayınca geniş profil kartlarıyla kaydet/yükle/sil penceresi açılıyor.'
+    ]
+  },
+  {
     version: '4.14',
     date: '2026-12-02',
     title: 'Kayıtlı Karakter Profilleri (Personas)',

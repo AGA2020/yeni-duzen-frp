@@ -98,32 +98,7 @@ export function renderLobby() {
   $('charAge').disabled = isLocked;
   $('charBio').disabled = isLocked;
   if ($('charMotive')) $('charMotive').disabled = isLocked;
-
-  const profListEl = $('savedProfilesList');
-  if (profListEl) {
-    const profiles = Array.isArray(app.savedProfiles) ? app.savedProfiles : [];
-    const curNameKey = String(app.draft.name || '').trim().toLocaleLowerCase('tr-TR');
-    if (profiles.length === 0) {
-      profListEl.innerHTML = '<span class="saved-profiles-empty">Karakterini kaydedip sonraki kampanyalarda veya yedek direnişçide tek tıkla geri çağırabilirsin.</span>';
-    } else {
-      profListEl.innerHTML = profiles.map((p) => {
-        const arch = ARCHETYPES.find((a) => a.id === p.archetype);
-        const isCurrent = curNameKey && p.name.toLocaleLowerCase('tr-TR') === curNameKey;
-        return `
-          <div class="saved-profile-chip ${isCurrent ? 'is-active' : ''}">
-            <button type="button" class="saved-profile-load" data-load-profile="${escapeHtml(p.id)}" ${isLocked ? 'disabled' : ''} title="${isLocked ? 'Yüklemek için önce karakter kilidini aç' : `${escapeHtml(p.name)} profilini forma yükle`}">
-              <img src="${escapeHtml(resolveMediaUrl(p.portrait || portraitForArchetype(p.archetype)))}" alt="" />
-              <span class="saved-profile-meta">
-                <strong>${escapeHtml(p.name)}</strong>
-                <small class="mono">${escapeHtml(arch?.label || p.archetype)} · ${p.age}</small>
-              </span>
-            </button>
-            <button type="button" class="saved-profile-del" data-delete-profile="${escapeHtml(p.id)}" title="Kayıtlı profili sil" aria-label="${escapeHtml(p.name)} profilini sil">✕</button>
-          </div>
-        `;
-      }).join('');
-    }
-  }
+  renderSavedProfilesModal();
 
   if ($('temperamentChips')) {
     $('temperamentChips').innerHTML = TEMPERAMENTS.map((t) => `
@@ -249,6 +224,48 @@ export function renderLobby() {
   $('waitingHostNote').classList.toggle('hidden', canStart);
   $('btnSavesLobby')?.classList.toggle('hidden', !(app.role === 'host' && app.bridgeAvailable));
   $('btnDiagnosticsLobby')?.classList.toggle('hidden', app.role !== 'host');
+}
+
+export function renderSavedProfilesModal() {
+  const profiles = Array.isArray(app.savedProfiles) ? app.savedProfiles : [];
+  const topBtn = $('btnSavedProfilesLobby');
+  if (topBtn) {
+    topBtn.textContent = profiles.length > 0 ? `💾 Profiller (${profiles.length})` : '💾 Profiller';
+  }
+  const curNameEl = $('savedProfilesCurrentName');
+  if (curNameEl) {
+    const curArch = ARCHETYPES.find((a) => a.id === app.draft.archetype);
+    const label = app.draft.name?.trim() || 'İsimsiz Taslak';
+    curNameEl.textContent = `${label} · ${curArch?.label || app.draft.archetype}`;
+  }
+  const listEl = $('savedProfilesList');
+  if (!listEl) return;
+  const isLocked = Boolean(app.draft.locked);
+  const curNameKey = String(app.draft.name || '').trim().toLocaleLowerCase('tr-TR');
+  if (profiles.length === 0) {
+    listEl.innerHTML = '<div class="saved-profiles-empty-box">Henüz kayıtlı profil yok. Lobide karakterini hazırlayıp yukarıdaki <strong>💾 Mevcut Karakteri Kaydet</strong> butonuna basabilirsin.</div>';
+    return;
+  }
+  listEl.innerHTML = profiles.map((p) => {
+    const arch = ARCHETYPES.find((a) => a.id === p.archetype);
+    const gen = GENERATIONS.find((g) => g.id === p.generation);
+    const isCurrent = curNameKey && p.name.toLocaleLowerCase('tr-TR') === curNameKey;
+    const bioPreview = (p.bio || p.motive || '').trim();
+    return `
+      <div class="saved-profile-row ${isCurrent ? 'is-active' : ''}">
+        <img class="saved-profile-row-avatar" src="${escapeHtml(resolveMediaUrl(p.portrait || portraitForArchetype(p.archetype)))}" alt="" />
+        <div class="saved-profile-row-info">
+          <div class="saved-profile-row-name">${escapeHtml(p.name)}${isCurrent ? ' <span class="badge amber">AKTİF</span>' : ''}</div>
+          <div class="saved-profile-row-sub mono">${escapeHtml(arch?.label || p.archetype)} · ${escapeHtml(gen?.label || p.generation)} · ${p.age} yaş${p.temperament ? ` · ${escapeHtml(p.temperament)}` : ''}</div>
+          ${bioPreview ? `<div class="saved-profile-row-bio">${escapeHtml(bioPreview)}</div>` : ''}
+        </div>
+        <div class="saved-profile-row-actions">
+          <button type="button" class="btn-sm btn-primary" data-load-profile="${escapeHtml(p.id)}" ${isLocked ? 'disabled' : ''} title="${isLocked ? 'Yüklemek için önce karakter kilidini aç' : 'Bu profili forma yükle'}">📂 Yükle</button>
+          <button type="button" class="btn-ghost btn-sm saved-profile-row-del" data-delete-profile="${escapeHtml(p.id)}" title="Kayıtlı profili sil" aria-label="${escapeHtml(p.name)} profilini sil">🗑️</button>
+        </div>
+      </div>
+    `;
+  }).join('');
 }
 
 export function renderHudTop() {

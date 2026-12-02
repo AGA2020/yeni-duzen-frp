@@ -7,6 +7,11 @@
 // (Oyuncuya dönük yama notları docs/changelog.js'te ayrıca durur.)
 export const PROTOCOL_CHANGES = [
   {
+    version: '4.15',
+    changes: ['Kural değişikliği yok: Kayıtlı Karakter Profilleri formun tepesinden lobi üst menüsündeki "💾 Profiller" penceresine taşındı.'],
+    files: []
+  },
+  {
     version: '4.14',
     changes: ['Kural değişikliği yok: lobi karakter oluşturucuya yerel Kayıtlı Profiller (Personas) kaydet/yükle/sil çubuğu eklendi.'],
     files: []
