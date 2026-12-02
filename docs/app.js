@@ -792,6 +792,10 @@ function collectActiveVisualUrls(state) {
   const urls = new Set();
   if (!state) return urls;
   if (state.scene?.mediaUrl?.startsWith('/media/')) urls.add(state.scene.mediaUrl);
+  if (state.tacticalMap?.backdropUrl?.startsWith('/media/')) urls.add(state.tacticalMap.backdropUrl);
+  for (const t of state.tacticalMap?.tokens || []) {
+    if (t.portrait?.startsWith('/media/')) urls.add(t.portrait);
+  }
   for (const e of (state.feed || []).slice(-12)) {
     if (e.portrait?.startsWith('/media/')) urls.add(e.portrait);
   }
@@ -1171,20 +1175,21 @@ function defaultOfflineState() {
       title: '3. Bulvar Kontrol Noktası — Anlık Saha Krokisi',
       scaleLabel: '1 kare ≈ 5m',
       environment: 'street',
+      backdropUrl: 'assets/battlemap_3rd_avenue.jpg',
       props: [
-        { id: 'road', label: '3. Bulvar Asfaltı', kind: 'road', x: 50, y: 50, w: 96, h: 24, desc: 'Yağmur altında ıslak ana cadde.' },
-        { id: 'van', label: 'Direniş Minibüsü', kind: 'vehicle', cover: 'half', x: 22, y: 52, w: 16, h: 9, desc: 'Paslı bakım minibüsü · Yarım siper.' },
-        { id: 'bus', label: 'Devrik Otobüs', kind: 'cover', cover: 'half', x: 46, y: 31, w: 18, h: 7, desc: 'Yol kenarındaki paslı otobüs enkazı · Yarım siper.' },
-        { id: 'barricade', label: 'Beton Barikat', kind: 'cover', cover: 'full', x: 68, y: 49, w: 6, h: 22, desc: 'Asayiş kontrol barikatı · Tam siper.' },
-        { id: 'alley', label: 'Karanlık Ara Sokak', kind: 'exit', x: 22, y: 15, w: 18, h: 9, desc: 'Kuzey yönüne sessiz kaçış geçidi.' }
+        { id: 'road', label: '3. Bulvar Asfaltı', kind: 'road', x: 50, y: 46.5, w: 98, h: 27, desc: 'Yağmur altında ıslak ana cadde.' },
+        { id: 'van', label: 'Direniş Minibüsü', kind: 'vehicle', cover: 'half', x: 21, y: 52.5, w: 17.5, h: 8.2, desc: 'Paslı bakım minibüsü · Yarım siper.' },
+        { id: 'bus', label: 'Devrik Otobüs', kind: 'cover', cover: 'half', x: 49, y: 30.2, w: 24.5, h: 9.2, desc: 'Yol kenarındaki paslı otobüs enkazı · Yarım siper.' },
+        { id: 'barricade', label: 'Beton Barikat', kind: 'cover', cover: 'full', x: 74, y: 46, w: 7.2, h: 27.5, desc: 'Asayiş kontrol barikatı · Tam siper.' },
+        { id: 'alley', label: 'Karanlık Ara Sokak', kind: 'exit', x: 24.5, y: 12.5, w: 11, h: 22, desc: 'Kuzey yönüne sessiz kaçış geçidi.' }
       ],
       zones: [
-        { id: 'drone_scan', label: 'Dron Tarama Işığı', kind: 'danger', x: 54, y: 52, r: 12, desc: 'Kırmızı lazer tarama alanı — içine girenler fark edilir.' }
+        { id: 'drone_scan', label: 'Dron Tarama Işığı', kind: 'danger', x: 52, y: 49, r: 10.5, desc: 'Kırmızı lazer tarama alanı — içine girenler fark edilir.' }
       ],
       tokens: [
-        { id: 'marek', label: 'Marek', side: 'npc', x: 26, y: 52, note: 'Direksiyonda, motor rölantide.' },
-        { id: 'pk_guard', label: 'Asayiş Devriyesi', side: 'enemy', x: 74, y: 44, facing: 180, cone: 20, note: 'Barikat arkasında geçişleri denetliyor.' },
-        { id: 'pk_drone', label: 'Tarama Dronu', side: 'enemy', x: 60, y: 54, facing: 200, cone: 18, note: 'Alçaktan süzülerek araçları tarıyor.' }
+        { id: 'marek', label: 'Marek', side: 'npc', portrait: 'assets/npc_marek.jpg', x: 27.5, y: 52.5, note: 'Direksiyonda, motor rölantide.' },
+        { id: 'pk_guard', label: 'Asayiş Devriyesi', side: 'enemy', icon: 'guard', x: 82.5, y: 44, facing: 180, cone: 20, note: 'Barikat arkasında geçişleri denetliyor.' },
+        { id: 'pk_drone', label: 'Tarama Dronu', side: 'enemy', icon: 'drone', x: 61.5, y: 49, facing: 195, cone: 18, note: 'Alçaktan süzülerek araçları tarıyor.' }
       ]
     },
     worldMap: {
@@ -4327,6 +4332,69 @@ function formatWorldSectorDetailHtml(sel) {
   `;
 }
 
+const KNOWN_TACTICAL_PORTRAITS = {
+  marek: 'assets/npc_marek.jpg',
+  elena: 'assets/npc_elena.jpg',
+  tarik: 'assets/npc_tarik.jpg',
+  chairman_solberg: 'assets/npc_chairman_solberg.jpg',
+  solberg: 'assets/npc_chairman_solberg.jpg',
+  overseer: 'assets/enemy_overseer.jpg'
+};
+
+function shortTacticalLabel(label, side = 'npc') {
+  const raw = String(label || '').trim();
+  if (!raw) return '?';
+  const low = raw.toLowerCase();
+  if (low.includes('dron')) return 'Dron';
+  if (low.includes('asayiş') && low.includes('devriye')) return 'Devriye';
+  if (low.includes('uzaylı') && low.includes('komutan')) return 'Komutan';
+  if (low.includes('gözetmen') || low.includes('overseer')) return 'Gözetmen';
+  const quoted = raw.match(/["'“”]([^"'“”]+)["'“”]/);
+  if (side === 'player' && quoted && quoted[1].length <= 12) return quoted[1];
+  const first = raw.split(/\s+/)[0];
+  return first.length <= 13 ? first : `${first.slice(0, 12)}…`;
+}
+
+function renderTacticalTokenIconSvg(a, cx, cy, tokR, col, fontSize) {
+  const hint = `${a.icon || ''} ${a.id || ''} ${a.label || ''}`.toLowerCase();
+  if (/dron|drone/.test(hint)) {
+    const r = tokR * 0.56;
+    const arm = tokR * 0.42;
+    return `
+      <g stroke="${col}" stroke-width="0.45" fill="none">
+        <line x1="${(cx - arm).toFixed(2)}" y1="${(cy - arm).toFixed(2)}" x2="${(cx + arm).toFixed(2)}" y2="${(cy + arm).toFixed(2)}" />
+        <line x1="${(cx + arm).toFixed(2)}" y1="${(cy - arm).toFixed(2)}" x2="${(cx - arm).toFixed(2)}" y2="${(cy + arm).toFixed(2)}" />
+        <circle cx="${(cx - arm).toFixed(2)}" cy="${(cy - arm).toFixed(2)}" r="${(r * 0.44).toFixed(2)}" fill="rgba(239,68,68,0.22)" />
+        <circle cx="${(cx + arm).toFixed(2)}" cy="${(cy - arm).toFixed(2)}" r="${(r * 0.44).toFixed(2)}" fill="rgba(239,68,68,0.22)" />
+        <circle cx="${(cx - arm).toFixed(2)}" cy="${(cy + arm).toFixed(2)}" r="${(r * 0.44).toFixed(2)}" fill="rgba(239,68,68,0.22)" />
+        <circle cx="${(cx + arm).toFixed(2)}" cy="${(cy + arm).toFixed(2)}" r="${(r * 0.44).toFixed(2)}" fill="rgba(239,68,68,0.22)" />
+        <circle cx="${cx.toFixed(2)}" cy="${cy.toFixed(2)}" r="${(r * 0.46).toFixed(2)}" fill="#ef4444" stroke="#fecaca" stroke-width="0.28" />
+      </g>
+    `;
+  }
+  if (/uzayl|alien|overseer|komutan|gözetmen/.test(hint)) {
+    const s = tokR * 0.55;
+    return `
+      <g>
+        <path d="M ${cx.toFixed(2)} ${(cy - s).toFixed(2)} L ${(cx + s * 0.85).toFixed(2)} ${(cy - s * 0.2).toFixed(2)} L ${(cx + s * 0.55).toFixed(2)} ${(cy + s * 0.9).toFixed(2)} L ${(cx - s * 0.55).toFixed(2)} ${(cy + s * 0.9).toFixed(2)} L ${(cx - s * 0.85).toFixed(2)} ${(cy - s * 0.2).toFixed(2)} Z" fill="#18181b" stroke="${col}" stroke-width="0.42" />
+        <path d="M ${(cx - s * 0.62).toFixed(2)} ${(cy - s * 0.1).toFixed(2)} L ${cx.toFixed(2)} ${(cy + s * 0.18).toFixed(2)} L ${(cx + s * 0.62).toFixed(2)} ${(cy - s * 0.1).toFixed(2)}" fill="none" stroke="#ff3b3b" stroke-width="0.65" stroke-linecap="round" />
+      </g>
+    `;
+  }
+  if (a.side === 'enemy' || /asayiş|devriye|guard|asker|trooper/.test(hint)) {
+    const s = tokR * 0.52;
+    return `
+      <g>
+        <circle cx="${cx.toFixed(2)}" cy="${(cy - s * 0.25).toFixed(2)}" r="${(s * 0.56).toFixed(2)}" fill="${col}" opacity="0.92" />
+        <rect x="${(cx - s * 0.44).toFixed(2)}" y="${(cy - s * 0.42).toFixed(2)}" width="${(s * 0.88).toFixed(2)}" height="${(s * 0.26).toFixed(2)}" rx="0.2" fill="#0b1320" />
+        <path d="M ${(cx - s * 0.85).toFixed(2)} ${(cy + s * 0.92).toFixed(2)} Q ${cx.toFixed(2)} ${(cy + s * 0.22).toFixed(2)} ${(cx + s * 0.85).toFixed(2)} ${(cy + s * 0.92).toFixed(2)}" fill="${col}" opacity="0.88" />
+      </g>
+    `;
+  }
+  const initial = String(a.label || a.id).trim().charAt(0).toUpperCase() || '?';
+  return `<text x="${cx.toFixed(1)}" y="${(cy + fontSize * 0.36).toFixed(1)}" text-anchor="middle" fill="${col}" font-size="${(fontSize * 1.05).toFixed(2)}" font-weight="700" font-family="JetBrains Mono, monospace">${escapeHtml(initial)}</text>`;
+}
+
 function resolveTacticalActors(tm) {
   const players = Object.values(app.state?.players || {});
   const playersById = Object.fromEntries(players.map((p) => [p.id, p]));
@@ -4354,12 +4422,13 @@ function resolveTacticalActors(tm) {
       });
     } else {
       const npc = npcById[t.id];
+      const knownPortrait = t.portrait || npc?.portrait || KNOWN_TACTICAL_PORTRAITS[String(t.id).toLowerCase()] || '';
       actors.push({
         ...t,
         side: t.side || 'npc',
         isMe: false,
         alive: true,
-        portrait: npc?.portrait ? resolveMediaUrl(npc.portrait) : ''
+        portrait: knownPortrait ? resolveMediaUrl(knownPortrait) : ''
       });
     }
   }
@@ -4369,9 +4438,9 @@ function resolveTacticalActors(tm) {
   if (unplaced.length > 0) {
     const vehicle = (tm?.props || []).find((pr) => pr.kind === 'vehicle');
     const anchorX = vehicle ? Number(vehicle.x ?? 22) : 20;
-    const anchorY = vehicle ? Number(vehicle.y ?? 52) : 50;
+    const anchorY = vehicle ? Number(vehicle.y ?? 48) : 48;
     const offsets = [
-      [-4, 0], [0, -4.5], [-7.5, -3], [3.5, 4.5], [-4, 5], [5, -4]
+      [-7.5, 0], [-2.5, -8.5], [-10.5, -8.5], [4.5, -8.5], [-7.5, 8], [2.5, 8]
     ];
     unplaced.forEach((pl, idx) => {
       const [ox, oy] = offsets[idx % offsets.length];
@@ -4397,25 +4466,36 @@ function resolveTacticalActors(tm) {
 
 function buildTacticalMapSvgContent(tm, selectedId, large = false) {
   const clipPrefix = large ? 'tacm' : 'tacs';
+  const hasBackdrop = Boolean(tm && typeof tm.backdropUrl === 'string' && tm.backdropUrl.trim());
+  const gridOpacityMain = hasBackdrop ? '0.16' : '0.13';
+  const gridOpacitySub = hasBackdrop ? '0.07' : '0.06';
   const gridLines = [];
   for (let x = 10; x < 100; x += 10) {
-    gridLines.push(`<line x1="${x}" y1="0" x2="${x}" y2="66" stroke="rgba(56,189,248,${x % 20 === 0 ? '0.13' : '0.06'})" stroke-width="0.22" />`);
+    gridLines.push(`<line x1="${x}" y1="0" x2="${x}" y2="66" stroke="rgba(56,189,248,${x % 20 === 0 ? gridOpacityMain : gridOpacitySub})" stroke-width="0.22" />`);
   }
   for (let y = 10; y < 66; y += 10) {
-    gridLines.push(`<line x1="0" y1="${y}" x2="100" y2="${y}" stroke="rgba(56,189,248,${y % 20 === 0 ? '0.13' : '0.06'})" stroke-width="0.22" />`);
+    gridLines.push(`<line x1="0" y1="${y}" x2="100" y2="${y}" stroke="rgba(56,189,248,${y % 20 === 0 ? gridOpacityMain : gridOpacitySub})" stroke-width="0.22" />`);
   }
   const cols = ['A', 'B', 'C', 'D', 'E'];
   const axisTicks = cols.map((c, i) =>
-    `<text x="${10 + i * 20}" y="2.6" text-anchor="middle" fill="rgba(148,163,184,0.38)" font-size="2.0" font-family="JetBrains Mono, monospace">${c}</text>`
+    `<text x="${10 + i * 20}" y="2.6" text-anchor="middle" fill="rgba(226,232,240,${hasBackdrop ? '0.52' : '0.38'})" font-size="2.0" font-family="JetBrains Mono, monospace">${c}</text>`
   ).join('') + [1, 2, 3].map((r, i) =>
-    `<text x="1.6" y="${12 + i * 20}" fill="rgba(148,163,184,0.38)" font-size="2.0" font-family="JetBrains Mono, monospace">${r}</text>`
+    `<text x="1.6" y="${12 + i * 20}" fill="rgba(226,232,240,${hasBackdrop ? '0.52' : '0.38'})" font-size="2.0" font-family="JetBrains Mono, monospace">${r}</text>`
   ).join('');
 
-  const bgSvg = `
-    <rect x="0" y="0" width="100" height="66" fill="#071019" />
-    <g>${gridLines.join('')}</g>
-    <g>${axisTicks}</g>
-  `;
+  const bgSvg = hasBackdrop
+    ? `
+      <rect x="0" y="0" width="100" height="66" fill="#060c14" />
+      <image href="${escapeHtml(resolveMediaUrl(tm.backdropUrl))}" x="0" y="0" width="100" height="66" preserveAspectRatio="xMidYMid slice" opacity="0.93" />
+      <rect x="0" y="0" width="100" height="66" fill="rgba(4,9,16,0.22)" />
+      <g>${gridLines.join('')}</g>
+      <g>${axisTicks}</g>
+    `
+    : `
+      <rect x="0" y="0" width="100" height="66" fill="#071019" />
+      <g>${gridLines.join('')}</g>
+      <g>${axisTicks}</g>
+    `;
 
   if (!tm || typeof tm !== 'object') {
     return bgSvg + `
@@ -4427,13 +4507,13 @@ function buildTacticalMapSvgContent(tm, selectedId, large = false) {
 
   const activePing = app.activeMapPing?.mode === 'tactical' ? app.activeMapPing : null;
   const props = Array.isArray(tm.props) ? [...tm.props] : [];
-  const kindOrder = { road: 0, exit: 1, obstacle: 2, cover: 3, vehicle: 4 };
-  props.sort((a, b) => (kindOrder[a.kind] ?? 2) - (kindOrder[b.kind] ?? 2));
+  const kindOrder = { road: 0, building: 1, exit: 2, obstacle: 3, cover: 4, vehicle: 5 };
+  props.sort((a, b) => (kindOrder[a.kind] ?? 3) - (kindOrder[b.kind] ?? 3));
   const zones = Array.isArray(tm.zones) ? tm.zones : [];
   const actors = resolveTacticalActors(tm);
 
-  const fontSize = large ? 2.15 : 2.55;
-  const tokR = large ? 2.75 : 3.25;
+  const fontSize = large ? 2.05 : 2.45;
+  const tokR = large ? 2.75 : 3.2;
 
   const clipDefs = actors
     .filter((a) => a.portrait)
@@ -4441,9 +4521,30 @@ function buildTacticalMapSvgContent(tm, selectedId, large = false) {
       const safeId = `${clipPrefix}_${String(a.id).replace(/[^a-zA-Z0-9_-]/g, '_')}`;
       const cx = Math.max(4, Math.min(96, Number(a.x ?? 50)));
       const cy = Math.max(5, Math.min(61, Number(a.y ?? 33)));
-      return `<clipPath id="${safeId}"><circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${(tokR - 0.35).toFixed(2)}" /></clipPath>`;
+      return `<clipPath id="${safeId}"><circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${(tokR - 0.32).toFixed(2)}" /></clipPath>`;
     })
     .join('');
+
+  const sharedDefs = `
+    <radialGradient id="${clipPrefix}_dangerGrad" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#ef4444" stop-opacity="0.34" />
+      <stop offset="72%" stop-color="#ef4444" stop-opacity="0.14" />
+      <stop offset="100%" stop-color="#ef4444" stop-opacity="0.02" />
+    </radialGradient>
+    <radialGradient id="${clipPrefix}_smokeGrad" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#cbd5e1" stop-opacity="0.46" />
+      <stop offset="70%" stop-color="#94a3b8" stop-opacity="0.24" />
+      <stop offset="100%" stop-color="#64748b" stop-opacity="0.04" />
+    </radialGradient>
+    <radialGradient id="${clipPrefix}_safeGrad" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#22c55e" stop-opacity="0.28" />
+      <stop offset="100%" stop-color="#22c55e" stop-opacity="0.03" />
+    </radialGradient>
+    <pattern id="${clipPrefix}_hazard" width="2.4" height="2.4" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+      <rect width="1.2" height="2.4" fill="rgba(245,158,11,0.34)" />
+    </pattern>
+    ${clipDefs}
+  `;
 
   const propsSvg = props.map((pr) => {
     const cx = Number(pr.x ?? 50);
@@ -4454,49 +4555,116 @@ function buildTacticalMapSvgContent(tm, selectedId, large = false) {
     const y0 = cy - h / 2;
     const isSel = pr.id === selectedId;
     const isPinged = activePing?.targetId === pr.id;
+    const labelTxt = String(pr.label || pr.id);
+
+    // When an AI top-down backdrop is present, draw clean tactical HUD brackets instead of opaque gray boxes
+    if (hasBackdrop) {
+      if (pr.kind === 'road') {
+        if (!isSel && !isPinged) return '';
+        return `
+          <g data-tac-id="${escapeHtml(pr.id)}" data-tac-label="${escapeHtml(labelTxt)}" style="cursor:pointer;">
+            <rect x="${x0.toFixed(1)}" y="${y0.toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" rx="1" fill="rgba(56,189,248,0.06)" stroke="${isSel ? '#ffffff' : 'rgba(56,189,248,0.45)'}" stroke-width="0.45" stroke-dasharray="2 1.5" />
+          </g>
+        `;
+      }
+      const accent = pr.kind === 'exit' ? '#34d399'
+        : pr.kind === 'vehicle' ? '#38bdf8'
+        : pr.cover === 'full' ? '#f59e0b'
+        : '#cbd5e1';
+      const fill = isSel
+        ? 'rgba(56,189,248,0.16)'
+        : pr.kind === 'exit' ? 'rgba(16,185,129,0.13)' : 'rgba(6,12,20,0.14)';
+      const bLen = Math.min(3.2, w * 0.25, h * 0.28);
+      const brackets = `
+        <path d="M ${x0.toFixed(1)} ${(y0 + bLen).toFixed(1)} L ${x0.toFixed(1)} ${y0.toFixed(1)} L ${(x0 + bLen).toFixed(1)} ${y0.toFixed(1)}
+                 M ${(x0 + w - bLen).toFixed(1)} ${y0.toFixed(1)} L ${(x0 + w).toFixed(1)} ${y0.toFixed(1)} L ${(x0 + w).toFixed(1)} ${(y0 + bLen).toFixed(1)}
+                 M ${x0.toFixed(1)} ${(y0 + h - bLen).toFixed(1)} L ${x0.toFixed(1)} ${(y0 + h).toFixed(1)} L ${(x0 + bLen).toFixed(1)} ${(y0 + h).toFixed(1)}
+                 M ${(x0 + w - bLen).toFixed(1)} ${(y0 + h).toFixed(1)} L ${(x0 + w).toFixed(1)} ${(y0 + h).toFixed(1)} L ${(x0 + w).toFixed(1)} ${(y0 + h - bLen).toFixed(1)}"
+              fill="none" stroke="${isSel ? '#ffffff' : accent}" stroke-width="${isSel ? '0.75' : '0.52'}" stroke-linecap="round" />
+      `;
+      const exitChevrons = pr.kind === 'exit'
+        ? `<text x="${cx.toFixed(1)}" y="${(cy + 1.2).toFixed(1)}" text-anchor="middle" fill="#6ee7b7" font-size="3.2" font-weight="700" opacity="0.85">▲</text>`
+        : '';
+      const pillFs = fontSize * 0.78;
+      const pillW = Math.min(36, Math.max(11, labelTxt.length * (pillFs * 0.6) + 3.0));
+      const pillH = pillFs + 1.4;
+      const lx = Math.max(pillW / 2 + 1.2, Math.min(100 - pillW / 2 - 1.2, cx));
+      const ly = y0 - pillH - 0.8 >= 3.2 ? y0 - pillH - 0.8 : Math.min(65 - pillH, y0 + h + 0.8);
+      return `
+        <g data-tac-id="${escapeHtml(pr.id)}" data-tac-label="${escapeHtml(labelTxt)}" style="cursor:pointer;">
+          <rect x="${x0.toFixed(1)}" y="${y0.toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" rx="1.2" fill="${fill}" stroke="${isSel ? '#ffffff' : accent}" stroke-opacity="${isSel ? '0.9' : '0.32'}" stroke-width="0.35" ${pr.kind === 'exit' ? 'stroke-dasharray="1.6 1.2"' : ''} />
+          ${brackets}
+          ${exitChevrons}
+          ${isPinged ? `<circle class="map-ping-ring" cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${(Math.min(w, h) / 2 + 3.2).toFixed(1)}" fill="rgba(56,189,248,0.16)" stroke="#38bdf8" stroke-width="0.85" />` : ''}
+          <rect x="${(lx - pillW / 2).toFixed(1)}" y="${ly.toFixed(1)}" width="${pillW.toFixed(1)}" height="${pillH.toFixed(1)}" rx="0.9" fill="rgba(4,9,16,0.82)" stroke="${isSel ? '#ffffff' : accent}" stroke-opacity="0.55" stroke-width="0.28" />
+          <text x="${lx.toFixed(1)}" y="${(ly + pillH - 0.9).toFixed(1)}" text-anchor="middle" fill="${isSel ? '#ffffff' : '#e2ecf5'}" font-size="${pillFs.toFixed(2)}" font-weight="${isSel ? '700' : '600'}" font-family="JetBrains Mono, monospace">${escapeHtml(labelTxt)}</text>
+        </g>
+      `;
+    }
+
+    // Pure-vector upgraded top-down silhouettes when no backdrop image is provided
     let fill = 'rgba(51,65,85,0.88)';
     let stroke = '#94a3b8';
     let dash = '';
-    let strokeW = pr.cover === 'full' ? 0.65 : 0.42;
+    let strokeW = pr.cover === 'full' ? 0.65 : 0.44;
     let rx = 1.1;
     let extra = '';
 
     if (pr.kind === 'road') {
-      fill = 'rgba(20,30,46,0.72)';
+      fill = 'rgba(18,28,42,0.78)';
       stroke = 'rgba(71,85,105,0.45)';
       strokeW = 0.3;
-      rx = 0.6;
+      rx = 0.5;
       const horiz = w >= h;
       extra = horiz
-        ? `<line x1="${(x0 + 2).toFixed(1)}" y1="${cy.toFixed(1)}" x2="${(x0 + w - 2).toFixed(1)}" y2="${cy.toFixed(1)}" stroke="rgba(148,163,184,0.28)" stroke-width="0.35" stroke-dasharray="2.4 2.2" />`
-        : `<line x1="${cx.toFixed(1)}" y1="${(y0 + 2).toFixed(1)}" x2="${cx.toFixed(1)}" y2="${(y0 + h - 2).toFixed(1)}" stroke="rgba(148,163,184,0.28)" stroke-width="0.35" stroke-dasharray="2.4 2.2" />`;
+        ? `<line x1="${(x0 + 2).toFixed(1)}" y1="${cy.toFixed(1)}" x2="${(x0 + w - 2).toFixed(1)}" y2="${cy.toFixed(1)}" stroke="rgba(148,163,184,0.28)" stroke-width="0.35" stroke-dasharray="2.6 2.2" />`
+        : `<line x1="${cx.toFixed(1)}" y1="${(y0 + 2).toFixed(1)}" x2="${cx.toFixed(1)}" y2="${(y0 + h - 2).toFixed(1)}" stroke="rgba(148,163,184,0.28)" stroke-width="0.35" stroke-dasharray="2.6 2.2" />`;
+    } else if (pr.kind === 'building' || pr.kind === 'wall') {
+      fill = 'rgba(15,23,36,0.94)';
+      stroke = '#475569';
+      strokeW = 0.5;
+      rx = 0.7;
+      extra = `<rect x="${(x0 + 1.5).toFixed(1)}" y="${(y0 + 1.5).toFixed(1)}" width="${Math.max(2, w - 3).toFixed(1)}" height="${Math.max(2, h - 3).toFixed(1)}" fill="none" stroke="rgba(148,163,184,0.2)" stroke-width="0.25" />`;
     } else if (pr.kind === 'vehicle') {
-      fill = 'rgba(18,56,78,0.92)';
+      fill = 'rgba(18,52,74,0.94)';
       stroke = '#38bdf8';
       strokeW = 0.55;
-      rx = 1.8;
-      extra = `<rect x="${(x0 + w * 0.68).toFixed(1)}" y="${(y0 + 1.2).toFixed(1)}" width="${Math.max(1.8, w * 0.22).toFixed(1)}" height="${Math.max(2, h - 2.4).toFixed(1)}" rx="0.6" fill="rgba(125,211,252,0.25)" />`;
+      rx = 2.0;
+      extra = `
+        <path d="M ${(x0 + w).toFixed(1)} ${(y0 + 1.6).toFixed(1)} L ${(x0 + w + 9).toFixed(1)} ${(y0 - 2.2).toFixed(1)} L ${(x0 + w + 9).toFixed(1)} ${(y0 + h + 2.2).toFixed(1)} L ${(x0 + w).toFixed(1)} ${(y0 + h - 1.6).toFixed(1)} Z" fill="rgba(251,191,36,0.1)" pointer-events="none" />
+        <rect x="${(x0 + 1.4).toFixed(1)}" y="${(y0 - 0.55).toFixed(1)}" width="2.8" height="0.7" rx="0.3" fill="#0f172a" stroke="#64748b" stroke-width="0.2" />
+        <rect x="${(x0 + w - 4.2).toFixed(1)}" y="${(y0 - 0.55).toFixed(1)}" width="2.8" height="0.7" rx="0.3" fill="#0f172a" stroke="#64748b" stroke-width="0.2" />
+        <rect x="${(x0 + 1.4).toFixed(1)}" y="${(y0 + h - 0.15).toFixed(1)}" width="2.8" height="0.7" rx="0.3" fill="#0f172a" stroke="#64748b" stroke-width="0.2" />
+        <rect x="${(x0 + w - 4.2).toFixed(1)}" y="${(y0 + h - 0.15).toFixed(1)}" width="2.8" height="0.7" rx="0.3" fill="#0f172a" stroke="#64748b" stroke-width="0.2" />
+        <rect x="${(x0 + w * 0.68).toFixed(1)}" y="${(y0 + 1.1).toFixed(1)}" width="${Math.max(1.8, w * 0.2).toFixed(1)}" height="${Math.max(2, h - 2.2).toFixed(1)}" rx="0.6" fill="rgba(125,211,252,0.3)" />
+        <rect x="${(x0 + 1.2).toFixed(1)}" y="${(y0 + 1.4).toFixed(1)}" width="${Math.max(2, w * 0.48).toFixed(1)}" height="${Math.max(1.6, h - 2.8).toFixed(1)}" rx="0.5" fill="rgba(56,189,248,0.12)" stroke="rgba(125,211,252,0.24)" stroke-width="0.22" />
+      `;
     } else if (pr.kind === 'exit') {
-      fill = 'rgba(16,185,129,0.16)';
+      fill = 'rgba(16,185,129,0.15)';
       stroke = '#34d399';
       dash = 'stroke-dasharray="1.8 1.2"';
       strokeW = 0.5;
       rx = 1.4;
+      extra = `<text x="${cx.toFixed(1)}" y="${(cy + 1.1).toFixed(1)}" text-anchor="middle" fill="#6ee7b7" font-size="3.0" font-weight="700" opacity="0.85">▲</text>`;
     } else if (pr.kind === 'cover') {
-      fill = pr.cover === 'full' ? 'rgba(71,85,105,0.92)' : 'rgba(51,65,85,0.85)';
-      stroke = pr.cover === 'full' ? '#cbd5e1' : '#94a3b8';
+      fill = pr.cover === 'full' ? `url(#${clipPrefix}_hazard)` : 'rgba(51,65,85,0.88)';
+      stroke = pr.cover === 'full' ? '#f59e0b' : '#94a3b8';
+      extra = pr.cover === 'full'
+        ? `<rect x="${x0.toFixed(1)}" y="${y0.toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" rx="${rx}" fill="rgba(30,41,59,0.72)" />`
+        : `<line x1="${(x0 + 1.5).toFixed(1)}" y1="${cy.toFixed(1)}" x2="${(x0 + w - 1.5).toFixed(1)}" y2="${cy.toFixed(1)}" stroke="rgba(148,163,184,0.32)" stroke-width="0.3" stroke-dasharray="1.8 1.2" />`;
     }
 
-    const labelTxt = String(pr.label || pr.id);
-    const labelY = pr.kind === 'road' ? (y0 + 2.8) : (y0 - 1.1 > 4 ? y0 - 1.1 : y0 + h + 2.4);
-    const labelCol = pr.kind === 'exit' ? '#6ee7b7' : pr.kind === 'vehicle' ? '#7dd3fc' : pr.kind === 'road' ? 'rgba(148,163,184,0.55)' : '#cbd5e1';
+    const showLabel = pr.kind !== 'road';
+    const labelY = y0 - 1.1 > 4 ? y0 - 1.1 : y0 + h + 2.4;
+    const labelCol = pr.kind === 'exit' ? '#6ee7b7' : pr.kind === 'vehicle' ? '#7dd3fc' : '#cbd5e1';
 
     return `
       <g data-tac-id="${escapeHtml(pr.id)}" data-tac-label="${escapeHtml(labelTxt)}" style="cursor:pointer;">
+        ${pr.kind === 'cover' && pr.cover === 'full' ? extra : ''}
         <rect x="${x0.toFixed(1)}" y="${y0.toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" rx="${rx}" fill="${fill}" stroke="${isSel ? '#ffffff' : stroke}" stroke-width="${isSel ? '0.85' : strokeW}" ${dash} />
-        ${extra}
+        ${!(pr.kind === 'cover' && pr.cover === 'full') ? extra : ''}
         ${isPinged ? `<circle class="map-ping-ring" cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${(Math.min(w, h) / 2 + 3.2).toFixed(1)}" fill="rgba(56,189,248,0.16)" stroke="#38bdf8" stroke-width="0.85" />` : ''}
-        <text x="${cx.toFixed(1)}" y="${labelY.toFixed(1)}" text-anchor="middle" fill="${labelCol}" font-size="${(fontSize * (pr.kind === 'road' ? 0.78 : 0.86)).toFixed(2)}" font-weight="${isSel ? '700' : '500'}" font-family="JetBrains Mono, monospace">${escapeHtml(labelTxt)}</text>
+        ${showLabel ? `<text x="${cx.toFixed(1)}" y="${labelY.toFixed(1)}" text-anchor="middle" fill="${labelCol}" font-size="${(fontSize * 0.84).toFixed(2)}" font-weight="${isSel ? '700' : '500'}" font-family="JetBrains Mono, monospace">${escapeHtml(labelTxt)}</text>` : ''}
       </g>
     `;
   }).join('');
@@ -4509,14 +4677,19 @@ function buildTacticalMapSvgContent(tm, selectedId, large = false) {
     const isPinged = activePing?.targetId === z.id;
     const isSmoke = z.kind === 'smoke';
     const isSafe = z.kind === 'safe';
-    const fill = isSmoke ? 'rgba(148,163,184,0.26)' : isSafe ? 'rgba(34,197,94,0.14)' : 'rgba(239,68,68,0.14)';
+    const fill = isSmoke ? `url(#${clipPrefix}_smokeGrad)` : isSafe ? `url(#${clipPrefix}_safeGrad)` : `url(#${clipPrefix}_dangerGrad)`;
     const stroke = isSmoke ? '#cbd5e1' : isSafe ? '#22c55e' : '#ef4444';
     const labelTxt = String(z.label || z.id);
+    const zFs = fontSize * 0.72;
+    const zPillW = Math.min(34, Math.max(12, labelTxt.length * (zFs * 0.58) + 2.8));
+    const zPillH = zFs + 1.2;
+    const zLabelY = Math.min(64.5 - zPillH, cy + r - zPillH - 0.6);
     return `
       <g data-tac-id="${escapeHtml(z.id)}" data-tac-label="${escapeHtml(labelTxt)}" style="cursor:pointer;">
-        <circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${r.toFixed(1)}" fill="${fill}" stroke="${isSel ? '#ffffff' : stroke}" stroke-width="${isSel ? '0.75' : '0.45'}" stroke-dasharray="1.8 1.4" />
+        <circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${r.toFixed(1)}" fill="${fill}" stroke="${isSel ? '#ffffff' : stroke}" stroke-opacity="${isSel ? '0.95' : '0.68'}" stroke-width="${isSel ? '0.75' : '0.42'}" stroke-dasharray="1.8 1.4" />
         ${isPinged ? `<circle class="map-ping-ring" cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${(r + 2.5).toFixed(1)}" fill="none" stroke="#38bdf8" stroke-width="0.9" />` : ''}
-        <text x="${cx.toFixed(1)}" y="${Math.max(4, cy - r + 2.8).toFixed(1)}" text-anchor="middle" fill="${stroke}" font-size="${(fontSize * 0.8).toFixed(2)}" font-weight="600" font-family="JetBrains Mono, monospace">${escapeHtml(labelTxt)}</text>
+        <rect x="${(cx - zPillW / 2).toFixed(1)}" y="${zLabelY.toFixed(1)}" width="${zPillW.toFixed(1)}" height="${zPillH.toFixed(1)}" rx="0.8" fill="rgba(5,10,18,0.82)" stroke="${stroke}" stroke-opacity="0.5" stroke-width="0.24" />
+        <text x="${cx.toFixed(1)}" y="${(zLabelY + zPillH - 0.78).toFixed(1)}" text-anchor="middle" fill="${isSmoke ? '#e2e8f0' : isSafe ? '#86efac' : '#fca5a5'}" font-size="${zFs.toFixed(2)}" font-weight="600" font-family="JetBrains Mono, monospace">${escapeHtml(labelTxt)}</text>
       </g>
     `;
   }).join('');
@@ -4528,16 +4701,16 @@ function buildTacticalMapSvgContent(tm, selectedId, large = false) {
       const cy = Math.max(5, Math.min(61, Number(a.y ?? 33)));
       const len = Number(a.cone);
       const deg = Number(a.facing);
-      const halfSpread = 26;
+      const halfSpread = 25;
       const rad1 = ((deg - halfSpread) * Math.PI) / 180;
       const rad2 = ((deg + halfSpread) * Math.PI) / 180;
       const x1 = cx + Math.cos(rad1) * len;
       const y1 = cy + Math.sin(rad1) * len;
       const x2 = cx + Math.cos(rad2) * len;
       const y2 = cy + Math.sin(rad2) * len;
-      const fill = a.side === 'enemy' ? 'rgba(239,68,68,0.16)' : 'rgba(56,189,248,0.12)';
-      const stroke = a.side === 'enemy' ? 'rgba(239,68,68,0.36)' : 'rgba(56,189,248,0.3)';
-      return `<path d="M ${cx.toFixed(1)} ${cy.toFixed(1)} L ${x1.toFixed(1)} ${y1.toFixed(1)} A ${len.toFixed(1)} ${len.toFixed(1)} 0 0 1 ${x2.toFixed(1)} ${y2.toFixed(1)} Z" fill="${fill}" stroke="${stroke}" stroke-width="0.28" pointer-events="none" />`;
+      const fill = a.side === 'enemy' ? 'rgba(239,68,68,0.18)' : 'rgba(56,189,248,0.14)';
+      const stroke = a.side === 'enemy' ? 'rgba(248,113,113,0.45)' : 'rgba(125,211,252,0.35)';
+      return `<path d="M ${cx.toFixed(1)} ${cy.toFixed(1)} L ${x1.toFixed(1)} ${y1.toFixed(1)} A ${len.toFixed(1)} ${len.toFixed(1)} 0 0 1 ${x2.toFixed(1)} ${y2.toFixed(1)} Z" fill="${fill}" stroke="${stroke}" stroke-width="0.26" pointer-events="none" />`;
     }).join('');
 
   const tokensSvg = actors.map((a) => {
@@ -4549,34 +4722,34 @@ function buildTacticalMapSvgContent(tm, selectedId, large = false) {
       : a.side === 'player' ? '#38bdf8'
       : a.side === 'enemy' ? '#ef4444'
       : '#22c55e';
-    const shortName = String(a.label || a.id).split(/\s+/)[0].slice(0, 14);
-    const pillW = Math.min(34, Math.max(10.5, shortName.length * (fontSize * 0.58) + 2.8));
-    const pillH = fontSize + 1.4;
-    const lx = Math.max(pillW / 2 + 1.2, Math.min(100 - pillW / 2 - 1.2, cx));
-    const ly = cy > 55 ? cy - tokR - pillH - 1.1 : cy + tokR + 1.0;
+    const shortName = shortTacticalLabel(a.label || a.id, a.side);
+    const pillW = Math.min(30, Math.max(9.8, shortName.length * (fontSize * 0.58) + 2.8));
+    const pillH = fontSize + 1.3;
+    const lx = Math.max(pillW / 2 + 1.0, Math.min(100 - pillW / 2 - 1.0, cx));
+    const ly = cy > 55 ? cy - tokR - pillH - 1.0 : cy + tokR + 0.9;
     const safeId = `${clipPrefix}_${String(a.id).replace(/[^a-zA-Z0-9_-]/g, '_')}`;
-    const initial = String(a.label || a.id).trim().charAt(0).toUpperCase() || '?';
     const pingTag = isPinged ? `📍 ${String(activePing.byName || '').split(/\s+/)[0].slice(0, 10)}` : '';
     const pingW = Math.min(30, Math.max(12, pingTag.length * (fontSize * 0.56) + 3.0));
     const pingY = Math.max(1.5, cy - tokR - (fontSize + 2.6));
 
     return `
       <g data-tac-id="${escapeHtml(a.id)}" data-tac-label="${escapeHtml(a.label || a.id)}" style="cursor:pointer;" opacity="${a.alive === false ? '0.45' : '1'}">
-        ${a.isMe ? `<circle class="map-pulse-ring" cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${(tokR + 2.1).toFixed(1)}" fill="none" stroke="${col}" stroke-width="0.6" />` : ''}
+        <circle cx="${cx.toFixed(1)}" cy="${(cy + 0.5).toFixed(1)}" r="${(tokR + 0.35).toFixed(2)}" fill="rgba(0,0,0,0.52)" pointer-events="none" />
+        ${a.isMe ? `<circle class="map-pulse-ring" cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${(tokR + 2.0).toFixed(1)}" fill="none" stroke="${col}" stroke-width="0.6" />` : ''}
         ${isPinged ? `<circle class="map-ping-ring" cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${(tokR + 3.0).toFixed(1)}" fill="rgba(56,189,248,0.18)" stroke="#38bdf8" stroke-width="0.9" />` : ''}
-        ${isSel ? `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${(tokR + 1.2).toFixed(1)}" fill="none" stroke="#ffffff" stroke-width="0.6" />` : ''}
-        <circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${tokR.toFixed(2)}" fill="#0b1320" stroke="${col}" stroke-width="0.75" />
+        ${isSel ? `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${(tokR + 1.2).toFixed(1)}" fill="none" stroke="#ffffff" stroke-width="0.62" />` : ''}
+        <circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${tokR.toFixed(2)}" fill="#0b1320" stroke="${col}" stroke-width="0.78" />
         ${a.portrait
           ? `<image href="${escapeHtml(a.portrait)}" x="${(cx - tokR).toFixed(1)}" y="${(cy - tokR).toFixed(1)}" width="${(tokR * 2).toFixed(1)}" height="${(tokR * 2).toFixed(1)}" preserveAspectRatio="xMidYMid slice" clip-path="url(#${safeId})" />`
-          : `<text x="${cx.toFixed(1)}" y="${(cy + fontSize * 0.36).toFixed(1)}" text-anchor="middle" fill="${col}" font-size="${(fontSize * 1.05).toFixed(2)}" font-weight="700" font-family="JetBrains Mono, monospace">${a.side === 'enemy' ? '⚠' : escapeHtml(initial)}</text>`}
+          : renderTacticalTokenIconSvg(a, cx, cy, tokR, col, fontSize)}
         ${isPinged ? `<rect x="${(lx - pingW / 2).toFixed(1)}" y="${pingY.toFixed(1)}" width="${pingW.toFixed(1)}" height="${(fontSize + 1.4).toFixed(1)}" rx="0.9" fill="rgba(14,116,144,0.95)" stroke="#7dd3fc" stroke-width="0.3" /><text x="${lx.toFixed(1)}" y="${(pingY + fontSize + 0.45).toFixed(1)}" text-anchor="middle" fill="#f0f9ff" font-size="${(fontSize * 0.82).toFixed(2)}" font-weight="700" font-family="JetBrains Mono, monospace">${escapeHtml(pingTag)}</text>` : ''}
-        <rect x="${(lx - pillW / 2).toFixed(1)}" y="${ly.toFixed(1)}" width="${pillW.toFixed(1)}" height="${pillH.toFixed(1)}" rx="1.0" fill="rgba(5,10,18,0.9)" stroke="${isSel ? 'rgba(255,255,255,0.75)' : col}" stroke-width="0.3" />
-        <text x="${lx.toFixed(1)}" y="${(ly + pillH - 0.95).toFixed(1)}" text-anchor="middle" fill="${a.isMe ? '#fde68a' : '#f1f5f9'}" font-size="${(fontSize * 0.9).toFixed(2)}" font-weight="${a.isMe || isSel ? '700' : '600'}" font-family="JetBrains Mono, monospace">${escapeHtml(shortName)}</text>
+        <rect x="${(lx - pillW / 2).toFixed(1)}" y="${ly.toFixed(1)}" width="${pillW.toFixed(1)}" height="${pillH.toFixed(1)}" rx="0.95" fill="rgba(4,9,16,0.92)" stroke="${isSel ? '#ffffff' : col}" stroke-width="0.34" />
+        <text x="${lx.toFixed(1)}" y="${(ly + pillH - 0.9).toFixed(1)}" text-anchor="middle" fill="${a.isMe ? '#fde68a' : '#f1f5f9'}" font-size="${(fontSize * 0.86).toFixed(2)}" font-weight="${a.isMe || isSel ? '700' : '600'}" font-family="JetBrains Mono, monospace">${escapeHtml(shortName)}</text>
       </g>
     `;
   }).join('');
 
-  return `${clipDefs ? `<defs>${clipDefs}</defs>` : ''}${bgSvg}${propsSvg}${zonesSvg}${conesSvg}${tokensSvg}`;
+  return `<defs>${sharedDefs}</defs>${bgSvg}${propsSvg}${zonesSvg}${conesSvg}${tokensSvg}`;
 }
 
 function formatTacticalDetailHtml(tm, selectedId) {

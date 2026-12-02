@@ -20,9 +20,12 @@ test('Turn 0 kampanya sıfırlama varsayılan 3. Bulvar Anlık Saha Krokisi ile 
     const tm = reset.json?.state?.tacticalMap;
     assert.ok(tm, 'tacticalMap oluşturuldu');
     assert.match(tm.title, /3\. Bulvar/);
+    assert.equal(tm.backdropUrl, 'assets/battlemap_3rd_avenue.jpg');
     assert.ok(tm.props.some((p) => p.id === 'van' && p.kind === 'vehicle'));
     assert.ok(tm.props.some((p) => p.id === 'barricade' && p.cover === 'full'));
     assert.ok(tm.zones.some((z) => z.id === 'drone_scan' && z.kind === 'danger'));
+    assert.ok(tm.tokens.some((t) => t.id === 'marek' && t.portrait === 'assets/npc_marek.jpg'));
+    assert.ok(tm.tokens.some((t) => t.id === 'pk_drone' && t.icon === 'drone'));
     assert.ok(tm.tokens.some((t) => t.id === 'pk_guard' && t.side === 'enemy'));
   } finally {
     await b.stop();
@@ -43,6 +46,7 @@ test('tacticalMapPatch replace, artımlı tokenMoves, ekleme/kaldırma ve GM inb
         replace: true,
         title: 'Kuzey Viyadüğü — Pusu Krokisi',
         scaleLabel: '1 kare ≈ 5m',
+        backdropUrl: '/media/viaduct_map.jpg',
         props: [
           { id: 'van', label: 'Direniş Minibüsü', kind: 'vehicle', cover: 'half', x: 18, y: 50, w: 16, h: 9 },
           { id: 'pillar', label: 'Beton Kolon', kind: 'cover', cover: 'full', x: 52, y: 34, w: 7, h: 12 }
@@ -58,6 +62,7 @@ test('tacticalMapPatch replace, artımlı tokenMoves, ekleme/kaldırma ve GM inb
     }));
 
     assert.equal(st1.tacticalMap.title, 'Kuzey Viyadüğü — Pusu Krokisi');
+    assert.equal(st1.tacticalMap.backdropUrl, '/media/viaduct_map.jpg');
     assert.equal(st1.tacticalMap.props.length, 2);
     assert.equal(st1.tacticalMap.tokens.length, 2);
 

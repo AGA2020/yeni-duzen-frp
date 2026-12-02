@@ -1,6 +1,6 @@
 # ANTIGRAVITY GM PROTOKOLÜ (UZUN KAMPANYA & SIFIR SPOILER)
 
-**Protokol sürümü: 3.32** — Her tur paketinin `protocolVersion` alanı bu sayıyla eşleşmeli. Eşleşmiyorsa bu dosya güncellenmiş demektir. Cevap yazmadan önce baştan oku.
+**Protokol sürümü: 3.33** — Her tur paketinin `protocolVersion` alanı bu sayıyla eşleşmeli. Eşleşmiyorsa bu dosya güncellenmiş demektir. Cevap yazmadan önce baştan oku.
 
 Yeni bir sohbette GM modunu devraldığında önce **bu dosyayı (GM_PROTOCOL.md) baştan sona**, ardından **yalnızca şu 4 kampanya dosyasını** oku:
 1. `campaign/public_state.json`
@@ -254,7 +254,7 @@ Baskıyı ve uzun hedefleri görünür kılmak için sahnenin altında dilimli s
 ## Prosedürel Sahne SFX (`sfx`) ve Bölüm Terfisi (`promotionPatch`)
 - **`tacticalMapPatch` (Anlık Saha Krokisi — `100×66` koordinat, `10 birim ≈ 5m`):**
   - Oyuncular ana ekranda sağ panelin tepesinde sabit duran **🎯 Anlık Saha Krokisi** (ve büyük harita modalı) üzerinden o anki olayın krokisini (araç, siperler, çıkışlar, tarama/duman alanları, tüm oyuncular ve düşmanlar) Fısıltı sekmesiyle aynı anda canlı görür.
-  - **Yeni sahneye geçerken** `"replace": true` ile `title`, `props` (`kind`: `"road" | "vehicle" | "cover" | "exit" | "obstacle"`, `cover`: `"half" | "full"`), `zones` (`kind`: `"danger" | "smoke" | "safe"`), `tokens` (`side`: `"player" | "ally" | "npc" | "enemy"`, isteğe bağlı `facing` derece + `cone` görüş menzili) kur.
+  - **Yeni sahneye geçerken** `"replace": true` ile `title`, isteğe bağlı `"backdropUrl": "/media/battlemap_tX.jpg"` (90° kuşbakışı AI taktik harita ürettiysen — köprü/Host P2P üzerinden tüm oyunculara otomatik yollar), `props` (`kind`: `"road" | "building" | "vehicle" | "cover" | "exit" | "obstacle"`, `cover`: `"half" | "full"`), `zones` (`kind`: `"danger" | "smoke" | "safe"`), `tokens` (`side`: `"player" | "ally" | "npc" | "enemy"`, isteğe bağlı `portrait`, `icon`: `"drone" | "alien" | "guard"`, `facing` derece + `cone` görüş menzili) kur.
   - **Sonraki turlarda** krokini baştan yazma; yalnızca hareket eden aktörler için kısa `"tokenMoves": { "id": [x, y] }` (veya `{ x, y, facing, note }`), eklenen/kalkan alanlar için `zones` / `zonesRemove` veya düşen düşmanlar için `tokensRemove` yaz.
   - Güncel kroki her tur paketinde `tacticalMap` alanında sana geri verilir; gerekirse `"clear": true` ile temizleyebilirsin.
 - **`sfx` (isteğe bağlı):** Tur uygulandığında tüm oyuncuların tarayıcısında sıfır indirmeli Web Audio API ses efekti tetikler. Geçerli değerler: `"gunfire"`, `"explosion"`, `"alarm"`, `"plasma"`, `"heartbeat"`, `"door_breach"`, `"radio_burst"`. (İstersen `scenePatch.sfx` içine de yazabilirsin.)

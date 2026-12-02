@@ -3,6 +3,16 @@
 // Yeni sürüm çıkarırken: buraya kayıt ekle + index.html içindeki ?v= değerlerini güncelle.
 export const CHANGELOG = [
   {
+    version: '3.33',
+    date: '2026-12-02',
+    title: 'AI Kuşbakışı Taktik Harita (Hibrit Battlemap) & Gelişmiş Token/İkon Katmanı',
+    items: [
+      '🗺️ 3. Bulvar Kontrol Noktası için 90° kuşbakışı AI taktik harita arka planı (battlemap_3rd_avenue.jpg) eklendi; minibüs, devrik otobüs, beton barikat ve karanlık ara sokak birebir hizalandı.',
+      '🎯 Hibrit backdropUrl desteği: GM büyük çatışmalarda kendi ürettiği 90° kuşbakışı haritayı tacticalMapPatch.backdropUrl (/media/...) ile tüm oyunculara P2P üzerinden anında gönderebilir; arka plan yokken bile üstten araç (farlı/tekerlekli), sarı-siyah şeritli barikat ve bina çizimleri görünür.',
+      '✨ Cilalı token & etiket katmanı: bilinen NPC\'ler (Marek vb.) gerçek portreleriyle, dronlar 4 pervaneli taktik ikonla, uzaylı komutanlar kızıl vizörlü zırh ikonuyla, devriyeler kask ikonuyla çizilir; üst üste binen yol/alan yazıları ve etiket kırpılmaları giderildi.'
+    ]
+  },
+  {
     version: '3.32',
     date: '2026-12-02',
     title: '57 sn Seslendirmeli Bölüm 1 Sinematik İntrosu (Uzaylı İşgali)',

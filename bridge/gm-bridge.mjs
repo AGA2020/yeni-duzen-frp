@@ -122,20 +122,21 @@ function defaultOpeningTacticalMap() {
     title: '3. Bulvar Kontrol Noktası — Anlık Saha Krokisi',
     scaleLabel: '1 kare ≈ 5m',
     environment: 'street',
+    backdropUrl: 'assets/battlemap_3rd_avenue.jpg',
     props: [
-      { id: 'road', label: '3. Bulvar Asfaltı', kind: 'road', x: 50, y: 50, w: 96, h: 24, desc: 'Yağmur altında ıslak ana cadde.' },
-      { id: 'van', label: 'Direniş Minibüsü', kind: 'vehicle', cover: 'half', x: 22, y: 52, w: 16, h: 9, desc: 'Paslı bakım minibüsü · Yarım siper.' },
-      { id: 'bus', label: 'Devrik Otobüs', kind: 'cover', cover: 'half', x: 46, y: 31, w: 18, h: 7, desc: 'Yol kenarındaki paslı otobüs enkazı · Yarım siper.' },
-      { id: 'barricade', label: 'Beton Barikat', kind: 'cover', cover: 'full', x: 68, y: 49, w: 6, h: 22, desc: 'Asayiş kontrol barikatı · Tam siper.' },
-      { id: 'alley', label: 'Karanlık Ara Sokak', kind: 'exit', x: 22, y: 15, w: 18, h: 9, desc: 'Kuzey yönüne sessiz kaçış geçidi.' }
+      { id: 'road', label: '3. Bulvar Asfaltı', kind: 'road', x: 50, y: 46.5, w: 98, h: 27, desc: 'Yağmur altında ıslak ana cadde.' },
+      { id: 'van', label: 'Direniş Minibüsü', kind: 'vehicle', cover: 'half', x: 21, y: 52.5, w: 17.5, h: 8.2, desc: 'Paslı bakım minibüsü · Yarım siper.' },
+      { id: 'bus', label: 'Devrik Otobüs', kind: 'cover', cover: 'half', x: 49, y: 30.2, w: 24.5, h: 9.2, desc: 'Yol kenarındaki paslı otobüs enkazı · Yarım siper.' },
+      { id: 'barricade', label: 'Beton Barikat', kind: 'cover', cover: 'full', x: 74, y: 46, w: 7.2, h: 27.5, desc: 'Asayiş kontrol barikatı · Tam siper.' },
+      { id: 'alley', label: 'Karanlık Ara Sokak', kind: 'exit', x: 24.5, y: 12.5, w: 11, h: 22, desc: 'Kuzey yönüne sessiz kaçış geçidi.' }
     ],
     zones: [
-      { id: 'drone_scan', label: 'Dron Tarama Işığı', kind: 'danger', x: 54, y: 52, r: 12, desc: 'Kırmızı lazer tarama alanı — içine girenler fark edilir.' }
+      { id: 'drone_scan', label: 'Dron Tarama Işığı', kind: 'danger', x: 52, y: 49, r: 10.5, desc: 'Kırmızı lazer tarama alanı — içine girenler fark edilir.' }
     ],
     tokens: [
-      { id: 'marek', label: 'Marek', side: 'npc', x: 26, y: 52, note: 'Direksiyonda, motor rölantide.' },
-      { id: 'pk_guard', label: 'Asayiş Devriyesi', side: 'enemy', x: 74, y: 44, facing: 180, cone: 20, note: 'Barikat arkasında geçişleri denetliyor.' },
-      { id: 'pk_drone', label: 'Tarama Dronu', side: 'enemy', x: 60, y: 54, facing: 200, cone: 18, note: 'Alçaktan süzülerek araçları tarıyor.' }
+      { id: 'marek', label: 'Marek', side: 'npc', portrait: 'assets/npc_marek.jpg', x: 27.5, y: 52.5, note: 'Direksiyonda, motor rölantide.' },
+      { id: 'pk_guard', label: 'Asayiş Devriyesi', side: 'enemy', icon: 'guard', x: 82.5, y: 44, facing: 180, cone: 20, note: 'Barikat arkasında geçişleri denetliyor.' },
+      { id: 'pk_drone', label: 'Tarama Dronu', side: 'enemy', icon: 'drone', x: 61.5, y: 49, facing: 195, cone: 18, note: 'Alçaktan süzülerek araçları tarıyor.' }
     ]
   };
 }
@@ -157,6 +158,7 @@ function applyTacticalMapPatch(state, patch) {
         title: state.tacticalMap.title || 'Anlık Saha Krokisi',
         scaleLabel: state.tacticalMap.scaleLabel || '1 kare ≈ 5m',
         environment: state.tacticalMap.environment || 'street',
+        backdropUrl: state.tacticalMap.backdropUrl || undefined,
         props: Array.isArray(state.tacticalMap.props) ? state.tacticalMap.props.map((p) => ({ ...p })) : [],
         zones: Array.isArray(state.tacticalMap.zones) ? state.tacticalMap.zones.map((z) => ({ ...z })) : [],
         tokens: Array.isArray(state.tacticalMap.tokens) ? state.tacticalMap.tokens.map((t) => ({ ...t })) : []
@@ -165,6 +167,7 @@ function applyTacticalMapPatch(state, patch) {
         title: String(patch.title || state.scene?.title || 'Anlık Saha Krokisi').slice(0, 96),
         scaleLabel: String(patch.scaleLabel || '1 kare ≈ 5m').slice(0, 32),
         environment: String(patch.environment || 'street').slice(0, 24),
+        backdropUrl: undefined,
         props: [],
         zones: [],
         tokens: []
@@ -173,6 +176,11 @@ function applyTacticalMapPatch(state, patch) {
   if (typeof patch.title === 'string' && patch.title.trim()) base.title = patch.title.trim().slice(0, 96);
   if (typeof patch.scaleLabel === 'string' && patch.scaleLabel.trim()) base.scaleLabel = patch.scaleLabel.trim().slice(0, 32);
   if (typeof patch.environment === 'string' && patch.environment.trim()) base.environment = patch.environment.trim().slice(0, 24);
+  if (patch.backdropUrl === null || patch.backdropUrl === '') {
+    delete base.backdropUrl;
+  } else if (typeof patch.backdropUrl === 'string' && patch.backdropUrl.trim()) {
+    base.backdropUrl = patch.backdropUrl.trim().slice(0, 220);
+  }
 
   const upsertById = (arr, item, normalize) => {
     if (!item || typeof item !== 'object' || !item.id) return;
@@ -230,6 +238,8 @@ function applyTacticalMapPatch(state, patch) {
         y: clampCoord(it.y, 5, 61, 33),
         facing: Number.isFinite(Number(it.facing)) ? Number(it.facing) : undefined,
         cone: Number.isFinite(Number(it.cone)) ? clampCoord(it.cone, 6, 40, 18) : undefined,
+        portrait: it.portrait ? String(it.portrait).slice(0, 220) : undefined,
+        icon: it.icon ? String(it.icon).slice(0, 20) : undefined,
         note: it.note ? String(it.note).slice(0, 200) : undefined
       }));
     }
