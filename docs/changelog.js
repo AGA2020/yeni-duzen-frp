@@ -3,6 +3,15 @@
 // Yeni sürüm çıkarırken: buraya kayıt ekle + index.html içindeki ?v= değerlerini güncelle.
 export const CHANGELOG = [
   {
+    version: '3.44',
+    date: '2026-12-02',
+    title: 'Alt Ajan Model Ayarı Düzeltildi (Gemini 4 Dönemi)',
+    items: [
+      '🔧 Alt ajanlar artık GM ile aynı modelde (inherit) çalışıyor. Eski "flash" ayarı güncel Gemini 4 modelleriyle eşleşmiyordu ve raporlara göre zaten kotadan tasarruf sağlamıyordu.',
+      '⛽ Yakıt artık model seçimiyle değil kullanım sıklığıyla korunuyor: alt ajan yalnızca gerçekten iş varken çıkarılıyor ve kısa görev tanımıyla çalışıyor.'
+    ]
+  },
+  {
     version: '3.43',
     date: '2026-12-02',
     title: 'Alt Ajan Kurulumu Antigravity\'nin Gerçek Araçlarına Göre Netleşti',

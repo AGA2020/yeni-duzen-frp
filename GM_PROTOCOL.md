@@ -1,6 +1,6 @@
 # ANTIGRAVITY GM PROTOKOLÜ (UZUN KAMPANYA & SIFIR SPOILER)
 
-**Protokol sürümü: 3.43** — Her tur paketinin `protocolVersion` alanı bu sayıyla eşleşmeli. Eşleşmiyorsa bu dosya güncellenmiş demektir. Cevap yazmadan önce baştan oku.
+**Protokol sürümü: 3.44** — Her tur paketinin `protocolVersion` alanı bu sayıyla eşleşmeli. Eşleşmiyorsa bu dosya güncellenmiş demektir. Cevap yazmadan önce baştan oku.
 
 Yeni bir sohbette GM modunu devraldığında önce **bu dosyayı (GM_PROTOCOL.md) baştan sona**, ardından **yalnızca şu 4 kampanya dosyasını** oku:
 1. `campaign/public_state.json`
@@ -221,9 +221,13 @@ invoke_subagent(
   Role: "Görsel Alt Ajanı",
   Prompt: "<tablodaki görev tanımı + gerekli devir notu>",
   Workspace: "inherit",      // ŞART: aynı klasörde çalışır
-  Model: "flash"             // görsel/arşiv/özet için yeterli ve hızlı; harita hizalama için "inherit"
+  Model: "inherit"           // senin modelinle çalışır; başka bir değer verme
 )
 ```
+- **Model ve yakıt:** `Model` alanı gerçek model adı değil, kaba bir kademedir (`inherit`, `flash_lite`, `flash`, `pro`). Bu kademelerin hangi modele denk geldiği belirsizdir. Kayıtlı hata raporlarına göre alt ajanlar ayar ne olursa olsun **senin kotandan** harcayabilir. Bu yüzden daima `"inherit"` kullan. Yakıtı model seçerek değil, **alt ajanı seyrek çıkararak ve prompt'u kısa tutarak** koru:
+  - görsel alt ajanını yalnızca kuyrukta iş varken çıkar,
+  - arşivciyi yalnızca sahne veya bölüm geçişinde çalıştır,
+  - prompt'a yalnızca o işin ihtiyacı olan bilgiyi koy.
 - **`Workspace: "branch"` KULLANMA.** Branch ayrı bir git çalışma kopyası açar. `campaign/` (media, media_jobs, gm_secret, public_state) git'e girmediği için o kopyada bu dosyalar **yoktur**; alt ajan boş bir dünyada çalışır ve sonucu kaybolur.
 - **Bekleme.** Alt ajanı çıkardıktan sonra hemen `wait-for-turn.mjs`'i yeniden başlat. Alt ajan bitince Antigravity seni raporla uyandırır. O sırada yeni tur paketi gelmişse **önce turu cevapla**; alt ajanın raporu (özet metni, hizalanmış koordinatlar) bir sonraki cevabına girer.
 - **Prompt'a gerekenleri koy.** Alt ajan senin sohbetini görmez. Görsel alt ajanına yalnızca "protokolü oku, kuyruğu boşalt" demek yeter. Arşivciye devir notunu, özet alt ajanına anı listesini, hizalayıcıya `props`/`tokens` listesini ve görsel yolunu prompt'un içinde ver.
