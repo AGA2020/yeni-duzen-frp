@@ -3,6 +3,15 @@
 // Yeni sürüm çıkarırken: buraya kayıt ekle + index.html içindeki ?v= değerlerini güncelle.
 export const CHANGELOG = [
   {
+    version: '4.5',
+    date: '2026-12-02',
+    title: 'Dengeli Varsayılan Statlar & Çift Kutulu "Lore\'a Uydur"',
+    items: [
+      '✨ Lore\'a Uydur (Hikâye + Amaç): Artık hem Hikâye hem Direnişe Katılma Amacı kutularını tek tıkta birlikte evren lore\'una uyarlıyor (sadece birine birkaç kelime yazsan bile ikisini birden tutarlı biçimde doldurur; ↺ geri alma da ikisini birden eski haline çevirir).',
+      '📊 Temiz Varsayılan Başlangıç: Lobi ilk açıldığında varsayılan karakter artık tek sayılı puan israfı olmadan dengeli çift sayılarla (GÜÇ 12, ÇEV 16, DAY 14, ZEK 10, KAR 10, KNT 12 · HP 14) başlıyor.'
+    ]
+  },
+  {
     version: '4.4',
     date: '2026-12-02',
     title: 'Giriş Ekranı Misafir Oyuncu Düzeni',

@@ -54,14 +54,29 @@ export function fallbackPolishBio({ name = '', age = '', generation = '', archet
   return `${cleanRaw}. ${who}, ${ageNote}${genNote} ${tempNote}Asayiş devriyelerinin ve Solberg'in düzeninin altında boyun eğmeyi reddedip ${archNote} Sektör 04 direnişine katıldı.${motiveTail}`;
 }
 
+export function fallbackPolishMotive({ archetype = '', temperament = '', motive = '', bio = '' } = {}) {
+  const cleanMotive = String(motive || '').trim().replace(/[.!?]+$/, '');
+  if (cleanMotive) {
+    return `${cleanMotive} — Asayiş devriyelerinin ve Solberg düzeninin gölgesinde bundan vazgeçmeyecek.`.slice(0, 220);
+  }
+  const cleanBio = String(bio || '').trim().replace(/[.!?]+$/, '');
+  const archHint = archetype ? `${archetype.toLowerCase()} becerilerini` : 'eski dünya tecrübesini';
+  const tempHint = temperament ? `${temperament.toLowerCase()} kararlılığıyla ` : '';
+  if (cleanBio) {
+    return `Sektör 04'te boyun eğmeyi reddetmek ve ${tempHint}${archHint} işgale karşı kullanmak.`.slice(0, 220);
+  }
+  return '';
+}
+
 /**
- * Enriches a player's short draft bio to fit the public "YENİ DÜZEN: İŞGALİN 20. YILI" setting
+ * Enriches a player's short draft bio & motive to fit the public "YENİ DÜZEN: İŞGALİN 20. YILI" setting
  * without discarding the player's core idea or tone. Never reads any secret GM files.
  */
 export async function polishCharacterBio(input = {}) {
   const rawBio = String(input.bio || '').trim().slice(0, 500);
-  if (!rawBio) {
-    return { ok: false, error: 'Önce biyografi kutusuna en az birkaç kelime yaz.' };
+  const rawMotive = String(input.motive || '').trim().slice(0, 240);
+  if (!rawBio && !rawMotive) {
+    return { ok: false, error: 'Önce Hikâye veya Direnişe Katılma Amacı kutusuna en az birkaç kelime yaz.' };
   }
 
   const name = String(input.name || '').trim().slice(0, 64);
@@ -69,13 +84,14 @@ export async function polishCharacterBio(input = {}) {
   const generation = String(input.generation || '').trim().slice(0, 48);
   const archetype = String(input.archetype || '').trim().slice(0, 64);
   const temperament = String(input.temperament || '').trim().slice(0, 48);
-  const motive = String(input.motive || '').trim().slice(0, 240);
+  const motive = rawMotive;
 
   const cfg = getBioPolishConfig();
   if (!cfg.enabled) {
     return {
       ok: true,
       bio: fallbackPolishBio({ name, age, generation, archetype, temperament, motive, bio: rawBio }).slice(0, 580),
+      motive: fallbackPolishMotive({ archetype, temperament, motive, bio: rawBio }),
       source: 'fallback'
     };
   }
@@ -83,18 +99,19 @@ export async function polishCharacterBio(input = {}) {
   const prompt = [
     'Sen "YENİ DÜZEN: İŞGALİN 20. YILI" adlı karanlık bilimkurgu FRP oyununun karakter yazım asistanısın.',
     'Açık evren özeti: Dünya 20 yıl önce uzaylı İmparatorluk tarafından işgal edildi. Chairman Henrik Solberg dev ekranlardan propaganda yapıyor. Şehirler (Sektör 04 gibi) yağmurlu, karanlık, tarama dronları ve insan Asayiş devriyeleriyle dolu. Önemli nüans: Her kuşaktan (Eski Dünya, Ara Kuşak, İşgal Çocuğu) hem işgal/uzaylı taraftarı işbirlikçiler hem de direnişçiler çıkar.',
-    'Görev: Oyuncunun yazdığı kısa geçmiş taslağını AL; onun ANA FİKRİNİ, MİZACINI ve DİRENİŞE KATILMA AMACINI seçtiği SINIFLA (arketiple) doğalca birleştirerek bu evrene uyan 2–3 cümlelik akıcı, çarpıcı Türkçe bir geçmiş metnine geliştir.',
+    'Görev: Oyuncunun yazdığı kısa geçmiş ve/veya amaç taslağını AL; onun ANA FİKRİNİ, MİZACINI ve DİRENİŞE KATILMA AMACINI seçtiği SINIFLA (arketiple) doğalca birleştirerek bu evrene uyan çarpıcı Türkçe bir geçmiş ("bio") ve tek cümlelik net bir direniş amacı ("motive") üret.',
     'Kurallar:',
     '- Oyuncu komik, asi, karanlık ya da çok kısa bir şey yazdıysa (örn. "Canı istedi") o tavrı mutlaka koruyup evrenin içine doğalca yedir.',
-    '- Sadece saf biyografi metnini döndür; başlık, tırnak, madde işareti veya açıklama ekleme.',
-    '- En fazla 450 karakter olsun. 1. tekil şahıs ("Ben...") veya 3. tekil şahıs olabilir, oyuncunun yazdığı bakış açısına uy.',
+    '- Yalnızca geçerli JSON döndür: {"bio": "...", "motive": "..."} (markdown veya açıklama ekleme).',
+    '- "bio" 2–3 cümle, en fazla 450 karakter olsun. "motive" 1 keskin cümle, en fazla 180 karakter olsun ve hikâyeyle organik bağ taşısın.',
+    '- Oyuncunun yazdığı bakış açısına (1. veya 3. tekil şahıs) uy.',
     '',
     `Karakter Adı: ${name || '(belirtilmedi)'}`,
     `Yaş / Kuşak: ${age || '?'} · ${generation || '(belirtilmedi)'}`,
     `Sınıf / Arketip: ${archetype || '(belirtilmedi)'}`,
     `Mizaç / Karakteri: ${temperament || '(belirtilmedi)'}`,
-    `Direnişe Katılma Amacı: ${motive || '(belirtilmedi)'}`,
-    `Oyuncunun Taslağı: ${rawBio}`
+    `Direnişe Katılma Amacı Taslağı: ${motive || '(belirtilmedi — hikâyeden doğal bir amaç türet)'}`,
+    `Hikâye Taslağı: ${rawBio || '(belirtilmedi — amaçtan kısa bir geçmiş türet)'}`
   ].join('\n');
 
   try {
@@ -106,25 +123,42 @@ export async function polishCharacterBio(input = {}) {
         contents: [{ parts: [{ text: prompt }] }],
         generationConfig: {
           temperature: 0.8,
-          maxOutputTokens: 280
+          maxOutputTokens: 360,
+          responseMimeType: 'application/json'
         }
       })
     });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const json = await res.json();
     const parts = json?.candidates?.[0]?.content?.parts || [];
-    const text = parts
-      .map((p) => p?.text || '')
-      .join(' ')
-      .replace(/\s+/g, ' ')
-      .replace(/^["'“”]+|["'“”]+$/g, '')
-      .trim();
+    const rawText = parts.map((p) => p?.text || '').join(' ').trim();
+    if (!rawText) throw new Error('Empty response');
+
+    const cleanField = (v, maxLen) => String(v || '').replace(/\s+/g, ' ').replace(/^["'“”]+|["'“”]+$/g, '').trim().slice(0, maxLen);
+    let parsed = null;
+    try {
+      const stripped = rawText.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '').trim();
+      parsed = JSON.parse(stripped);
+    } catch { /* plain text fallback below */ }
+
+    if (parsed && typeof parsed === 'object' && typeof parsed.bio === 'string' && parsed.bio.trim()) {
+      const polishedBio = cleanField(parsed.bio, 580);
+      const polishedMotive = cleanField(parsed.motive, 220) || fallbackPolishMotive({ archetype, temperament, motive, bio: polishedBio });
+      return { ok: true, bio: polishedBio, motive: polishedMotive, source: 'gemini' };
+    }
+    const text = cleanField(rawText, 580);
     if (!text) throw new Error('Empty response');
-    return { ok: true, bio: text.slice(0, 580), source: 'gemini' };
+    return {
+      ok: true,
+      bio: text,
+      motive: fallbackPolishMotive({ archetype, temperament, motive, bio: text }),
+      source: 'gemini'
+    };
   } catch {
     return {
       ok: true,
       bio: fallbackPolishBio({ name, age, generation, archetype, temperament, motive, bio: rawBio }).slice(0, 580),
+      motive: fallbackPolishMotive({ archetype, temperament, motive, bio: rawBio }),
       source: 'fallback'
     };
   }

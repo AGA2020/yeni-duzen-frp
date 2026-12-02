@@ -202,7 +202,7 @@ export function bindEvents() {
       archetype: 'veteran',
       portrait: portraitForArchetype('veteran'),
       portraitManual: false,
-      alloc: { str: 2, agi: 2, end: 2, int: 2, cha: 1, ctrl: 1 },
+      alloc: { str: 0, agi: 4, end: 4, int: 0, cha: 0, ctrl: 2 },
       temperament: '',
       bio: '',
       motive: '',
@@ -561,14 +561,16 @@ export function bindEvents() {
     if (e.key === 'Enter') saveProfileModal();
   });
 
-  async function handleBioPolishClick({ textareaId, btnId, undoBtnId, undoKey, onApply }) {
+  async function handleBioPolishClick({ textareaId, motiveId, btnId, undoBtnId, undoKey, onApply }) {
     const ta = $(textareaId);
+    const motiveEl = motiveId ? $(motiveId) : null;
     const btn = $(btnId);
     const undoBtn = $(undoBtnId);
     if (!ta || !btn) return;
-    const raw = ta.value.trim();
-    if (!raw) {
-      showToast('Önce biyografi kutusuna en az birkaç kelime yaz!');
+    const rawBio = ta.value.trim();
+    const rawMotive = motiveEl ? motiveEl.value.trim() : '';
+    if (!rawBio && !rawMotive) {
+      showToast('Önce Hikâye veya Direnişe Katılma Amacı kutusuna en az birkaç kelime yaz!');
       ta.focus();
       return;
     }
@@ -585,36 +587,48 @@ export function bindEvents() {
       generation: gen?.label || me?.generation || '',
       archetype: arch?.label || me?.archetype || '',
       temperament: (isProfile ? $('profileTemperamentInput')?.value : app.draft.temperament) || me?.temperament || '',
-      motive: (isProfile ? $('profileMotiveInput')?.value : $('charMotive')?.value) || me?.motive || app.draft.motive || '',
-      bio: raw
+      motive: rawMotive,
+      bio: rawBio
     });
     btn.disabled = false;
     btn.textContent = prevText;
     if (!res?.ok || !res.bio) {
-      showToast(res?.error || 'Biyografi zenginleştirilemedi.');
+      showToast(res?.error || 'Hikâye ve amaç zenginleştirilemedi.');
       return;
     }
-    app[undoKey] = raw;
+    app[undoKey] = { bio: ta.value, motive: motiveEl ? motiveEl.value : null };
     undoBtn?.classList.remove('hidden');
     ta.value = res.bio;
-    onApply?.(res.bio);
-    showToast('✨ Biyografi evren lore\'una uyarlandı! Beğenmezsen ↺ ile geri alabilirsin.');
+    if (motiveEl && typeof res.motive === 'string' && res.motive.trim()) {
+      motiveEl.value = res.motive;
+    }
+    onApply?.(res.bio, motiveEl ? motiveEl.value : undefined);
+    showToast('✨ Hikâye ve amaç evren lore\'una uyarlandı! Beğenmezsen ↺ ile geri alabilirsin.');
   }
 
   $('btnPolishCharBio')?.addEventListener('click', () => {
     if (app.draft.locked) return;
     handleBioPolishClick({
       textareaId: 'charBio',
+      motiveId: 'charMotive',
       btnId: 'btnPolishCharBio',
       undoBtnId: 'btnUndoCharBio',
       undoKey: 'charBioUndo',
-      onApply: (bio) => { app.draft.bio = bio; }
+      onApply: (bio, motive) => {
+        app.draft.bio = bio;
+        if (typeof motive === 'string') app.draft.motive = motive;
+      }
     });
   });
   $('btnUndoCharBio')?.addEventListener('click', () => {
     if (app.draft.locked || app.charBioUndo === null) return;
-    $('charBio').value = app.charBioUndo;
-    app.draft.bio = app.charBioUndo;
+    const prev = typeof app.charBioUndo === 'string' ? { bio: app.charBioUndo, motive: null } : app.charBioUndo;
+    $('charBio').value = prev.bio;
+    app.draft.bio = prev.bio;
+    if (prev.motive !== null && $('charMotive')) {
+      $('charMotive').value = prev.motive;
+      app.draft.motive = prev.motive;
+    }
     app.charBioUndo = null;
     $('btnUndoCharBio')?.classList.add('hidden');
   });
@@ -622,6 +636,7 @@ export function bindEvents() {
   $('btnPolishProfileBio')?.addEventListener('click', () => {
     handleBioPolishClick({
       textareaId: 'profileBioInput',
+      motiveId: 'profileMotiveInput',
       btnId: 'btnPolishProfileBio',
       undoBtnId: 'btnUndoProfileBio',
       undoKey: 'profileBioUndo'
@@ -629,7 +644,11 @@ export function bindEvents() {
   });
   $('btnUndoProfileBio')?.addEventListener('click', () => {
     if (app.profileBioUndo === null) return;
-    $('profileBioInput').value = app.profileBioUndo;
+    const prev = typeof app.profileBioUndo === 'string' ? { bio: app.profileBioUndo, motive: null } : app.profileBioUndo;
+    $('profileBioInput').value = prev.bio;
+    if (prev.motive !== null && $('profileMotiveInput')) {
+      $('profileMotiveInput').value = prev.motive;
+    }
     app.profileBioUndo = null;
     $('btnUndoProfileBio')?.classList.add('hidden');
   });

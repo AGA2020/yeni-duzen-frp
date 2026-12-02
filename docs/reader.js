@@ -365,11 +365,19 @@ export async function hostPolishBio(draft) {
   }
   // Offline / solo preview fallback
   const raw = String(draft?.bio || '').trim().replace(/[.!?]+$/, '');
-  if (!raw) return { ok: false, error: 'Önce birkaç kelime yaz.' };
+  const rawMotive = String(draft?.motive || '').trim().replace(/[.!?]+$/, '');
+  if (!raw && !rawMotive) return { ok: false, error: 'Önce Hikâye veya Amaç kutusuna en az birkaç kelime yaz.' };
   const name = String(draft?.name || '').trim() || 'Bu direnişçi';
+  const bioOut = raw
+    ? `${raw}. ${name}, Sektör 04'ün yağmurlu ara sokaklarında ve Solberg'in dev propaganda ekranlarının gölgesinde boyun eğmeyi reddedip direnişe katıldı.`
+    : `${name}, Sektör 04'ün yağmurlu ara sokaklarında Asayiş devriyelerinden sıyrılıp yeraltı direnişine katıldı: ${rawMotive}.`;
+  const motiveOut = rawMotive
+    ? `${rawMotive} — Solberg düzeninin gölgesinde bundan vazgeçmeyecek.`
+    : `Sektör 04'te işgale boyun eğmeyi reddedip direnişin saflarında hayatta kalmak.`;
   return {
     ok: true,
-    bio: `${raw}. ${name}, Sektör 04'ün yağmurlu ara sokaklarında ve Solberg'in dev propaganda ekranlarının gölgesinde boyun eğmeyi reddedip direnişe katıldı.`,
+    bio: bioOut,
+    motive: motiveOut,
     source: 'offline'
   };
 }

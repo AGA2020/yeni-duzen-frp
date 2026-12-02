@@ -33,6 +33,18 @@ test('polishCharacterBio: boş biyografiyi reddeder, çevrimdışı modda temiz 
     assert.equal(res.ok, true);
     assert.equal(res.source, 'fallback');
     assert.match(res.bio, /Eskiden hackerlık yapardım/);
+    assert.ok(typeof res.motive === 'string' && res.motive.length > 10, 'amaç da lore\'a uyarlanmalı');
+
+    const motiveOnly = await polishCharacterBio({
+      name: 'Kaan',
+      age: 29,
+      generation: 'Ara Kuşak (25–34)',
+      archetype: 'Eski Asker / Nişancı',
+      motive: 'Kardeşimi kurtarmak'
+    });
+    assert.equal(motiveOnly.ok, true);
+    assert.match(motiveOnly.motive, /Kardeşimi kurtarmak/);
+    assert.match(motiveOnly.bio, /Kardeşimi kurtarmak/);
   } finally {
     if (prev === undefined) delete process.env.YD_DISABLE_AI;
     else process.env.YD_DISABLE_AI = prev;

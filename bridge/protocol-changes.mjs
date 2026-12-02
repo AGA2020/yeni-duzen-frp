@@ -7,6 +7,11 @@
 // (Oyuncuya dönük yama notları docs/changelog.js'te ayrıca durur.)
 export const PROTOCOL_CHANGES = [
   {
+    version: '4.5',
+    changes: ['Kural değişikliği yok: lobide varsayılan başlangıç statları çift sayılara hizalandı ve "✨ Lore\'a Uydur" artık hem Hikâye hem Direnişe Katılma Amacı kutusunu birlikte işliyor.'],
+    files: []
+  },
+  {
     version: '4.4',
     changes: ['Kural değişikliği yok: GitHub Pages oyuncu modunda "Odaya Katıl" kutusu üste alınıp öne çıkarıldı; "Online Oda Kur" ikincil olarak alta alındı.'],
     files: []

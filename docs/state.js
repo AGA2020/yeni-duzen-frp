@@ -108,7 +108,7 @@ export const app = {
       archetype: 'veteran',
       portrait: 'assets/portrait_veteran.jpg',
       portraitManual: false,
-      alloc: { str: 2, agi: 2, end: 2, int: 2, cha: 1, ctrl: 1 },
+      alloc: { str: 0, agi: 4, end: 4, int: 0, cha: 0, ctrl: 2 },
       temperament: '',
       bio: '',
       motive: '',
