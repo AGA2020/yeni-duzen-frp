@@ -3941,7 +3941,10 @@ function renderVnDialogue() {
     if (recentMeta.length) {
       stripEl.innerHTML = recentMeta.map((m) => {
         const icon = m.type === 'roll' ? '🎲' : m.type === 'action' ? '▸' : '⚙';
-        const brief = `${m.speaker ? `${m.speaker}: ` : ''}${m.text || ''}`;
+        const body = m.type === 'action'
+          ? String(m.text || '').replace(/\s*\[Tarz:[^\]\n]*\]/u, '').replace(/\s*\n?💬\s*/u, ' 💬 ')
+          : (m.text || '');
+        const brief = `${m.speaker ? `${m.speaker}: ` : ''}${body}`;
         return `<span class="vn-recent-pill type-${escapeHtml(m.type)}" title="${escapeHtml(brief)}">${icon} ${escapeHtml(brief.length > 74 ? brief.slice(0, 72) + '…' : brief)}</span>`;
       }).join('');
     } else {
@@ -4046,7 +4049,7 @@ function renderFeed() {
           ${audioBtnHtml}
           ${typeof e.turn === 'number' && e.turn > 0 ? `<span class="mono" style="font-size:0.65rem; color:var(--text-muted); margin-left:auto;">T#${e.turn}</span>` : ''}
         </div>
-        <div style="white-space:pre-line;">${linkifyNpcNames(e.text)}</div>
+        <div style="white-space:pre-line;">${e.type === 'action' ? formatActionHtml(e.text) : linkifyNpcNames(e.text)}</div>
       </div>
     `;
   }).join('');
@@ -4056,6 +4059,50 @@ function renderFeed() {
     container.scrollTop = container.scrollHeight;
     app.lastFeedId = newestId;
   }
+}
+
+// ================= HAMLE KUTUSU: TARZ & REPLİK =================
+// Tarz ve replik düz metne işlenir (P2P protokolü değişmez); köprü bunları GM için ayrıştırır.
+const ACTION_STYLE_LABELS = { 'dikkatli': '🎯 Dikkatli', 'hızlı': '⚡ Hızlı', 'sessiz': '🤫 Sessiz', 'gösterişli': '🔥 Gösterişli', 'kurnaz': '🦊 Kurnaz' };
+
+function selectedActionStyle() {
+  return document.querySelector('#styleChips .quick-chip[aria-pressed="true"]')?.dataset.style || '';
+}
+
+function setActionStyle(style) {
+  document.querySelectorAll('#styleChips .quick-chip').forEach((chip) => {
+    chip.setAttribute('aria-pressed', String(Boolean(style) && chip.dataset.style === style));
+  });
+}
+
+function composeActionText() {
+  const base = ($('actionInput')?.value || '').trim();
+  if (!base) return '';
+  const style = selectedActionStyle();
+  const speech = ($('speechInput')?.value || '').trim().replace(/["“”]/g, "'");
+  return `${base}${style ? ` [Tarz: ${style}]` : ''}${speech ? `\n💬 "${speech}"` : ''}`.slice(0, 1200);
+}
+
+function updateComposerNudge() {
+  const hint = $('composerHint');
+  if (!hint) return;
+  const text = ($('actionInput')?.value || '').trim();
+  const short = text.length > 0 && text.length < 18 && !selectedActionStyle() && !($('speechInput')?.value || '').trim();
+  hint.classList.toggle('composer-hint-nudge', short);
+  hint.textContent = short
+    ? '💡 Nasıl ve neden yaptığını, ya da bir tarz/replik eklersen GM çok daha iyi yazar.'
+    : 'Herkes "Hazır" dediğinde tur otomatik olarak Antigravity GM\'e iletilir.';
+}
+
+// Feed'deki hamle kaydında tarz etiketini rozet, repliği ayrı satır olarak göster
+function formatActionHtml(rawText) {
+  const text = String(rawText ?? '');
+  const styleMatch = text.match(/\[Tarz:\s*([^\]\n]{1,24})\]/u);
+  const speechMatch = text.match(/💬\s*["“]([^"”\n]{1,200})["”]/u);
+  const main = text.replace(/\s*\[Tarz:\s*[^\]\n]{1,24}\]/u, '').replace(/\n?💬\s*["“][^"”\n]{1,200}["”]/u, '').trim();
+  const style = styleMatch ? styleMatch[1].trim().toLocaleLowerCase('tr') : '';
+  return `${linkifyNpcNames(main)}${style ? `<span class="action-style-badge">${escapeHtml(ACTION_STYLE_LABELS[style] || style)}</span>` : ''}`
+    + `${speechMatch ? `<span class="action-speech">💬 “${escapeHtml(speechMatch[1].trim())}”</span>` : ''}`;
 }
 
 function renderComposer() {
@@ -4069,8 +4116,13 @@ function renderComposer() {
   const isReady = Boolean(me?.ready);
 
   $('actionInput').disabled = disabled || isReady;
+  if ($('speechInput')) $('speechInput').disabled = disabled || isReady;
+  document.querySelectorAll('#styleChips .quick-chip').forEach((chip) => { chip.disabled = disabled || isReady; });
   if (!isReady && me && !me.draftAction && app.state.phase === 'playing' && $('actionInput').dataset.lastTurn !== String(app.state.turnNumber)) {
     $('actionInput').value = '';
+    if ($('speechInput')) $('speechInput').value = '';
+    setActionStyle('');
+    updateComposerNudge();
     $('actionInput').dataset.lastTurn = String(app.state.turnNumber);
   }
 
@@ -5169,7 +5221,7 @@ function toggleMyReady() {
   const me = app.state.players?.[app.myPlayerId];
   if (!me) return;
   const nextReady = !me.ready;
-  const draftAction = $('actionInput').value.trim();
+  const draftAction = composeActionText();
   if (nextReady && !draftAction) {
     showToast('Önce bu tur ne yapacağını kısaca yaz!');
     $('actionInput').focus();
@@ -5552,6 +5604,21 @@ function bindEvents() {
   });
   $('actionInput').addEventListener('input', (e) => {
     notifyMyTyping(Boolean(e.target.value.trim()));
+    updateComposerNudge();
+  });
+  $('speechInput')?.addEventListener('keydown', (e) => {
+    if ((e.ctrlKey && e.key === 'Enter') || e.key === 'Enter') {
+      e.preventDefault();
+      if (e.ctrlKey) toggleMyReady();
+      else $('actionInput').focus();
+    }
+  });
+  $('speechInput')?.addEventListener('input', () => updateComposerNudge());
+  $('styleChips')?.addEventListener('click', (e) => {
+    const chip = e.target.closest('.quick-chip[data-style]');
+    if (!chip || chip.disabled) return;
+    setActionStyle(chip.getAttribute('aria-pressed') === 'true' ? '' : chip.dataset.style);
+    updateComposerNudge();
   });
   $('actionInput').addEventListener('blur', () => {
     notifyMyTyping(false);
@@ -5561,7 +5628,7 @@ function bindEvents() {
     if (app.role !== 'host') return;
     const me = app.state.players?.[app.myPlayerId];
     if (me && $('actionInput').value.trim()) {
-      me.draftAction = $('actionInput').value.trim();
+      me.draftAction = composeActionText();
       me.ready = true;
     }
     const players = Object.values(app.state.players || {}).filter((p) => p.alive !== false);

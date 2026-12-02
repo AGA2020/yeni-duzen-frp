@@ -9,7 +9,7 @@ import { CURRENT_VERSION } from '../docs/changelog.js';
 import { DIAGNOSTIC_LIMIT, DIAGNOSTIC_OPERATIONS, diagnosticHistory, normalizeDiagnosticEvent } from '../docs/diagnostics.js';
 import { synthesizeTurnAudio, getTtsConfig } from './tts.mjs';
 import { polishCharacterBio } from './bio-polish.mjs';
-import { recordActions, detectHabits, buildWritingAid, reviewReply, findPlanLeak, recordMoment, pickCallbacks, writingReport, bumpStat } from './writing-aid.mjs';
+import { recordActions, detectHabits, buildWritingAid, reviewReply, findPlanLeak, recordMoment, pickCallbacks, writingReport, bumpStat, parseActionExtras, tempoHint, recapDraft } from './writing-aid.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -91,6 +91,8 @@ const GM_BRIEF = [
   'Tekrarsız açılış: her start_campaign paketinde temel çerçeveyi (sivil örtü, Marek\'in minibüsü, 3. Bulvar → Direniş HQ & cephanelik hedefi) koru ama önceki denemelerin ilk sahne krizini/aynı ikincil NPC olayını tekrarlama; bu oturuma özel taze bir açılış engeli kur.',
   'Yazım döngüsü: PLANLA (her hamleye bir sonuç, zar sonuçlarına sadakat, 1 komplikasyon, konuşan NPC ve niyeti, net bir seçimle kapanış) → YAZ → DENETLE. Plan yalnızca düşünme adımında kalır; outbox\'a, feed metnine veya fısıltıya ASLA yazılmaz (köprü sızıntıyı reddeder).',
   'writingAid.callbacks: köprünün kaydettiği eski anılar (kritik zarlar, boşa düşen tetik, kırılmalar, ölümler, dolan sayaçlar). Uygun düşerse birini NPC repliğinde veya anlatıda an; andıysan cevabına "usedCallbacks": ["<id>"] yaz. Tonu (dram/komik/zafer) gözet.',
+  'actions[].style (dikkatli|hızlı|sessiz|gösterişli|kurnaz) hamlenin tarzıdır: sonucu, zar zorluğunu/avantajını ve yan etkisini buna göre tart. actions[].speech karakterin ağzından çıkan replik: anlatıda yaşat, NPC\'ler buna cevap verebilir.',
+  'writingAid.tempo gelirse sahne tıkanmıştır: bu cevapta bir şey olsun ya da sahneyi kapat. writingAid.recapDraft gelirse uygun kapanışta bu anlardan kendi üslubunla recapPatch yaz.',
   'writingAid: quietPlayers (son turlarda adı geçmeyenler → bu turda öne çıkar), recentOpenings (bu kalıplarla açma), habits (tekrar eden davranış → uygun NPC karakterin davranışına, oyuncunun kendisine değil, kendi üslubuyla takılabilir/tepki verebilir; gerilimli dram anında değil, dozunda; mümkünse mekanik bir sonuç da bağla).',
   'gmNotes alanındaki uyarılar bir önceki cevabındaki hatalardır; bu cevapta düzelt. "üslup" notları yazım kalitesi içindir.'
 ];
@@ -1460,7 +1462,7 @@ function applyOutboxReply(reply, fileName, state) {
 }
 
 // Brief + notes go first: wait-for-turn prints this packet to the GM agent every turn
-function buildInboxPacket(state, { eventType, actions = [], resolvedRolls = [], habits = [], callbacks = [], extra = {} }) {
+function buildInboxPacket(state, { eventType, actions = [], resolvedRolls = [], habits = [], callbacks = [], tempo = null, recap = null, extra = {} }) {
   return {
     protocolVersion: CURRENT_VERSION,
     gmNotes: takeGmNotes(),
@@ -1476,7 +1478,7 @@ function buildInboxPacket(state, { eventType, actions = [], resolvedRolls = [], 
     tacticalMap: state.tacticalMap || null,
     coverAvailable: sceneCoverMax(state),
     squadEffects: state.squadEffects || [],
-    writingAid: buildWritingAid(state, { habits, callbacks }),
+    writingAid: buildWritingAid(state, { habits, callbacks, tempo, recap }),
     rosterSnapshot: Object.values(state.players || {}).map((p) => ({
       id: p.id,
       name: p.name,
@@ -2479,6 +2481,9 @@ const server = http.createServer(async (req, res) => {
           // Tell the GM (and the table) where this player is trying to move
           act.cover = validCover(actor?.cover) || 'open';
           act.coverIntent = intent;
+          const extras = parseActionExtras(act.text);
+          if (extras.style) act.style = extras.style;
+          if (extras.speech) act.speech = extras.speech;
           const intentNote = intent && intent !== act.cover ? `  [🛡️ Hedef: ${COVER_LABEL[intent]}]` : '';
           state.feed.push({
             id: `act_${Date.now()}_${crypto.randomBytes(2).toString('hex')}`,
@@ -2509,10 +2514,15 @@ const server = http.createServer(async (req, res) => {
 
       let habits = [];
       let callbacks = [];
+      let tempo = null;
+      let recap = null;
       if ((body.eventType || 'player_turn') === 'player_turn' && Array.isArray(body.actions)) {
-        recordActions(state, body.actions, state.turnNumber || 0);
-        habits = detectHabits(state, state.turnNumber || 0);
-        callbacks = pickCallbacks(state, state.turnNumber || 0);
+        const turnNo = state.turnNumber || 0;
+        recordActions(state, body.actions, turnNo);
+        habits = detectHabits(state, turnNo);
+        callbacks = pickCallbacks(state, turnNo);
+        tempo = tempoHint(state, turnNo);
+        recap = recapDraft(state, turnNo);
       }
 
       const { inboxFile, inboxPacket } = queueInboxPacket(state, {
@@ -2520,6 +2530,8 @@ const server = http.createServer(async (req, res) => {
         actions: body.actions || [],
         habits,
         callbacks,
+        tempo,
+        recap,
         resolvedRolls: body.eventType === 'roll_result' ? state.pendingRolls : [],
         extra
       }, submissionId);

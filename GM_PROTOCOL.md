@@ -1,6 +1,6 @@
 # ANTIGRAVITY GM PROTOKOLÜ (UZUN KAMPANYA & SIFIR SPOILER)
 
-**Protokol sürümü: 3.38** — Her tur paketinin `protocolVersion` alanı bu sayıyla eşleşmeli. Eşleşmiyorsa bu dosya güncellenmiş demektir. Cevap yazmadan önce baştan oku.
+**Protokol sürümü: 3.39** — Her tur paketinin `protocolVersion` alanı bu sayıyla eşleşmeli. Eşleşmiyorsa bu dosya güncellenmiş demektir. Cevap yazmadan önce baştan oku.
 
 Yeni bir sohbette GM modunu devraldığında önce **bu dosyayı (GM_PROTOCOL.md) baştan sona**, ardından **yalnızca şu 4 kampanya dosyasını** oku:
 1. `campaign/public_state.json`
@@ -31,6 +31,8 @@ Her tur paketinin en üstünde şu alanlar bulunur:
   - `quietPlayers`: Son 2+ GM turunda adı geçmeyen, yaşayan ve AFK olmayan oyuncular. Bu turda onlara bir an ayır.
   - `recentOpenings`: Son anlatıların ilk kelimeleri. Bu kalıplarla açma.
   - `habits`: Son hamlelerinde belirgin bir alışkanlık görünen oyuncular (`habit`, `count`, `examples`). Aynı alışkanlık en fazla 4 turda bir gelir. Kullanıp kullanmamak sana kalmış.
+  - `tempo`: Sahne 4+ turdur ilerlemiyorsa (sayaç, çatışma veya sahne değişmediyse) gelir: `sceneTitle`, `turnsInScene`, `turnsSinceProgress`, `hint`. Bkz. **Tempo**.
+  - `recapDraft`: Son "Önceki Bölümde" özetinden beri 3+ anı ve 6+ tur biriktiyse gelir: `sinceTurn`, `beats` (tur tur anılar), `hint`.
   - `callbacks`: Anı bankasından en fazla 2 eski anı (`id`, `turnsAgo`, `tone`, `players`, `text`). Bkz. **Anılar & Geri Çağırma**.
 - `rosterSnapshot[].loadout`: Her oyuncunun silah id'leri ve mermisi (`weapons`), avantaj sağlayan etiketleri (`advantageTags`), zırhı (`armor`) ve kullanılabilir eşyaları (`usableItems`). `weaponId` ve `tags` yazarken buradan bak.
 
@@ -68,6 +70,23 @@ Bir oyuncu sürekli aynı şeyi yapıyorsa (ör. her tur "ateş ediyorum"), sahn
 - **Zamanlama:** Takılmalar çatışma sonrasına, araç içine veya bekleme anlarına uyar. Gerilimli dram anlarında, ölüm veya kayıp sahnelerinde espri yapma.
 - **Doz:** Bir oturumda aynı oyuncuya en fazla bir iki kez. `habits` gelmesi bir zorunluluk değil, bir fırsattır.
 - **Mümkünse mekanik bir karşılık bağla:** mermi azalması, gürültü sayacı (`clockPatch`), devriyenin fark etmesi, NPC'nin güveninin değişmesi. Böylece takılma hem komik olur hem dünyanın mantığını hatırlatır.
+
+## Oyuncu Hamlesinde Tarz & Replik (`actions[].style`, `actions[].speech`)
+Oyuncular hamle kutusunda isteğe bağlı bir **tarz** etiketi seçebilir ve karakterlerinin ağzından bir **replik** yazabilir. Köprü bunları hamle metninden ayıklayıp ayrı alanlar olarak verir. `text` alanı yine her şeyi içerir.
+- `style`: `dikkatli` | `hızlı` | `sessiz` | `gösterişli` | `kurnaz`. Sonucu, zar zorluğunu, avantajı ve yan etkileri buna göre tart:
+  - `sessiz`: dikkat çekmez ama yavaştır.
+  - `hızlı`: zaman kazandırır ama risklidir.
+  - `gösterişli`: göz önüne çıkar, moral verebilir ama dikkat çeker.
+  - `dikkatli`: güvenlidir ama zaman alır.
+  - `kurnaz`: beklenmedik bir yoldur; başarırsa avantaj sağlar.
+  Tarz, istenecek zarın türünü ve zorluğunu değiştirebilir; mekanik bir zorunluluk değildir.
+- `speech`: Karakterin söylediği replik. Anlatıda **aynen ya da çok yakın biçimde** yaşat, değiştirme. NPC'ler buna doğrudan cevap verebilir. Oyuncunun repliğini asla `npc` bloğuna koyma; anlatı içinde tırnakla aktar.
+
+## Tempo (`writingAid.tempo`)
+Aynı sahnede 4 veya daha fazla tur geçmiş, bu sürede hiçbir sayaç ilerlememiş ve çatışma durumu değişmemişse köprü tempo uyarısı verir. Uyarı devam ederse en fazla 3 turda bir tekrarlanır. Uyarı gelirse bu cevapta **bir şey olsun**: devriye yaklaşır, telsiz cızırdar, bir NPC sabrını kaybeder, hava veya ışık değişir, bir sayaç ilerler. Ya da sahneyi kapatıp yeni bir sahneye geç (`scenePatch.title`). Uzun sahne kendi başına kötü değildir; kötü olan, hiçbir şeyin değişmemesidir.
+
+## "Önceki Bölümde" Taslağı (`writingAid.recapDraft`)
+Son özetten beri yeterince anı biriktiğinde köprü bunları tur sırasıyla `beats` olarak verir. Bölüm veya sahne kapanışında bunları **kendi anlatıcı üslubunla** 4–6 cümlelik bir `recapPatch.summary` metnine dönüştür. Listeyi olduğu gibi kopyalama ve gizli bilgi ekleme. Taslak 4 turda bir tekrarlanır; özeti yazdığında sayaç sıfırlanır.
 
 ## Anılar & Geri Çağırma (`writingAid.callbacks`, `usedCallbacks`)
 Köprü kendi çözdüğü unutulmaz anları otomatik kaydeder: doğal 20 ve doğal 1 zarları, kritik anda boşa düşen tetik, kırılma veya kırılmanın eşiğinden dönüş, ölümler, kazanılan ikna çekişmeleri, dolan tehlike/hedef sayaçları. En az 3 tur önce yaşanmış anılar oyuncu turu paketlerinde `writingAid.callbacks` olarak gelir.

@@ -1238,6 +1238,41 @@ input:focus, textarea:focus, select:focus {
   color: var(--text-dim);
 }
 
+.quick-chip.active,
+.quick-chip[aria-pressed="true"] {
+  border-color: var(--amber);
+  color: #fde68a;
+  background: var(--amber-soft);
+}
+.quick-chip:disabled { opacity: 0.5; cursor: not-allowed; }
+.style-chips { align-items: center; margin-bottom: 6px; }
+.style-chips-label { font-size: 0.68rem; color: var(--text-muted); margin-right: 2px; }
+.speech-input {
+  width: 100%;
+  margin-top: 6px;
+  padding: 6px 10px;
+  font-size: 0.8rem;
+  font-style: italic;
+}
+.composer-hint-nudge { color: var(--amber); }
+.action-style-badge {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 0 7px;
+  border-radius: 999px;
+  font-family: var(--font-mono);
+  font-size: 0.66rem;
+  color: #fde68a;
+  background: var(--amber-soft);
+  border: 1px solid var(--amber);
+  vertical-align: middle;
+}
+.action-speech {
+  display: block;
+  margin-top: 3px;
+  font-style: italic;
+  color: var(--text);
+}
 .quick-chip:hover:not(:disabled) {
   border-color: var(--amber);
   color: #fde68a;

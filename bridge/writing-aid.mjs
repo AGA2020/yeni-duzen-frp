@@ -12,6 +12,11 @@ const LONG_REPLY_CHARS = 2600;
 const MOMENTS_LIMIT = 24;     // anı bankasında tutulan en fazla anı
 const CALLBACK_MIN_AGE = 3;   // anı en erken bu kadar tur sonra geri çağrılır
 const CALLBACKS_PER_TURN = 2;
+const TEMPO_STALL_TURNS = 4;  // sahne bu kadar turdur ilerlemiyorsa tempo uyarısı
+const TEMPO_REPEAT = 3;       // uyarı sürerse en erken bu kadar turda bir tekrarlanır
+const RECAP_MIN_MOMENTS = 3;  // özet taslağı için son özetten beri gereken anı sayısı
+const RECAP_MIN_TURNS = 6;    // ve geçmesi gereken tur sayısı
+const RECAP_REPEAT = 4;
 
 const norm = (s) => String(s ?? '').toLocaleLowerCase('tr').replace(/\s+/g, ' ').trim();
 const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -65,7 +70,8 @@ export function mentionsPlayer(text, player) {
 // Oturum boyunca biriken yazım karnesi sayaçları
 export const STAT_KEYS = [
   'gmReplies', 'actionsReviewed', 'unaddressed', 'npcStage', 'repeatOpening', 'tooLong', 'planLeak', 'planField',
-  'quietOffered', 'quietAnswered', 'habitsOffered', 'habitsAnswered', 'callbacksOffered', 'callbacksAnswered', 'moments'
+  'quietOffered', 'quietAnswered', 'habitsOffered', 'habitsAnswered', 'callbacksOffered', 'callbacksAnswered', 'moments',
+  'tempoOffered', 'tempoAnswered', 'recapOffered', 'recapWritten', 'actionsWithStyle', 'actionsWithSpeech', 'actionsTotal'
 ];
 
 const isObj = (v) => v && typeof v === 'object' && !Array.isArray(v);
@@ -73,7 +79,8 @@ const isObj = (v) => v && typeof v === 'object' && !Array.isArray(v);
 export function emptyWritingMemory() {
   return {
     actionHistory: {}, lastMentionedTurn: {}, openings: [], habitFlags: {},
-    moments: [], pending: { quiet: [], habits: [], callbacks: [] },
+    moments: [], pending: { quiet: [], habits: [], callbacks: [], tempo: false, recap: false },
+    scene: { title: null, sinceTurn: 0, lastProgressTurn: 0, signature: '', lastTempoHint: null, lastRecapHint: null },
     stats: Object.fromEntries(STAT_KEYS.map((k) => [k, 0]))
   };
 }
@@ -91,8 +98,11 @@ function memoryOf(state) {
     pending: {
       quiet: Array.isArray(pending.quiet) ? pending.quiet : [],
       habits: Array.isArray(pending.habits) ? pending.habits : [],
-      callbacks: Array.isArray(pending.callbacks) ? pending.callbacks : []
+      callbacks: Array.isArray(pending.callbacks) ? pending.callbacks : [],
+      tempo: Boolean(pending.tempo),
+      recap: Boolean(pending.recap)
     },
+    scene: { ...fresh.scene, ...(isObj(m.scene) ? m.scene : {}) },
     stats: { ...fresh.stats, ...(isObj(m.stats) ? m.stats : {}) }
   };
   return state.writingMemory;
@@ -179,6 +189,9 @@ export function writingReport(state) {
   if (s.quietOffered) lines.push(`Sessiz oyuncu hatırlatması: ${s.quietOffered} · ardından sahneye alınan: ${s.quietAnswered} (%${pct(s.quietAnswered, s.quietOffered)}).`);
   if (s.habitsOffered) lines.push(`Alışkanlık önerisi: ${s.habitsOffered} · NPC'nin tepki verdiği: ${s.habitsAnswered} (%${pct(s.habitsAnswered, s.habitsOffered)}).`);
   if (s.callbacksOffered) lines.push(`Anı önerisi: ${s.callbacksOffered} · anlatıda anılan: ${s.callbacksAnswered} (%${pct(s.callbacksAnswered, s.callbacksOffered)}).`);
+  if (s.tempoOffered) lines.push(`Tempo uyarısı: ${s.tempoOffered} · ardından sahne ilerledi: ${s.tempoAnswered} (%${pct(s.tempoAnswered, s.tempoOffered)}).`);
+  if (s.recapOffered) lines.push(`Özet taslağı önerisi: ${s.recapOffered} · yazılan özet: ${s.recapWritten}.`);
+  if (s.actionsTotal) lines.push(`Oyuncu hamlelerinin %${pct(s.actionsWithStyle, s.actionsTotal)}'inde tarz, %${pct(s.actionsWithSpeech, s.actionsTotal)}'inde replik vardı (${s.actionsTotal} hamle).`);
   lines.push(`Anı bankasında ${mem.moments.length} anı var.`);
   return {
     stats: { ...s },
@@ -187,10 +200,30 @@ export function writingReport(state) {
       quietAnsweredPct: pct(s.quietAnswered, s.quietOffered),
       habitsAnsweredPct: pct(s.habitsAnswered, s.habitsOffered),
       callbacksAnsweredPct: pct(s.callbacksAnswered, s.callbacksOffered),
+      tempoAnsweredPct: pct(s.tempoAnswered, s.tempoOffered),
+      actionsWithStylePct: pct(s.actionsWithStyle, s.actionsTotal),
+      actionsWithSpeechPct: pct(s.actionsWithSpeech, s.actionsTotal),
       styleNotesPerReply: s.gmReplies ? Number((styleIssues / s.gmReplies).toFixed(2)) : 0
     },
     momentCount: mem.moments.length,
     lines
+  };
+}
+
+// ================= OYUNCU HAMLESİ: TARZ & REPLİK =================
+// Hamle kutusu tarz etiketini ve karakterin repliğini düz metnin içine işler (P2P protokolü değişmez):
+//   "Nöbetçinin arkasından dolanıyorum. [Tarz: sessiz]\n💬 "Kimse kıpırdamasın.""
+export const ACTION_STYLES = ['dikkatli', 'hızlı', 'sessiz', 'gösterişli', 'kurnaz'];
+
+export function parseActionExtras(text) {
+  const raw = String(text ?? '');
+  const styleMatch = raw.match(/\[Tarz:\s*([^\]\n]{1,24})\]/u);
+  const style = styleMatch ? norm(styleMatch[1]) : null;
+  const speechMatch = raw.match(/💬\s*["“]([^"”\n]{1,200})["”]/u);
+  const speech = speechMatch ? speechMatch[1].trim() : null;
+  return {
+    style: style && ACTION_STYLES.includes(style) ? style : null,
+    speech: speech || null
   };
 }
 
@@ -200,6 +233,10 @@ export function recordActions(state, actions, turn) {
   for (const act of actions || []) {
     const text = String(act?.text ?? '').trim();
     if (!text || !act.playerId || !state.players?.[act.playerId]) continue;
+    bumpStat(state, 'actionsTotal');
+    const extras = parseActionExtras(text);
+    if (extras.style) bumpStat(state, 'actionsWithStyle');
+    if (extras.speech) bumpStat(state, 'actionsWithSpeech');
     const list = mem.actionHistory[act.playerId] || [];
     list.push({ turn, text: text.slice(0, 200), kinds: classifyAction(text) });
     mem.actionHistory[act.playerId] = list.slice(-HISTORY_LIMIT);
@@ -247,8 +284,68 @@ export function detectHabits(state, turn) {
   return habits;
 }
 
+// ================= TEMPO =================
+function sceneSignature(state) {
+  const clocks = (Array.isArray(state.clocks) ? state.clocks : []).map((c) => `${c.id}:${c.filled}/${c.segments}`).sort().join(',');
+  return `${clocks}|combat:${state.combat?.active ? 1 : 0}`;
+}
+
+/** Sahne değişimi ve ilerlemeyi (sayaç, çatışma) izler; GM cevabından sonra çağrılır. */
+export function trackScene(state) {
+  const mem = memoryOf(state);
+  const turn = state.turnNumber || 0;
+  const title = state.scene?.title || null;
+  const sig = sceneSignature(state);
+  let progressed = false;
+  if (title !== mem.scene.title) {
+    mem.scene = { ...mem.scene, title, sinceTurn: turn, lastProgressTurn: turn, signature: sig, lastTempoHint: null };
+    progressed = true;
+  } else if (sig !== mem.scene.signature) {
+    mem.scene.signature = sig;
+    mem.scene.lastProgressTurn = turn;
+    progressed = true;
+  }
+  return progressed;
+}
+
+/** Sahne TEMPO_STALL_TURNS turdur ilerlemiyorsa kısa bir tempo ipucu (yoksa null). */
+export function tempoHint(state, turn = state.turnNumber || 0) {
+  const mem = memoryOf(state);
+  if (!mem.scene.title) {
+    // İlk tur paketinde sahne takibini başlat (sayım GM'in ilk cevabını beklemesin)
+    if (state.scene?.title) trackScene(state);
+    return null;
+  }
+  const stalled = turn - mem.scene.lastProgressTurn;
+  if (stalled < TEMPO_STALL_TURNS) return null;
+  if (mem.scene.lastTempoHint != null && turn - mem.scene.lastTempoHint < TEMPO_REPEAT) return null;
+  mem.scene.lastTempoHint = turn;
+  return {
+    sceneTitle: mem.scene.title,
+    turnsInScene: turn - mem.scene.sinceTurn,
+    turnsSinceProgress: stalled,
+    hint: 'Sahne tıkandı: bir şey olsun. Devriye yaklaşır, telsiz cızırdar, bir NPC sabrını kaybeder, hava/ışık değişir ya da bir sayaç ilerler. Ya da sahneyi kapatıp yeni bir sahneye geç.'
+  };
+}
+
+// ================= ÖNCEKİ BÖLÜMDE TASLAĞI =================
+/** Son özetten beri yeterince anı biriktiyse recapPatch için ham taslak (yoksa null). */
+export function recapDraft(state, turn = state.turnNumber || 0) {
+  const mem = memoryOf(state);
+  const lastRecap = typeof state.recap?.turnNumber === 'number' ? state.recap.turnNumber : null;
+  const fresh = mem.moments.filter((m) => lastRecap == null || m.turn > lastRecap);
+  if (fresh.length < RECAP_MIN_MOMENTS || turn - (lastRecap ?? 0) < RECAP_MIN_TURNS) return null;
+  if (mem.scene.lastRecapHint != null && turn - mem.scene.lastRecapHint < RECAP_REPEAT) return null;
+  mem.scene.lastRecapHint = turn;
+  return {
+    sinceTurn: lastRecap ?? 0,
+    beats: fresh.map((m) => `Tur ${m.turn} · ${m.text}`),
+    hint: 'Bölüm/sahne kapanışında recapPatch yazarken bu anları kendi anlatıcı üslubunla 4–6 cümlelik bir "Önceki Bölümde" özetine dönüştür. Listeyi olduğu gibi kopyalama; gizli bilgi ekleme.'
+  };
+}
+
 /** Tur paketindeki `writingAid` alanı: planlama için hazır malzeme. */
-export function buildWritingAid(state, { habits = [], callbacks = [] } = {}) {
+export function buildWritingAid(state, { habits = [], callbacks = [], tempo = null, recap = null } = {}) {
   const mem = memoryOf(state);
   const turn = state.turnNumber || 0;
   const quietPlayers = [];
@@ -263,8 +360,12 @@ export function buildWritingAid(state, { habits = [], callbacks = [] } = {}) {
   mem.pending = {
     quiet: quietPlayers.map((q) => q.playerId),
     habits: habits.map((h) => h.playerId),
-    callbacks: callbacks.map((c) => ({ id: c.id }))
+    callbacks: callbacks.map((c) => ({ id: c.id })),
+    tempo: Boolean(tempo),
+    recap: Boolean(recap)
   };
+  if (tempo) bumpStat(state, 'tempoOffered');
+  if (recap) bumpStat(state, 'recapOffered');
   bumpStat(state, 'quietOffered', quietPlayers.length);
   bumpStat(state, 'habitsOffered', habits.length);
   bumpStat(state, 'callbacksOffered', callbacks.length);
@@ -273,7 +374,9 @@ export function buildWritingAid(state, { habits = [], callbacks = [] } = {}) {
     quietPlayers,
     recentOpenings: mem.openings.slice(-OPENINGS_LIMIT),
     habits,
-    callbacks
+    callbacks,
+    tempo,
+    recapDraft: recap
   };
 }
 
@@ -372,7 +475,10 @@ export function reviewReply(state, reply, addedEntries, { actions = [], eventTyp
   const used = new Set(Array.isArray(reply?.usedCallbacks) ? reply.usedCallbacks.filter((id) => typeof id === 'string') : []);
   for (const m of mem.moments) if (used.has(m.id) && m.usedTurn == null) m.usedTurn = turn;
   bumpStat(state, 'callbacksAnswered', mem.pending.callbacks.filter((c) => used.has(c.id)).length);
-  mem.pending = { quiet: [], habits: [], callbacks: [] };
+  const progressed = trackScene(state);
+  if (mem.pending.tempo && progressed) bumpStat(state, 'tempoAnswered');
+  if (mem.pending.recap && isObj(reply?.recapPatch)) bumpStat(state, 'recapWritten');
+  mem.pending = { quiet: [], habits: [], callbacks: [], tempo: false, recap: false };
   for (const n of notes) if (n.kind) bumpStat(state, n.kind);
 
   // Hafızayı güncelle

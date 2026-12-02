@@ -3,6 +3,18 @@
 // Yeni sürüm çıkarırken: buraya kayıt ekle + index.html içindeki ?v= değerlerini güncelle.
 export const CHANGELOG = [
   {
+    version: '3.39',
+    date: '2026-12-02',
+    title: 'Hamle Kutusunda Tarz & Replik, Tempo Uyarısı, "Önceki Bölümde" Taslağı',
+    items: [
+      '🎭 Hamle kutusu zenginleşti: isteğe bağlı tarz etiketleri (🎯 Dikkatli · ⚡ Hızlı · 🤫 Sessiz · 🔥 Gösterişli · 🦊 Kurnaz) ve karakterin ağzından tek satırlık replik alanı. GM sonucu tarza göre tartar, repliğini anlatıda yaşatır; NPC\'ler cevap verebilir. Akışta tarz rozet, replik ayrı satır olarak görünür.',
+      '💡 Çok kısa hamlelerde (ör. "Ateş") kibar bir ipucu: nasıl ve neden yaptığını eklersen GM daha iyi yazar. Hiçbir şey zorunlu değil, tempo düşmez.',
+      '⏳ Tempo uyarısı: aynı sahnede 4 turdur hiçbir sayaç ya da çatışma ilerlemiyorsa köprü GM\'e "sahne tıkandı, bir şey olsun" der.',
+      '📖 "Önceki Bölümde" taslağı: anı bankasındaki son anlar GM\'e tur sırasıyla verilir; GM bölüm kapanışında bunları kendi üslubuyla özete dönüştürür.',
+      '📊 Yazım karnesine tempo, özet ve oyuncuların tarz/replik kullanım oranları eklendi.'
+    ]
+  },
+  {
     version: '3.38',
     date: '2026-12-02',
     title: 'Anı Bankası (Geri Çağırma) & GM Yazım Karnesi',
