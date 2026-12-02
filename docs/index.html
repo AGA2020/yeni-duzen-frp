@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=4.1" />
+  <link rel="stylesheet" href="style.css?v=4.2" />
   <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 </head>
 <body>
@@ -46,7 +46,7 @@
       <div style="display:flex; justify-content:space-between; align-items:center; margin-top:14px; gap:8px;">
         <button id="btnSoloPreview" class="btn-ghost btn-sm">🧪 Tek Başına Önizleme / Karakter Testi</button>
         <button id="btnVersion" type="button" class="version-btn" title="Yama notlarını aç" aria-haspopup="dialog">
-          <span id="versionLabel">v4.1</span> · Yama Notları<span id="versionNewDot" class="version-new hidden">YENİ</span>
+          <span id="versionLabel">v4.2</span> · Yama Notları<span id="versionNewDot" class="version-new hidden">YENİ</span>
         </button>
       </div>
 
@@ -400,6 +400,8 @@
               <span id="tacticalMapScale" class="pinned-tactical-scale">1 kare ≈ 5m</span>
             </div>
             <div class="pinned-tactical-btns">
+              <button type="button" id="btnToggleMoveMode" class="btn-ghost btn-xs btn-move-toggle hidden" title="Krokide hareket oku bırak (veya Shift+Tıkla)">🎯</button>
+              <button type="button" id="btnClearMoveIntent" class="btn-ghost btn-xs hidden" title="Hareket okunu iptal et">✕</button>
               <button type="button" id="btnExpandTactical" class="btn-ghost btn-xs" title="Anlık Saha Krokisini tam ekran aç">🔍</button>
               <button type="button" id="btnToggleTactical" class="btn-ghost btn-xs" title="Krokiyi daralt / genişlet" aria-expanded="true">▾</button>
             </div>
@@ -636,13 +638,15 @@
   <div id="mapModal" class="patch-notes hidden" role="dialog" aria-modal="true" aria-labelledby="mapModalTitle">
     <div class="patch-notes-card map-modal-card">
       <div class="patch-notes-head">
-        <div style="display:flex; align-items:center; gap:12px; flex-wrap:wrap;">
+        <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
           <h2 id="mapModalTitle">🗺️ TAKTİK HARİTA</h2>
           <div class="map-subtabs" style="margin-bottom:0;">
             <button type="button" class="map-subtab active" data-modal-map-mode="tactical">🎯 Anlık Saha</button>
             <button type="button" class="map-subtab" data-modal-map-mode="local">📍 Aktif Bölge</button>
             <button type="button" class="map-subtab" data-modal-map-mode="world">🌍 Dünya Ağı</button>
           </div>
+          <button type="button" id="btnToggleMoveModeModal" class="btn-sm btn-move-toggle hidden" title="Krokide ilerlemek istediğin noktaya tıkla (veya Shift+Tıkla)">🎯 Hareket Oku</button>
+          <button type="button" id="btnClearMoveIntentModal" class="btn-ghost btn-sm hidden" title="Hareket okunu iptal et">✕ Oku Sil</button>
         </div>
         <button id="btnCloseMap" type="button" class="btn-ghost btn-sm" aria-label="Kapat">✕</button>
       </div>
@@ -769,6 +773,7 @@
               <li><strong>Basit Silahlar:</strong> Tabanca, av tüfeği, kasatura, levye — herkes cezasız kullanır.</li>
               <li><strong>Uzman Silahlar:</strong> AK-47, M4, susturuculu .22, uzaylı silahları — yeterlilik yoksa otomatik <strong>Dezavantaj (<span class="mono">2d20↓</span>)</strong>.</li>
               <li><strong>Avantaj (<span class="mono">2d20↑</span>):</strong> Uygun ekipman (Sahte Kart, Maymuncuk, Bypass, Duman, Bozucu) veya taktik üstünlük otomatik uygulanır.</li>
+              <li><strong>Kroki &amp; Koordinasyon:</strong> Krokide <strong>🎯 Hareket Oku</strong> (veya <span class="mono">Shift+Tıkla</span>) ile gideceğin noktayı ekibe &amp; GM'e göster; <strong>sağ-tık</strong> ile ekibe ping at; hamlede tarz ve replik ekle.</li>
             </ul>
           </div>
         </div>
@@ -802,32 +807,32 @@
   <script type="importmap">
   {
     "imports": {
-      "./actions.js": "./actions.js?v=4.1",
-      "./audio.js": "./audio.js?v=4.1",
-      "./boot.js": "./boot.js?v=4.1",
-      "./changelog.js": "./changelog.js?v=4.1",
-      "./character.js": "./character.js?v=4.1",
-      "./composer.js": "./composer.js?v=4.1",
-      "./diagnostics.js": "./diagnostics.js?v=4.1",
-      "./dom.js": "./dom.js?v=4.1",
-      "./events.js": "./events.js?v=4.1",
-      "./game-data.js": "./game-data.js?v=4.1",
-      "./host-tools.js": "./host-tools.js?v=4.1",
-      "./host.js": "./host.js?v=4.1",
-      "./intro.js": "./intro.js?v=4.1",
-      "./items.js": "./items.js?v=4.1",
-      "./p2p-media.js": "./p2p-media.js?v=4.1",
-      "./panels.js": "./panels.js?v=4.1",
-      "./promotion.js": "./promotion.js?v=4.1",
-      "./reader.js": "./reader.js?v=4.1",
-      "./render.js": "./render.js?v=4.1",
-      "./session.js": "./session.js?v=4.1",
-      "./squad.js": "./squad.js?v=4.1",
-      "./state.js": "./state.js?v=4.1",
-      "./sync.js": "./sync.js?v=4.1"
+      "./actions.js": "./actions.js?v=4.2",
+      "./audio.js": "./audio.js?v=4.2",
+      "./boot.js": "./boot.js?v=4.2",
+      "./changelog.js": "./changelog.js?v=4.2",
+      "./character.js": "./character.js?v=4.2",
+      "./composer.js": "./composer.js?v=4.2",
+      "./diagnostics.js": "./diagnostics.js?v=4.2",
+      "./dom.js": "./dom.js?v=4.2",
+      "./events.js": "./events.js?v=4.2",
+      "./game-data.js": "./game-data.js?v=4.2",
+      "./host-tools.js": "./host-tools.js?v=4.2",
+      "./host.js": "./host.js?v=4.2",
+      "./intro.js": "./intro.js?v=4.2",
+      "./items.js": "./items.js?v=4.2",
+      "./p2p-media.js": "./p2p-media.js?v=4.2",
+      "./panels.js": "./panels.js?v=4.2",
+      "./promotion.js": "./promotion.js?v=4.2",
+      "./reader.js": "./reader.js?v=4.2",
+      "./render.js": "./render.js?v=4.2",
+      "./session.js": "./session.js?v=4.2",
+      "./squad.js": "./squad.js?v=4.2",
+      "./state.js": "./state.js?v=4.2",
+      "./sync.js": "./sync.js?v=4.2"
     }
   }
   </script>
-  <script type="module" src="app.js?v=4.1"></script>
+  <script type="module" src="app.js?v=4.2"></script>
 </body>
 </html>

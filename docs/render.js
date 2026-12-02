@@ -281,6 +281,7 @@ export function renderSquadAndSheet() {
               <span class="sm-name">${escapeHtml(p.name)}</span>
               <div style="display:flex; gap:4px; align-items:center; flex-wrap:wrap; justify-content:flex-end;">
                 <span class="badge" title="${escapeHtml(COVER_EFFECT[p.cover] || COVER_EFFECT.open)}">🛡️ ${coverMap[p.cover] || 'Açıkta'}${p.coverIntent ? ` → ${coverShort[p.coverIntent]}` : ''}</span>
+                ${p.moveIntent ? `<span class="badge cyan" title="Krokide hareket oku: ${escapeHtml(p.moveIntent.label || `(${p.moveIntent.x}, ${p.moveIntent.y})`)}">🎯</span>` : ''}
                 ${p.pendingUse ? '<span class="badge cyan" title="Bu tur bir eşya kullanacak">🎒</span>' : ''}
                 ${p.pendingPromotion ? '<span class="badge amber" title="Bölüm sonu terfisi hazır!">🎖️</span>' : ''}
                 ${(app.state.phase === 'playing' && !p.ready && !p.afk && p.alive !== false && app.typingActiveIds.has(p.id)) ? '<span class="badge typing-badge">✍️ Yazıyor...</span>' : ''}

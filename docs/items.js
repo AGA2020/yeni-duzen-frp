@@ -393,6 +393,25 @@ export function bleedOutTurnsOf(player) {
   return endMod >= 3 ? 3 : 2;
 }
 
+/**
+ * Sanitizes a tactical battlemap movement intent (`moveIntent`).
+ * Accepts `{ x, y, label? }` or `[x, y]`; clamps to battlemap bounds (x: 4..96, y: 5..61).
+ */
+export function cleanMoveIntent(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const rx = Array.isArray(raw) ? Number(raw[0]) : Number(raw.x);
+  const ry = Array.isArray(raw) ? Number(raw[1]) : Number(raw.y);
+  if (!Number.isFinite(rx) || !Number.isFinite(ry)) return null;
+  const x = Math.round(Math.max(4, Math.min(96, rx)) * 10) / 10;
+  const y = Math.round(Math.max(5, Math.min(61, ry)) * 10) / 10;
+  const out = { x, y };
+  if (!Array.isArray(raw) && typeof raw.label === 'string') {
+    const lbl = raw.label.trim().slice(0, 48);
+    if (lbl) out.label = lbl;
+  }
+  return out;
+}
+
 // Short human-readable summary of what an item mechanically does
 export function describeRule(item) {
   const rule = itemRule(item);

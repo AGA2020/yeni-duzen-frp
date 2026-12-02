@@ -3229,3 +3229,35 @@ input:focus, textarea:focus, select:focus {
   color: var(--text-dim);
   opacity: 0.85;
 }
+
+/* ================= TACTICAL MOVE INTENT ARROWS (v4.2 XCOM) ================= */
+.map-svg.move-mode-active {
+  cursor: crosshair;
+  outline: 1.5px dashed rgba(245, 158, 11, 0.85);
+  outline-offset: -2px;
+}
+
+.btn-move-toggle.is-active {
+  background: rgba(245, 158, 11, 0.24) !important;
+  border-color: var(--amber) !important;
+  color: #fde68a !important;
+  box-shadow: 0 0 10px rgba(245, 158, 11, 0.35);
+}
+
+.btn-move-here {
+  border-color: rgba(245, 158, 11, 0.55) !important;
+  color: #fde68a !important;
+}
+
+.btn-move-here:hover {
+  background: rgba(245, 158, 11, 0.18) !important;
+}
+
+@keyframes ydMoveDash {
+  from { stroke-dashoffset: 6.8; }
+  to { stroke-dashoffset: 0; }
+}
+
+.move-intent-line {
+  animation: ydMoveDash 0.9s linear infinite;
+}

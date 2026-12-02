@@ -482,7 +482,7 @@ export function flushPendingReady() {
   if (!pending || app.role !== 'client') return;
   const action = pendingReadyAction(pending, app.state, app.myPlayerId);
   if (action === 'send') {
-    if (!sendToHost({ type: 'player_ready', playerId: app.myPlayerId, ready: true, draftAction: pending.draftAction, coverIntent: pending.coverIntent }, { silent: true })) return;
+    if (!sendToHost({ type: 'player_ready', playerId: app.myPlayerId, ready: true, draftAction: pending.draftAction, coverIntent: pending.coverIntent, moveIntent: pending.moveIntent ?? null }, { silent: true })) return;
     const me = app.state.players[app.myPlayerId];
     me.ready = true;
     me.draftAction = pending.draftAction;

@@ -312,6 +312,7 @@ export function applyOutboxReply(reply, fileName, state) {
       p.cover = capCover(intent || p.cover, maxCover);
     }
     p.coverIntent = null;
+    p.moveIntent = null;
   }
 
   // Clocks

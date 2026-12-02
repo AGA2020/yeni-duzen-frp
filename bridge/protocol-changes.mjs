@@ -7,6 +7,11 @@
 // (Oyuncuya dönük yama notları docs/changelog.js'te ayrıca durur.)
 export const PROTOCOL_CHANGES = [
   {
+    version: '4.2',
+    changes: ['Anlık Saha Krokisi Hareket Oku (moveIntent): oyuncu krokide hedef nokta seçerse actions[].moveIntent ({ x, y, label? }) gelir; yol açıksa tacticalMapPatch.tokenMoves ile o noktaya taşı, tehlikeliyse zar iste.'],
+    files: ['protokol/HARITA_MEDYA.md']
+  },
+  {
     version: '4.1',
     changes: ['Kural değişikliği yok: lobide canlı stat özeti, sınıfa göre dengeli dağılım butonu ve oyuncular için 1-tık Kurallar kopya kâğıdı eklendi.'],
     files: []

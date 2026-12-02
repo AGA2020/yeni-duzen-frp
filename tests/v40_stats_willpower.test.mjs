@@ -9,6 +9,7 @@ import {
   STAT_MIN_LOBBY,
   WILLPOWER_MAX,
   bleedOutTurnsOf,
+  cleanMoveIntent,
   formatMod,
   isLegacyStats,
   maxStressOf,
@@ -276,6 +277,46 @@ describe('v4.0 köprü mekaniği (zar, siper, kırılma, inisiyatif, irade, terf
       assert.equal(migrated.stats.ctrl, 14);
       assert.equal(migrated.willpower, 10);
       assert.ok(loaded.json.state.feed.some((e) => e.text.includes('v4.0')));
+    } finally {
+      await b.stop();
+    }
+  });
+
+  test('moveIntent (XCOM hareket oku): koordinat sınırlar, GM paketine gider ve cevap sonrası temizlenir', async () => {
+    assert.deepEqual(cleanMoveIntent({ x: 120, y: -5, label: '  Beton Bariyer  ' }), { x: 96, y: 5, label: 'Beton Bariyer' });
+    assert.deepEqual(cleanMoveIntent([42.36, 31.84]), { x: 42.4, y: 31.8 });
+    assert.equal(cleanMoveIntent(null), null);
+    assert.equal(cleanMoveIntent({ x: 'bad', y: 10 }), null);
+
+    const p1 = makeV4Player('p1', 'Bora', {
+      moveIntent: { x: 64.5, y: 28, label: 'Beton Bariyer' }
+    });
+    const b = await startBridge({
+      state: baseState({ phase: 'playing', turnNumber: 1, players: { p1 } })
+    });
+    try {
+      await b.post('/api/sync-players', {
+        players: {
+          p1: { ...p1, moveIntent: { x: 64.5, y: 28, label: 'Beton Bariyer' } }
+        }
+      });
+      await b.post('/api/turn', {
+        eventType: 'player_turn',
+        actions: [{ playerId: 'p1', playerName: 'Bora', text: 'Bariyerin arkasına koşuyorum.' }]
+      });
+      const pkt = b.latestInbox();
+      assert.deepEqual(pkt.actions[0].moveIntent, { x: 64.5, y: 28, label: 'Beton Bariyer' });
+      assert.deepEqual(pkt.rosterSnapshot[0].moveIntent, { x: 64.5, y: 28, label: 'Beton Bariyer' });
+      const stBefore = await b.state();
+      assert.ok(stBefore.feed.some((e) => e.text.includes('Beton Bariyer (64.5, 28)')));
+
+      await b.gmReply({
+        phase: 'playing',
+        feedEntries: [{ type: 'narration', text: 'Bora beton bariyerin arkasına kaydı.' }],
+        tacticalMapPatch: { tokenMoves: { p1: [64.5, 28] } }
+      });
+      const stAfter = await b.state();
+      assert.equal(stAfter.players.p1.moveIntent, null, 'GM cevabından sonra eski hareket oku temizlenmeli');
     } finally {
       await b.stop();
     }

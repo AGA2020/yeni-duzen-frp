@@ -3,7 +3,7 @@
 import { COVER_RANK, VALID_COVERS, applyCharacterRules, sceneCoverMax } from './character.js';
 import { DIAGNOSTIC_LIMIT, DIAGNOSTIC_OPERATIONS, diagnosticHistory, normalizeDiagnosticEvent } from './diagnostics.js';
 import { $, showToast } from './dom.js';
-import { isUsable, itemRule } from './items.js';
+import { cleanMoveIntent, isUsable, itemRule } from './items.js';
 import { ensureAndBroadcastDynamicMedia, handleMediaRequest, hostMaybeCompleteAudioCue, safeSend, sendActiveVisualMediaToPeer } from './p2p-media.js';
 import { renderWhispers } from './panels.js';
 import { hostClaimPromotion, hostResolveRoll } from './promotion.js';
@@ -425,6 +425,7 @@ export function checkAllPlayersReadyAndSubmit() {
       playerName: p.name,
       cover: p.cover,
       coverIntent: p.afk ? null : (p.coverIntent ?? null),
+      ...(p.afk || !cleanMoveIntent(p.moveIntent) ? {} : { moveIntent: cleanMoveIntent(p.moveIntent) }),
       text: p.afk
         ? '(AFK — geçici olarak pasif, grubu takip ediyor)'
         : (p.draftAction || '(Pozisyonunu koruyor / bekliyor)')
@@ -574,6 +575,7 @@ export function handleClientMessage(conn, msg) {
     p.ready = Boolean(msg.ready);
     p.draftAction = String(msg.draftAction || '').slice(0, 1200);
     if ('coverIntent' in msg) p.coverIntent = cleanCoverIntent(p, msg.coverIntent);
+    if ('moveIntent' in msg) p.moveIntent = cleanMoveIntent(msg.moveIntent);
     if (p.ready) hostSetTyping(playerId, false);
     hostPersistPlayers();
     broadcastStateToPeers();
@@ -626,6 +628,12 @@ export function handleClientMessage(conn, msg) {
     // Players only declare where they're TRYING to get; the bridge/GM decide where they end up
     if (!p || p.alive === false) return;
     p.coverIntent = cleanCoverIntent(p, msg.coverIntent);
+    hostPersistPlayers();
+    broadcastStateToPeers();
+    renderAll();
+  } else if (msg.type === 'set_move_intent') {
+    if (!p || p.alive === false || app.state?.phase !== 'playing') return;
+    p.moveIntent = cleanMoveIntent(msg.moveIntent);
     hostPersistPlayers();
     broadcastStateToPeers();
     renderAll();

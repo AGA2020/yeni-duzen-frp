@@ -3,6 +3,16 @@
 // Yeni sürüm çıkarırken: buraya kayıt ekle + index.html içindeki ?v= değerlerini güncelle.
 export const CHANGELOG = [
   {
+    version: '4.2',
+    date: '2026-12-02',
+    title: 'Anlık Saha Krokisinde Hareket Oku (XCOM Koordinasyonu)',
+    items: [
+      '🎯 Canlı Hareket Oku (moveIntent): Krokideki 🎯 butonuna basıp (veya Shift+Tıkla ile) haritada ilerlemek istediğin noktaya tıkla — ya da bir siper/nesneye tıklayıp "🎯 Buraya İlerle" de. Kendi jetonundan hedefe canlı kesikli hareket oku ve yaklaşık metre mesafesi çizilir.',
+      '🤝 Ekip İçi Canlı Koordinasyon: Senin okun kehribar, takım arkadaşlarının okları camgöbeği renkte anlık görünür; hamleleri kilitlemeden kim nereye gidiyor tek bakışta anlaşılır.',
+      '🧭 GM Paketine Tam Koordinat: Seçtiğin [x, y] hedefi (ve varsa siper/nesne adı) GM tur paketine actions[].moveIntent olarak gider; GM tahmin yürütmek yerine seni tam istediğin konuma taşır ve yeni turda eski oklar otomatik temizlenir.'
+    ]
+  },
+  {
     version: '4.1',
     date: '2026-12-02',
     title: 'Lobi Canlı Stat Özeti, Sınıfa Göre Dağıt & 1-Tık Kurallar Kopya Kâğıdı',

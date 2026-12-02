@@ -4,7 +4,9 @@ import { applyCharacterRules } from './character.js';
 import { composeActionText } from './composer.js';
 import { $, buildCharacterObject, showToast } from './dom.js';
 import { broadcastStateToPeers, checkAllPlayersReadyAndSubmit, hostApplyCharacter, hostDispatchPlayerWhisper, hostPersistPlayers } from './host.js';
-import { renderAll } from './render.js';
+import { cleanMoveIntent } from './items.js';
+import { renderMap, renderMapModal } from './panels.js';
+import { renderAll, renderSquadAndSheet } from './render.js';
 import { sendToHost } from './session.js';
 import { notifyMyTyping } from './squad.js';
 import { app } from './state.js';
@@ -92,11 +94,17 @@ export function toggleMyReady() {
       playerId: app.myPlayerId,
       ready: nextReady,
       draftAction,
-      coverIntent: me.coverIntent ?? null
+      coverIntent: me.coverIntent ?? null,
+      moveIntent: cleanMoveIntent(me.moveIntent)
     }, { silent: nextReady })) {
       if (nextReady) {
         // Weak connection: keep the lock locally and deliver it as soon as the host is back
-        app.pendingReady = { turn: app.state.turnNumber ?? 0, draftAction, coverIntent: me.coverIntent ?? null };
+        app.pendingReady = {
+          turn: app.state.turnNumber ?? 0,
+          draftAction,
+          coverIntent: me.coverIntent ?? null,
+          moveIntent: cleanMoveIntent(me.moveIntent)
+        };
         renderAll();
         showToast('📡 Host bağlantısı yok: hazır bilgin bağlantı gelince otomatik gönderilecek.');
         return;
@@ -110,4 +118,32 @@ export function toggleMyReady() {
     renderAll();
     showToast('Önizleme modunda hamle yerel kaydedildi.');
   }
+}
+
+export function setMyMoveIntent(rawIntent) {
+  const me = app.state?.players?.[app.myPlayerId];
+  if (!me || me.alive === false) return false;
+  if (app.state?.phase !== 'playing') {
+    showToast('Hareket oku yalnızca Oyuncu Turu sırasında belirlenebilir.');
+    return false;
+  }
+  const clean = cleanMoveIntent(rawIntent);
+  me.moveIntent = clean;
+  app.moveIntentMode = false;
+
+  if (app.role === 'host') {
+    hostPersistPlayers();
+    broadcastStateToPeers();
+  } else if (app.role === 'client') {
+    sendToHost({ type: 'set_move_intent', moveIntent: clean });
+  }
+  renderMap();
+  renderMapModal();
+  renderSquadAndSheet();
+  if (clean) {
+    showToast(`🎯 Hareket oku: ${clean.label ? `${clean.label} ` : ''}(${clean.x}, ${clean.y})`);
+  } else {
+    showToast('Hareket oku temizlendi.');
+  }
+  return true;
 }

@@ -1,7 +1,7 @@
 // HTTP uçları (/api/*) ve statik sunum
 // (bridge/gm-bridge.mjs'ten bölündü; giriş noktası ve zamanlayıcılar gm-bridge.mjs'te)
 import { DIAGNOSTIC_OPERATIONS } from '../../docs/diagnostics.js';
-import { PERKS_BY_ID, STAT_KEYS, STAT_LABELS, STAT_MAX, canFitInLoadout, hasPerk, isLegacyStats, rollAdvantage, statModOf, statModifier } from '../../docs/items.js';
+import { PERKS_BY_ID, STAT_KEYS, STAT_LABELS, STAT_MAX, canFitInLoadout, cleanMoveIntent, hasPerk, isLegacyStats, rollAdvantage, statModOf, statModifier } from '../../docs/items.js';
 import { polishCharacterBio } from '../bio-polish.mjs';
 import { VALID_STATS } from '../reply-check.mjs';
 import { appendStory, readStory, renderStoryHtml, renderStoryMarkdown } from '../story-book.mjs';
@@ -664,13 +664,17 @@ export const server = http.createServer(async (req, res) => {
           if (!act.text?.trim()) continue;
           const actor = state.players?.[act.playerId];
           const intent = validCover(actor?.coverIntent);
+          const moveIntent = cleanMoveIntent(actor?.moveIntent ?? act.moveIntent);
           // Tell the GM (and the table) where this player is trying to move
           act.cover = validCover(actor?.cover) || 'open';
           act.coverIntent = intent;
+          if (moveIntent) act.moveIntent = moveIntent;
+          else delete act.moveIntent;
           const extras = parseActionExtras(act.text);
           if (extras.style) act.style = extras.style;
           if (extras.speech) act.speech = extras.speech;
           const intentNote = intent && intent !== act.cover ? `  [🛡️ Hedef: ${COVER_LABEL[intent]}]` : '';
+          const moveNote = moveIntent ? `  [🎯 Konum: ${moveIntent.label ? `${moveIntent.label} ` : ''}(${moveIntent.x}, ${moveIntent.y})]` : '';
           state.feed.push({
             id: `act_${Date.now()}_${crypto.randomBytes(2).toString('hex')}`,
             turn: state.turnNumber || 0,
@@ -678,7 +682,7 @@ export const server = http.createServer(async (req, res) => {
             type: 'action',
             speaker: act.playerName || act.playerId,
             portrait: actor?.portrait || null,
-            text: act.text.trim() + intentNote
+            text: act.text.trim() + intentNote + moveNote
           });
           // Queued item use resolves now, so the GM narrates with the result already applied
           if (actor?.pendingUse) {

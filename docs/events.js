@@ -1,6 +1,6 @@
 // Olay bağlama (bindEvents)
 // (docs/app.js'ten bölündü; ortak durum: state.js › app, DOM yardımcıları: dom.js)
-import { pushMyCharacterUpdate, sendPlayerWhisper, toggleMyReady } from './actions.js';
+import { pushMyCharacterUpdate, sendPlayerWhisper, setMyMoveIntent, toggleMyReady } from './actions.js';
 import { validateAlloc } from './character.js';
 import { composeActionText, saveComposerDraft, setActionStyle, updateComposerNudge } from './composer.js';
 import { $, computeStats, escapeHtml, showToast } from './dom.js';
@@ -10,7 +10,7 @@ import { hostSubmitTurnToBridge, queueItemUse } from './host.js';
 import { closeIntroSequence, jumpIntroNextChapter, openIntroSequence, syncIntroOverlays } from './intro.js';
 import { STAT_MAX_LOBBY, STAT_MIN_LOBBY } from './items.js';
 import { isAudioPlayable, requestMediaFromHost, resolveMediaUrl } from './p2p-media.js';
-import { closeMapModal, openMapModal, renderCodex, renderMap, renderMapModal, renderTacticalMap, renderWhispers, renderWorldMap, syncMapSubtabUI } from './panels.js';
+import { closeMapModal, openMapModal, renderCodex, renderMap, renderMapModal, renderTacticalMap, renderWhispers, renderWorldMap, syncMapSubtabUI, syncMoveIntentControls } from './panels.js';
 import { closePromotionModal, openPromotionModal, renderPromotionModal, submitPromotionClaim } from './promotion.js';
 import { closeLogModal, closeNpcModal, getStoryEntries, jumpVnLatest, openLogModal, openNpcModal, renderFeed, requestBioPolish, stepVn } from './reader.js';
 import { renderLobby, renderSquadAndSheet, showGameScreen, showLobbyScreen } from './render.js';
@@ -661,6 +661,16 @@ export function bindEvents() {
 
   // Map Tactical Ping & Battlemap Action button delegation
   document.addEventListener('click', (e) => {
+    const moveBtn = e.target.closest('[data-move-x]');
+    if (moveBtn) {
+      e.stopPropagation();
+      setMyMoveIntent({
+        x: Number(moveBtn.dataset.moveX),
+        y: Number(moveBtn.dataset.moveY),
+        label: moveBtn.dataset.moveLabel || ''
+      });
+      return;
+    }
     const pingBtn = e.target.closest('[data-ping-mode]');
     if (pingBtn) {
       e.stopPropagation();
@@ -820,6 +830,35 @@ export function bindEvents() {
     if (e.target === $('mapModal')) closeMapModal();
   });
 
+  const toggleMoveMode = () => {
+    if (!app.state?.tacticalMap || app.state.phase !== 'playing') {
+      showToast('Hareket oku yalnızca Oyuncu Turu ve aktif saha krokisi varken kullanılabilir.');
+      return;
+    }
+    app.moveIntentMode = !app.moveIntentMode;
+    syncMoveIntentControls();
+    if (app.moveIntentMode) showToast('🎯 Krokide ilerlemek istediğin noktaya tıkla (veya Shift+Tıkla).');
+  };
+  $('btnToggleMoveMode')?.addEventListener('click', toggleMoveMode);
+  $('btnToggleMoveModeModal')?.addEventListener('click', toggleMoveMode);
+  $('btnClearMoveIntent')?.addEventListener('click', () => setMyMoveIntent(null));
+  $('btnClearMoveIntentModal')?.addEventListener('click', () => setMyMoveIntent(null));
+
+  const tryPlaceMoveIntentFromClick = (e, svg) => {
+    if (!app.state?.tacticalMap || app.state.phase !== 'playing') return false;
+    if (!app.moveIntentMode && !e.shiftKey) return false;
+    const ctm = svg?.getScreenCTM?.();
+    if (!ctm || typeof svg.createSVGPoint !== 'function') return false;
+    const pt = svg.createSVGPoint();
+    pt.x = e.clientX;
+    pt.y = e.clientY;
+    const local = pt.matrixTransform(ctm.inverse());
+    const tacEl = e.target.closest('[data-tac-id]');
+    const label = tacEl && tacEl.dataset.tacId !== app.myPlayerId ? (tacEl.dataset.tacLabel || '') : '';
+    setMyMoveIntent({ x: local.x, y: local.y, label });
+    return true;
+  };
+
   const handleTacticalItemPick = (e) => {
     const tacEl = e.target.closest('[data-tac-id]');
     if (!tacEl) return;
@@ -840,10 +879,14 @@ export function bindEvents() {
     renderWorldMap();
     renderMapModal();
   };
-  $('tacticalMapSvg')?.addEventListener('click', handleTacticalItemPick);
+  $('tacticalMapSvg')?.addEventListener('click', (e) => {
+    if (tryPlaceMoveIntentFromClick(e, $('tacticalMapSvg'))) return;
+    handleTacticalItemPick(e);
+  });
   $('mapSvg').addEventListener('click', handleLocalNodePick);
   $('worldMapSvg').addEventListener('click', handleWorldSectorPick);
   $('mapModalSvg')?.addEventListener('click', (e) => {
+    if (app.modalMapMode === 'tactical' && tryPlaceMoveIntentFromClick(e, $('mapModalSvg'))) return;
     handleTacticalItemPick(e);
     handleLocalNodePick(e);
     handleWorldSectorPick(e);
@@ -1027,6 +1070,10 @@ export function bindEvents() {
   });
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
+      if (app.moveIntentMode) {
+        app.moveIntentMode = false;
+        syncMoveIntentControls();
+      }
       $('audioMixerPop')?.classList.add('hidden');
       if ($('recapModal') && !$('recapModal').classList.contains('hidden')) closeRecapModal();
       if ($('savesModal') && !$('savesModal').classList.contains('hidden')) closeSavesModal();

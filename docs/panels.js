@@ -3,6 +3,7 @@
 import { $, escapeHtml } from './dom.js';
 import { portraitForArchetype } from './game-data.js';
 import { defaultOfflineState } from './host.js';
+import { cleanMoveIntent } from './items.js';
 import { resolveMediaUrl } from './p2p-media.js';
 import { app } from './state.js';
 
@@ -483,6 +484,12 @@ export function buildTacticalMapSvgContent(tm, selectedId, large = false) {
     <pattern id="${clipPrefix}_hazard" width="2.4" height="2.4" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
       <rect width="1.2" height="2.4" fill="rgba(245,158,11,0.34)" />
     </pattern>
+    <marker id="${clipPrefix}_arrowMe" viewBox="0 0 10 10" refX="7.5" refY="5" markerWidth="4.2" markerHeight="4.2" orient="auto-start-reverse">
+      <path d="M 1 1.5 L 9 5 L 1 8.5 z" fill="#f59e0b" />
+    </marker>
+    <marker id="${clipPrefix}_arrowAlly" viewBox="0 0 10 10" refX="7.5" refY="5" markerWidth="4.2" markerHeight="4.2" orient="auto-start-reverse">
+      <path d="M 1 1.5 L 9 5 L 1 8.5 z" fill="#38bdf8" />
+    </marker>
     ${clipDefs}
   `;
 
@@ -690,7 +697,53 @@ export function buildTacticalMapSvgContent(tm, selectedId, large = false) {
     `;
   }).join('');
 
-  return `<defs>${sharedDefs}</defs>${bgSvg}${propsSvg}${zonesSvg}${conesSvg}${tokensSvg}`;
+  // XCOM-style live dashed movement intent arrows (me = amber, teammates = cyan)
+  const moveArrowsSvg = actorMeta
+    .filter(({ a }) => a.side === 'player' && a.alive !== false)
+    .map(({ a, cx, cy, tokR }) => {
+      const mi = cleanMoveIntent(app.state?.players?.[a.id]?.moveIntent);
+      if (!mi) return '';
+      const tx = mi.x;
+      const ty = mi.y;
+      const dx = tx - cx;
+      const dy = ty - cy;
+      const dist = Math.hypot(dx, dy);
+      const col = a.isMe ? '#f59e0b' : '#38bdf8';
+      const markerId = `${clipPrefix}_${a.isMe ? 'arrowMe' : 'arrowAlly'}`;
+      const distM = Math.max(1, Math.round(dist * 0.5));
+      const shortName = shortTacticalLabel(a.label || a.id, 'player');
+      const tagText = a.isMe ? `~${distM}m` : `${shortName} ~${distM}m`;
+      const tagFs = fontSize * 0.7;
+      const tagW = Math.min(28, Math.max(8, tagText.length * (tagFs * 0.62) + 2.4));
+      const tagH = tagFs + 1.1;
+      const mx = Math.max(tagW / 2 + 1, Math.min(100 - tagW / 2 - 1, (cx + tx) / 2));
+      const my = Math.max(2.5, Math.min(64 - tagH, (cy + ty) / 2 - tagH / 2));
+
+      let lineSvg = '';
+      if (dist > tokR + 2.2) {
+        const ux = dx / dist;
+        const uy = dy / dist;
+        const sx = cx + ux * (tokR + 0.55);
+        const sy = cy + uy * (tokR + 0.55);
+        const ex = tx - ux * 1.4;
+        const ey = ty - uy * 1.4;
+        lineSvg = `
+          <line x1="${sx.toFixed(1)}" y1="${sy.toFixed(1)}" x2="${ex.toFixed(1)}" y2="${ey.toFixed(1)}" stroke="${col}" stroke-width="1.35" stroke-linecap="round" opacity="0.22" />
+          <line class="move-intent-line" x1="${sx.toFixed(1)}" y1="${sy.toFixed(1)}" x2="${ex.toFixed(1)}" y2="${ey.toFixed(1)}" stroke="${col}" stroke-width="0.62" stroke-dasharray="2.1 1.3" stroke-linecap="round" marker-end="url(#${markerId})" />
+        `;
+      }
+      return `
+        <g class="move-intent-group" pointer-events="none">
+          ${lineSvg}
+          <circle cx="${tx.toFixed(1)}" cy="${ty.toFixed(1)}" r="2.15" fill="${a.isMe ? 'rgba(245,158,11,0.16)' : 'rgba(56,189,248,0.14)'}" stroke="${col}" stroke-width="0.45" stroke-dasharray="1.1 0.85" />
+          <path d="M ${(tx - 1.15).toFixed(1)} ${ty.toFixed(1)} L ${(tx + 1.15).toFixed(1)} ${ty.toFixed(1)} M ${tx.toFixed(1)} ${(ty - 1.15).toFixed(1)} L ${tx.toFixed(1)} ${(ty + 1.15).toFixed(1)}" stroke="${col}" stroke-width="0.38" stroke-linecap="round" />
+          <circle cx="${tx.toFixed(1)}" cy="${ty.toFixed(1)}" r="0.52" fill="${col}" />
+          ${dist >= 5 ? `<rect x="${(mx - tagW / 2).toFixed(1)}" y="${my.toFixed(1)}" width="${tagW.toFixed(1)}" height="${tagH.toFixed(1)}" rx="0.75" fill="rgba(4,9,16,0.9)" stroke="${col}" stroke-opacity="0.7" stroke-width="0.28" /><text x="${mx.toFixed(1)}" y="${(my + tagH - 0.72).toFixed(1)}" text-anchor="middle" fill="${a.isMe ? '#fde68a' : '#bae6fd'}" font-size="${tagFs.toFixed(2)}" font-weight="700" font-family="JetBrains Mono, monospace">${escapeHtml(tagText)}</text>` : ''}
+        </g>
+      `;
+    }).join('');
+
+  return `<defs>${sharedDefs}</defs>${bgSvg}${propsSvg}${zonesSvg}${conesSvg}${moveArrowsSvg}${tokensSvg}`;
 }
 
 export function formatTacticalDetailHtml(tm, selectedId) {
@@ -765,6 +818,9 @@ export function formatTacticalDetailHtml(tm, selectedId) {
     actionSnippet = `${label} üzerinden ilerliyorum: `;
   }
 
+  const canMoveToItem = !item.isMe && app.state?.phase === 'playing' && app.state?.players?.[app.myPlayerId]?.alive !== false
+    && Number.isFinite(Number(item.x)) && Number.isFinite(Number(item.y));
+
   return `
     <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; flex-wrap:wrap; margin-bottom:5px;">
       <strong style="color:var(--text); font-size:0.86rem;">${escapeHtml(label)}</strong>
@@ -772,10 +828,37 @@ export function formatTacticalDetailHtml(tm, selectedId) {
     </div>
     <div style="font-size:0.78rem; line-height:1.45; color:var(--text-dim);">${escapeHtml(desc)}</div>
     <div class="tactical-detail-actions">
+      ${canMoveToItem ? `<button type="button" class="btn-sm btn-move-here" data-move-x="${Number(item.x)}" data-move-y="${Number(item.y)}" data-move-label="${escapeHtml(label)}" title="Krokide buraya kesikli hareket oku bırak (takım ve GM görür)">🎯 Buraya İlerle</button>` : ''}
       <button type="button" class="btn-sm map-ping-btn" data-ping-mode="tactical" data-ping-target="${escapeHtml(item.id)}" data-ping-label="${escapeHtml(label)}" title="Bu hedefi tüm ekibin krokisinde işaretle">📍 Ekibe İşaretle (Ping)</button>
       ${!item.isMe ? `<button type="button" class="btn-sm" data-tac-action="${escapeHtml(actionSnippet)}" title="Bu konumu/hedefi aksiyon kutuna ekle">✍️ Aksiyona Ekle</button>` : ''}
     </div>
   `;
+}
+
+export function syncMoveIntentControls() {
+  const tm = app.state?.tacticalMap || null;
+  const me = app.state?.players?.[app.myPlayerId];
+  const canMove = Boolean(tm && app.state?.phase === 'playing' && me && me.alive !== false);
+  if (!canMove && app.moveIntentMode) app.moveIntentMode = false;
+  const hasMove = Boolean(cleanMoveIntent(me?.moveIntent));
+
+  for (const id of ['btnToggleMoveMode', 'btnToggleMoveModeModal']) {
+    const btn = $(id);
+    if (!btn) continue;
+    const modalHidden = id === 'btnToggleMoveModeModal' && app.modalMapMode !== 'tactical';
+    btn.classList.toggle('hidden', !canMove || modalHidden);
+    btn.classList.toggle('is-active', Boolean(app.moveIntentMode));
+    btn.setAttribute('aria-pressed', app.moveIntentMode ? 'true' : 'false');
+    btn.textContent = app.moveIntentMode ? '🎯 Hedef Tıkla...' : (id === 'btnToggleMoveModeModal' ? '🎯 Hareket Oku' : '🎯');
+  }
+  for (const id of ['btnClearMoveIntent', 'btnClearMoveIntentModal']) {
+    const btn = $(id);
+    if (!btn) continue;
+    const modalHidden = id === 'btnClearMoveIntentModal' && app.modalMapMode !== 'tactical';
+    btn.classList.toggle('hidden', !canMove || !hasMove || modalHidden);
+  }
+  $('tacticalMapSvg')?.classList.toggle('move-mode-active', Boolean(app.moveIntentMode && canMove));
+  $('mapModalSvg')?.classList.toggle('move-mode-active', Boolean(app.moveIntentMode && canMove && app.modalMapMode === 'tactical'));
 }
 
 export function renderTacticalMap() {
@@ -813,6 +896,7 @@ export function renderTacticalMap() {
   if ($('tacticalItemInfo')) {
     $('tacticalItemInfo').innerHTML = formatTacticalDetailHtml(tm, app.selectedTacticalItem);
   }
+  syncMoveIntentControls();
 }
 
 export function syncMapSubtabUI() {
@@ -869,6 +953,7 @@ export function renderMapModal() {
   const subhead = $('mapModalSubhead');
   const legend = $('mapModalLegend');
   if (!svg || !info || !list) return;
+  syncMoveIntentControls();
 
   if (app.modalMapMode === 'tactical') {
     const tm = app.state.tacticalMap || null;
