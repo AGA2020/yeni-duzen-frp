@@ -3179,9 +3179,47 @@ input:focus, textarea:focus, select:focus {
 .pinned-tactical-info {
   margin-top: 0;
   padding: 6px 8px;
-  font-size: 0.73rem;
-  max-height: 102px;
+  font-size: 0.72rem;
+  max-height: 138px;
   overflow-y: auto;
+}
+.tac-detail-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-bottom: 4px;
+}
+.tac-detail-name {
+  color: var(--text);
+  font-size: 0.8rem;
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+.tac-detail-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  margin-bottom: 4px;
+}
+.tac-detail-badges .badge {
+  font-size: 0.59rem;
+  padding: 1px 5px;
+  line-height: 1.25;
+}
+.tac-detail-desc {
+  font-size: 0.71rem;
+  line-height: 1.32;
+  color: var(--text-dim);
+}
+.pinned-tactical-info .tac-detail-desc {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
 }
 .battlemap-wrap {
   background: radial-gradient(circle at 50% 45%, #0c1828 0%, #060c14 100%);
@@ -3190,8 +3228,12 @@ input:focus, textarea:focus, select:focus {
 .tactical-detail-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
-  margin-top: 6px;
+  gap: 4px;
+  margin-top: 5px;
+}
+.tactical-detail-actions .btn-xs {
+  padding: 2px 7px;
+  font-size: 0.68rem;
 }
 .tactical-detail-actions .map-ping-btn {
   margin-top: 0;

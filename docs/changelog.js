@@ -3,6 +3,14 @@
 // Yeni sürüm çıkarırken: buraya kayıt ekle + index.html içindeki ?v= değerlerini güncelle.
 export const CHANGELOG = [
   {
+    version: '4.12',
+    date: '2026-12-02',
+    title: 'Scroll\'suz Kompakt Kroki Bilgi Kartı',
+    items: [
+      '🎯 Anında Erişilen İncele Butonu: Sağdaki kroki bilgi kutusunda "🔍 İncele" butonu başlığın sağına sabitlendi; rozetler ve açıklama sıkılaştırıldı, alt butonlar ("🎯 İlerle · 📍 Ping · ✍️ Hedef Al") tek satıra toplandı — birden çok düşmana tıklarken artık kutu içi scroll gerekmiyor.'
+    ]
+  },
+  {
     version: '4.11',
     date: '2026-12-02',
     title: 'BG3 Tarzı Krokide Düşman & Aktör İnceleme (Examine)',

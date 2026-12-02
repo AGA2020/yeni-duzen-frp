@@ -860,18 +860,19 @@ export function formatTacticalDetailHtml(tm, selectedId) {
 
   const canMoveToItem = !item.isMe && app.state?.phase === 'playing' && app.state?.players?.[app.myPlayerId]?.alive !== false
     && Number.isFinite(Number(item.x)) && Number.isFinite(Number(item.y));
+  const actionBtnLabel = category === 'token' && item.side === 'enemy' ? '✍️ Hedef Al' : '✍️ Aksiyon';
 
   return `
-    <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; flex-wrap:wrap; margin-bottom:5px;">
-      <strong style="color:var(--text); font-size:0.86rem;">${escapeHtml(label)}</strong>
-      <div style="display:flex; gap:4px; flex-wrap:wrap;">${badges.join('')}</div>
+    <div class="tac-detail-head">
+      <strong class="tac-detail-name">${escapeHtml(label)}</strong>
+      ${category === 'token' ? `<button type="button" class="btn-xs btn-inspect-tactical" data-inspect-tactical="${escapeHtml(item.id)}" title="Taktiksel inceleme kartını aç (krokide çift tıkla)">🔍 İncele</button>` : ''}
     </div>
-    <div style="font-size:0.78rem; line-height:1.45; color:var(--text-dim);">${escapeHtml(desc)}</div>
+    ${badges.length ? `<div class="tac-detail-badges">${badges.join('')}</div>` : ''}
+    <div class="tac-detail-desc">${escapeHtml(desc)}</div>
     <div class="tactical-detail-actions">
-      ${category === 'token' ? `<button type="button" class="btn-sm btn-inspect-tactical" data-inspect-tactical="${escapeHtml(item.id)}" title="Taktiksel inceleme kartını aç (krokide çift tıkla)">🔍 İncele</button>` : ''}
-      ${canMoveToItem ? `<button type="button" class="btn-sm btn-move-here" data-move-x="${Number(item.x)}" data-move-y="${Number(item.y)}" data-move-label="${escapeHtml(label)}" title="Krokide buraya kesikli hareket oku bırak (takım ve GM görür)">🎯 Buraya İlerle</button>` : ''}
-      <button type="button" class="btn-sm map-ping-btn" data-ping-mode="tactical" data-ping-target="${escapeHtml(item.id)}" data-ping-label="${escapeHtml(label)}" title="Bu hedefi tüm ekibin krokisinde işaretle">📍 Ekibe İşaretle (Ping)</button>
-      ${!item.isMe ? `<button type="button" class="btn-sm" data-tac-action="${escapeHtml(actionSnippet)}" title="Bu konumu/hedefi aksiyon kutuna ekle">✍️ Aksiyona Ekle</button>` : ''}
+      ${canMoveToItem ? `<button type="button" class="btn-xs btn-move-here" data-move-x="${Number(item.x)}" data-move-y="${Number(item.y)}" data-move-label="${escapeHtml(label)}" title="Krokide buraya kesikli hareket oku bırak (takım ve GM görür)">🎯 İlerle</button>` : ''}
+      <button type="button" class="btn-xs map-ping-btn" data-ping-mode="tactical" data-ping-target="${escapeHtml(item.id)}" data-ping-label="${escapeHtml(label)}" title="Bu hedefi tüm ekibin krokisinde işaretle">📍 Ping</button>
+      ${!item.isMe ? `<button type="button" class="btn-xs" data-tac-action="${escapeHtml(actionSnippet)}" title="Bu konumu/hedefi aksiyon kutuna ekle">${actionBtnLabel}</button>` : ''}
     </div>
   `;
 }
