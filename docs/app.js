@@ -1,5 +1,5 @@
 import { AudioEngine } from './audio.js';
-import { buildStateSyncMessage, applyFeedPatch, createUploadBudget } from './sync.js';
+import { stateSyncForPeer, applyFeedPatch, createUploadBudget } from './sync.js';
 
 // Shared rule modules are loaded with the same ?v= as app.js so a version bump refreshes them too
 const APP_VERSION_QS = new URL(import.meta.url).searchParams.get('v') || '';
@@ -1289,10 +1289,14 @@ function broadcastStateToPeers({ forceState = false } = {}) {
   if (stateChanged || forceState) {
     // Only the feed tail travels on routine updates (the feed is most of the state); peers that
     // can't apply it ask for a full sync. One message object is built once and shared by all peers.
-    const msg = buildStateSyncMessage(app.state, app.stateRev);
+    // Players on an older page (no feedPatch capability) keep getting the full state.
+    const built = new Map(); // build each variant once, share it across peers
     for (const conn of app.clientConns.values()) {
       if (!conn.open) continue;
-      safeSend(conn, msg);
+      const prefs = app.peerPrefs.get(conn.peer);
+      const variant = prefs?.feedPatch ? 'patch' : 'full';
+      if (!built.has(variant)) built.set(variant, stateSyncForPeer(prefs, app.state, app.stateRev));
+      safeSend(conn, built.get(variant));
     }
   }
   // Strictly route private whispers ONLY to each target player's peer connection — and only when they changed
@@ -1517,7 +1521,7 @@ function handleClientMessage(conn, msg) {
       return;
     }
     const playerId = msg.playerId;
-    app.peerPrefs.set(conn.peer, { ttsEnabled: msg.ttsEnabled !== false });
+    app.peerPrefs.set(conn.peer, { ttsEnabled: msg.ttsEnabled !== false, feedPatch: msg.caps?.feedPatch === 1 });
     // Only seed a character for a brand-new slot; returning players keep the host's record
     if (msg.character && !app.state.players[playerId]) {
       const result = hostApplyCharacter(playerId, msg.character);
@@ -1545,7 +1549,7 @@ function handleClientMessage(conn, msg) {
   const p = app.state.players?.[playerId];
 
   if (msg.type === 'client_prefs') {
-    app.peerPrefs.set(conn.peer, { ttsEnabled: msg.ttsEnabled !== false });
+    app.peerPrefs.set(conn.peer, { ...app.peerPrefs.get(conn.peer), ttsEnabled: msg.ttsEnabled !== false });
     if (msg.ttsEnabled === false && app.pendingAudioCue) {
       app.pendingAudioCue.expectedPeers.delete(conn.peer);
       hostMaybeCompleteAudioCue();
@@ -2574,6 +2578,7 @@ function clientDialHost(peer) {
       playerId: app.myPlayerId,
       secret: app.mySecret,
       ttsEnabled: audio.ttsEnabled,
+      caps: { feedPatch: 1 }, // this client can merge feed-tail state_sync messages
       character: buildCharacterObject()
     });
     // Open a dedicated media channel so large audio/image chunks NEVER block control packets

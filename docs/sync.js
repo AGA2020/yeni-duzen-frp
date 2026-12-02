@@ -45,6 +45,14 @@ export function buildStateSyncMessage(state, rev, { full = false, tailSize = FEE
   return { type: 'state_sync', rev, state: rest, feedPatch: buildFeedPatch(feed, tailSize) };
 }
 
+/**
+ * Bir oyuncuya gidecek state_sync: yalnız `hello` mesajında `caps.feedPatch` bildiren (yeni sürüm)
+ * oyunculara yamalı; eski sayfayla bağlı oyunculara tam durum (yoksa akışları boşalır).
+ */
+export function stateSyncForPeer(prefs, state, rev) {
+  return buildStateSyncMessage(state, rev, { full: !prefs?.feedPatch });
+}
+
 // ---------------- Zayıf bağlantı: yükleme bütçesi ----------------
 // Host'un medya (görsel/ses) gönderimini saniyede `bytesPerSec` ile sınırlayan token kovası.
 // Kontrol mesajları (durum, zar, ping) bu sınıra takılmaz.

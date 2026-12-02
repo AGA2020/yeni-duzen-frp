@@ -3,6 +3,14 @@
 // Yeni sürüm çıkarırken: buraya kayıt ekle + index.html içindeki ?v= değerlerini güncelle.
 export const CHANGELOG = [
   {
+    version: '3.50',
+    date: '2026-12-02',
+    title: 'Düzeltme: Eski Sayfası Açık Oyuncunun Akışı Boşalmıyor',
+    items: [
+      '🩹 Host yeni sürüme geçtiğinde, sayfasını yenilememiş (eski sürümde kalmış) bir oyuncunun anlatı akışı boşalabiliyordu. Artık Host akış yamasını yalnızca bunu desteklediğini bildiren oyunculara yolluyor; eski sayfadaki oyunculara eskisi gibi tam durum gidiyor.'
+    ]
+  },
+  {
     version: '3.49',
     date: '2026-12-02',
     title: 'Zayıf Bağlantı: Akış Yaması, Sessiz Fısıltı Eşitlemesi & Zayıf Bağlantı Modu',

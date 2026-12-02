@@ -7,6 +7,11 @@
 // (Oyuncuya dönük yama notları docs/changelog.js'te ayrıca durur.)
 export const PROTOCOL_CHANGES = [
   {
+    version: '3.50',
+    changes: ['Kural değişikliği yok: akış yaması yalnız yeni sürüm oyunculara gider.'],
+    files: []
+  },
+  {
     version: '3.49',
     changes: ['Kural değişikliği yok: P2P akış yaması, fısıltı tekrarının kesilmesi ve host için Zayıf Bağlantı Modu.'],
     files: []

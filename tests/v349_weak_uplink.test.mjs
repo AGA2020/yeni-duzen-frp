@@ -1,6 +1,6 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildFeedPatch, applyFeedPatch, buildStateSyncMessage, createUploadBudget, FEED_PATCH_TAIL } from '../docs/sync.js';
+import { buildFeedPatch, applyFeedPatch, buildStateSyncMessage, stateSyncForPeer, createUploadBudget, FEED_PATCH_TAIL } from '../docs/sync.js';
 
 const entry = (i, extra = {}) => ({ id: `e${i}`, turn: Math.floor(i / 5), type: 'narration', text: `Kayıt ${i} — ${'yağmur '.repeat(30)}`, ...extra });
 const feedOf = (from, to) => Array.from({ length: to - from + 1 }, (_, k) => entry(from + k));
@@ -54,6 +54,18 @@ describe('akış yaması (feed patch)', () => {
     // Oyuncu tarafında birleşince tam durumla aynı
     const merged = applyFeedPatch(feedOf(1, 85), routine.feedPatch);
     assert.deepEqual({ ...routine.state, feed: merged }, state);
+  });
+});
+
+describe('sürüm uyumu', () => {
+  test('yamayı yalnız destekleyen oyuncu alır; eski sayfadaki oyuncuya tam durum gider', () => {
+    const state = { turnNumber: 3, feed: feedOf(1, 60) };
+    assert.ok(stateSyncForPeer({ ttsEnabled: true, feedPatch: true }, state, 1).feedPatch, 'yeni sürüm: yamalı');
+    for (const prefs of [undefined, null, { ttsEnabled: true }, { feedPatch: false }]) {
+      const msg = stateSyncForPeer(prefs, state, 1);
+      assert.equal(msg.feedPatch, undefined, `eski/bilinmeyen oyuncu (${JSON.stringify(prefs)}): yamasız`);
+      assert.equal(msg.state.feed.length, 60, 'akışın tamamı gider');
+    }
   });
 });
 
