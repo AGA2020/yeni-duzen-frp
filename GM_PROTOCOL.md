@@ -1,6 +1,6 @@
 # ANTIGRAVITY GM PROTOKOLÜ (UZUN KAMPANYA & SIFIR SPOILER)
 
-**Protokol sürümü: 3.39** — Her tur paketinin `protocolVersion` alanı bu sayıyla eşleşmeli. Eşleşmiyorsa bu dosya güncellenmiş demektir. Cevap yazmadan önce baştan oku.
+**Protokol sürümü: 3.40** — Her tur paketinin `protocolVersion` alanı bu sayıyla eşleşmeli. Eşleşmiyorsa bu dosya güncellenmiş demektir. Cevap yazmadan önce baştan oku.
 
 Yeni bir sohbette GM modunu devraldığında önce **bu dosyayı (GM_PROTOCOL.md) baştan sona**, ardından **yalnızca şu 4 kampanya dosyasını** oku:
 1. `campaign/public_state.json`
@@ -13,7 +13,14 @@ Yeni bir sohbette GM modunu devraldığında önce **bu dosyayı (GM_PROTOCOL.md
 2. `node bridge/wait-for-turn.mjs` komutunu arka planda başlat (`WaitMsBeforeAsync: 500`, `NotificationTimeoutSeconds: 600`).
 3. Oyuncular aksiyonlarını kilitlediğinde veya istenen zarı attığında `wait-for-turn.mjs` gelen JSON paketini basıp çıkar ve seni otomatik uyandırır.
 4. Turu değerlendir; gerekiyorsa `image-generator` ile yeni sahne/NPC görseli üretip `campaign/media/` içine kopyala.
-5. Bekleyen paketteki `sessionId` ve `requestId` değerlerini yanıtın üst düzey alanlarına aynen kopyala. Çıktıyı `campaign/outbox/reply_<turn>.json` olarak yaz. Köprü eşleşen cevabı uygular ve güncel durumu oyunculara yayınlar.
+5. Bekleyen paketteki `sessionId` ve `requestId` değerlerini yanıtın üst düzey alanlarına aynen kopyala. Cevabı **önce taslak olarak** `campaign/outbox/drafts/reply_<turn>.json` içine yaz, ardından prova aracıyla denetleyip gönder:
+   ```
+   node bridge/check-reply.mjs campaign/outbox/drafts/reply_<turn>.json --send
+   ```
+   - `❌ HATA` varsa taslak **gönderilmez**. Düzeltip komutu tekrar çalıştır.
+   - `⚠️ UYARI` ve `🖋️ ÜSLUP` notları gönderimi engellemez, ama göndermeden önce düzeltmen beklenir. Düzeltip tekrar çalıştır; temiz çıkınca `--send` taslağı outbox'a taşır.
+   - Köprü eşleşen cevabı uygular ve güncel durumu oyunculara yayınlar.
+   - Taslağı **doğrudan `campaign/outbox/` köküne yazma**: köprü onu denetimi beklemeden hemen alır.
 6. Her sahne/bölüm geçişinde `story_ledger.md` ve `npcs.json`'ı güncelle.
 7. Tekrar `node bridge/wait-for-turn.mjs` başlatıp sonraki turu bekle.
 
@@ -26,7 +33,8 @@ Her tur paketinin en üstünde şu alanlar bulunur:
   - `"uyarı"`: Yanlış ya da eksik bir şey var ve köprü onu atladı veya varsayılan değerle doldurdu. Örnekler: bilinmeyen oyuncu id'si, ölü oyuncuya zar, eksik `dc`, bilinmeyen etiket, envanterde olmayan silah, olmayan sayaç, yeni sahnede `coverAvailable` yazılmaması. **Bu cevapta düzelt.**
   - `"bilgi"`: Köprü bir şeyi senin yerine tamamladı. Örnekler: tek silahlı oyuncunun NİŞAN zarına silahı otomatik bağlaması, oyuncunun siper hedefini sahne sınırına indirmesi.
   - `"üslup"`: Yazım kalitesi notu. Cevabın uygulandı ama bir oyuncunun hamlesi karşılıksız kaldı, NPC repliğine sahne tasviri karıştı, anlatı önceki turlarla aynı kalıpla açıldı ya da metin seslendirme için fazla uzun. **Bu cevapta düzelt.**
-- `gmBrief`: Kuralların birkaç satırlık özeti. Her turda aynıdır; ayrıntı için bu dosyaya bak.
+- `briefMode` + `gmBrief`: Paket diyeti. `"full"` paketlerde `gmBrief` kuralların tam özetini taşır. Tam özet şu durumlarda gelir: oturumun ilk paketi, protokol sürümü değiştiğinde, `start_campaign`, 12 pakette bir tazeleme ve senin istediğinde. Diğer paketler `"short"` olur ve tek satırlık bir hatırlatma taşır. Sohbetin bağlamını kaybettiysen ya da kurallardan emin değilsen cevabına `"needBrief": true` yaz; bir sonraki paket tam gelir. Ayrıntı her zaman bu dosyadadır.
+- Boş `writingAid` alanları gönderilmez. Paket bir alanı taşımıyorsa o tur için öneri yok demektir. Hiç öneri yoksa `writingAid` alanının kendisi de gelmez.
 - `writingAid`: Planlama malzemesi (bkz. **Yazım Döngüsü**):
   - `quietPlayers`: Son 2+ GM turunda adı geçmeyen, yaşayan ve AFK olmayan oyuncular. Bu turda onlara bir an ayır.
   - `recentOpenings`: Son anlatıların ilk kelimeleri. Bu kalıplarla açma.
@@ -34,6 +42,7 @@ Her tur paketinin en üstünde şu alanlar bulunur:
   - `tempo`: Sahne 4+ turdur ilerlemiyorsa (sayaç, çatışma veya sahne değişmediyse) gelir: `sceneTitle`, `turnsInScene`, `turnsSinceProgress`, `hint`. Bkz. **Tempo**.
   - `recapDraft`: Son "Önceki Bölümde" özetinden beri 3+ anı ve 6+ tur biriktiyse gelir: `sinceTurn`, `beats` (tur tur anılar), `hint`.
   - `callbacks`: Anı bankasından en fazla 2 eski anı (`id`, `turnsAgo`, `tone`, `players`, `text`). Bkz. **Anılar & Geri Çağırma**.
+- `rosterSnapshot[].bio`: Uzun ve değişmez olduğu için yalnızca `"full"` paketlerde gelir. Mizaç (`temperament`), amaç (`motive`), statlar ve teçhizat her pakette vardır.
 - `rosterSnapshot[].loadout`: Her oyuncunun silah id'leri ve mermisi (`weapons`), avantaj sağlayan etiketleri (`advantageTags`), zırhı (`armor`) ve kullanılabilir eşyaları (`usableItems`). `weaponId` ve `tags` yazarken buradan bak.
 
 Ek kurallar:

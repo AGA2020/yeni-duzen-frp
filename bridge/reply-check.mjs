@@ -1,0 +1,140 @@
+// GM cevabı için prova denetimi: köprünün cevabı uygularken yaptığı kontrollerin "kuru" kopyası.
+// Saf fonksiyon: durum kopyası üzerinde çalışır, hiçbir dosyaya yazmaz. check-reply.mjs CLI'ı bunu kullanır.
+// Köprü yine son sözü söyler; bu araç hataları cevap masaya ulaşmadan yakalamak içindir.
+import { ROLL_TAGS } from '../docs/items.js';
+import { findPlanLeak, reviewReply } from './writing-aid.mjs';
+
+export const VALID_STATS = ['aim', 'agi', 'end', 'int', 'wil'];
+const VALID_COVER = ['none', 'half', 'full'];
+
+/**
+ * @param {object} reply   GM'in taslak cevabı
+ * @param {object} state   campaign/public_state.json
+ * @param {object|null} packet  bekleyen inbox paketi (actions, eventType, sessionId, requestId)
+ * @returns {{ errors: string[], warnings: string[], infos: string[], style: string[] }}
+ *   errors   → köprü cevabı BÜTÜNÜYLE reddeder
+ *   warnings → köprü atlar / varsayılanla doldurur (gmNotes "uyarı")
+ *   infos    → köprü senin yerine tamamlar (gmNotes "bilgi")
+ *   style    → yazım kalitesi (gmNotes "üslup")
+ */
+export function checkReply(reply, state, packet = null) {
+  const errors = [];
+  const warnings = [];
+  const infos = [];
+  const style = [];
+
+  if (!reply || typeof reply !== 'object' || Array.isArray(reply)) {
+    errors.push('Cevap bir JSON nesnesi olmalı.');
+    return { errors, warnings, infos, style };
+  }
+
+  const request = state?.pendingGmRequest;
+  if (!request) {
+    errors.push('Köprüde bekleyen bir GM isteği yok; bu cevap uygulanmaz (eski/yinelenen sayılır).');
+  } else if (reply.requestId !== request.requestId || reply.sessionId !== state.gmSessionId) {
+    errors.push(`sessionId / requestId bekleyen paketle eşleşmiyor. Beklenen: sessionId "${state.gmSessionId}", requestId "${request.requestId}".`);
+  }
+
+  const leak = findPlanLeak(reply);
+  if (leak) errors.push(`${leak}. Planı yalnızca düşünme adımında tut.`);
+
+  const planKeys = ['plan', 'gmPlan', 'writingPlan', 'draft', 'checklist'].filter((k) => Object.hasOwn(reply, k));
+  if (planKeys.length) infos.push(`${planKeys.join(', ')} alanı yok sayılacak; planı outbox'a yazma.`);
+
+  const players = state?.players || {};
+
+  // Sahne & siper
+  const sp = reply.scenePatch;
+  if (sp && typeof sp === 'object') {
+    const newScene = typeof sp.title === 'string' && sp.title !== state?.scene?.title;
+    const hasCover = Object.hasOwn(sp, 'coverAvailable');
+    if (newScene && !hasCover) warnings.push(`Yeni sahne "${sp.title}" için scenePatch.coverAvailable yok; "half" varsayılacak.`);
+    if (hasCover && !VALID_COVER.includes(sp.coverAvailable)) warnings.push(`scenePatch.coverAvailable "${sp.coverAvailable}" geçersiz (none | half | full).`);
+  }
+
+  // Oyuncu yamaları
+  if (reply.playerPatches && typeof reply.playerPatches === 'object') {
+    for (const pid of Object.keys(reply.playerPatches)) {
+      if (!players[pid]) warnings.push(`playerPatches: bilinmeyen oyuncu id'si "${pid}" (yama uygulanmaz).`);
+    }
+  }
+
+  // Zarlar
+  const clocks = new Set([
+    ...(Array.isArray(state?.clocks) ? state.clocks.map((c) => c.id) : []),
+    ...(Array.isArray(reply.clockPatch?.add) ? reply.clockPatch.add.map((c) => c?.id).filter(Boolean) : [])
+  ]);
+  for (const id of Array.isArray(reply.clockPatch?.remove) ? reply.clockPatch.remove : []) clocks.delete(id);
+  if (Array.isArray(reply.pendingRolls)) {
+    for (const r of reply.pendingRolls) {
+      const target = players[r?.playerId];
+      const label = `Zar "${r?.id || r?.reason || '?'}"`;
+      if (!target) { warnings.push(`${label}: bilinmeyen oyuncu id'si "${r?.playerId}" (zar atlanır).`); continue; }
+      if (target.alive === false) { warnings.push(`${label}: ölü (KIA) oyuncu ${target.name} (zar atlanır).`); continue; }
+      if (!VALID_STATS.includes(r.stat)) warnings.push(`${label}: stat "${r.stat}" geçersiz (${VALID_STATS.join(', ')}).`);
+      if (!r.contested && !(Number(r.dc) > 0)) warnings.push(`${label}: "dc" yok; 13 varsayılacak.`);
+      const badTags = (Array.isArray(r.tags) ? r.tags : []).filter((t) => typeof t === 'string' && !ROLL_TAGS[t]);
+      if (badTags.length) warnings.push(`${label}: bilinmeyen etiket(ler) ${badTags.join(', ')}. Geçerli: ${Object.keys(ROLL_TAGS).join(', ')}.`);
+      const firearms = (target.inventory || []).filter((i) => typeof i.ammo === 'number');
+      if (typeof r.weaponId === 'string') {
+        if (!(target.inventory || []).some((i) => i.id === r.weaponId)) {
+          warnings.push(`${label}: "${r.weaponId}" ${target.name}'in envanterinde yok. Silahları: ${firearms.map((f) => f.id).join(', ') || 'yok'}.`);
+        }
+      } else if (r.weaponId === undefined && r.stat === 'aim' && !r.contested) {
+        if (firearms.length === 1) infos.push(`${label}: weaponId yok; tek silah "${firearms[0].id}" otomatik bağlanacak.`);
+        else if (firearms.length > 1) warnings.push(`${label}: ${target.name}'in birden fazla silahı var (${firearms.map((f) => f.id).join(', ')}); weaponId yaz, yoksa mermi düşmez.`);
+      }
+      for (const key of ['clockOnFail', 'clockOnSuccess']) {
+        if (r[key] && !clocks.has(r[key])) warnings.push(`${label}: ${key} "${r[key]}" adında sayaç yok.`);
+      }
+    }
+  }
+  if (reply.clockPatch?.tick && typeof reply.clockPatch.tick === 'object') {
+    for (const id of Object.keys(reply.clockPatch.tick)) {
+      if (!clocks.has(id)) warnings.push(`clockPatch.tick: "${id}" adında sayaç yok; önce clockPatch.add ile ekle.`);
+    }
+  }
+
+  // Fısıltılar
+  for (const w of Array.isArray(reply.whispers) ? reply.whispers : []) {
+    if (!players[w?.playerId]) warnings.push(`whispers: bilinmeyen oyuncu id'si "${w?.playerId}".`);
+  }
+
+  // Kullanılan anılar
+  const offered = new Set((packet?.writingAid?.callbacks || []).map((c) => c.id));
+  for (const id of Array.isArray(reply.usedCallbacks) ? reply.usedCallbacks : []) {
+    if (!offered.has(id)) infos.push(`usedCallbacks: "${id}" bu paketin önerdiği anılardan değil (yine de kaydedilir).`);
+  }
+
+  // Üslup: köprünün cevaptan sonra yapacağı denetimin aynısı (durum kopyası üzerinde)
+  const clone = structuredClone(state || {});
+  clone.turnNumber = typeof reply.turnNumber === 'number' ? reply.turnNumber : (clone.turnNumber || 0) + 1;
+  if (sp && typeof sp === 'object') clone.scene = { ...(clone.scene || {}), ...sp };
+  const entries = (Array.isArray(reply.feedEntries) ? reply.feedEntries : []).map((e) => ({
+    type: e?.type || 'narration', speaker: e?.speaker || 'GM', text: e?.text || ''
+  }));
+  if (!entries.some((e) => ['narration', 'npc', 'broadcast'].includes(e.type) && e.text.trim())) {
+    warnings.push('feedEntries içinde anlatı/replik yok; oyuncular bu turda hiçbir şey okumayacak.');
+  }
+  for (const n of reviewReply(clone, reply, entries, {
+    actions: Array.isArray(packet?.actions) ? packet.actions : [],
+    eventType: packet?.eventType
+  })) style.push(n.text);
+
+  return { errors, warnings, infos, style };
+}
+
+export function formatReport({ errors, warnings, infos, style }) {
+  const out = [];
+  const section = (title, list) => {
+    if (!list.length) return;
+    out.push(title);
+    for (const line of list) out.push(`  - ${line}`);
+  };
+  section('❌ HATA (köprü cevabı bütünüyle reddeder):', errors);
+  section('⚠️ UYARI (köprü atlar veya varsayılanla doldurur):', warnings);
+  section('🖋️ ÜSLUP (yazım kalitesi):', style);
+  section('ℹ️ BİLGİ:', infos);
+  if (!out.length) out.push('✅ Temiz: hata, uyarı veya üslup notu yok.');
+  return out.join('\n');
+}

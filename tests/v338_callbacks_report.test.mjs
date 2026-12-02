@@ -111,10 +111,10 @@ describe('anı bankası & karne — köprü', () => {
 
       // Tur 2 ve 3: anı henüz taze
       let pkt = await turn();
-      assert.deepEqual(pkt.writingAid.callbacks, []);
+      assert.equal(pkt.writingAid?.callbacks, undefined);
       await b.gmReply({ feedEntries: [{ type: 'narration', text: 'Ali ve Ayşe ilerliyor.' }] });
       pkt = await turn();
-      assert.deepEqual(pkt.writingAid.callbacks, []);
+      assert.equal(pkt.writingAid?.callbacks, undefined);
       await b.gmReply({ feedEntries: [{ type: 'narration', text: 'Ali ve Ayşe köşeyi dönüyor.' }] });
 
       // Tur 4: anı geri çağrılır
@@ -122,7 +122,8 @@ describe('anı bankası & karne — köprü', () => {
       assert.equal(pkt.writingAid.callbacks.length, 1);
       assert.equal(pkt.writingAid.callbacks[0].id, momentId);
       assert.match(pkt.writingAid.callbacks[0].text, /doğal 1/);
-      assert.ok(pkt.gmBrief.some((l) => /usedCallbacks/.test(l)));
+      assert.equal(pkt.briefMode, 'short');
+      assert.match(pkt.gmBrief.join('\n'), /check-reply/);
       await b.gmReply({
         usedCallbacks: [momentId],
         feedEntries: [
@@ -143,7 +144,7 @@ describe('anı bankası & karne — köprü', () => {
 
       // Kullanılan anı tekrar önerilmez
       pkt = await turn();
-      assert.deepEqual(pkt.writingAid.callbacks, []);
+      assert.equal(pkt.writingAid?.callbacks, undefined);
     } catch (err) {
       err.message += `\n--- bridge output ---\n${b.output}`;
       throw err;

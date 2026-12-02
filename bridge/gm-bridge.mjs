@@ -10,6 +10,7 @@ import { DIAGNOSTIC_LIMIT, DIAGNOSTIC_OPERATIONS, diagnosticHistory, normalizeDi
 import { synthesizeTurnAudio, getTtsConfig } from './tts.mjs';
 import { polishCharacterBio } from './bio-polish.mjs';
 import { recordActions, detectHabits, buildWritingAid, reviewReply, findPlanLeak, recordMoment, pickCallbacks, writingReport, bumpStat, parseActionExtras, tempoHint, recapDraft } from './writing-aid.mjs';
+import { VALID_STATS } from './reply-check.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -29,6 +30,7 @@ const MEDIA_DIR = path.join(CAMPAIGN_DIR, 'media');
 const INBOX_DIR = path.join(CAMPAIGN_DIR, 'inbox');
 const STAGED_TURN_PATH = path.join(INBOX_DIR, '.turn-submission.pending');
 const OUTBOX_DIR = path.join(CAMPAIGN_DIR, 'outbox');
+const DRAFTS_DIR = path.join(OUTBOX_DIR, 'drafts');
 const LOGS_DIR = path.join(CAMPAIGN_DIR, 'logs');
 const PROCESSED_DIR = path.join(LOGS_DIR, 'processed');
 const SAVES_DIR = path.join(CAMPAIGN_DIR, 'saves');
@@ -38,7 +40,7 @@ const WHISPERS_PATH = path.join(CAMPAIGN_DIR, 'whispers.json');
 const SESSION_LOG_PATH = path.join(LOGS_DIR, 'session_01.jsonl');
 const DIAGNOSTICS_PATH = path.join(LOGS_DIR, 'host_diagnostics.json');
 
-for (const dir of [DOCS_DIR, MEDIA_DIR, INBOX_DIR, OUTBOX_DIR, LOGS_DIR, PROCESSED_DIR, SAVES_DIR]) {
+for (const dir of [DOCS_DIR, MEDIA_DIR, INBOX_DIR, OUTBOX_DIR, DRAFTS_DIR, LOGS_DIR, PROCESSED_DIR, SAVES_DIR]) {
   fs.mkdirSync(dir, { recursive: true });
 }
 
@@ -60,7 +62,6 @@ function recordBridgeDiagnostic(event, state, details = {}) {
 // rules brief, each player's loadout, and notes about mistakes the bridge caught (or fixed) in the
 // GM's previous reply. Notes are private to the GM (logs/ is git-ignored, never sent to players).
 const GM_NOTES_PATH = path.join(LOGS_DIR, 'gm_notes.json');
-const VALID_STATS = ['aim', 'agi', 'end', 'int', 'wil'];
 let gmNotes = readJsonSafe(GM_NOTES_PATH, []);
 
 function noteGm(level, text) {
@@ -89,13 +90,39 @@ const GM_BRIEF = [
   'Çatışma İnisiyatifi: combatPatch: { active: true, enemies: [{ id, name, agi }] } ile köprü tüm dost/düşman için 1d20+ÇEVİKLİK (eşitlikte tekrar zar) atıp combat.order oluşturur; aksiyonları yüksekten düşüğe o sırayla çöz.',
   'Anlık Saha Krokisi: önemli yeni mekân/çatışmalarda 90° kuşbakışı AI battlemap üretip tacticalMapPatch: { replace: true, backdropUrl: "/media/battlemap_tX.jpg", title, props, zones, tokens } kur; aynı mekânda yeni tehdit/hareket için yalnızca tokens / tokenMoves yaz.',
   'Tekrarsız açılış: her start_campaign paketinde temel çerçeveyi (sivil örtü, Marek\'in minibüsü, 3. Bulvar → Direniş HQ & cephanelik hedefi) koru ama önceki denemelerin ilk sahne krizini/aynı ikincil NPC olayını tekrarlama; bu oturuma özel taze bir açılış engeli kur.',
+  'Prova: cevabı önce campaign/outbox/drafts/ içine yaz, sonra `node bridge/check-reply.mjs campaign/outbox/drafts/<dosya>.json --send` çalıştır. Hata varsa gönderilmez; uyarı/üslup notlarını düzeltip tekrar çalıştır.',
   'Yazım döngüsü: PLANLA (her hamleye bir sonuç, zar sonuçlarına sadakat, 1 komplikasyon, konuşan NPC ve niyeti, net bir seçimle kapanış) → YAZ → DENETLE. Plan yalnızca düşünme adımında kalır; outbox\'a, feed metnine veya fısıltıya ASLA yazılmaz (köprü sızıntıyı reddeder).',
   'writingAid.callbacks: köprünün kaydettiği eski anılar (kritik zarlar, boşa düşen tetik, kırılmalar, ölümler, dolan sayaçlar). Uygun düşerse birini NPC repliğinde veya anlatıda an; andıysan cevabına "usedCallbacks": ["<id>"] yaz. Tonu (dram/komik/zafer) gözet.',
   'actions[].style (dikkatli|hızlı|sessiz|gösterişli|kurnaz) hamlenin tarzıdır: sonucu, zar zorluğunu/avantajını ve yan etkisini buna göre tart. actions[].speech karakterin ağzından çıkan replik: anlatıda yaşat, NPC\'ler buna cevap verebilir.',
   'writingAid.tempo gelirse sahne tıkanmıştır: bu cevapta bir şey olsun ya da sahneyi kapat. writingAid.recapDraft gelirse uygun kapanışta bu anlardan kendi üslubunla recapPatch yaz.',
   'writingAid: quietPlayers (son turlarda adı geçmeyenler → bu turda öne çıkar), recentOpenings (bu kalıplarla açma), habits (tekrar eden davranış → uygun NPC karakterin davranışına, oyuncunun kendisine değil, kendi üslubuyla takılabilir/tepki verebilir; gerilimli dram anında değil, dozunda; mümkünse mekanik bir sonuç da bağla).',
-  'gmNotes alanındaki uyarılar bir önceki cevabındaki hatalardır; bu cevapta düzelt. "üslup" notları yazım kalitesi içindir.'
+  'gmNotes alanındaki uyarılar bir önceki cevabındaki hatalardır; bu cevapta düzelt. "üslup" notları yazım kalitesi içindir.',
+  'Bu tam özet oturum başında, protokol değişince ve 12 pakette bir gelir; arada tek satırlık hatırlatma gelir. Tam özete ihtiyacın olursa cevabına "needBrief": true yaz.'
 ];
+
+// Paket diyeti: tam brief yalnızca gerektiğinde, arada tek satır. Boş writingAid alanları gönderilmez.
+const BRIEF_REFRESH_EVERY = 12;
+const GM_BRIEF_SHORT = () => [
+  `Protokol v${CURRENT_VERSION} · kurallar değişmedi (tam özet bu oturumda gönderildi). PLANLA → YAZ → DENETLE: taslağı campaign/outbox/drafts/ içine yaz, \`node bridge/check-reply.mjs <taslak> --send\` ile gönder. Tam özet için "needBrief": true.`
+];
+
+function takeBriefMode(state, eventType) {
+  const key = `${state.gmSessionId || '-'}:${CURRENT_VERSION}`;
+  const bs = state.gmBriefState && typeof state.gmBriefState === 'object' ? state.gmBriefState : {};
+  const full = bs.key !== key || bs.requested === true || eventType === 'start_campaign'
+    || (Number(bs.sinceFull) || 0) >= BRIEF_REFRESH_EVERY - 1;
+  state.gmBriefState = { key, sinceFull: full ? 0 : (Number(bs.sinceFull) || 0) + 1, requested: false };
+  return full ? 'full' : 'short';
+}
+
+function compactWritingAid(aid) {
+  const out = {};
+  for (const [k, v] of Object.entries(aid || {})) {
+    if (v == null || (Array.isArray(v) && !v.length) || k === 'reminder') continue;
+    out[k] = v;
+  }
+  return Object.keys(out).length ? out : undefined;
+}
 
 function loadoutOf(p) {
   const inv = p.inventory || [];
@@ -810,6 +837,9 @@ function applyOutboxReply(reply, fileName, state) {
   const now = new Date().toISOString();
 
   const planKeys = ['plan', 'gmPlan', 'writingPlan', 'draft', 'checklist'].filter((k) => Object.hasOwn(reply, k));
+  if (reply.needBrief === true) {
+    state.gmBriefState = { ...(state.gmBriefState || {}), requested: true };
+  }
   if (planKeys.length) {
     bumpStat(state, 'planField');
     noteGm('bilgi', `Cevaptaki ${planKeys.join(', ')} alanı yok sayıldı. Planı outbox'a hiç yazma; yalnızca düşünme adımında tut.`);
@@ -1463,10 +1493,12 @@ function applyOutboxReply(reply, fileName, state) {
 
 // Brief + notes go first: wait-for-turn prints this packet to the GM agent every turn
 function buildInboxPacket(state, { eventType, actions = [], resolvedRolls = [], habits = [], callbacks = [], tempo = null, recap = null, extra = {} }) {
+  const briefMode = takeBriefMode(state, eventType);
   return {
     protocolVersion: CURRENT_VERSION,
     gmNotes: takeGmNotes(),
-    gmBrief: GM_BRIEF,
+    briefMode,
+    gmBrief: briefMode === 'full' ? GM_BRIEF : GM_BRIEF_SHORT(),
     eventType,
     ...extra,
     turnNumber: state.turnNumber || 0,
@@ -1478,7 +1510,7 @@ function buildInboxPacket(state, { eventType, actions = [], resolvedRolls = [], 
     tacticalMap: state.tacticalMap || null,
     coverAvailable: sceneCoverMax(state),
     squadEffects: state.squadEffects || [],
-    writingAid: buildWritingAid(state, { habits, callbacks, tempo, recap }),
+    writingAid: compactWritingAid(buildWritingAid(state, { habits, callbacks, tempo, recap })),
     rosterSnapshot: Object.values(state.players || {}).map((p) => ({
       id: p.id,
       name: p.name,
@@ -1500,7 +1532,8 @@ function buildInboxPacket(state, { eventType, actions = [], resolvedRolls = [], 
       inventory: p.inventory || [],
       temperament: p.temperament || '',
       motive: p.motive || '',
-      bio: p.bio || '',
+      // Biyografi uzun ve değişmez: yalnız tam özetli paketlerde gönderilir
+      ...(briefMode === 'full' ? { bio: p.bio || '' } : {}),
       loadout: loadoutOf(p)
     }))
   };

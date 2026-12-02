@@ -3,6 +3,16 @@
 // Yeni sürüm çıkarırken: buraya kayıt ekle + index.html içindeki ?v= değerlerini güncelle.
 export const CHANGELOG = [
   {
+    version: '3.40',
+    date: '2026-12-02',
+    title: 'GM Prova Aracı (check-reply) & Tur Paketi Diyeti',
+    items: [
+      '🧪 GM prova aracı: GM cevabını önce taslak olarak yazıyor, ardından `check-reply` ile köprünün kurallarına göre denetliyor. Plan sızıntısı, karşılıksız kalan hamle, NPC repliğine karışan tasvir, tekrar eden açılış, eksik siper, yanlış silah, olmayan sayaç gibi sorunlar artık cevap masaya ulaşmadan yakalanıyor.',
+      '📉 Tur paketi diyeti: kuralların tam özeti yalnızca oturum başında, protokol değişince ve 12 pakette bir gönderiliyor; aradaki turlarda tek satırlık hatırlatma, biyografisiz oyuncu listesi ve boş alanı olmayan yazım yardımı geliyor. 4 kişilik masada GM\'in her tur okuduğu paket ~%40 küçüldü: daha az AI yakıtı, daha odaklı GM.',
+      '🔁 GM bağlamını kaybederse "needBrief" ile tam özeti bir sonraki pakette yeniden isteyebiliyor.'
+    ]
+  },
+  {
     version: '3.39',
     date: '2026-12-02',
     title: 'Hamle Kutusunda Tarz & Replik, Tempo Uyarısı, "Önceki Bölümde" Taslağı',

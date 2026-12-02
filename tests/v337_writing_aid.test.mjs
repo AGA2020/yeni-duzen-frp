@@ -120,8 +120,7 @@ describe('yazım yardımı — köprü', () => {
       };
 
       let pkt = await turn('Drona ateş ediyorum', 'Telsizi dinliyorum');
-      assert.deepEqual(pkt.writingAid.habits, []);
-      assert.ok(Array.isArray(pkt.writingAid.quietPlayers));
+      assert.equal(pkt.writingAid?.habits, undefined, 'boş writingAid alanları gönderilmez');
       assert.ok(pkt.gmBrief.some((l) => /PLANLA/.test(l)));
       // Ayşe'nin hamlesi karşılıksız kalıyor
       await b.gmReply({ feedEntries: [{ type: 'narration', speaker: 'SAHNE', text: 'Ali tetiğe asılıyor, dron kıvılcımlar saçıyor.' }] });

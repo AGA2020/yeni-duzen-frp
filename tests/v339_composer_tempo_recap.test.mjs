@@ -117,17 +117,17 @@ describe('köprü: tarz/replik, tempo ve taslak tur paketinde', () => {
       assert.equal(pkt.actions[0].style, 'sessiz');
       assert.equal(pkt.actions[0].speech, 'Sessiz olun.');
       assert.ok(pkt.gmBrief.some((l) => /actions\[\]\.style/.test(l)));
-      assert.equal(pkt.writingAid.tempo, null);
+      assert.equal(pkt.writingAid?.tempo, undefined);
       await b.gmReply({ feedEntries: [{ type: 'narration', text: 'Ali kabloyu kesiyor.' }] });
 
       for (let i = 0; i < 3; i++) {
         pkt = await turn('Bekliyorum');
         assert.equal(pkt.actions[0].style, undefined);
-        assert.equal(pkt.writingAid.tempo, null, `tur ${pkt.turnNumber}: henüz tıkanmadı`);
+        assert.equal(pkt.writingAid?.tempo, undefined, `tur ${pkt.turnNumber}: henüz tıkanmadı`);
         await b.gmReply({ feedEntries: [{ type: 'narration', text: 'Ali bekliyor.' }] });
       }
       pkt = await turn('Bekliyorum');
-      assert.ok(pkt.writingAid.tempo, 'dördüncü durgun turda tempo uyarısı');
+      assert.ok(pkt.writingAid?.tempo, 'dördüncü durgun turda tempo uyarısı');
       assert.equal(pkt.writingAid.tempo.sceneTitle, 'Kontrol Noktası');
 
       // GM sahneyi kapatıp yeni sahneye geçer → karnede karşılık bulur
