@@ -11,6 +11,7 @@ import { synthesizeTurnAudio, getTtsConfig } from './tts.mjs';
 import { polishCharacterBio } from './bio-polish.mjs';
 import { recordActions, detectHabits, buildWritingAid, reviewReply, findPlanLeak, recordMoment, pickCallbacks, writingReport, bumpStat, parseActionExtras, tempoHint, recapDraft, prepHint } from './writing-aid.mjs';
 import { VALID_STATS } from './reply-check.mjs';
+import { protocolChangesSince } from './protocol-changes.mjs';
 import { normalizeMediaRequests, writeJobs, listJobs, resolveMediaFile, applyMediaResult, archiveJob, pendingSummary, clearMediaPending, JOB_TIMEOUT_MS } from './media-jobs.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -91,7 +92,7 @@ function takeGmNotes() {
 }
 
 const GM_BRIEF = [
-  `Protokol v${CURRENT_VERSION}. Bu sohbette GM_PROTOCOL.md'nin bu sürümünü okumadıysan cevap yazmadan önce oku.`,
+  `Protokol v${CURRENT_VERSION}. Yeni sohbetteysen GM_PROTOCOL.md çekirdeğini + protokol/KAMPANYA.md'yi oku; diğer ekleri (protokol/*.md) yalnız Ekler Dizini'ndeki durumlarda. Aynı sohbette sürüm değiştiyse yalnız protocolChanges.reread dosyalarını oku.`,
   'Zarları köprü atar: sen yalnızca pendingRolls iste. resolvedRolls içindeki sonuçlara stres, siper, avantaj ve mermi zaten uygulanmıştır; tekrar uygulama.',
   'Ateş zarı: "weaponId" (+ seri atış için "ammoCost"). Tek dolu silahı olan oyuncuda köprü silahı kendisi seçer; silahsız NİŞAN zarı için "weaponId": null yaz.',
   `Avantaj etiketleri ("tags"): ${Object.keys(ROLL_TAGS).join(', ')}. GM avantajı: "advantage": true / "disadvantage": true.`,
@@ -123,12 +124,18 @@ const GM_BRIEF_SHORT = () => [
 ];
 
 function takeBriefMode(state, eventType) {
-  const key = `${state.gmSessionId || '-'}:${CURRENT_VERSION}`;
+  const session = state.gmSessionId || '-';
+  const key = `${session}:${CURRENT_VERSION}`;
   const bs = state.gmBriefState && typeof state.gmBriefState === 'object' ? state.gmBriefState : {};
   const full = bs.key !== key || bs.requested === true || eventType === 'start_campaign'
     || (Number(bs.sinceFull) || 0) >= BRIEF_REFRESH_EVERY - 1;
-  state.gmBriefState = { key, sinceFull: full ? 0 : (Number(bs.sinceFull) || 0) + 1, requested: false };
-  return full ? 'full' : 'short';
+  // Aynı oturumda protokol sürümü değiştiyse: GM'e yalnız aradaki değişiklikleri ver (tam dosyayı değil)
+  const prevVersion = typeof bs.version === 'string' ? bs.version
+    : (typeof bs.key === 'string' && bs.key.includes(':') ? bs.key.slice(bs.key.lastIndexOf(':') + 1) : null);
+  const sameSession = typeof bs.key === 'string' && bs.key.startsWith(`${session}:`);
+  const protocolChanges = sameSession ? protocolChangesSince(prevVersion, CURRENT_VERSION) : undefined;
+  state.gmBriefState = { key, version: CURRENT_VERSION, sinceFull: full ? 0 : (Number(bs.sinceFull) || 0) + 1, requested: false };
+  return { mode: full ? 'full' : 'short', protocolChanges };
 }
 
 function compactWritingAid(aid) {
@@ -1520,12 +1527,13 @@ function applyOutboxReply(reply, fileName, state) {
 
 // Brief + notes go first: wait-for-turn prints this packet to the GM agent every turn
 function buildInboxPacket(state, { eventType, actions = [], resolvedRolls = [], habits = [], callbacks = [], tempo = null, recap = null, prepTurn = false, extra = {} }) {
-  const briefMode = takeBriefMode(state, eventType);
+  const { mode: briefMode, protocolChanges } = takeBriefMode(state, eventType);
   const prep = prepTurn ? prepHint(state, prepStatus(), { tempo, briefFull: briefMode === 'full' }) : null;
   return {
     protocolVersion: CURRENT_VERSION,
     gmNotes: takeGmNotes(),
     briefMode,
+    protocolChanges,
     gmBrief: briefMode === 'full' ? GM_BRIEF : GM_BRIEF_SHORT(),
     eventType,
     ...extra,

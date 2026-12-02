@@ -31,7 +31,7 @@ Bu dosya OpenAI Codex ve repoda çalışan diğer kodlama ajanları için proje 
 - **`tests/`** — Node.js yerleşik test koşucusu (`npm test` → `node --test "tests/*.test.mjs"`):
   - `tests/bridge.e2e.test.mjs`, `tests/items.test.mjs`, `tests/saves_afk.test.mjs`, `tests/helpers.mjs`.
 - **`campaign/public_state.json`** — Oyuncuların görebildiği güncel kampanya durumu (Tur 0 temiz başlangıç durumu repoda takip edilir).
-- **`GM_PROTOCOL.md`** — Antigravity GM'in outbox JSON şeması ve mekanik kuralları. Mekanik değiştirdiğinde bu dosyayı da güncel tut.
+- **`GM_PROTOCOL.md`** (çekirdek) + **`protokol/*.md`** (ekler: MEKANIK, YAZIM, AJANLAR, HARITA_MEDYA, KAMPANYA) — Antigravity GM protokolü. Çekirdek yalnızca her tur gereken kuralları taşır; ayrıntılar eklerde. Mekanik değiştirdiğinde ilgili eki (ve gerekirse çekirdekteki Mekanik Kopya Kâğıdı'nı) güncel tut. Her sürümde `bridge/protocol-changes.mjs` en üstüne kayıt ekle (GM yalnız `files` listesindeki dosyaları yeniden okur; protokol değişmediyse `files: []`); çekirdek başlığındaki sürüm, bu kayıt ve `docs/changelog.js` aynı olmalı (testle denetlenir).
 
 ## Geliştirme & Kalite Kuralları
 1. **Sıfır bağımlılık:** `docs/` ve `bridge/` içinde harici npm paketi veya build adımı ekleme.

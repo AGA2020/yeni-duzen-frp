@@ -10,5 +10,5 @@
 ## Hızlı Kontrol Listesi
 1. Vanilla HTML/CSS/ES module JS + sıfır npm bağımlılığı yaklaşımını koru.
 2. Değişikliklerde `docs/changelog.js` en üstüne sürüm ekle; `docs/index.html` içindeki `?v=X.Y` ve `#versionLabel` değerlerini senkron tut.
-3. Mekanik değişikliklerde `docs/items.js`, `bridge/gm-bridge.mjs` ve `GM_PROTOCOL.md` tutarlılığını koru.
+3. Mekanik değişikliklerde `docs/items.js`, `bridge/gm-bridge.mjs`, `GM_PROTOCOL.md` + `protokol/*.md` tutarlılığını koru; protokol değişiminde `bridge/protocol-changes.mjs` kaydı ekle.
 4. Push öncesi `node --check` ve `npm test` çalıştırıp tüm testlerin geçtiğini doğrula.

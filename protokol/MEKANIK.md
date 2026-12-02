@@ -1,0 +1,110 @@
+# EK — MEKANİK AYRINTILAR
+
+> Bu dosya `GM_PROTOCOL.md` çekirdeğinin ekidir. Çekirdek her tur geçerli kuralları taşır; bu ek yalnızca aşağıdaki konular gündeme geldiğinde okunur. Sürüm: çekirdekteki protokol sürümüyle birlikte güncellenir.
+
+**Ne zaman oku:** Stres/kırılma, siper, zırh, avantaj etiketleri, mermi ve silah yeterliliği, sayaçlar, ikna çekişmesi, envanter slotları veya çatışma inisiyatifi hakkında emin olmadığında. Köprü bu kuralların çoğunu kendisi uygular; çekirdekteki **Mekanik Kopya Kâğıdı** gündelik kullanım için yeterlidir.
+
+## Stres Kuralları (Köprü Otomatik Uygular)
+| Stres | Durum | Etki |
+|---|---|---|
+| 0–4 | SAKİN | Yok |
+| 5–7 | GERGİN | İRADE dışındaki zarlarda −1 |
+| 8–9 | PANİK EŞİĞİ | Tüm zarlarda −2 |
+| 10 | KIRILMA | Köprü otomatik **Kırılma zarı** açar (İRADE, Zorluk 12, stres cezası yok) |
+
+- **Kırılma zarı:** Başarılıysa stres `maks - 2`'ye iner (varsayılan 8). Başarısızsa rastgele bir etki (`KIRILMA: Donma` / `Kaçış` / `Öfke` / `Kapanma`) `statusEffects`'e eklenir ve stres `maks - 4`'e iner (varsayılan 6). Bu etkiyi anlatıda oynat; geçince `statusEffectsRemove` ile kaldır.
+- **Yüksek Dayanıklılık Ödülü (`DAYAN. +3 / +4`):** `end >= 3` olan karakterlerin maksimum stres kapasitesi **11** (`end >= 4`'te **12**) ve 0 HP'de can çekişme (*bleed-out*) süresi 2 yerine **3 tur** olur. Köprü bunu otomatik uygular ve `rosterSnapshot[].maxStress` / `bleedOutTurns` içinde bildirir.
+- **Mizaç Çelişkisi (Vicdan Yükü):** Oyuncu seçtiği `temperament` (mizaç) ile açıkça çelişen ağır bir eylem yaptığında (ör. *İyicil / Koruyucu* biri masum bir sivili feda ettiğinde) oyuncunun kontrolünü zorla elinden alma; bunun yerine **+1/+2 Stres** (`stressDelta`) veya tereddüt için kısa bir **İRADE zarı** iste. Stres birikince Kırılma Anı psikolojik sonucu doğalca tetikler.
+- **Otomatik stres:** Doğal 1 atan oyuncu +1 stres alır. Bir oyuncu KIA olunca (`alive: false`) ayakta kalan herkes +2 stres alır.
+- Stresi `stressDelta` ile kendin de artırabilir veya azaltabilirsin (dehşet verici sahne +1/+2; dinlenme, ağrı kesici, moral −1/−2). 10'a ulaşan herkes için Kırılma zarı otomatik açılır ve faz `awaiting_roll` olur.
+- `rosterSnapshot` içinde her oyuncunun `stressTier` alanı, `resolvedRolls` içinde her zarın `stressPenalty` alanı bulunur.
+
+## Siper Kuralları (Konum, Beyan Değil)
+Oyuncu siperini kendisi **seçemez**; sadece bu tur nereye geçmeye çalıştığını (`coverIntent`) beyan eder. Gerçek siperi (`cover`) köprü ve sen belirlersiniz.
+
+| Siper | Gelen hasar (`hpDelta` < 0) | Savunma zarı (`defense: true`) | NİŞAN zarı |
+|---|---|---|---|
+| Açıkta | — | — | — |
+| Yarım | −1 | +2 | — |
+| Tam | −2 | +4 | −2 (kısıtlı görüş) |
+
+- **Sahne siperi sunar:** `scenePatch.coverAvailable` (`"none"`, `"half"`, `"full"`) o anda ulaşılabilecek en iyi siperi belirler. Belirtmezsen `"half"` sayılır; **tam siper için mutlaka açıkça `"full"` yaz**. `scenePatch.coverNote` ile neyin siper olduğunu yaz (ör. `"Yarım: devrik otobüs · Tam: beton bariyer"`). Oyuncu arayüzü sahnenin sunmadığı seviyeyi seçtirmez.
+- **Cevabın uygulanınca siper şöyle belirlenir:**
+  1. `playerPatches[id].cover` verdiysen o geçerlidir (kuşatıldıysa `"open"`, duvara ulaştıysa `"full"`). Sahne sınırına takılmaz.
+  2. Aynı oyuncuya `coverOnSuccess` taşıyan bir zar istediysen siper o zarın sonucuna kalır: başarıda o siper alınır, başarısızlıkta mevcut siper korunur.
+  3. Hiçbiri yoksa oyuncunun `coverIntent`'i uygulanır.
+  4. Her durumda sonuç sahnenin `coverAvailable` sınırına indirilir (1. madde hariç). Ölüler açıkta sayılır.
+- **Hasar azaltma** oyuncunun düşman ateş ettiği andaki siperine göre yapılır, yani bu cevaptaki siper değişikliğinden *önceki* siperine göre. Kuşatma, patlama, gaz ve yukarıdan atış gibi durumlarda `playerPatches[id].ignoreCover: true` ile azaltmayı kapat. Azaltma akışa "SİPER" satırı olarak yazılır.
+- **Savunma zarı:** Kaçınma ya da geri çekilme gibi düşman saldırısına karşı zarlara `"defense": true` ekle; köprü siper bonusunu ekler. Siperden ateş eden oyuncunun NİŞAN zarına tam siperde −2 otomatik uygulanır. İkna çekişmesi ve kırılma zarları siperden etkilenmez.
+- **Sipere koşmak:** Tehlikeli bir koşuysa `{ "stat": "agi", "coverOnSuccess": "full", ... }` zarı iste.
+- Inbox paketinde `coverAvailable`, `actions[].cover` / `actions[].coverIntent` ve `rosterSnapshot[].coverIntent` bulunur.
+
+## Eşyalar, Avantaj ve Mermi (Köprü Otomatik Uygular)
+Eşya kuralları `docs/items.js` dosyasında tanımlı; köprü ve oyuncu arayüzü aynı dosyayı kullanır.
+
+- **Kullanılabilir eşyalar** (Sargı Bezi, Travma Çantası, Ağrı Kesici, Sinyal Bozucu, Duman): Oyuncu tur içinde "Kullan" der ve hedef seçer (kendisi ya da bir arkadaşı). Etki **tur sana gönderilirken** uygulanır: HP, stres ve durum etkileri değişir, kullanım hakkı düşer, biten eşya envanterden silinir. Inbox'taki `actions[].itemUse` alanında sonucu görürsün; HP'yi tekrar ekleme.
+  - Travma Çantası can çekişen (HP 0) birini ayağa kaldırabilir; sargı bezi kaldıramaz.
+  - Sinyal Bozucu ve Duman ekibe **o tur** için avantaj verir (`squadEffects`): bozucu `stealth`, duman `stealth` ve `escape` etiketli zarlarda. Etki bir sonraki tur gönderilince biter.
+- **Zırh:** Yelek gelen her isabeti 1 azaltır ve siperle toplanır. Zırh delici mermi, gaz veya patlama gibi durumlarda `playerPatches[id].ignoreArmor: true` ile kapat.
+- **Avantaj / dezavantaj (2d20, yüksek ya da düşük olan):** Zara `"advantage": true` veya `"disadvantage": true` ekle. İkisi birden varsa birbirini götürür. Zara **etiket** de verebilirsin (`"tags": ["bluff"]`); oyuncunun eşyası o etikete avantaj sağlıyorsa köprü bunu kendisi uygular:
+  - `bluff` (blöf): Sahte Geçiş Kartı
+  - `lockpick` (kilit): Maymuncuk, Bypass Kiti
+  - `hack`, `repair` (tamir): Bypass Kiti
+  - `stealth` (gizlilik), `escape` (kaçış): o tur kullanılan Sinyal Bozucu / Duman
+- **Mermi:** Ateş zarına `"weaponId": "ak47"` ekle (isteğe bağlı `"ammoCost": 3` ile seri atış). Köprü her atışta mermiyi düşürür. Şarjör yetmiyorsa zar atılmaz ve sonuç otomatik BAŞARISIZ olur ("ŞARJÖR BOŞ"). `ammoDelta` ile mermiyi elle düzeltmeye devam edebilirsin (şarjör bulma vb.).
+- **Basit vs. Uzman Silah Yeterliliği (Köprü Otomatik Uygular):**
+  - **Basit silahlar** (`makarov`, `pistol9`, `shotgun`, `bayonet`, `crowbar` veya `tier: "simple"`): Herkes cezasız kullanır.
+  - **Uzman silahlar** (`ak47`, `m4`, `silenced22` veya `rules: { weaponTier: "expert", proficiency: "expert_military" | "expert_alien" }`): Yeterlilik gerektirir. Yeterliliği olmayan bir oyuncu uzman silahla ateş ettiğinde köprü otomatik **Dezavantaj (`2d20↓`)** uygular.
+  - **Sınıf yeterlilikleri:** `veteran`, `defector`, `infiltrator` → `expert_military`; `techie` → `expert_alien`; `smuggler`, `medic` → başlangıçta yalnızca basit silahlar (`sharpshooter` perki veya `playerPatches[id].proficienciesAdd: ["expert_military"]` ile sonradan yeterlilik kazanılabilir).
+  - `rosterSnapshot[].loadout.weapons` içinde her silahın `tier` ve `proficient` bilgisi görünür.
+- **Yeni eşya verirken** kendi kuralını ekleyebilirsin: `inventoryAdd: [{ "id": "adrenalin", "name": "Adrenalin İğnesi", "type": "med", "uses": 1, "rules": { "use": { "stress": -3 }, "target": "any" } }]`. `rules` şeması `docs/items.js` dosyasının başındaki açıklamada yer alıyor.
+- **Masadan kalkan oyuncu:** Host, bekleyen bir zarı o oyuncunun yerine atabilir. Zarı yine köprü attığı için sonuç adil kalır.
+
+## Sayaçlar (Clocks)
+Baskıyı ve uzun hedefleri görünür kılmak için sahnenin altında dilimli sayaçlar kullan.
+- `kind: "danger"` (kırmızı): dolunca kötü bir şey olur (Alarm, Takviye, Dron taraması).
+- `kind: "progress"` (mavi): dolunca hedef tamamlanır (Kapıyı kırmak, Sinyali çözmek).
+- `clockPatch` ile yönet:
+  ```json
+  "clockPatch": {
+    "add": [{ "id": "alarm", "label": "Alarm", "kind": "danger", "segments": 6, "desc": "Dolarsa asayiş takviyesi gelir." }],
+    "tick": { "alarm": 1 },
+    "set": { "door": 3 },
+    "remove": ["eski_sayac"]
+  }
+  ```
+- Bir zara sayaç bağla: `pendingRolls` öğesine `"clockOnFail": "alarm"` (başarısızlıkta ilerler) veya `"clockOnSuccess": "door"` (başarıda ilerler) ve isteğe bağlı `"clockTicks": 2` (varsayılan 1, en fazla 4) ekle. İkna çekişmelerinde sayaç ilerlemez.
+- Sayaç dolunca köprü akışa "SAYAÇ DOLDU / HEDEF TAMAMLANDI" yazar; sonucunu bir sonraki cevabında anlat. Inbox paketindeki `clocks` alanı güncel durumu gösterir. İşi biten sayacı `remove` ile kaldır.
+
+## Özel Kural: Bireysel Özgürlük ve Kritik Çelişkilerde İkna Çekişmesi
+- **İkna Çekişmesi AÇILIR (`contested: true`, `stat: "wil"`, `statLabel: "İRADE"`):**
+  - Ortak / bölünemez grup kararlarında, NPC iknasında **veya görevi / tüm ekibin güvenliğini geri dönülmez biçimde tehlikeye atacak** çelişkili hamlelerde (ör. kontrol noktasından çatışmaya girmeden geçilebilecekken oyunculardan birinin silah çekip çatışma başlatmak istemesi).
+  - GM, çakışan (veya tehlike yaratan hamleye müdahil olan) tüm oyunculara `contested: true` İRADE zarı açar. Kişisel İRADE statı, stres cezası, perkler (`Çelik Sinirler`) ve varsa GM'in verdiği `advantage` / `disadvantage` köprüde otomatik uygulanır.
+  - En yüksek toplam (`1d20 + İRADE + bonus/ceza`) kararın yönünü belirler. En yüksek skorda 2+ oyuncu berabere kalırsa `gm-bridge.mjs` otomatik olarak **sadece berabere kalanlara tekrar zar** açar; tek kazanan çıkınca GM'i uyandırır.
+  - **Hikâyesel oynatım:** Kaybeden oyuncunun fevri hamlesi yapay bir "yasak" gibi değil, sahne içinde doğal biçimde çözülür (ör. kazanan takım arkadaşı son anda kolundan tutup silahı indirir ya da sert bir ikazla vazgeçirir).
+- **İkna Çekişmesi AÇILMAZ (Serbest Bireysel Hareket):**
+  - Oyuncuların tek başına yapabileceği hamlelerde herkes tamamen özgürdür; ikna zarı açılmaz.
+  - Örnekler: Çatışma başladıktan sonra her oyuncunun kendi taktik hamlesine karar vermesi; plan dahilinde ekibin etrafa dağılması; ikiye ayrılan bir tünelde her oyuncunun hangi kola gideceğini kendisinin seçmesi.
+
+## 5 Slotlu Taktik Envanter & Çatışma İnisiyatifi (`combatPatch`)
+- **5 Slotlu Envanter Kuralı:**
+  - `1: Ana Silah` — Herhangi bir silah (büyük, küçük, yakın, uzak fark etmeksizin).
+  - `2: Yan Silah` — Yalnızca tabanca (`makarov`, `pistol9`, `silenced22`, `slot: "sidearm"`) veya küçük yakın dövüş silahı (`bayonet`, `crowbar`, `type: "melee"`).
+  - `3, 4, 5: Ekipman` — En fazla 3 adet tıbbi/taktik/patlayıcı ekipman (`type: "med"` veya `"tool"`).
+  - Giyilen zırhlar (`type: "armor"`) ve belgeler/anahtarlar (`type: "intel"`) 5 aktif slottan yemez; özel düşmanlar (ör. uzaylı boss'ların organik uzuvları/silahları) bu insan teçhizat sınırından muaftır.
+  - Köprü ekip içi `transfer-item` sırasında 5 slot kapasitesini otomatik denetler; `rosterSnapshot[].loadout.slots` her oyuncunun doluluk durumunu gösterir.
+- **Çatışma İnisiyatif Mekaniği (`combatPatch`):**
+  - Aksiyon / çatışma başladığında cevabına `combatPatch` ekle:
+    ```json
+    "combatPatch": {
+      "active": true,
+      "rerollEachRound": true,
+      "enemies": [
+        { "id": "pk_1", "name": "Asayiş Çavuşu", "agi": 2 },
+        { "id": "drone_1", "name": "Tarama Dronu", "agi": 3 }
+      ]
+    }
+    ```
+  - Köprü, her çatışma raundunun başında tüm yaşayan oyuncular (`stats.agi`) ve aktif düşmanlar (`enemy.agi`) için otomatik **`1d20 + ÇEVİKLİK`** atar. Aynı sonucu alan aktörler kendi aralarında otomatik tekrar zar (`tiebreaks`) atarak kesin sıraya dizilir; sonuç `state.combat.order` ve canlı `⚡ İNİSİYATİF` şeridine yansır.
+  - Oyuncular hamlelerini eşzamanlı yazıp kilitler (tempo düşmez), ancak GM hem oyuncu hem düşman aksiyonlarını **inbox paketindeki `combat.order` sırasına göre (en yüksekten en düşüğe)** çözümler.
+  - Düşman düşünce `enemiesRemove: ["pk_1"]`, yeni düşman girince `enemiesAdd: [...]`, çatışma bitince `"combatPatch": { "active": false }` yaz.

@@ -3,6 +3,15 @@
 // Yeni sürüm çıkarırken: buraya kayıt ekle + index.html içindeki ?v= değerlerini güncelle.
 export const CHANGELOG = [
   {
+    version: '3.46',
+    date: '2026-12-02',
+    title: 'GM Protokol Diyeti: Çekirdek + Ekler, Değişiklik Özeti',
+    items: [
+      '📉 GM protokolü 48 KB\'tan 17 KB\'lık bir çekirdeğe indi: her tur gereken kurallar ve kısa bir mekanik kopya kâğıdı. Ayrıntılar beş ek dosyaya taşındı; GM bunları yalnızca ilgili durum oluşunca okuyor. Hiçbir kural silinmedi.',
+      '🔁 Protokol güncellenince GM artık her şeyi baştan okumuyor: köprü, GM\'in en son okuduğu sürümden bu yana neyin değiştiğini ve hangi dosyaları yeniden okuması gerektiğini pakete koyuyor. Her güncellemede yakıt tasarrufu.'
+    ]
+  },
+  {
     version: '3.45',
     date: '2026-12-02',
     title: 'Hazırlık Ajanı & Hazırlık Defteri',

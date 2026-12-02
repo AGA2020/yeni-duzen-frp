@@ -1,0 +1,21 @@
+# EK — SAHA KROKİSİ, BATTLEMAP, SES EFEKTİ & HAZIR MEDYA
+
+> Bu dosya `GM_PROTOCOL.md` çekirdeğinin ekidir. Çekirdek her tur geçerli kuralları taşır; bu ek yalnızca aşağıdaki konular gündeme geldiğinde okunur. Sürüm: çekirdekteki protokol sürümüyle birlikte güncellenir.
+
+**Ne zaman oku:** Yeni bir çatışma/ana mekâna geçerken saha krokisi (`tacticalMapPatch`) kuracağında, `sfx` kullanacağında veya hazır video/görsel arayacağında.
+
+## Anlık Saha Krokisi & Battlemap (`tacticalMapPatch`)
+- **`tacticalMapPatch` (Anlık Saha Krokisi — `100×66` koordinat, `10 birim ≈ 5m`):**
+  - Oyuncular ana ekranda sağ panelin tepesinde sabit duran **🎯 Anlık Saha Krokisi** (ve büyük harita modalı) üzerinden o anki olayın krokisini (araç, siperler, çıkışlar, tarama/duman alanları, tüm oyuncular ve düşmanlar) Fısıltı sekmesiyle aynı anda canlı görür.
+  - **Önemli yeni çatışma veya ana mekâna geçerken (Viyadük pususu, Metro Tüneli, HQ, Depo, Fabrika vb.):** **90° tam kuşbakışı (top-down, insan/yazı/ızgara içermeyen) yeni bir AI battlemap görselini** `mediaRequests` (`kind: "battlemap"`) ile Görsel Ajanına ısmarla. Yerleşimi **sen belirle** ve prompt'a aynısını yaz ("minibüs sol altta, devrik otobüs ortada, ara sokak sağ üstte"). Ardından `"replace": true`, `title`, `props` (`kind`: `"road" | "building" | "vehicle" | "cover" | "exit" | "obstacle"`, `cover`: `"half" | "full"`), `zones` (`kind`: `"danger" | "smoke" | "safe"`), `tokens` (`side`: `"player" | "ally" | "npc" | "enemy"`, isteğe bağlı `portrait`, `icon`: `"drone" | "alien" | "guard"`, `facing` derece + `cone` görüş menzili) kur. Görsel hazır olunca köprü onu `backdropUrl`'e kendisi yerleştirir ve Host P2P üzerinden tüm oyunculara yollar. Gerekirse sonraki turda görsele bakıp `props`/`tokens` konumlarını ince ayarla. Görsel Ajanı çalışmıyorsa eskisi gibi kendin üretip `"backdropUrl": "/media/battlemap_t<turn>.jpg"` yaz. (Yalnızca 1 turluk hızlı geçiş sahnelerinde `backdropUrl` olmadan vektör kroki yeterlidir.)
+  - **Aynı mekânda yeni tehdit inerse veya birimler hareket ederse (ör. Uzaylı Komutan inişi, takviye, duman):** `replace: true` KULLANMA; mevcut arka planı koruyup yeni birimleri `tokens` ile indir, hareket edenler için kısa `"tokenMoves": { "id": [x, y] }` (veya `{ x, y, facing, note }`), eklenen/kalkan alanlar için `zones` / `zonesRemove` veya düşen düşmanlar için `tokensRemove` yaz.
+  - Güncel kroki her tur paketinde `tacticalMap` alanında sana geri verilir; gerekirse `"clear": true` ile temizleyebilirsin.
+
+## Prosedürel Sahne Ses Efekti (`sfx`)
+- **`sfx` (isteğe bağlı):** Tur uygulandığında tüm oyuncuların tarayıcısında sıfır indirmeli Web Audio API ses efekti tetikler. Geçerli değerler: `"gunfire"`, `"explosion"`, `"alarm"`, `"plasma"`, `"heartbeat"`, `"door_breach"`, `"radio_burst"`. (İstersen `scenePatch.sfx` içine de yazabilirsin.)
+
+## Hazır Medya Paketi & Dinamik Görsel Üretimi Kuralı
+- **Videolar (5/5 Tam Set — `docs/assets/`):** `assets/scene_opening_convoy.mp4` (15 sn hareketli açılış), `assets/broadcast_solberg.mp4` (15 sn Türkçe sesli Chairman Solberg yayını), `assets/scene_resistance_hq.mp4` (15 sn hareketli yeraltı Direniş HQ döngüsü), `assets/enemy_peacekeepers.mp4` (15 sn Asayiş Devriyesi & Kırmızı Tarama Dronu videosu), `assets/enemy_overseer.mp4` (15 sn Ağır Zırhlı Uzaylı Gözetmen + indirme aracı karşılaşma videosu).
+- **Sahneler & Düşmanlar:** `assets/scene_opening_convoy.jpg`, `assets/scene_resistance_hq.jpg`, `assets/enemy_peacekeepers.jpg`, `assets/enemy_overseer.jpg`.
+- **NPC Portreleri:** `assets/npc_chairman_solberg.jpg`, `assets/npc_marek.jpg`, `assets/npc_elena.jpg`, `assets/npc_tarik.jpg`.
+- **ÖNEMLİ — Videolara Sıkışıp Kalma (`image-generator`):** Hazır videolar atmosferik açılış, ana üs ve ilk düşman karşılaşması için kullanılır; ancak **anlık olayları tek başına temsil edemez**. Yeni mekânlarda (ör. tünel kovalamacası, viyadük gece pususu, yıkık depo), kritik dönüm noktalarında (alev duvarı, patlama, sorgu sahnesi) ve yeni önemli NPC'lerde mutlaka `image-generator` ile **o anı birebir tasvir eden özel görsel** iste: `mediaRequests` ile Görsel Ajanına ısmarla. Hazır olunca köprü `mediaType: "image"`, `mediaUrl: "/media/..."` olarak kendisi yerleştirir. Yeni P2P medya kanalı sıkıştırılmış görselleri ~50–90 KB olarak yarım saniyede tüm oyunculara iletir.

@@ -1,0 +1,98 @@
+// GM için protokol değişiklik özeti. Protokol sürümü aynı sohbette değişince köprü, GM'in en son
+// okuduğu sürümden sonraki kayıtları tur paketine `protocolChanges` olarak koyar. Böylece GM her
+// güncellemede tüm protokolü değil, yalnızca değişen dosyaları okur.
+//
+// HER sürümde EN ÜSTE bir kayıt ekle: kısa değişiklik maddeleri + yeniden okunması gereken dosyalar.
+// Protokol değişmediyse (yalnızca arayüz) `files: []` yaz: GM hiçbir dosyayı yeniden okumaz.
+// (Oyuncuya dönük yama notları docs/changelog.js'te ayrıca durur.)
+export const PROTOCOL_CHANGES = [
+  {
+    version: '3.46',
+    changes: [
+      'Protokol çekirdek + ekler olarak bölündü: GM_PROTOCOL.md artık yalnızca her tur gereken kuralları ve bir Mekanik Kopya Kâğıdı taşır; ayrıntılar protokol/ klasöründe (MEKANIK, YAZIM, AJANLAR, HARITA_MEDYA, KAMPANYA).',
+      'Sürüm değişince paketteki protocolChanges alanı yalnızca yeniden okunacak dosyaları söyler; tüm protokolü baştan okuma.'
+    ],
+    files: ['GM_PROTOCOL.md']
+  },
+  {
+    version: '3.45',
+    changes: ['Hazırlık defteri (campaign/gm_secret/hazirlik.md) ve writingAid.prep: sahne değişince deftere bak / hazırlık alt ajanıyla tazelet; tıkanınca hazır komplikasyon kullan.'],
+    files: ['protokol/AJANLAR.md']
+  },
+  {
+    version: '3.44',
+    changes: ['Alt ajanlar Model: "inherit" ile çıkarılır; yakıt seyrek kullanım ve kısa prompt ile korunur.'],
+    files: ['protokol/AJANLAR.md']
+  },
+  {
+    version: '3.43',
+    changes: ['invoke_subagent: TypeName "self", Workspace "inherit" (ASLA "branch"); yeni tur alt ajan raporundan önce gelir.'],
+    files: ['protokol/AJANLAR.md']
+  },
+  {
+    version: '3.42',
+    changes: ['Alt ajan kuralları: görsel, arşivci, özet ve harita hizalama işleri kritik yolun dışında; anlatı, mekanik karar ve gönderim daima GM\'de.'],
+    files: ['protokol/AJANLAR.md']
+  },
+  {
+    version: '3.41',
+    changes: ['Görseller mediaRequests ile Görsel Ajanına ısmarlanır; köprü yerleştirir, mediaJobs bekleyenleri gösterir.'],
+    files: ['protokol/AJANLAR.md', 'protokol/HARITA_MEDYA.md']
+  },
+  {
+    version: '3.40',
+    changes: ['Cevap önce campaign/outbox/drafts/ içine taslak yazılır, check-reply --send ile gönderilir. Paket diyeti: kısa brief, needBrief, biyografi yalnız tam pakette.'],
+    files: ['GM_PROTOCOL.md']
+  },
+  {
+    version: '3.39',
+    changes: ['actions[].style / speech, writingAid.tempo ve writingAid.recapDraft eklendi.'],
+    files: ['protokol/YAZIM.md']
+  },
+  {
+    version: '3.38',
+    changes: ['Anı bankası: writingAid.callbacks; kullanılan anı için usedCallbacks.'],
+    files: ['protokol/YAZIM.md']
+  },
+  {
+    version: '3.37',
+    changes: ['Yazım döngüsü (Planla → Yaz → Denetle), "üslup" notları, plan sızıntısı reddi, writingAid (quietPlayers, recentOpenings, habits).'],
+    files: ['GM_PROTOCOL.md', 'protokol/YAZIM.md']
+  }
+];
+
+function parseVersion(v) {
+  const [major, minor] = String(v || '').split('.').map((n) => Number.parseInt(n, 10));
+  return Number.isFinite(major) ? [major, Number.isFinite(minor) ? minor : 0] : null;
+}
+
+export function compareVersions(a, b) {
+  const pa = parseVersion(a);
+  const pb = parseVersion(b);
+  if (!pa || !pb) return 0;
+  return pa[0] - pb[0] || pa[1] - pb[1];
+}
+
+/**
+ * `since` sürümünden sonra (`upTo` dahil) gelen değişiklikler, yeniden okunacak dosyaların birleşimiyle.
+ * @returns {{ fromVersion: string, toVersion: string, reread: string[], entries: object[] } | undefined}
+ */
+export function protocolChangesSince(since, upTo) {
+  if (!since || compareVersions(since, upTo) >= 0) return undefined;
+  const entries = PROTOCOL_CHANGES
+    .filter((e) => compareVersions(e.version, since) > 0 && compareVersions(e.version, upTo) <= 0)
+    .sort((a, b) => compareVersions(a.version, b.version));
+  if (!entries.length) {
+    return { fromVersion: since, toVersion: upTo, reread: ['GM_PROTOCOL.md'], entries: [], hint: 'Bu sürüm aralığı için özet yok; GM_PROTOCOL.md çekirdeğini yeniden oku.' };
+  }
+  const reread = [...new Set(entries.flatMap((e) => e.files || []))];
+  return {
+    fromVersion: since,
+    toVersion: upTo,
+    reread,
+    entries: entries.map(({ version, changes }) => ({ version, changes })),
+    hint: reread.length
+      ? 'Tüm protokolü baştan okuma: yalnızca "reread" listesindeki dosyaları oku, sonra bu turu cevapla.'
+      : 'Protokolde kural değişikliği yok; hiçbir dosyayı yeniden okumana gerek yok.'
+  };
+}
