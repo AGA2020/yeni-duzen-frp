@@ -9,6 +9,7 @@ import { CURRENT_VERSION } from '../docs/changelog.js';
 import { DIAGNOSTIC_LIMIT, DIAGNOSTIC_OPERATIONS, diagnosticHistory, normalizeDiagnosticEvent } from '../docs/diagnostics.js';
 import { synthesizeTurnAudio, getTtsConfig } from './tts.mjs';
 import { polishCharacterBio } from './bio-polish.mjs';
+import { recordActions, detectHabits, buildWritingAid, reviewReply, findPlanLeak } from './writing-aid.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -88,7 +89,9 @@ const GM_BRIEF = [
   'Çatışma İnisiyatifi: combatPatch: { active: true, enemies: [{ id, name, agi }] } ile köprü tüm dost/düşman için 1d20+ÇEVİKLİK (eşitlikte tekrar zar) atıp combat.order oluşturur; aksiyonları yüksekten düşüğe o sırayla çöz.',
   'Anlık Saha Krokisi: önemli yeni mekân/çatışmalarda 90° kuşbakışı AI battlemap üretip tacticalMapPatch: { replace: true, backdropUrl: "/media/battlemap_tX.jpg", title, props, zones, tokens } kur; aynı mekânda yeni tehdit/hareket için yalnızca tokens / tokenMoves yaz.',
   'Tekrarsız açılış: her start_campaign paketinde temel çerçeveyi (sivil örtü, Marek\'in minibüsü, 3. Bulvar → Direniş HQ & cephanelik hedefi) koru ama önceki denemelerin ilk sahne krizini/aynı ikincil NPC olayını tekrarlama; bu oturuma özel taze bir açılış engeli kur.',
-  'gmNotes alanındaki uyarılar bir önceki cevabındaki hatalardır; bu cevapta düzelt.'
+  'Yazım döngüsü: PLANLA (her hamleye bir sonuç, zar sonuçlarına sadakat, 1 komplikasyon, konuşan NPC ve niyeti, net bir seçimle kapanış) → YAZ → DENETLE. Plan yalnızca düşünme adımında kalır; outbox\'a, feed metnine veya fısıltıya ASLA yazılmaz (köprü sızıntıyı reddeder).',
+  'writingAid: quietPlayers (son turlarda adı geçmeyenler → bu turda öne çıkar), recentOpenings (bu kalıplarla açma), habits (tekrar eden davranış → uygun NPC karakterin davranışına, oyuncunun kendisine değil, kendi üslubuyla takılabilir/tepki verebilir; gerilimli dram anında değil, dozunda; mümkünse mekanik bir sonuç da bağla).',
+  'gmNotes alanındaki uyarılar bir önceki cevabındaki hatalardır; bu cevapta düzelt. "üslup" notları yazım kalitesi içindir.'
 ];
 
 function loadoutOf(p) {
@@ -799,6 +802,11 @@ function applyOutboxReply(reply, fileName, state) {
   const whispersMap = readJsonSafe(WHISPERS_PATH, {});
   const now = new Date().toISOString();
 
+  const planKeys = ['plan', 'gmPlan', 'writingPlan', 'draft', 'checklist'].filter((k) => Object.hasOwn(reply, k));
+  if (planKeys.length) {
+    noteGm('bilgi', `Cevaptaki ${planKeys.join(', ')} alanı yok sayıldı. Planı outbox'a hiç yazma; yalnızca düşünme adımında tut.`);
+  }
+
   if (typeof reply.turnNumber === 'number') {
     state.turnNumber = reply.turnNumber;
   } else {
@@ -1369,6 +1377,12 @@ function applyOutboxReply(reply, fileName, state) {
   }
 
   const request = state.pendingGmRequest;
+  // Writing review: style notes for the GM's next packet + spotlight/opening memory
+  const requestPacket = request?.inboxFile ? readJsonSafe(path.join(INBOX_DIR, request.inboxFile), null) : null;
+  for (const note of reviewReply(state, reply, addedFeedEntries, {
+    actions: Array.isArray(requestPacket?.actions) ? requestPacket.actions : [],
+    eventType: requestPacket?.eventType
+  })) noteGm(note.level, note.text);
   delete state.pendingGmRequest;
   writeJsonAtomic(PUBLIC_STATE_PATH, state);
   writeJsonAtomic(WHISPERS_PATH, whispersMap);
@@ -1439,7 +1453,7 @@ function applyOutboxReply(reply, fileName, state) {
 }
 
 // Brief + notes go first: wait-for-turn prints this packet to the GM agent every turn
-function buildInboxPacket(state, { eventType, actions = [], resolvedRolls = [], extra = {} }) {
+function buildInboxPacket(state, { eventType, actions = [], resolvedRolls = [], habits = [], extra = {} }) {
   return {
     protocolVersion: CURRENT_VERSION,
     gmNotes: takeGmNotes(),
@@ -1455,6 +1469,7 @@ function buildInboxPacket(state, { eventType, actions = [], resolvedRolls = [], 
     tacticalMap: state.tacticalMap || null,
     coverAvailable: sceneCoverMax(state),
     squadEffects: state.squadEffects || [],
+    writingAid: buildWritingAid(state, { habits }),
     rosterSnapshot: Object.values(state.players || {}).map((p) => ({
       id: p.id,
       name: p.name,
@@ -1613,6 +1628,8 @@ function pollOutbox() {
         if (parsed.requestId !== request.requestId || parsed.sessionId !== state.gmSessionId) {
           throw new Error('Cevapta bekleyen paketin sessionId ve requestId alanları gerekli.');
         }
+        const leak = findPlanLeak(parsed);
+        if (leak) throw new Error(leak);
         applyOutboxReply(parsed, file, state);
       } catch (err) {
         const current = readJsonSafe(PUBLIC_STATE_PATH, {});
@@ -2457,9 +2474,16 @@ const server = http.createServer(async (req, res) => {
         extra.openingDirective = 'TEMEL ÇERÇEVEYİ KORU, İLK KRİZİ YENİLE: Ana açılış çerçevesi (sivil örtü/ateşli silah yok, Marek\'in minibüsüyle 3. Bulvar Kontrol Noktası\'ndan geçip Sektör 04 Direniş HQ\'ya ulaşma ve HQ cephaneliği hedefi) sabit kalır. Ancak kontrol noktasındaki veya yol üzerindeki ilk tur krizini ve ikincil NPC olayını önceki denemelerden tekrarlama; bu oturuma özel taze bir engel ve farklı bir taktik ikilem kur.';
       }
 
+      let habits = [];
+      if ((body.eventType || 'player_turn') === 'player_turn' && Array.isArray(body.actions)) {
+        recordActions(state, body.actions, state.turnNumber || 0);
+        habits = detectHabits(state, state.turnNumber || 0);
+      }
+
       const { inboxFile, inboxPacket } = queueInboxPacket(state, {
         eventType: body.eventType || 'player_turn',
         actions: body.actions || [],
+        habits,
         resolvedRolls: body.eventType === 'roll_result' ? state.pendingRolls : [],
         extra
       }, submissionId);

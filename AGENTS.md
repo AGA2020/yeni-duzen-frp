@@ -23,6 +23,7 @@ Bu dosya OpenAI Codex ve repoda çalışan diğer kodlama ajanları için proje 
 - **`bridge/`** — Harici npm paketi gerektirmeyen Node.js (v24) yerel GM köprüsü:
   - `bridge/gm-bridge.mjs` — `http://localhost:3847` üzerinde `docs/` ve `/media/` statik sunumu; `/api/health`, `/api/state`, `/api/events` (SSE), `/api/sync-players`, `/api/turn`, `/api/whisper`, `/api/saves*` uçları; sunucu-yetkili zarlar (`crypto.randomInt`), siper/zırh/stres/kırılma/sayaç/eşya kuralları ve `campaign/outbox/` izleyici.
   - `bridge/tts.mjs` — Gemini 3.8 Flash TTS (`speechMetadata` ile saf metin, sıfır prompt kaçağı, 24 kHz PCM → WAV) motoru. `YD_CAMPAIGN_DIR` veya `YD_DISABLE_TTS=1` ayarlıysa otomatik kapanır (testler çevrimdışı çalışır).
+  - `bridge/writing-aid.mjs` — GM yazım döngüsü yardımcıları (saf fonksiyonlar): tur paketindeki `writingAid` (sessiz oyuncular, son açılışlar, tekrar eden hamle alışkanlıkları), cevap sonrası "üslup" notları ve plan/taslak sızıntısı reddi.
   - `bridge/wait-for-turn.mjs` — Antigravity GM'ini yeni oyuncu turu geldiğinde uyandıran dinleyici.
 - **`tests/`** — Node.js yerleşik test koşucusu (`npm test` → `node --test "tests/*.test.mjs"`):
   - `tests/bridge.e2e.test.mjs`, `tests/items.test.mjs`, `tests/saves_afk.test.mjs`, `tests/helpers.mjs`.

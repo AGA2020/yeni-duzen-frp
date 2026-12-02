@@ -3,6 +3,17 @@
 // Yeni sürüm çıkarırken: buraya kayıt ekle + index.html içindeki ?v= değerlerini güncelle.
 export const CHANGELOG = [
   {
+    version: '3.37',
+    date: '2026-12-02',
+    title: 'GM Yazım Döngüsü (Planla → Yaz → Denetle) & NPC Takılmaları',
+    items: [
+      '✍️ Planla → Yaz → Denetle: GM artık her cevaptan önce kısa bir plan yapar (her hamleye bir sonuç, zarlara sadakat, bir komplikasyon, konuşan NPC, net bir seçimle kapanış) ve göndermeden önce kendini denetler. Plan oyunculara asla ulaşmaz; anlatıya sızan plan/taslak metni köprü tarafından reddedilir.',
+      '🔦 Sahne ışığı adaleti: köprü son turlarda adı hiç geçmeyen oyuncuları ve son anlatı açılışlarını GM\'e hatırlatır; böylece kimse unutulmaz, sahneler aynı kalıpla açılmaz.',
+      '😏 NPC takılmaları: biri her tur aynı şeyi yapıyorsa (ör. durmadan ateş etmek) köprü bunu fark edip GM\'e bildirir; uygun bir NPC karakterin bu huyuna kendi üslubuyla takılabilir. Takılma dozunda, sahneye uygun ve mümkünse mekanik bir sonuçla gelir.',
+      '🧹 Üslup notları: hamlesi karşılıksız kalan oyuncu, NPC repliğine karışan *yıldızlı* tasvir, tekrar eden açılış ve aşırı uzun anlatı GM\'e bir sonraki turda "üslup" notu olarak döner.'
+    ]
+  },
+  {
     version: '3.36',
     date: '2026-12-02',
     title: '5–6 Kişilik Akıllı Minibüs Kümelemesi & Yeni Mekân AI Battlemap Kuralı',
