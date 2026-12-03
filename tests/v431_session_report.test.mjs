@@ -56,8 +56,10 @@ describe('oturum raporu — saf parçalar', () => {
       delete process.env.YD_REPORT_REPO;
       process.env.YD_CAMPAIGN_DIR = '/tmp/yd-test-campaign';
       assert.equal(reportConfig().repoUrl, '', 'ayrı kampanya klasörü (test) → gönderim yok');
+      assert.equal(reportConfig().includeSecrets, false, 'testlerde gizli dosyalar package.json ayarıyla girmez');
       delete process.env.YD_CAMPAIGN_DIR;
       assert.equal(reportConfig().repoUrl, 'https://github.com/AGA2020/yeni-duzen-oturumlar.git', 'normal kullanım → package.json adresi');
+      assert.equal(reportConfig().includeSecrets, true, 'normal kullanım → gizli GM dosyaları da özel depoya gider');
       process.env.YD_REPORT_REPO = '/yerel/depo.git';
       assert.equal(reportConfig().repoUrl, '/yerel/depo.git', 'ortam değişkeni önceliklidir');
     } finally {

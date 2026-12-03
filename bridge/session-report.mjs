@@ -31,7 +31,8 @@ export function reportConfig(campaignDir = process.env.YD_CAMPAIGN_DIR ? path.re
     logsDir: path.join(campaignDir, 'logs'),
     repoUrl,
     disabled: process.env.YD_DISABLE_REPORT === '1',
-    includeSecrets: process.env.YD_REPORT_INCLUDE_SECRETS === '1' || pkg.ydReportIncludeSecrets === true
+    // Gizli GM dosyaları: package.json › ydReportIncludeSecrets (testlerde yalnız ortam değişkeniyle)
+    includeSecrets: process.env.YD_REPORT_INCLUDE_SECRETS === '1' || (!isolated && pkg.ydReportIncludeSecrets === true)
   };
 }
 

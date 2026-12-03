@@ -11,5 +11,6 @@
     "test:browser": "node --test \"tests/browser/*.test.mjs\"",
     "report": "node bridge/session-report.mjs --push"
   },
-  "ydReportRepo": "https://github.com/AGA2020/yeni-duzen-oturumlar.git"
+  "ydReportRepo": "https://github.com/AGA2020/yeni-duzen-oturumlar.git",
+  "ydReportIncludeSecrets": true
 }
