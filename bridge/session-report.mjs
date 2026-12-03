@@ -56,14 +56,22 @@ export function sanitizeLogEntry(entry) {
 
 function sessionLogSince(file, offset) {
   let buf;
-  try { buf = fs.readFileSync(file); } catch { return { lines: [], end: offset }; }
+  try { buf = fs.readFileSync(file); } catch { return { lines: [], gmWhispers: [], end: offset }; }
   const start = offset > buf.length ? 0 : offset; // günlük sıfırlandıysa baştan
   const lines = buf.subarray(start).toString('utf8').split('\n').filter((l) => l.trim());
   const out = [];
+  const gmWhispers = []; // GM'in kişiye özel fısıltıları (yalnız gm-gizli/ altına)
   for (const l of lines) {
-    try { out.push(JSON.stringify(sanitizeLogEntry(JSON.parse(l)))); } catch { /* yarım satır */ }
+    let entry;
+    try { entry = JSON.parse(l); } catch { continue; /* yarım satır */ }
+    if (entry?.kind === 'gm_reply' && Array.isArray(entry.reply?.whispers)) {
+      for (const w of entry.reply.whispers) {
+        if (w?.text) gmWhispers.push({ loggedAt: entry.loggedAt, turnNumber: entry.turnNumber, playerId: w.playerId, from: w.from, text: w.text });
+      }
+    }
+    out.push(JSON.stringify(sanitizeLogEntry(entry)));
   }
-  return { lines: out, end: buf.length };
+  return { lines: out, gmWhispers, end: buf.length };
 }
 
 const stamp = (d = new Date()) => d.toISOString().slice(0, 10);
@@ -117,8 +125,9 @@ export function buildSessionReport({ label = '', now = new Date(), config = repo
   }, null, 2));
   write('durum.json', JSON.stringify(state, null, 2));
 
-  // Gizli GM dosyaları (yalnız açıkça istenirse)
+  // Gizli GM dosyaları + GM'in kişiye özel fısıltıları (oyuncular arası fısıltılar asla)
   if (config.includeSecrets) {
+    if (log.gmWhispers.length) write(path.join('gm-gizli', 'gm-fisiltilari.jsonl'), log.gmWhispers.map((w) => JSON.stringify(w)).join('\n') + '\n');
     const secretDir = path.join(campaignDir, 'gm_secret');
     if (fs.existsSync(secretDir)) {
       for (const f of fs.readdirSync(secretDir)) {
@@ -142,7 +151,7 @@ export function buildSessionReport({ label = '', now = new Date(), config = repo
     '| `gm-gunlugu.jsonl` | GM\'e giden tur paketleri ve GM cevapları (fısıltı metinleri çıkarılmış) |',
     '| `teknik.json` | Köprü teşhis olayları, bekleyen GM notları, süreler |',
     '| `durum.json` | Oturum sonundaki oyun durumu |',
-    config.includeSecrets ? '| `gm-gizli/` | ⚠️ Gizli GM dosyaları — oyuncuysan açma |' : null,
+    config.includeSecrets ? '| `gm-gizli/` | ⚠️ Gizli GM dosyaları ve GM\'in kişiye özel fısıltıları — oyuncuysan açma |' : null,
     ''
   ].filter((l) => l !== null).join('\n'));
 

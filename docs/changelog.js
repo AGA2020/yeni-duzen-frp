@@ -7,7 +7,7 @@ export const CHANGELOG = [
     date: '2026-12-03',
     title: 'Otomatik Oturum Raporu (Özel Depo), NPC Dosyası Sızıntı Koruması & Protokol Diyeti',
     items: [
-      '📦 Oyun bitince ("🏁 Bitir" + GM kapanışı) karne, hikâye kitabı, GM günlüğü ve teknik rapor kendiliğinden Host\'un özel rapor deposuna gidiyor; kimsenin dosya indirip taşımasına gerek yok. Oyuncuların birbirine ve GM\'in kişiye özel fısıltılarının metni rapora girmiyor; gizli GM dosyaları ise ayrı bir `gm-gizli/` klasöründe duruyor (Host oyuncuysa o klasörü açmasın).',
+      '📦 Oyun bitince ("🏁 Bitir" + GM kapanışı) karne, hikâye kitabı, GM günlüğü ve teknik rapor kendiliğinden Host\'un özel rapor deposuna gidiyor; kimsenin dosya indirip taşımasına gerek yok. Oyuncuların birbirine ve GM\'in kişiye özel fısıltılarının metni rapora girmiyor; gizli GM dosyaları ve GM\'in kişiye özel fısıltıları ise ayrı bir `gm-gizli/` klasöründe duruyor (Host oyuncuysa o klasörü açmasın).',
       '🛡️ GM bir NPC dosyasına yanlışlıkla gizli bilgi alanı (sır, gizli plan, gerçek kimlik…) yazsa bile köprü bunu oyunculara göndermiyor ve GM\'i uyarıyor.',
       '📉 GM\'in her sohbette okuduğu çekirdek protokol 21 KB\'tan ~19 KB\'a indi; ayrıntılar eklere taşındı, hiçbir kural silinmedi.'
     ]

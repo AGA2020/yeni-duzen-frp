@@ -43,8 +43,16 @@ describe('oturum raporu — saf parçalar', () => {
       assert.match(log2, /"n":2/);
       assert.doesNotMatch(log2, /"n":1/, 'önceki raporun günlüğü tekrar girmez');
       for (const r of [r1, r2]) assert.ok(!fs.existsSync(path.join(r.dir, 'gm-gizli')));
+      fs.appendFileSync(path.join(dir, 'logs', 'session_01.jsonl'),
+        JSON.stringify({ kind: 'gm_reply', turnNumber: 5, reply: { feedEntries: [], whispers: [{ playerId: 'p', from: 'GM', text: 'GM_OZEL' }] } }) + '\n'
+        + JSON.stringify({ kind: 'p2p_whisper', fromPlayerId: 'p', toPlayerId: 'q', text: 'ARKADAS_OZEL' }) + '\n');
       const r3 = buildSessionReport({ config: { ...config, includeSecrets: true } });
       assert.equal(fs.readFileSync(path.join(r3.dir, 'gm-gizli', 'world_bible.md'), 'utf8'), 'DÜNYA_SIRRI', 'açıkça istenirse girer');
+      const gmW = fs.readFileSync(path.join(r3.dir, 'gm-gizli', 'gm-fisiltilari.jsonl'), 'utf8');
+      assert.match(gmW, /GM_OZEL/, "GM'in kişiye özel fısıltıları gm-gizli/ altına girer");
+      const outside = r3.files.filter((f) => !f.startsWith('gm-gizli')).map((f) => fs.readFileSync(path.join(r3.dir, f), 'utf8')).join('\n');
+      assert.doesNotMatch(outside, /GM_OZEL/, 'gm-gizli/ dışında fısıltı metni yok');
+      assert.doesNotMatch(outside + gmW, /ARKADAS_OZEL/, 'oyuncular arası fısıltı hiçbir yere girmez');
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }
