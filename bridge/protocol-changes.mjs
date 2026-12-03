@@ -7,6 +7,14 @@
 // (Oyuncuya dönük yama notları docs/changelog.js'te ayrıca durur.)
 export const PROTOCOL_CHANGES = [
   {
+    version: '4.31',
+    changes: [
+      'codexAdd.npcs içine gizli bilgi taşıyan alan (secret, gizli…, hidden…, agenda, plan, truth, gerçek…, gm…) yazma: oyunculara gider; köprü atar ve uyarır. Gizli katman gm_secret/npcs.json + factsAdd.',
+      'Çekirdek inceltildi (kural değişmedi): edebî ritim ayrıntısı YAZIM ekindeki mevcut bölümlere bağlandı, kasa/destek ve adil oyun MEKANIK, otomatik ön hazırlık AJANLAR, örnek tacticalMapPatch HARITA_MEDYA ekine taşındı.'
+    ],
+    files: ['protokol/KAMPANYA.md']
+  },
+  {
     version: '4.30',
     changes: [
       'Kural değişikliği yok: Köprü artık zar, destek, eşya devri, tedavi, alınan hasar ve en yüksek stresi spoiler-free `sessionStats.players` içinde sayıyor; "Operasyon Karnesi & Ekip Ödülleri" (Discord kopya + Host Watch Party), saha krokisinde sürükle-bırak hareket oku + canlı menzil cetveli ve dinamik Web Audio çatışma gerilim müziği eklendi.'

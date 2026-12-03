@@ -139,3 +139,14 @@ Baskıyı ve uzun hedefleri görünür kılmak için sahnenin altında dilimli s
   - Köprü, her çatışma raundunun başında tüm yaşayan oyuncular (`ctrl` modu) ve aktif düşmanlar (`enemy.ctrl`, yoksa `enemy.agi` — 6+ değerler D&D moduna çevrilir) için otomatik **`1d20 + KONTROL modu`** atar. Aynı sonucu alan aktörler kendi aralarında otomatik tekrar zar (`tiebreaks`) atarak kesin sıraya dizilir; sonuç `state.combat.order` ve canlı `⚡ İNİSİYATİF` şeridine yansır.
   - Oyuncular hamlelerini eşzamanlı yazıp kilitler (tempo düşmez), ancak GM hem oyuncu hem düşman aksiyonlarını **inbox paketindeki `combat.order` sırasına göre (en yüksekten en düşüğe)** çözümler.
   - Düşman düşünce `enemiesRemove: ["pk_1"]`, yeni düşman girince `enemiesAdd: [...]`, çatışma bitince `"combatPatch": { "active": false }` yaz.
+
+## Ekip Kasası & Destek
+(çekirdekten taşındı)
+
+- **Eşya kullanımı, Ekip Kasası & Destek (Yardım Et):** Eşya kullanımları tur gönderilirken uygulanır (`actions[].itemUse`); sonuçlarını tekrar ekleme. HQ, güvenli ev veya Marek'in minibüsünde ortak teçhizat kasasını `stashPatch: { label, accessible: true|false, add: [...], remove: [...] }` ile yönet (sahaya çıkınca `accessible: false` yap ki sihirli ışınlanan sandık olmasın). Bir oyuncu canlı takım arkadaşına destek seçtiyse (`actions[].assistTarget`), köprü o arkadaşın zarlarına otomatik **Avantaj (`2d20↑`)** ekler.
+
+## Adil Oyun: Zarlar ve Karakterler Köprüde/Host'ta Belirlenir
+(çekirdekten taşındı)
+- Zarı **sadece `gm-bridge.mjs` atar** (`crypto.randomInt`). Oyuncu tarayıcısı yalnızca bekleyen bir zarı "at" diye isteyebilir; sonuç (doğal zar, bonus, toplam, başarı) köprüde hesaplanır. `resolvedRolls` içindeki sonuçlara güvenebilirsin.
+- Bonus, köprüdeki `players[id].stats[stat]` değerinden okunur, istemcinin söylediğinden değil.
+- Kampanya başladıktan sonra yaşayan bir karakterin stat, HP, stres, envanter ve durum etkileri **yalnızca senin `playerPatches` yamalarınla** değişir. Oyuncu sadece ad, biyografi ve portresini değiştirebilir. Yeni karakter kurmak yalnızca lobide, oyuna yeni katılan oyuncuda veya KIA sonrası takviyede mümkündür.

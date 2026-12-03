@@ -3,6 +3,16 @@
 // Yeni sürüm çıkarırken: buraya kayıt ekle + index.html içindeki ?v= değerlerini güncelle.
 export const CHANGELOG = [
   {
+    version: '4.31',
+    date: '2026-12-03',
+    title: 'Otomatik Oturum Raporu (Özel Depo), NPC Dosyası Sızıntı Koruması & Protokol Diyeti',
+    items: [
+      '📦 Oyun bitince ("🏁 Bitir" + GM kapanışı) karne, hikâye kitabı, GM günlüğü ve teknik rapor kendiliğinden Host\'un özel rapor deposuna gidiyor; kimsenin dosya indirip taşımasına gerek yok. Oyuncuların birbirine ve GM\'in kişiye özel fısıltılarının metni rapora girmiyor.',
+      '🛡️ GM bir NPC dosyasına yanlışlıkla gizli bilgi alanı (sır, gizli plan, gerçek kimlik…) yazsa bile köprü bunu oyunculara göndermiyor ve GM\'i uyarıyor.',
+      '📉 GM\'in her sohbette okuduğu çekirdek protokol 21 KB\'tan ~19 KB\'a indi; ayrıntılar eklere taşındı, hiçbir kural silinmedi.'
+    ]
+  },
+  {
     version: '4.30',
     date: '2026-12-03',
     title: 'Operasyon Karnesi & Gece Ödülleri, Sürükle-Bırak Hareket Oku ve Dinamik Çatışma Müziği',

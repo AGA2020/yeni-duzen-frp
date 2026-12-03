@@ -80,4 +80,3 @@ Köprü attığı her zarı kaydeder (ikna çekişmesi ve kırılma zarları har
 - `hard`: Oyuncular sürekli başarısız. Zorluğu biraz düşür, `advantage` fırsatı ver ya da kısmi başarı anlat ("Kapı açıldı ama ses çıktı"). Nefes aldır.
 - Bu bir ölçüdür, emir değildir. Bilinçli bir çaresizlik sahnesi kuruyorsan devam et.
 - Karne zar dengesini de gösterir.
-

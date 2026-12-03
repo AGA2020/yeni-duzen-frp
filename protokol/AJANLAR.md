@@ -78,3 +78,8 @@ Hazırlık Ajanı (`HAZIRLIK_AJANI_PROTOKOLU.md`) senin için **olay örgüsü d
   - `action: "check"`: sahne değişti. Defterde bu mekâna bak; bölüm yoksa ya da bayatsa gönderimden sonra `sahne` modda tazelet.
   - `action: "complication"`: sahne tıkandı (tempo). Defterdeki hazır komplikasyonlardan birini kullan.
 - Defteri sen düzenleme, yalnızca `[x]` işareti koy. Defteri hazırlık ajanı yazar.
+
+## Oturum Başında Otomatik Ön Hazırlık
+(çekirdekten taşındı)
+
+- **Otomatik ön hazırlık (oyuncudan uzun talimat bekleme):** `campaign/gm_secret/hazirlik.md` yoksa, 12 saatten eskiyse veya `public_state.json` Tur 0 (yeni kampanya) ise `wait-for-turn.mjs` çalışırken hemen arka planda bir **hazırlık alt ajanı** (`tam` mod, `HAZIRLIK_AJANI_PROTOKOLU.md`) çıkar; oyuncular lobide karakter kurarken defter sessizce hazırlanır. Kullanıcıya tek kelime spoiler vermeden yalnızca *"Köprü açık, hazırım."* de.
