@@ -371,3 +371,72 @@ export function draftFromSavedProfile(profile) {
     locked: false
   };
 }
+
+export const ENEMY_PORTRAITS = {
+  peacekeeper: 'assets/enemy_peacekeeper.jpg',
+  drone: 'assets/enemy_drone.jpg',
+  heavy: 'assets/enemy_heavy.jpg',
+  sniper: 'assets/enemy_sniper.jpg',
+  thug: 'assets/enemy_thug.jpg',
+  overseer: 'assets/enemy_overseer.jpg'
+};
+
+export const KNOWN_TACTICAL_PORTRAITS = {
+  marek: 'assets/npc_marek.jpg',
+  elena: 'assets/npc_elena.jpg',
+  tarik: 'assets/npc_tarik.jpg',
+  chairman_solberg: 'assets/npc_chairman_solberg.jpg',
+  solberg: 'assets/npc_chairman_solberg.jpg',
+  overseer: ENEMY_PORTRAITS.overseer,
+  gözetmen: ENEMY_PORTRAITS.overseer,
+  uzaylı: ENEMY_PORTRAITS.overseer,
+  dron: ENEMY_PORTRAITS.drone,
+  drone: ENEMY_PORTRAITS.drone,
+  keskin: ENEMY_PORTRAITS.sniper,
+  nişancı: ENEMY_PORTRAITS.sniper,
+  sniper: ENEMY_PORTRAITS.sniper,
+  komando: ENEMY_PORTRAITS.heavy,
+  baskın: ENEMY_PORTRAITS.heavy,
+  heavy: ENEMY_PORTRAITS.heavy,
+  çete: ENEMY_PORTRAITS.thug,
+  haydut: ENEMY_PORTRAITS.thug,
+  muhbir: ENEMY_PORTRAITS.thug,
+  thug: ENEMY_PORTRAITS.thug,
+  devriye: ENEMY_PORTRAITS.peacekeeper,
+  asayiş: ENEMY_PORTRAITS.peacekeeper,
+  peacekeeper: ENEMY_PORTRAITS.peacekeeper
+};
+
+/**
+ * Resolves the best static portrait URL for a tactical battlemap token (and BG3 inspect card).
+ * Explicit token/NPC portraits always win; otherwise matches known NPCs or common enemy archetypes.
+ */
+export function resolveKnownTacticalPortrait(token, npc = null) {
+  if (!token) return '';
+  if (token.portrait) return token.portrait;
+  if (npc?.portrait) return npc.portrait;
+  const idKey = String(token.id || '').trim().toLocaleLowerCase('tr-TR');
+  if (idKey && KNOWN_TACTICAL_PORTRAITS[idKey]) return KNOWN_TACTICAL_PORTRAITS[idKey];
+
+  const iconKey = String(token.icon || '').trim().toLowerCase();
+  if (iconKey === 'drone') return ENEMY_PORTRAITS.drone;
+  if (iconKey === 'alien' || iconKey === 'overseer') return ENEMY_PORTRAITS.overseer;
+  if (iconKey === 'heavy' || iconKey === 'commando' || iconKey === 'breach') return ENEMY_PORTRAITS.heavy;
+  if (iconKey === 'sniper' || iconKey === 'scout' || iconKey === 'marksman') return ENEMY_PORTRAITS.sniper;
+  if (iconKey === 'thug' || iconKey === 'raider' || iconKey === 'gang' || iconKey === 'bandit') return ENEMY_PORTRAITS.thug;
+  if (iconKey === 'guard' || iconKey === 'peacekeeper' || iconKey === 'patrol' || iconKey === 'trooper') return ENEMY_PORTRAITS.peacekeeper;
+
+  const hint = `${token.id || ''} ${token.label || ''} ${token.inspect?.role || ''}`.toLocaleLowerCase('tr-TR');
+  if (/dron|drone|tarama|mk-?iv|insansız/.test(hint)) return ENEMY_PORTRAITS.drone;
+  if (/gözetmen|overseer|uzaylı|alien|yörünge/.test(hint) || (token.side === 'enemy' && /komutan/.test(hint))) {
+    return ENEMY_PORTRAITS.overseer;
+  }
+  if (/keskin|nişancı|sniper|gözcü/.test(hint)) return ENEMY_PORTRAITS.sniper;
+  if (/ağır|komando|baskın|zırhlı|heavy|breach|trooper/.test(hint)) return ENEMY_PORTRAITS.heavy;
+  if (/çete|haydut|eşkıya|muhbir|kabadayı|thug|raider|bandit|haraç/.test(hint)) return ENEMY_PORTRAITS.thug;
+  if (/asayiş|devriye|memur|subay|nöbetçi|pikap|asker|guard|peacekeeper/.test(hint)) return ENEMY_PORTRAITS.peacekeeper;
+
+  // Generic enemy fallback ONLY when not a named civilian codex NPC without a portrait
+  if (token.side === 'enemy' && !npc) return ENEMY_PORTRAITS.peacekeeper;
+  return '';
+}

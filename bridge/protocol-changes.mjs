@@ -7,6 +7,13 @@
 // (Oyuncuya dönük yama notları docs/changelog.js'te ayrıca durur.)
 export const PROTOCOL_CHANGES = [
   {
+    version: '4.23',
+    changes: [
+      '5 yeni hazır düşman portresi (enemy_peacekeeper.jpg, enemy_drone.jpg, enemy_heavy.jpg, enemy_sniper.jpg, enemy_thug.jpg + mevcut enemy_overseer.jpg) eklendi; tokens[].icon (guard|drone|heavy|sniper|thug|alien) veya Türkçe düşman adıyla kroki jetonuna, BG3 inceleme kartına ve konuşmacı bandına otomatik bağlanır (sıfır P2P yükü).'
+    ],
+    files: ['protokol/HARITA_MEDYA.md']
+  },
+  {
     version: '4.22',
     changes: [
       'Ortak Araç / HQ Kasası (Ekip Stash\'i) eklendi: GM `stashPatch: { label, accessible: true|false, add, remove }` ile ekip deposunu yönetir ve her tur paketinde `stash` özetini görür.',

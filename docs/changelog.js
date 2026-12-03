@@ -3,6 +3,15 @@
 // Yeni sürüm çıkarırken: buraya kayıt ekle + index.html içindeki ?v= değerlerini güncelle.
 export const CHANGELOG = [
   {
+    version: '4.23',
+    date: '2026-12-03',
+    title: 'Düşman Portre Paketi (Kroki Jetonları & BG3 İnceleme Kartı)',
+    items: [
+      '🎯 5 Yeni Hazır Düşman Portresi: Asayiş Devriye Memuru, MK-IV Tarama Dronu, Ağır Zırhlı Komando, Asayiş Keskin Nişancısı ve İşbirlikçi Çete/Muhbir için (mevcut Uzaylı Gözetmen ile birlikte) yüksek kontrastlı kare portreler eklendi.',
+      '🔍 Otomatik Eşleşme & Sıfır P2P Yükü: Tüm yaygın düşmanlar artık krokideki yuvarlak jetonlarda, BG3 tarzı "🔍 İncele" penceresinde ve telsiz/diyalog konuşmacı bandında otomatik olarak kendi portresiyle görünür.'
+    ]
+  },
+  {
     version: '4.22',
     date: '2026-12-03',
     title: 'Ortak Araç / HQ Kasası (Ekip Stash\'i) & Görev Öncesi Teçhizat Değişimi',

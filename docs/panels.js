@@ -1,7 +1,7 @@
 // Yan paneller: fısıltılar, haritalar, saha krokisi, dosya (codex)
 // (docs/app.js'ten bölündü; ortak durum: state.js › app, DOM yardımcıları: dom.js)
 import { $, escapeHtml, showToast } from './dom.js';
-import { portraitForArchetype } from './game-data.js';
+import { KNOWN_TACTICAL_PORTRAITS as SHARED_TACTICAL_PORTRAITS, portraitForArchetype, resolveKnownTacticalPortrait } from './game-data.js';
 import { defaultOfflineState } from './host.js';
 import { buildTacticalInspectData, cleanMoveIntent, npcTrustInfo } from './items.js';
 import { resolveMediaUrl } from './p2p-media.js';
@@ -316,14 +316,7 @@ export function formatWorldSectorDetailHtml(sel) {
   `;
 }
 
-export const KNOWN_TACTICAL_PORTRAITS = {
-  marek: 'assets/npc_marek.jpg',
-  elena: 'assets/npc_elena.jpg',
-  tarik: 'assets/npc_tarik.jpg',
-  chairman_solberg: 'assets/npc_chairman_solberg.jpg',
-  solberg: 'assets/npc_chairman_solberg.jpg',
-  overseer: 'assets/enemy_overseer.jpg'
-};
+export const KNOWN_TACTICAL_PORTRAITS = SHARED_TACTICAL_PORTRAITS;
 
 export function shortTacticalLabel(label, side = 'npc') {
   const raw = String(label || '').trim();
@@ -417,7 +410,6 @@ export function resolveTacticalActors(tm) {
     } else {
       const npc = npcById[t.id] || codexNpcs.find((n) => n?.name && t.label && n.name.toLocaleLowerCase('tr-TR') === t.label.toLocaleLowerCase('tr-TR')) || null;
       const combatEnemy = findCombatEnemyForToken(t);
-      const knownPortrait = t.portrait || npc?.portrait || KNOWN_TACTICAL_PORTRAITS[String(t.id).toLowerCase()] || '';
       const hp = Number.isFinite(Number(combatEnemy?.hp))
         ? Number(combatEnemy.hp)
         : (Number.isFinite(Number(t.hp)) ? Number(t.hp) : undefined);
@@ -430,6 +422,7 @@ export function resolveTacticalActors(tm) {
         ? 'enemy'
         : (t.side || 'npc');
       const suspicious = effectiveSide !== 'enemy' && trustNum === -1;
+      const knownPortrait = resolveKnownTacticalPortrait({ ...t, side: effectiveSide }, npc);
       actors.push({
         ...t,
         side: effectiveSide,
