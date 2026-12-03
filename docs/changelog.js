@@ -3,6 +3,16 @@
 // Yeni sürüm çıkarırken: buraya kayıt ekle + index.html içindeki ?v= değerlerini güncelle.
 export const CHANGELOG = [
   {
+    version: '4.20',
+    date: '2026-12-03',
+    title: 'Anlatı Kalitesi, Anti-Kalıp Üslup Denetçisi & Edebî Hazırlık',
+    items: [
+      '✍️ Edebî Ritim & Sahne Nefesi: GM yazım kuralları v4.19\'un Işınlama Yasağı ile birleştirildi — tek paragrafta birden fazla sahneyi özetleme, zar öncesi çift anlatım, 600+ karakter duvar metin ve oyuncu RP anlarını aceleye getirme yasaklandı.',
+      '🗣️ Doğal NPC Diyalogları & Anti-Kalıp Denetçisi: Köprü ve prova aracı (`check-reply.mjs`) artık "1-2-3 seçenek menüsü" okuyan NPC repliklerini, ünlem enflasyonunu, tekrarlanan klişe kalıpları, duvar paragrafları, zar öncesi gereksiz uzun anlatımı ve `[Tarz: ...]` sıfat kopyalamasını otomatik yakalayıp yazım karnesine işliyor.',
+      '📓 Edebî Hazırlık Defteri: Hazırlık Ajanı şablonuna sahne başına akılda kalıcı özgün ayrıntı ve her ana NPC için fiziksel tik ile konuşma ritmi sınırları eklendi.'
+    ]
+  },
+  {
     version: '4.19',
     date: '2026-12-03',
     title: 'Göreve Geçiş, Rota & Yaklaşma Temposu (Işınlama Yasağı)',

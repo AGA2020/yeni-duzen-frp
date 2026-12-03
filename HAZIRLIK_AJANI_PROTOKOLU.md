@@ -37,15 +37,15 @@ GM sana yeni sahnenin adını ve kısa bir devir notu verir. **Yalnızca gereken
 _Son güncelleme: Tur <N> · Sahne: "<başlık>" · Mod: tam|sahne_
 
 ## Şimdiki Sahne: <başlık>
-- Ortam: <3–5 duyu ayrıntısı: ses, koku, ışık, doku>
+- Ortam: <3–4 somut duyu ayrıntısı> · **Özgün ayrıntı:** <genel yağmur/pas/sarı lamba klişesi dışında, akılda kalıcı tek tuhaf detay — ör. yarısı soyulmuş eski okul afişi, mazgaldan gelen sıcak çorba kokusu>
 - Siper: none|half|full — <coverNote>
 - NPC'ler:
-  - <Ad> — ister: … · korkar: … · saklar: … · tarz: <1 örnek replik>
+  - <Ad> — ister: … · korkar: … · saklar: … · **tik:** <1 somut fiziksel alışkanlık> · **ses/sınır:** <konuşma ritmi ve yasağı — ör. kısa keser, max 2 cümle, asla seçenek menüsü okumaz> · tarz: <1 doğal örnek replik>
 - Sahne sırrı: <…> · açığa çıkma yolları: <2–3 yol>
 
 ## Olası Sonraki Mekânlar
 ### <Mekân adı> (neden gidebilirler: …)
-- Ortam: …
+- Ortam: <somut duyular + 1 özgün ayrıntı>
 - Siper: … · Olası tehdit/NPC: …
 - scene prompt: "<sırsız, somut, 16:9>"
 - battlemap prompt: "<yerleşimli: sol altta …, ortada …, sağ üstte …>"
@@ -57,7 +57,7 @@ _Son güncelleme: Tur <N> · Sahne: "<başlık>" · Mod: tam|sahne_
 
 ## NPC Replik Bankası
 - <NPC>: "<replik>" (<ne zaman>)
-(5–8 replik; NPC'nin kendi sesiyle)
+(5–8 replik; NPC'nin kendi sesiyle, kısa ve doğal — ASLA "birincisi/ikincisi, karar sizin" tarzı seçenek menüsü veya uzun brifing nutku yazma)
 
 ## Oyuncu Kancaları
 - <Oyuncu adı>: <motive/temperament'ına dokunan bir fırsat veya ikilem>

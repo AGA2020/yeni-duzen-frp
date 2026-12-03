@@ -7,6 +7,15 @@
 // (Oyuncuya dönük yama notları docs/changelog.js'te ayrıca durur.)
 export const PROTOCOL_CHANGES = [
   {
+    version: '4.20',
+    changes: [
+      'Edebî Üslup, Ritim & Anti-Kalıp Kuralları (protokol/YAZIM.md): 1 tur = 1 an (çatışma sonu + yolculuk + varışı tek paragrafta özetleme), zar öncesi kısa çerçeve (çift anlatım yasağı), 600+ karakter tek blok duvar paragraf yerine 2–3 kısa narration bloğu, NPC seçenek menüsü ("birincisi/ikincisi, karar sizin") yasağı, klişe/ünlem/tarz kopyalama yasağı ve oyuncu RP anlarına alan bırakma.',
+      'Köprü & check-reply.mjs otomatik üslup denetçisi genişletildi: wallParagraph, preRollLong, exclamationFlood, npcMenu, clicheRepeat ve styleEcho artık otomatik üslup notu üretir ve host yazım karnesine işlenir.',
+      'HAZIRLIK_AJANI_PROTOKOLU.md edebî malzemeyle güçlendirildi: sahne başına 1 özgün/tuhaf ayrıntı, her ana NPC için fiziksel tik ve konuşma sınırı (doğal diyalog).'
+    ],
+    files: ['GM_PROTOCOL.md', 'protokol/YAZIM.md', 'HAZIRLIK_AJANI_PROTOKOLU.md']
+  },
+  {
     version: '4.19',
     changes: [
       'Göreve Geçiş, Rota & Yaklaşma (Işınlama Yasağı): Yeni görev/mekân açılırken oyuncuları tek turda hedefin/çatışmanın ortasına ışınlama; önce 2–3 yaklaşma rotası ve hazırlık fırsatı sun, gerektiğinde seçilen rotada kısa bir yol/keşif anı oynat ve geçişi hedefin ortasına değil eşiğine kes ki ilk teması oyuncular başlatsın.'

@@ -9,6 +9,11 @@ const HABIT_COOLDOWN = 4;     // aynı alışkanlık en erken bu kadar tur sonra
 const QUIET_AFTER = 2;        // bu kadar GM turu boyunca adı geçmeyen oyuncu "sessiz" sayılır
 const OPENINGS_LIMIT = 4;
 const LONG_REPLY_CHARS = 2600;
+const WALL_PARAGRAPH_CHARS = 600;
+const PRE_ROLL_NARRATION_CHARS = 750;
+const EXCLAMATION_MIN_COUNT = 4;
+const EXCLAMATION_MAX_RATIO = 0.35;
+const CLICHE_WINDOW_TURNS = 2;
 const MOMENTS_LIMIT = 24;     // anı bankasında tutulan en fazla anı
 const CALLBACK_MIN_AGE = 3;   // anı en erken bu kadar tur sonra geri çağrılır
 const CALLBACKS_PER_TURN = 2;
@@ -77,7 +82,9 @@ export function mentionsPlayer(text, player) {
 
 // Oturum boyunca biriken yazım karnesi sayaçları
 export const STAT_KEYS = [
-  'gmReplies', 'actionsReviewed', 'unaddressed', 'npcStage', 'repeatOpening', 'tooLong', 'planLeak', 'planField',
+  'gmReplies', 'actionsReviewed', 'unaddressed', 'npcStage', 'repeatOpening', 'tooLong',
+  'wallParagraph', 'exclamationFlood', 'npcMenu', 'clicheRepeat', 'styleEcho', 'preRollLong',
+  'planLeak', 'planField',
   'quietOffered', 'quietAnswered', 'habitsOffered', 'habitsAnswered', 'callbacksOffered', 'callbacksAnswered', 'moments',
   'tempoOffered', 'tempoAnswered', 'recapOffered', 'recapWritten', 'actionsWithStyle', 'actionsWithSpeech', 'actionsTotal',
   'prepHints', 'prepRefreshes', 'balanceHints'
@@ -87,7 +94,7 @@ const isObj = (v) => v && typeof v === 'object' && !Array.isArray(v);
 
 export function emptyWritingMemory() {
   return {
-    actionHistory: {}, lastMentionedTurn: {}, openings: [], habitFlags: {},
+    actionHistory: {}, lastMentionedTurn: {}, openings: [], recentCliches: [], habitFlags: {},
     moments: [], pending: { quiet: [], habits: [], callbacks: [], tempo: false, recap: false },
     scene: { title: null, sinceTurn: 0, lastProgressTurn: 0, signature: '', lastTempoHint: null, lastRecapHint: null },
     prep: { lastMtime: null, lastHintTurn: null, hintedScene: null },
@@ -250,14 +257,21 @@ export function percentTr(n, locative = false) {
 export function writingReport(state) {
   const mem = memoryOf(state);
   const s = mem.stats;
-  const styleIssues = s.unaddressed + s.npcStage + s.repeatOpening + s.tooLong;
+  const styleIssues = s.unaddressed + s.npcStage + s.repeatOpening + s.tooLong
+    + s.wallParagraph + s.exclamationFlood + s.npcMenu + s.clicheRepeat + s.styleEcho + s.preRollLong;
   const lines = [];
   lines.push(`GM ${s.gmReplies} cevap yazdı; ${styleIssues} üslup notu aldı (cevap başına ${s.gmReplies ? (styleIssues / s.gmReplies).toFixed(2) : '0'}).`);
   if (s.actionsReviewed) {
     lines.push(`Oyuncu hamlelerinin ${percentTr(pct(s.actionsReviewed - s.unaddressed, s.actionsReviewed))} anlatıda karşılık buldu (${s.unaddressed}/${s.actionsReviewed} karşılıksız).`);
   }
   if (s.npcStage) lines.push(`NPC repliğine sahne tasviri karıştı: ${s.npcStage} kez.`);
+  if (s.npcMenu) lines.push(`NPC seçenek menüsü / anket kalıbı: ${s.npcMenu} kez.`);
   if (s.repeatOpening) lines.push(`Aynı kalıpla açılan anlatı: ${s.repeatOpening} kez.`);
+  if (s.wallParagraph) lines.push(`Tek blok duvar paragraf (>${WALL_PARAGRAPH_CHARS} karakter): ${s.wallParagraph} kez.`);
+  if (s.preRollLong) lines.push(`Zar öncesi uzun anlatı (çift anlatım riski): ${s.preRollLong} kez.`);
+  if (s.exclamationFlood) lines.push(`Ünlem yoğunluğu uyarısı: ${s.exclamationFlood} kez.`);
+  if (s.clicheRepeat) lines.push(`Klişe/geçiş kalıbı tekrarı: ${s.clicheRepeat} kez.`);
+  if (s.styleEcho) lines.push(`[Tarz] kelimesini sıfat diye kopyalama: ${s.styleEcho} kez.`);
   if (s.tooLong) lines.push(`Seslendirme için fazla uzun anlatı: ${s.tooLong} kez.`);
   if (s.planLeak || s.planField) lines.push(`Plan sızıntısı reddi: ${s.planLeak} · outbox'ta plan alanı: ${s.planField}.`);
   if (s.quietOffered) lines.push(`Sessiz oyuncu hatırlatması: ${s.quietOffered} · ardından sahneye alınan: ${s.quietAnswered} (%${pct(s.quietAnswered, s.quietOffered)}).`);
@@ -635,6 +649,31 @@ const sameOpening = (a, b) => {
   return wa.split(' ').length >= 3 && wa === norm(b).split(' ').slice(0, 4).join(' ');
 };
 
+// Anti-kalıp üslup denetçileri (v4.20)
+const NPC_MENU_RES = [
+  /(?<![\p{L}\p{N}])(?:birincisi|1\)|ilk olarak)(?![\p{L}\p{N}]).*?(?<![\p{L}\p{N}])(?:ikincisi|2\))(?![\p{L}\p{N}])/isu,
+  /(?<![\p{L}\p{N}])ya\s+[^.!?\n]{4,80},\s*ya\s+[^.!?\n]{4,80},?\s*ya\s+da(?![\p{L}\p{N}])/iu,
+  /(?<![\p{L}\p{N}])(?:karar\s+sizin|hangisiyle\s+ilgilen\p{L}*|hangi\s+yoldan\s+gid\p{L}*|seçenekleriniz\s+şunlar)(?![\p{L}\p{N}])/iu
+];
+
+const CLICHE_PATTERNS = [
+  { label: 'aynı saniye', re: /(?<![\p{L}\p{N}])aynı\s+saniye(?:de)?(?![\p{L}\p{N}])/iu },
+  { label: 'tam o saniye', re: /(?<![\p{L}\p{N}])tam\s+o\s+saniye(?:de)?(?![\p{L}\p{N}])/iu },
+  { label: 'tam o anda', re: /(?<![\p{L}\p{N}])tam\s+o\s+anda(?![\p{L}\p{N}])/iu },
+  { label: 'ok gibi', re: /(?<![\p{L}\p{N}])ok\s+gibi(?![\p{L}\p{N}])/iu },
+  { label: 'çelik gibi', re: /(?<![\p{L}\p{N}])çelik\s+gibi(?![\p{L}\p{N}])/iu },
+  { label: 'gök gürültüsü gibi', re: /(?<![\p{L}\p{N}])gök\s+gürültüsü\s+gibi(?![\p{L}\p{N}])/iu },
+  { label: 'buz gibi', re: /(?<![\p{L}\p{N}])buz\s+gibi(?![\p{L}\p{N}])/iu }
+];
+
+const STYLE_ECHO_RES = {
+  dikkatli: /(?<![\p{L}\p{N}])dikkatli(?:ce|\s+(?:bir|göz\p{L}*|hamle\p{L}*|parmak\p{L}*|bakış\p{L}*|adım\p{L}*|ses\p{L}*))(?![\p{L}\p{N}])/iu,
+  kurnaz: /(?<![\p{L}\p{N}])kurnaz(?:ca|\s+(?:bir|parmak\p{L}*|göz\p{L}*|bakış\p{L}*|gülümse\p{L}*|dil\p{L}*|söz\p{L}*))(?![\p{L}\p{N}])/iu,
+  gösterişli: /(?<![\p{L}\p{N}])gösterişli(?:\s+bir)?(?![\p{L}\p{N}])/iu,
+  sessiz: /(?<![\p{L}\p{N}])sessizce\s+(?:süzül|kay|ilerle|bak|saklan)\p{L}*/iu,
+  hızlı: /(?<![\p{L}\p{N}])hızlı\s+(?:bir\s+(?:hamle|atış|hareket)|tempo\p{L}*)/iu
+};
+
 // Planın/denetimin oyunculara sızdığını gösteren kalıplar. "PLAN:" büyük harf ve satır başında
 // aranır; NPC'nin "Plan şu..." demesi serbesttir.
 const PLAN_LEAK_RES = [
@@ -711,6 +750,67 @@ export function reviewReply(state, reply, addedEntries, { actions = [], eventTyp
     notes.push({ level: 'üslup', kind: 'tooLong', text: `Anlatı ${storyText.length} karakter; ${LONG_REPLY_CHARS} üstü metin seslendirmede uzun sürer. Bir sonraki turda daha kısa ve vurucu yaz.` });
   }
 
+  // 5) Tek blok duvar paragraf (600+ karakter tek narration bloğu)
+  const narrations = story.filter((e) => e.type === 'narration');
+  const wall = storyText.length <= LONG_REPLY_CHARS
+    ? narrations.find((e) => String(e.text || '').trim().length > WALL_PARAGRAPH_CHARS)
+    : null;
+  if (wall) {
+    notes.push({ level: 'üslup', kind: 'wallParagraph', text: `Tek bir SAHNE bloğu ${String(wall.text).trim().length} karakter (duvar metin). Okuma ve seslendirme ritmi için 2–3 kısa narration bloğuna böl.` });
+  }
+
+  // 6) Zar öncesi uzun anlatı (çift anlatım riski)
+  const hasPendingRolls = Array.isArray(reply?.pendingRolls) && reply.pendingRolls.length > 0;
+  const narrationTotalChars = narrations.reduce((sum, e) => sum + String(e.text || '').trim().length, 0);
+  if (hasPendingRolls && storyText.length <= LONG_REPLY_CHARS && narrationTotalChars > PRE_ROLL_NARRATION_CHARS) {
+    notes.push({ level: 'üslup', kind: 'preRollLong', text: `Zar istenen turda anlatı ${narrationTotalChars} karakter; zar öncesinde 2–3 cümleyle anlık gerilimi kurup asıl tasviri zar sonucuna sakla.` });
+  }
+
+  // 7) Ünlem enflasyonu
+  const exclamations = (storyText.match(/!/g) || []).length;
+  const sentences = Math.max(1, (storyText.match(/[.!?…]+/g) || []).length);
+  if (exclamations >= EXCLAMATION_MIN_COUNT && (exclamations / sentences) >= EXCLAMATION_MAX_RATIO) {
+    notes.push({ level: 'üslup', kind: 'exclamationFlood', text: `Anlatıda fazla ünlem (!) var (${exclamations} ünlem / ${sentences} cümle). Nokta ve kısa cümle gerilimi daha iyi taşır; tur başına en fazla 1–2 ünlem kullan.` });
+  }
+
+  // 8) "1-2-3 seçenek menüsü" okuyan NPC repliği
+  for (const e of story) {
+    if (e.type !== 'npc') continue;
+    if (NPC_MENU_RES.some((re) => re.test(e.text))) {
+      notes.push({ level: 'üslup', kind: 'npcMenu', text: `"${e.speaker || 'NPC'}" repliği doğal diyalogdan çok 1-2-3 seçenek menüsü gibi tınlıyor. NPC yalnız kendi isteğini/korkusunu söylesin; seçenekleri oyuncular çıkarsın.` });
+      break;
+    }
+  }
+
+  // 9) Klişe geçiş / benzetme tekrarı (aynı turda 2+ veya son 2 turda tekrar)
+  const matchedCliches = CLICHE_PATTERNS.filter((c) => c.re.test(storyText)).map((c) => c.label);
+  const recentSet = new Set(
+    (mem.recentCliches || [])
+      .filter((c) => typeof c?.turn === 'number' && turn - c.turn >= 0 && turn - c.turn <= CLICHE_WINDOW_TURNS)
+      .map((c) => c.label)
+  );
+  const repeatedCliches = matchedCliches.filter((l) => recentSet.has(l));
+  if (matchedCliches.length >= 2 || repeatedCliches.length > 0) {
+    const shown = [...new Set([...repeatedCliches, ...matchedCliches])].slice(0, 3).join(', ');
+    notes.push({ level: 'üslup', kind: 'clicheRepeat', text: `Tekrarlanan kalıp ifade kullanıldı (${shown}). Aynı geçiş ve benzetmeler yerine sahneye özgü somut ayrıntılar kullan.` });
+  }
+
+  // 10) Oyuncunun [Tarz: ...] etiketini anlatıya sıfat diye kopyalama
+  if (eventType === 'player_turn' && narrations.length) {
+    const narrationText = narrations.map((e) => e.text).join('\n');
+    const echoed = [];
+    const checkedStyles = new Set();
+    for (const act of actions) {
+      const st = act?.style || parseActionExtras(act?.text).style;
+      if (!st || checkedStyles.has(st) || !STYLE_ECHO_RES[st]) continue;
+      checkedStyles.add(st);
+      if (STYLE_ECHO_RES[st].test(narrationText)) echoed.push(st);
+    }
+    if (echoed.length) {
+      notes.push({ level: 'üslup', kind: 'styleEcho', text: `Oyuncunun [Tarz: ${echoed.join(', ')}] etiketi anlatıya sıfat olarak kopyalanmış. Tarzı kelimesiyle değil, somut eylem ve sonuçla göster.` });
+    }
+  }
+
   // Önerilerin karşılık bulup bulmadığı (karne için; GM'e not üretmez)
   const addressed = (pid) => {
     const p = state.players?.[pid];
@@ -735,6 +835,9 @@ export function reviewReply(state, reply, addedEntries, { actions = [], eventTyp
     if (p && (mentionsPlayer(storyText, p) || patched.has(p.id) || rolled.has(p.id))) mem.lastMentionedTurn[p.id] = turn;
   }
   if (opening) mem.openings = [...mem.openings, opening].slice(-OPENINGS_LIMIT);
+  if (matchedCliches.length) {
+    mem.recentCliches = [...(mem.recentCliches || []), ...matchedCliches.map((label) => ({ turn, label }))].slice(-12);
+  }
   rememberNpcLines(state, addedEntries, turn);
 
   return notes;

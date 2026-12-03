@@ -42,6 +42,18 @@ Yeni bir görev veya uzak bir mekâna geçerken oyuncuları tek bir sıçramayla
 3. **Eşiğe Kes, Ortaya Değil:** Sinematik sıçrama yaparken bile sahneyi hedefin **ortasına değil eşiğine** (ör. sokağın karşı köşesinde yağmurun altında gölgede, içeri girmeden hemen önce) bırak; ilk teması (sızma, blöf, pusu, gözlem veya baskın) oyuncular başlatsın.
 - *İstisna:* Oyuncular kendileri açıkça *"vakit kaybetmeden direkt kapıya basıyoruz / hızlıca geçelim"* dediyse ya da acil bir sayaç anında müdahale gerektiriyorsa hızlarını kesme.
 
+## Edebî Üslup, Ritim & Anti-Kalıp Kuralları
+İyi bir masaüstü oturumu "görev raporu" gibi değil, yaşanan bir sahne gibi okunur. Köprü ve `check-reply` aşağıdaki kalıpları `üslup` notuyla otomatik yakalar:
+- **Sahne Nefesi (1 Tur = 1 An):** Göreve gidişte olduğu gibi **çatışma bitişi ve sahne kapanışında da** birden fazla büyük anı (çatışma sonu + kaçış + yolculuk + üsse dönüş + kavuşma + ödül) tek paragrafta özetleyip yutma. Önce o anın ağırlığını ve oyuncuların tepkisini yaşat; sonraki sahneye ancak nefes alındıktan sonra geç.
+- **Zar Öncesi Kısa Çerçeve (Çift Anlatım Yasağı):** `pendingRolls` açtığın turda aksiyonu *"nişan alıyor, hazırlanıyor, yapmaya çalışıyor"* diye uzun uzun anlatma. 2–3 keskin cümleyle anlık gerilimi kur ve zarı iste; asıl edebî tasviri ve sonucu **zar geldikten sonra** yaz.
+- **Kısa, Ritimli `narration` Blokları (Duvar Metin Yasağı):** Tek bir 600+ karakterlik `narration` duvarı yerine `feedEntries` içinde **2–3 kısa `narration` bloğu** kullan (ör. 1. blok: ortam ve darbe, 2. blok: odak noktası ve dönüş). Hem VN okuma akışı hem Gemini TTS ritmi belirgin biçimde iyileşir.
+- **Doğal NPC Diyaloğu ("1-2-3 Şık Menüsü" Yasağı):** NPC'ler anket okuyan görev verici gibi konuşmasın (*"Birincisi..., ikincisi..., karar sizin! / Hangisiyle ilgileniyorsunuz?"*). Her NPC yalnızca **kendi isteğini, korkusunu veya gözlemini** 1–3 kısa cümlede söylesin; taktik seçenekleri oyuncular kendi aralarında çıkarsın.
+- **Klişe, Ünlem ve Tarz Kopyalama Yasağı:**
+  - *"Aynı saniye / tam o saniye / tam o anda / ok gibi / çelik gibi / gök gürültüsü gibi / buz gibi"* gibi yapay geçiş ve benzetme kalıplarını tekrarlama.
+  - Tüm tur boyunca en fazla **1–2 ünlem (`!`)** kullan; nokta (`.`) ve kısa cümle gerçek gerilimi bağırmaktan çok daha iyi taşır.
+  - Oyuncu `[Tarz: kurnaz / dikkatli / gösterişli]` seçtiğinde bu kelimeyi anlatıya sıfat diye kopyalama (*"kurnaz parmaklarıyla"* yerine kurnazlığı somut davranışla göster).
+- **Göster, Söyleme & RP'ye Alan Aç:** *"Lukas çok korkmuştu"* yerine *"Lukas'ın dizleri betonda kaydı, ekranı tutan başparmağı titredi"* yaz. Oyuncuları yoklama alır gibi sırayla dizmek yerine sahneyi kamera hareketiyle bağla; bir oyuncu kişisel bir RP anı açtığında (yalnız sorgu, sataşma, vicdan yüzleşmesi) büyük olayı patlatmadan önce o ana en az 1 tur alan bırak.
+
 ## "Önceki Bölümde" Taslağı (`writingAid.recapDraft`)
 Son özetten beri yeterince anı biriktiğinde köprü bunları tur sırasıyla `beats` olarak verir. Bölüm veya sahne kapanışında bunları **kendi anlatıcı üslubunla** 4–6 cümlelik bir `recapPatch.summary` metnine dönüştür. Listeyi olduğu gibi kopyalama ve gizli bilgi ekleme. Taslak 4 turda bir tekrarlanır; özeti yazdığında sayaç sıfırlanır.
 
