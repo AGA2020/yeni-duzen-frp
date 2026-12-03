@@ -5,7 +5,7 @@ import { $, buildCharacterObject, escapeHtml, generateRoomCode, showToast } from
 import { PEER_PREFIX, formatCharacterName, splitCharacterName } from './game-data.js';
 import { renderRecapModal } from './host-tools.js';
 import { bridgeFetch, bumpHostStateRev, defaultOfflineState, handleClientMessage, hostPersistPlayers, readHostToken, recordHostDiagnostic } from './host.js';
-import { closeIntroSequence, openIntroSequence } from './intro.js';
+import { closeIntroSequence, openIntroSequence, openRecapVideoSequence } from './intro.js';
 import { hostMaybeCompleteAudioCue, isAudioMediaKey, isAudioPlayable, resolveMediaUrl, safeSend, tryAutoPlayLatestNarration } from './p2p-media.js';
 import { clearWhisperAlert, renderCodex, renderWhispers, syncMyWhispers } from './panels.js';
 import { closePromotionModal, connectHostSSE } from './promotion.js';
@@ -611,6 +611,11 @@ export function handleHostMessage(msg) {
     if (msg.ping.byId !== app.myPlayerId) applyMapPing(msg.ping);
   } else if (msg.type === 'host_notice' && msg.text) {
     showToast(String(msg.text));
+  } else if (msg.type === 'watch_party_video') {
+    $('recapModal')?.classList.add('hidden');
+    showToast('📺 Host "Önceki Bölümde…" özet videosunu tüm masada başlattı!');
+    if (msg.mode === 'intro_ch1') openIntroSequence(false);
+    else openRecapVideoSequence({ autoTriggered: false });
   } else if (msg.type === 'join_rejected') {
     exitToEntryScreen(`Host bağlantıyı reddetti: ${msg.reason || 'bilinmeyen neden'}`);
   } else if (msg.type === 'room_closed') {

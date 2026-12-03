@@ -7,6 +7,13 @@
 // (Oyuncuya dönük yama notları docs/changelog.js'te ayrıca durur.)
 export const PROTOCOL_CHANGES = [
   {
+    version: '4.28',
+    changes: [
+      'Kural değişikliği yok: Bölüm 2 açılışı için 47 sn\'lik sesli "Önceki Bölümde..." sinematik özet videosu (docs/assets/recap_chapter2.mp4) ve Host\'un tüm oyuncularda aynı anda başlatabildiği Watch Party P2P oynatıcısı eklendi.'
+    ],
+    files: []
+  },
+  {
     version: '4.27',
     changes: [
       'Kural değişikliği yok: Bölüm 1 Sinematik İntrosu\'nun Marek sahnesi omuz arkası çekimle yenilenerek dudak senkronu uyumsuzluğu tamamen giderildi (radyo kapanma anı ve 3. Bulvar barikat ses zamanlaması kareye oturtuldu).'

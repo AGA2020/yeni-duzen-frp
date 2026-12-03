@@ -8,7 +8,7 @@ import { $, computeStats, escapeHtml, showToast } from './dom.js';
 import { ARCHETYPES, GENERATIONS, MAX_FREE_POINTS, PORTRAIT_PRESETS, STATS_META, TEMPERAMENTS, deleteSavedProfile, draftFromSavedProfile, formatCharacterName, portraitForArchetype, recommendedAllocFor, splitCharacterName, upsertSavedProfile } from './game-data.js';
 import { closeRecapModal, closeSavesModal, createCampaignSave, downloadStoryBook, endSession, exportCampaignLogMarkdown, exportHostDiagnostics, loadCampaignSave, openRecapModal, openSavesModal, refreshWritingReport, renderRecapModal, resetCampaign, togglePlayerAfk } from './host-tools.js';
 import { hostSubmitTurnToBridge, queueItemUse } from './host.js';
-import { closeIntroSequence, jumpIntroNextChapter, openIntroSequence, syncIntroOverlays } from './intro.js';
+import { closeIntroSequence, hostStartWatchPartyVideo, jumpIntroNextChapter, openIntroSequence, openRecapVideoSequence, syncIntroOverlays } from './intro.js';
 import { STAT_MAX_LOBBY, STAT_MIN_LOBBY, cleanAssistTarget, cleanMoveIntent } from './items.js';
 import { isAudioPlayable, requestMediaFromHost, resolveMediaUrl } from './p2p-media.js';
 import { FIELD_NOTES_COLLAPSED_KEY, clearWhisperAlert, closeMapModal, closeTacticalInspectModal, loadPersonalFieldNotes, openMapModal, openTacticalInspectModal, renderCodex, renderMap, renderMapModal, renderTacticalMap, renderWhispers, renderWorldMap, resolveTacticalActors, savePersonalFieldNotes, syncMapSubtabUI, syncMoveIntentControls } from './panels.js';
@@ -1358,6 +1358,18 @@ export function bindEvents() {
     if (e.target === $('recapModal')) closeRecapModal();
   });
   $('recapModalBody')?.addEventListener('click', (e) => {
+    const wpBtn = e.target.closest('[data-watch-party-video]');
+    if (wpBtn) {
+      closeRecapModal();
+      hostStartWatchPartyVideo(wpBtn.dataset.watchPartyVideo || 'recap_ch2');
+      return;
+    }
+    const vidBtn = e.target.closest('[data-play-recap-video]');
+    if (vidBtn) {
+      closeRecapModal();
+      openRecapVideoSequence({ autoTriggered: false });
+      return;
+    }
     const btn = e.target.closest('[data-play-recap-audio]');
     if (!btn) return;
     const recapUrl = app.state?.recap?.audioUrl;

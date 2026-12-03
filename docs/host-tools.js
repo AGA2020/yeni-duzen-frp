@@ -36,6 +36,20 @@ export function renderRecapModal() {
   const recap = st.recap;
   const sec = st.sector || {};
   const clocks = (st.clocks || []).map((c) => `<span class="badge ${c.kind === 'danger' ? 'red' : 'cyan'}">${escapeHtml(c.label)} ${c.filled}/${c.segments}</span>`).join(' ');
+  const isHost = app.role === 'host';
+  const recapVideoBanner = `
+    <div class="recap-video-banner">
+      <div class="recap-video-meta">
+        <div class="recap-video-kicker mono">🎬 BÖLÜM 2 AÇILIŞ ÖZETİ · 47 SN · SESLİ VİDEO</div>
+        <div class="recap-video-title">Önceki Bölümde: Sektör 04 → Kuzey Viyadüğü → Şafak Karartması</div>
+        <div class="recap-video-sub">3. Bulvar kaçışı, 16 gencin kurtarılışı, şifreli sevk tableti ve kırsaldan gelen telsiz sinyali.</div>
+      </div>
+      <div class="recap-video-actions">
+        <button type="button" class="btn-primary btn-sm" data-play-recap-video="recap_ch2">▶ Videolu Özeti İzle</button>
+        ${isHost ? '<button type="button" class="btn-amber btn-sm" data-watch-party-video="recap_ch2" title="Bağlı tüm oyuncuların ekranında Bölüm 2 özet videosunu aynı anda başlatır">📺 Tüm Masada Başlat (Watch Party)</button>' : ''}
+      </div>
+    </div>
+  `;
 
   if (recap?.summary) {
     const playing = audio.narrationId === '__recap__';
@@ -46,6 +60,7 @@ export function renderRecapModal() {
       ? `<button type="button" class="btn-amber btn-sm" data-play-recap-audio="1" ${loading ? 'disabled' : ''}>${playing ? '⏹ Özeti Durdur' : (playable ? '🎙️ Sesli Özeti Dinle' : loading ? '⏳ Ses İndiriliyor...' : '📥 Sesli Özeti İndir & Dinle')}</button>`
       : '';
     body.innerHTML = `
+      ${recapVideoBanner}
       <div class="recap-hero">
         <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap;">
           <div class="recap-headline">${escapeHtml(recap.title || 'Önceki Bölümde...')}</div>
@@ -66,6 +81,7 @@ export function renderRecapModal() {
     .filter((e) => (e.type === 'narration' || e.type === 'npc' || e.type === 'broadcast') && e.text)
     .slice(-5);
   body.innerHTML = `
+    ${recapVideoBanner}
     <div class="recap-hero">
       <div class="recap-headline">Son Gelişmeler · Tur #${st.turnNumber || 0}</div>
       <div class="mono" style="font-size:0.72rem; color:var(--text-dim);">

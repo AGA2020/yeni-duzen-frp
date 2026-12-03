@@ -3,6 +3,15 @@
 // Yeni sürüm çıkarırken: buraya kayıt ekle + index.html içindeki ?v= değerlerini güncelle.
 export const CHANGELOG = [
   {
+    version: '4.28',
+    date: '2026-12-03',
+    title: 'Bölüm 2: "Önceki Bölümde..." Sinematik Özet Videosu & Watch Party',
+    items: [
+      '🎬 47 sn Bölüm 2 Açılış Özeti (Omni Flash 1.2 · 720p + Charon Türkçe Anlatım): 3. Bulvar kontrol noktasından sağanak altında kaçış, Kuzey Viyadüğü gece pususu & 16 gencin kurtarılışı, İstasyon 9 şifreli sevk tableti, şafak karartması alarmı ve kırsaldan gelen telsiz sinyali artık "⏮️ Önceki Bölümde" penceresinde sinematik altyazılı video olarak izlenebilir.',
+      '📺 Tek Tıkla Watch Party (Host): Host, "📺 Tüm Masada Başlat (Watch Party)" butonuyla bağlı tüm oyuncuların ekranında Bölüm 2 özet videosunu P2P üzerinden eşzamanlı olarak başlatabilir.'
+    ]
+  },
+  {
     version: '4.27',
     date: '2026-12-03',
     title: 'Sinematik İntro Düzeltmesi — Omuz Arkası Marek Çekimi & Kusursuz Ses Zamanlaması',
