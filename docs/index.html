@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=4.29" />
+  <link rel="stylesheet" href="style.css?v=4.30" />
   <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 </head>
 <body>
@@ -47,7 +47,7 @@
       <div style="display:flex; justify-content:space-between; align-items:center; margin-top:14px; gap:8px;">
         <button id="btnSoloPreview" class="btn-ghost btn-sm">🧪 Tek Başına Önizleme / Karakter Testi</button>
         <button id="btnVersion" type="button" class="version-btn" title="Yama notlarını aç" aria-haspopup="dialog">
-          <span id="versionLabel">v4.29</span> · Yama Notları<span id="versionNewDot" class="version-new hidden">YENİ</span>
+          <span id="versionLabel">v4.30</span> · Yama Notları<span id="versionNewDot" class="version-new hidden">YENİ</span>
         </button>
       </div>
 
@@ -281,6 +281,10 @@
                 <button type="button" class="speed-pill" data-narration-rate="1.3">1.3x</button>
               </div>
             </div>
+            <label class="mixer-check-row" title="Çatışma sırasında ve yüksek tehditte (4+) otomatik gerilim nabzı ekler (Ortam ses düzeyine bağlıdır)">
+              <input id="combatMusicToggle" type="checkbox" checked />
+              <span>🎵 Çatışma / Gerilim Müziği</span>
+            </label>
           </div>
         </div>
         <button id="btnTtsToggle" class="btn-sm" title="Gemini AI Anlatıcı sesini aç/kapat">🎙️ Anlatıcı: ON</button>
@@ -573,6 +577,16 @@
         <button id="btnCloseRecap" type="button" class="btn-ghost btn-sm" aria-label="Kapat">✕</button>
       </div>
       <div id="recapModalBody" class="patch-notes-body"></div>
+    </div>
+  </div>
+
+  <div id="sessionSummaryModal" class="patch-notes hidden" role="dialog" aria-modal="true" aria-labelledby="sessionSummaryTitle">
+    <div class="patch-notes-card session-summary-card">
+      <div class="patch-notes-head">
+        <h2 id="sessionSummaryTitle">🏁 OPERASYON KARNESİ &amp; EKİP ÖDÜLLERİ</h2>
+        <button id="btnCloseSessionSummary" type="button" class="btn-ghost btn-sm" aria-label="Kapat">✕</button>
+      </div>
+      <div id="sessionSummaryBody" class="patch-notes-body"></div>
     </div>
   </div>
 
@@ -913,32 +927,32 @@
   <script type="importmap">
   {
     "imports": {
-      "./actions.js": "./actions.js?v=4.29",
-      "./audio.js": "./audio.js?v=4.29",
-      "./boot.js": "./boot.js?v=4.29",
-      "./changelog.js": "./changelog.js?v=4.29",
-      "./character.js": "./character.js?v=4.29",
-      "./composer.js": "./composer.js?v=4.29",
-      "./diagnostics.js": "./diagnostics.js?v=4.29",
-      "./dom.js": "./dom.js?v=4.29",
-      "./events.js": "./events.js?v=4.29",
-      "./game-data.js": "./game-data.js?v=4.29",
-      "./host-tools.js": "./host-tools.js?v=4.29",
-      "./host.js": "./host.js?v=4.29",
-      "./intro.js": "./intro.js?v=4.29",
-      "./items.js": "./items.js?v=4.29",
-      "./p2p-media.js": "./p2p-media.js?v=4.29",
-      "./panels.js": "./panels.js?v=4.29",
-      "./promotion.js": "./promotion.js?v=4.29",
-      "./reader.js": "./reader.js?v=4.29",
-      "./render.js": "./render.js?v=4.29",
-      "./session.js": "./session.js?v=4.29",
-      "./squad.js": "./squad.js?v=4.29",
-      "./state.js": "./state.js?v=4.29",
-      "./sync.js": "./sync.js?v=4.29"
+      "./actions.js": "./actions.js?v=4.30",
+      "./audio.js": "./audio.js?v=4.30",
+      "./boot.js": "./boot.js?v=4.30",
+      "./changelog.js": "./changelog.js?v=4.30",
+      "./character.js": "./character.js?v=4.30",
+      "./composer.js": "./composer.js?v=4.30",
+      "./diagnostics.js": "./diagnostics.js?v=4.30",
+      "./dom.js": "./dom.js?v=4.30",
+      "./events.js": "./events.js?v=4.30",
+      "./game-data.js": "./game-data.js?v=4.30",
+      "./host-tools.js": "./host-tools.js?v=4.30",
+      "./host.js": "./host.js?v=4.30",
+      "./intro.js": "./intro.js?v=4.30",
+      "./items.js": "./items.js?v=4.30",
+      "./p2p-media.js": "./p2p-media.js?v=4.30",
+      "./panels.js": "./panels.js?v=4.30",
+      "./promotion.js": "./promotion.js?v=4.30",
+      "./reader.js": "./reader.js?v=4.30",
+      "./render.js": "./render.js?v=4.30",
+      "./session.js": "./session.js?v=4.30",
+      "./squad.js": "./squad.js?v=4.30",
+      "./state.js": "./state.js?v=4.30",
+      "./sync.js": "./sync.js?v=4.30"
     }
   }
   </script>
-  <script type="module" src="app.js?v=4.29"></script>
+  <script type="module" src="app.js?v=4.30"></script>
 </body>
 </html>

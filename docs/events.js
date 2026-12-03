@@ -6,7 +6,7 @@ import { validateAlloc } from './character.js';
 import { composeActionText, saveComposerDraft, selectedAssistTarget, setActionStyle, setAssistTarget, updateComposerNudge } from './composer.js';
 import { $, computeStats, escapeHtml, showToast } from './dom.js';
 import { ARCHETYPES, GENERATIONS, MAX_FREE_POINTS, PORTRAIT_PRESETS, STATS_META, TEMPERAMENTS, deleteSavedProfile, draftFromSavedProfile, formatCharacterName, portraitForArchetype, recommendedAllocFor, splitCharacterName, upsertSavedProfile } from './game-data.js';
-import { closeRecapModal, closeSavesModal, createCampaignSave, downloadStoryBook, endSession, exportCampaignLogMarkdown, exportHostDiagnostics, loadCampaignSave, openRecapModal, openSavesModal, refreshWritingReport, renderRecapModal, resetCampaign, togglePlayerAfk } from './host-tools.js';
+import { closeRecapModal, closeSavesModal, closeSessionSummaryModal, copySessionSummaryDiscord, createCampaignSave, downloadStoryBook, endSession, exportCampaignLogMarkdown, exportHostDiagnostics, hostBroadcastSessionSummary, loadCampaignSave, openRecapModal, openSavesModal, openSessionSummaryModal, refreshWritingReport, renderRecapModal, resetCampaign, togglePlayerAfk } from './host-tools.js';
 import { hostSubmitTurnToBridge, queueItemUse } from './host.js';
 import { closeIntroSequence, hostStartWatchPartyVideo, jumpIntroNextChapter, openIntroSequence, openRecapVideoSequence, syncIntroOverlays } from './intro.js';
 import { STAT_MAX_LOBBY, STAT_MIN_LOBBY, cleanAssistTarget, cleanMoveIntent } from './items.js';
@@ -16,7 +16,7 @@ import { closePromotionModal, openPromotionModal, renderPromotionModal, submitPr
 import { closeLogModal, closeNpcModal, getStoryEntries, jumpVnLatest, openLogModal, openNpcModal, renderFeed, renderSpeakingBanner, renderVnDialogue, requestBioPolish, stepVn, syncVnToNarrationProgress } from './reader.js';
 import { renderAll, renderLobby, renderSavedProfilesModal, renderSquadAndSheet, showGameScreen, showLobbyScreen } from './render.js';
 import { closeHostLaunchModal, hostStartFreshFromLaunchModal, leaveOrCloseRoom, sendToHost, startClientMode, startHostMode, startSoloPreview } from './session.js';
-import { closeStashModal, closeTeammateModal, dropInventoryItem, notifyMyTyping, openStashModal, openTeammateModal, putItemInStash, sendMapPing, takeItemFromStash, transferItemToTeammate } from './squad.js';
+import { buildDragMovePreviewSvg, buildRangeRulerSvg, closeStashModal, closeTeammateModal, dropInventoryItem, notifyMyTyping, openStashModal, openTeammateModal, putItemInStash, sendMapPing, takeItemFromStash, transferItemToTeammate } from './squad.js';
 import { app, audio, persistSavedProfiles } from './state.js';
 
 // ================= WIRE UP EVENTS =================
@@ -967,7 +967,7 @@ export function bindEvents() {
     const tag = document.activeElement?.tagName;
     if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
     if ($('gameScreen')?.classList.contains('hidden')) return;
-    const anyModalOpen = ['logModal', 'npcModal', 'tacticalInspectModal', 'promotionModal', 'teammateModal', 'stashModal', 'mapModal', 'profileModal', 'recapModal', 'savesModal', 'savedProfilesModal', 'hostLaunchModal', 'patchNotes', 'rulesModal', 'lightbox', 'introOverlay']
+    const anyModalOpen = ['logModal', 'npcModal', 'tacticalInspectModal', 'promotionModal', 'teammateModal', 'stashModal', 'mapModal', 'profileModal', 'recapModal', 'sessionSummaryModal', 'savesModal', 'savedProfilesModal', 'hostLaunchModal', 'patchNotes', 'rulesModal', 'lightbox', 'introOverlay']
       .some((id) => $(id) && !$(id).classList.contains('hidden'));
     if (anyModalOpen) return;
     if (e.key === 'ArrowRight' || e.key === ' ') {
@@ -1161,13 +1161,139 @@ export function bindEvents() {
     renderWorldMap();
     renderMapModal();
   };
+  let suppressNextTacClick = false;
+  let tacDrag = null;
+
+  const svgPointFromEvent = (svg, e) => {
+    const ctm = svg?.getScreenCTM?.();
+    if (!ctm || typeof svg.createSVGPoint !== 'function') return null;
+    const pt = svg.createSVGPoint();
+    pt.x = e.clientX;
+    pt.y = e.clientY;
+    const local = pt.matrixTransform(ctm.inverse());
+    return {
+      x: Math.max(3, Math.min(97, local.x)),
+      y: Math.max(4, Math.min(62, local.y))
+    };
+  };
+
+  const getMyTacticalCoords = () => {
+    const tm = app.state?.tacticalMap;
+    if (!tm) return null;
+    const myActor = resolveTacticalActors(tm).find((a) => a.isMe);
+    if (!myActor || !Number.isFinite(Number(myActor.x)) || !Number.isFinite(Number(myActor.y))) return null;
+    return { x: Number(myActor.x), y: Number(myActor.y) };
+  };
+
+  const bindTacticalPointerTools = (svg, isLarge) => {
+    if (!svg) return;
+    const clearHover = () => {
+      const g = svg.querySelector('.tac-hover-ruler');
+      if (g) g.innerHTML = '';
+    };
+    const clearDragPreview = () => {
+      const g = svg.querySelector('.tac-drag-preview');
+      if (g) g.innerHTML = '';
+    };
+
+    svg.addEventListener('pointerover', (e) => {
+      if (tacDrag) return;
+      if (isLarge && app.modalMapMode !== 'tactical') return;
+      const el = e.target.closest?.('[data-tac-id]');
+      if (!el || el.dataset.tacId === app.myPlayerId) {
+        clearHover();
+        return;
+      }
+      const tx = Number(el.dataset.tacX);
+      const ty = Number(el.dataset.tacY);
+      const myPt = getMyTacticalCoords();
+      const g = svg.querySelector('.tac-hover-ruler');
+      if (!g || !myPt || !Number.isFinite(tx) || !Number.isFinite(ty)) {
+        clearHover();
+        return;
+      }
+      g.innerHTML = buildRangeRulerSvg(myPt, { x: tx, y: ty }, el.dataset.tacLabel || '', isLarge);
+    });
+
+    svg.addEventListener('pointerleave', () => {
+      clearHover();
+    });
+
+    svg.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0) return;
+      if (isLarge && app.modalMapMode !== 'tactical') return;
+      if (!app.state?.tacticalMap || app.state.phase !== 'playing') return;
+      if (app.state.players?.[app.myPlayerId]?.alive === false) return;
+      const el = e.target.closest?.('[data-tac-id]');
+      if (!el || el.dataset.tacId !== app.myPlayerId) return;
+      const fromPt = getMyTacticalCoords();
+      if (!fromPt) return;
+      clearHover();
+      try { svg.setPointerCapture?.(e.pointerId); } catch { /* ignore */ }
+      tacDrag = {
+        svg,
+        pointerId: e.pointerId,
+        fromPt,
+        moved: false,
+        lastPt: fromPt,
+        lastLabel: '',
+        isLarge
+      };
+    });
+
+    svg.addEventListener('pointermove', (e) => {
+      if (!tacDrag || tacDrag.svg !== svg || tacDrag.pointerId !== e.pointerId) return;
+      const pt = svgPointFromEvent(svg, e);
+      if (!pt) return;
+      if (Math.hypot(pt.x - tacDrag.fromPt.x, pt.y - tacDrag.fromPt.y) > 3) {
+        tacDrag.moved = true;
+      }
+      if (!tacDrag.moved) return;
+      let targetLabel = '';
+      if (typeof document.elementsFromPoint === 'function') {
+        const stack = document.elementsFromPoint(e.clientX, e.clientY);
+        for (const node of stack) {
+          const hit = node?.closest?.('[data-tac-id]');
+          if (hit && hit.dataset.tacId !== app.myPlayerId) {
+            targetLabel = hit.dataset.tacLabel || '';
+            break;
+          }
+        }
+      }
+      tacDrag.lastPt = pt;
+      tacDrag.lastLabel = targetLabel;
+      const g = svg.querySelector('.tac-drag-preview');
+      if (g) g.innerHTML = buildDragMovePreviewSvg(tacDrag.fromPt, pt, targetLabel, isLarge);
+    });
+
+    const finishDrag = (e) => {
+      if (!tacDrag || tacDrag.svg !== svg || tacDrag.pointerId !== e.pointerId) return;
+      const finished = tacDrag;
+      tacDrag = null;
+      try { svg.releasePointerCapture?.(e.pointerId); } catch { /* ignore */ }
+      clearDragPreview();
+      if (e.type === 'pointerup' && finished.moved) {
+        suppressNextTacClick = true;
+        setTimeout(() => { suppressNextTacClick = false; }, 120);
+        setMyMoveIntent({ x: finished.lastPt.x, y: finished.lastPt.y, label: finished.lastLabel });
+      }
+    };
+    svg.addEventListener('pointerup', finishDrag);
+    svg.addEventListener('pointercancel', finishDrag);
+  };
+
+  bindTacticalPointerTools($('tacticalMapSvg'), false);
+  bindTacticalPointerTools($('mapModalSvg'), true);
+
   $('tacticalMapSvg')?.addEventListener('click', (e) => {
+    if (suppressNextTacClick) return;
     if (tryPlaceMoveIntentFromClick(e, $('tacticalMapSvg'))) return;
     handleTacticalItemPick(e);
   });
   $('mapSvg').addEventListener('click', handleLocalNodePick);
   $('worldMapSvg').addEventListener('click', handleWorldSectorPick);
   $('mapModalSvg')?.addEventListener('click', (e) => {
+    if (suppressNextTacClick) return;
     if (app.modalMapMode === 'tactical' && tryPlaceMoveIntentFromClick(e, $('mapModalSvg'))) return;
     handleTacticalItemPick(e);
     handleLocalNodePick(e);
@@ -1250,6 +1376,7 @@ export function bindEvents() {
     document.querySelectorAll('[data-narration-rate]').forEach((b) => {
       b.classList.toggle('active', Number(b.dataset.narrationRate) === audio.narrationRate);
     });
+    if ($('combatMusicToggle')) $('combatMusicToggle').checked = audio.combatMusicEnabled;
     audio.applyVideoVolumes();
   };
   syncMixerUI();
@@ -1295,6 +1422,10 @@ export function bindEvents() {
   $('videoVolSlider')?.addEventListener('input', (e) => {
     audio.setVideoVolume(e.target.value);
     syncMixerUI();
+  });
+  $('combatMusicToggle')?.addEventListener('change', (e) => {
+    const on = audio.setCombatMusicEnabled(e.target.checked);
+    showToast(on ? '🎵 Çatışma / gerilim müziği açıldı.' : '🔇 Çatışma / gerilim müziği kapatıldı.');
   });
   $('btnTtsToggle').addEventListener('click', () => {
     audio.ttsEnabled = !audio.ttsEnabled;
@@ -1358,6 +1489,11 @@ export function bindEvents() {
     if (e.target === $('recapModal')) closeRecapModal();
   });
   $('recapModalBody')?.addEventListener('click', (e) => {
+    if (e.target.closest('[data-open-session-summary]')) {
+      closeRecapModal();
+      openSessionSummaryModal();
+      return;
+    }
     const wpBtn = e.target.closest('[data-watch-party-video]');
     if (wpBtn) {
       closeRecapModal();
@@ -1383,6 +1519,25 @@ export function bindEvents() {
       return;
     }
     audio.playNarrationAudio('__recap__', resolveMediaUrl(recapUrl), 'clean');
+  });
+
+  // Session Summary & Awards Modal
+  $('btnCloseSessionSummary')?.addEventListener('click', () => closeSessionSummaryModal());
+  $('sessionSummaryModal')?.addEventListener('click', (e) => {
+    if (e.target === $('sessionSummaryModal')) closeSessionSummaryModal();
+  });
+  $('sessionSummaryBody')?.addEventListener('click', (e) => {
+    if (e.target.closest('[data-copy-summary-discord]')) {
+      copySessionSummaryDiscord();
+      return;
+    }
+    if (e.target.closest('[data-broadcast-summary]')) {
+      hostBroadcastSessionSummary();
+      return;
+    }
+    if (e.target.closest('[data-download-story-summary]')) {
+      downloadStoryBook();
+    }
   });
 
   // Saves / Reset Modal (Host only)
@@ -1418,6 +1573,7 @@ export function bindEvents() {
       }
       $('audioMixerPop')?.classList.add('hidden');
       if ($('recapModal') && !$('recapModal').classList.contains('hidden')) closeRecapModal();
+      if ($('sessionSummaryModal') && !$('sessionSummaryModal').classList.contains('hidden')) closeSessionSummaryModal();
       if ($('savesModal') && !$('savesModal').classList.contains('hidden')) closeSavesModal();
       if ($('profileModal') && !$('profileModal').classList.contains('hidden')) closeProfileModal();
       if ($('logModal') && !$('logModal').classList.contains('hidden')) closeLogModal();

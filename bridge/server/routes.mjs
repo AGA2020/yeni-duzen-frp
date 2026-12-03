@@ -1,7 +1,7 @@
 // HTTP uçları (/api/*) ve statik sunum
 // (bridge/gm-bridge.mjs'ten bölündü; giriş noktası ve zamanlayıcılar gm-bridge.mjs'te)
 import { DIAGNOSTIC_OPERATIONS } from '../../docs/diagnostics.js';
-import { PERKS_BY_ID, PUSH_ROLL_BONUS, PUSH_WILLPOWER_COST, STAT_KEYS, STAT_LABELS, STAT_MAX, archetypeRollEffects, canFitInLoadout, canPushRoll, cleanAssistTarget, cleanMoveIntent, hasPerk, isLegacyStats, rollAdvantage, statModOf, statModifier, willpowerOf, willpowerTierInfo } from '../../docs/items.js';
+import { PERKS_BY_ID, PUSH_ROLL_BONUS, PUSH_WILLPOWER_COST, STAT_KEYS, STAT_LABELS, STAT_MAX, archetypeRollEffects, canFitInLoadout, canPushRoll, cleanAssistTarget, cleanMoveIntent, ensurePlayerSessionStats, hasPerk, isLegacyStats, rollAdvantage, statModOf, statModifier, willpowerOf, willpowerTierInfo } from '../../docs/items.js';
 import { polishCharacterBio } from '../bio-polish.mjs';
 import { VALID_STATS } from '../reply-check.mjs';
 import { appendStory, readStory, renderStoryHtml, renderStoryMarkdown } from '../story-book.mjs';
@@ -311,6 +311,8 @@ export const server = http.createServer(async (req, res) => {
         toP.inventory.push(item);
       }
 
+      const giverStats = ensurePlayerSessionStats(state, fromPlayerId);
+      if (giverStats) giverStats.itemsGiven += 1;
       pushSystemFeed(state, 'EKİP PAYLAŞIMI', `🤝 ${fromP.name} → ${toP.name}: ${item.name}`);
       writeJsonAtomic(PUBLIC_STATE_PATH, state);
       appendLog({ kind: 'transfer_item', fromPlayerId, toPlayerId, itemId: item.id, itemName: item.name });
@@ -745,6 +747,13 @@ export const server = http.createServer(async (req, res) => {
         const roller = state.players?.[r.playerId];
         const targetRoll = (state.pendingRolls || []).find((pr) => pr.id === r.id);
         recordRoll(state, r);
+        const rStats = ensurePlayerSessionStats(state, r.playerId);
+        if (rStats && !r.outOfAmmo) {
+          rStats.rolls += 1;
+          if (r.success) rStats.successes += 1;
+          if (r.natural === 20) rStats.nat20 += 1;
+          if (r.natural === 1) rStats.nat1 += 1;
+        }
         if (r.pushWillpower && r.willpowerAfter <= 6) {
           const wpInfo = willpowerTierInfo(r.willpowerAfter);
           pushSystemFeed(state, 'İRADE · KENDİNİ ZORLAMA', `🔥 ${r.playerName} kendini zorladı — İrade ${r.willpowerAfter}/10 (${wpInfo.tier}).`);
@@ -903,12 +912,18 @@ export const server = http.createServer(async (req, res) => {
             text: act.text.trim() + intentNote + moveNote + assistNote
           });
           if (assistTarget && assistPlayer) {
+            const aStats = ensurePlayerSessionStats(state, act.playerId);
+            if (aStats) aStats.assists += 1;
             pushSystemFeed(state, 'DESTEK (YARDIM ET)', `🤝 ${actor.name} → ${assistPlayer.name} kişisine destek oluyor (bu tur zarına Avantaj 2d20↑).`);
           }
           // Queued item use resolves now, so the GM narrates with the result already applied
           if (actor?.pendingUse) {
             const result = applyItemUse(state, actor, actor.pendingUse);
             act.itemUse = result;
+            if (result.ok && (result.healed > 0 || result.revived || /HP|sargı|travma|can/i.test(result.text || ''))) {
+              const hStats = ensurePlayerSessionStats(state, act.playerId);
+              if (hStats) hStats.heals += 1;
+            }
             pushSystemFeed(state, 'EŞYA', result.ok ? result.text : `⚠️ ${actor.name}: ${result.reason}`);
           }
           if (actor) actor.pendingUse = null;

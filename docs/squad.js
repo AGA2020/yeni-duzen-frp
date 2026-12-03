@@ -4,7 +4,7 @@ import { COVER_LABEL } from './character.js';
 import { $, escapeHtml, showToast } from './dom.js';
 import { STATS_META, portraitForArchetype } from './game-data.js';
 import { bridgeFetch, broadcastStateToPeers } from './host.js';
-import { PERKS_BY_ID, WEAPON_PROFICIENCIES, WILLPOWER_MAX, assignLoadoutSlots, canFitInLoadout, describeRule, formatMod, isProficientWithWeapon, maxStressOf, playerProficiencies, statModOf, statScoreOf, weaponTierOf, willpowerOf, willpowerTierInfo } from './items.js';
+import { PERKS_BY_ID, WEAPON_PROFICIENCIES, WILLPOWER_MAX, assignLoadoutSlots, canFitInLoadout, classifyTacticalRange, describeRule, formatMod, isProficientWithWeapon, maxStressOf, playerProficiencies, statModOf, statScoreOf, weaponTierOf, willpowerOf, willpowerTierInfo } from './items.js';
 import { resolveMediaUrl, safeSend } from './p2p-media.js';
 import { renderMap } from './panels.js';
 import { renderSquadAndSheet } from './render.js';
@@ -503,4 +503,70 @@ export async function takeItemFromStash(itemId, itemName = '') {
   } else {
     showToast('Önizleme modunda kasa kapalı.');
   }
+}
+
+// ================= TACTICAL HOVER RULER & DRAG-TO-MOVE SVG OVERLAYS =================
+export function buildRangeRulerSvg(fromPt, toPt, targetLabel = '', large = false) {
+  if (!fromPt || !toPt) return '';
+  const x1 = Number(fromPt.x);
+  const y1 = Number(fromPt.y);
+  const x2 = Number(toPt.x);
+  const y2 = Number(toPt.y);
+  if (!Number.isFinite(x1) || !Number.isFinite(y1) || !Number.isFinite(x2) || !Number.isFinite(y2)) return '';
+  const dx = x2 - x1;
+  const dy = y2 - y1;
+  const dist = Math.hypot(dx, dy);
+  if (dist < 1.5) return '';
+  const distM = Math.max(1, Math.round(dist * 0.5));
+  const band = classifyTacticalRange(distM);
+  const fs = large ? 2.15 : 2.55;
+  const txt = `📏 ~${distM}m · ${band.label}`;
+  const pillW = Math.min(34, Math.max(12, txt.length * (fs * 0.58) + 3.0));
+  const pillH = fs + 1.4;
+  const mx = Math.max(pillW / 2 + 1.2, Math.min(100 - pillW / 2 - 1.2, (x1 + x2) / 2));
+  const my = Math.max(2.2, Math.min(64.5 - pillH, (y1 + y2) / 2 - pillH - 0.8));
+  return `
+    <line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="${band.color}" stroke-width="1.3" stroke-linecap="round" opacity="0.2" />
+    <line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="${band.color}" stroke-width="0.52" stroke-dasharray="1.6 1.1" stroke-linecap="round" opacity="0.92" />
+    <circle cx="${x2.toFixed(1)}" cy="${y2.toFixed(1)}" r="1.2" fill="none" stroke="${band.color}" stroke-width="0.48" />
+    <rect x="${(mx - pillW / 2).toFixed(1)}" y="${my.toFixed(1)}" width="${pillW.toFixed(1)}" height="${pillH.toFixed(1)}" rx="0.9" fill="rgba(4,9,16,0.94)" stroke="${band.color}" stroke-width="0.34" />
+    <text x="${mx.toFixed(1)}" y="${(my + pillH - 0.85).toFixed(1)}" text-anchor="middle" fill="${band.color}" font-size="${fs.toFixed(2)}" font-weight="700" font-family="JetBrains Mono, monospace">${escapeHtml(txt)}</text>
+    ${targetLabel ? `<title>${escapeHtml(targetLabel)}: ~${distM}m (${escapeHtml(band.label)})</title>` : ''}
+  `;
+}
+
+export function buildDragMovePreviewSvg(fromPt, toPt, targetLabel = '', large = false) {
+  if (!fromPt || !toPt) return '';
+  const x1 = Number(fromPt.x);
+  const y1 = Number(fromPt.y);
+  const x2 = Number(toPt.x);
+  const y2 = Number(toPt.y);
+  if (!Number.isFinite(x1) || !Number.isFinite(y1) || !Number.isFinite(x2) || !Number.isFinite(y2)) return '';
+  const dx = x2 - x1;
+  const dy = y2 - y1;
+  const dist = Math.hypot(dx, dy);
+  if (dist < 2.2) return '';
+  const distM = Math.max(1, Math.round(dist * 0.5));
+  const ux = dx / dist;
+  const uy = dy / dist;
+  const angleDeg = (Math.atan2(dy, dx) * 180) / Math.PI;
+  const ex = x2 - ux * 1.4;
+  const ey = y2 - uy * 1.4;
+  const col = '#f59e0b';
+  const fs = large ? 2.15 : 2.55;
+  const shortLbl = targetLabel ? String(targetLabel).trim().slice(0, 14) : '';
+  const txt = shortLbl ? `🎯 ~${distM}m → ${shortLbl}` : `🎯 ~${distM}m`;
+  const pillW = Math.min(42, Math.max(12, txt.length * (fs * 0.56) + 3.0));
+  const pillH = fs + 1.4;
+  const mx = Math.max(pillW / 2 + 1.2, Math.min(100 - pillW / 2 - 1.2, (x1 + x2) / 2));
+  const my = Math.max(2.2, Math.min(64.5 - pillH, (y1 + y2) / 2 - pillH - 1.0));
+  return `
+    <line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${ex.toFixed(1)}" y2="${ey.toFixed(1)}" stroke="${col}" stroke-width="1.65" stroke-linecap="round" opacity="0.28" />
+    <line class="move-intent-line" x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${ex.toFixed(1)}" y2="${ey.toFixed(1)}" stroke="${col}" stroke-width="0.72" stroke-dasharray="2.1 1.2" stroke-linecap="round" />
+    <polygon points="0,-1.25 2.4,0 0,1.25" fill="${col}" transform="translate(${ex.toFixed(1)},${ey.toFixed(1)}) rotate(${angleDeg.toFixed(1)})" />
+    <circle cx="${x2.toFixed(1)}" cy="${y2.toFixed(1)}" r="2.4" fill="rgba(245,158,11,0.18)" stroke="${col}" stroke-width="0.52" stroke-dasharray="1.1 0.85" />
+    <circle cx="${x2.toFixed(1)}" cy="${y2.toFixed(1)}" r="0.58" fill="${col}" />
+    <rect x="${(mx - pillW / 2).toFixed(1)}" y="${my.toFixed(1)}" width="${pillW.toFixed(1)}" height="${pillH.toFixed(1)}" rx="0.9" fill="rgba(4,9,16,0.95)" stroke="${col}" stroke-width="0.38" />
+    <text x="${mx.toFixed(1)}" y="${(my + pillH - 0.85).toFixed(1)}" text-anchor="middle" fill="#fde68a" font-size="${fs.toFixed(2)}" font-weight="700" font-family="JetBrains Mono, monospace">${escapeHtml(txt)}</text>
+  `;
 }

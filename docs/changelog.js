@@ -3,6 +3,16 @@
 // Yeni sürüm çıkarırken: buraya kayıt ekle + index.html içindeki ?v= değerlerini güncelle.
 export const CHANGELOG = [
   {
+    version: '4.30',
+    date: '2026-12-03',
+    title: 'Operasyon Karnesi & Gece Ödülleri, Sürükle-Bırak Hareket Oku ve Dinamik Çatışma Müziği',
+    items: [
+      '🏁 Operasyon Karnesi & Gece Ödülleri: Köprü artık tüm zarları, Nat 20/Nat 1 sayısını, takım desteklerini, tedavileri, eşya devirlerini ve alınan hasarı otomatik takip ediyor. "📜 Önceki Bölümde → 📊 Operasyon Karnesi" üzerinden 🎯 Keskin El, 💀 Lanetli Zar, 🤝 Takım Ruhu, 🛡️ Demir Sinir ve 🩹 Hayat Kurtaran ödüllerini görebilir, tek tıkla 📋 Discord formatında kopyalayabilir veya Host olarak 📺 Tüm Masada Göster ile herkesin ekranında açabilirsin.',
+      '🎯 Krokide Sürükle-Bırak Hareket Oku & Canlı Menzil Cetveli: Saha krokisinde (küçük veya tam ekran) kendi jetonundan doğrudan tutup çekerek canlı hareket oku ve mesafe etiketi bırakabilirsin. Herhangi bir düşman, NPC veya siperin üzerine fareyle geldiğinde anlık mesafe ve menzil bandı (📏 ~4m Yakın / ~14m Orta / ~26m Uzak) otomatik çizilir.',
+      '🎵 Dinamik Çatışma Gerilim Müziği: Ses motoru artık çatışma başladığında ritmik düşük-frekanslı taktik gerilim nabzı, yüksek tehditte (4+) ise derin ortam nabzı üretiyor (Anlatıcı konuşurken otomatik kısılır; 🎛️ Ses mikserinden açılıp kapatılabilir).'
+    ]
+  },
+  {
     version: '4.29',
     date: '2026-12-03',
     title: 'Kendini Zorla (Aktif İrade), Son Kalan Hazır Uyarısı & Yaralanma/Panik Atmosferi',

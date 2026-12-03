@@ -4592,3 +4592,152 @@ input:focus, textarea:focus, select:focus {
   flex-wrap: wrap;
   gap: 8px;
 }
+
+/* ================= v4.30 SESSION SUMMARY, TACTICAL RULER & COMBAT MUSIC ================= */
+.mixer-check-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-top: 8px;
+  margin-top: 4px;
+  border-top: 1px solid rgba(148, 163, 184, 0.16);
+  font-size: 0.74rem;
+  color: var(--text);
+  cursor: pointer;
+  user-select: none;
+}
+.mixer-check-row input[type="checkbox"] {
+  accent-color: var(--amber);
+  cursor: pointer;
+}
+.session-summary-card {
+  max-width: 720px;
+}
+.session-summary-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 0.72rem;
+  color: var(--text-dim);
+  margin-bottom: 12px;
+}
+.session-summary-totals {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(112px, 1fr));
+  gap: 8px;
+  margin-bottom: 16px;
+}
+.summary-stat-pill {
+  padding: 9px 10px;
+  border-radius: 9px;
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  background: rgba(8, 14, 24, 0.78);
+  text-align: center;
+}
+.summary-stat-pill.is-good {
+  border-color: rgba(245, 158, 11, 0.42);
+  background: rgba(245, 158, 11, 0.08);
+}
+.summary-stat-val {
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: #f8fafc;
+}
+.summary-stat-lbl {
+  font-size: 0.68rem;
+  color: var(--text-dim);
+  margin-top: 2px;
+}
+.summary-section-title {
+  font-size: 0.72rem;
+  letter-spacing: 0.08em;
+  color: var(--amber);
+  margin: 14px 0 8px;
+}
+.summary-awards-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 9px;
+}
+.summary-award-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(56, 189, 248, 0.34);
+  background: linear-gradient(135deg, rgba(14, 34, 54, 0.85), rgba(15, 23, 38, 0.85));
+}
+.summary-award-icon {
+  font-size: 1.5rem;
+  flex: 0 0 auto;
+}
+.summary-award-title {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--amber);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.summary-award-winner {
+  font-size: 0.92rem;
+  font-weight: 700;
+  color: #f8fafc;
+}
+.summary-award-detail {
+  font-size: 0.68rem;
+  color: var(--text-dim);
+  margin-top: 1px;
+}
+.summary-empty {
+  padding: 12px;
+  border-radius: 8px;
+  border: 1px dashed rgba(148, 163, 184, 0.25);
+  color: var(--text-muted);
+  font-size: 0.76rem;
+}
+.summary-table-wrap {
+  overflow-x: auto;
+  border-radius: 8px;
+  border: 1px solid rgba(148, 163, 184, 0.2);
+}
+.summary-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.78rem;
+}
+.summary-table th,
+.summary-table td {
+  padding: 7px 9px;
+  text-align: left;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.14);
+}
+.summary-table th {
+  font-family: var(--font-mono);
+  font-size: 0.66rem;
+  color: var(--text-dim);
+  background: rgba(8, 14, 24, 0.88);
+  text-transform: uppercase;
+}
+.summary-table th.num,
+.summary-table td.num {
+  text-align: right;
+  white-space: nowrap;
+}
+.summary-table tr.is-kia td {
+  color: #fca5a5;
+  opacity: 0.82;
+}
+.summary-row-arch {
+  display: block;
+  font-size: 0.65rem;
+  color: var(--text-dim);
+}
+.summary-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid rgba(148, 163, 184, 0.16);
+}

@@ -730,7 +730,7 @@ export function buildTacticalMapSvgContent(tm, selectedId, large = false) {
     const labelCol = pr.kind === 'exit' ? '#6ee7b7' : pr.kind === 'vehicle' ? '#7dd3fc' : '#cbd5e1';
 
     return `
-      <g data-tac-id="${escapeHtml(pr.id)}" data-tac-label="${escapeHtml(labelTxt)}" style="cursor:pointer;">
+      <g data-tac-id="${escapeHtml(pr.id)}" data-tac-label="${escapeHtml(labelTxt)}" data-tac-x="${cx.toFixed(1)}" data-tac-y="${cy.toFixed(1)}" style="cursor:pointer;">
         ${pr.kind === 'cover' && pr.cover === 'full' ? extra : ''}
         <rect x="${x0.toFixed(1)}" y="${y0.toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" rx="${rx}" fill="${fill}" stroke="${isSel ? '#ffffff' : stroke}" stroke-width="${isSel ? '0.85' : strokeW}" ${dash} />
         ${!(pr.kind === 'cover' && pr.cover === 'full') ? extra : ''}
@@ -756,7 +756,7 @@ export function buildTacticalMapSvgContent(tm, selectedId, large = false) {
     const zPillH = zFs + 1.2;
     const zLabelY = Math.min(64.5 - zPillH, cy + r - zPillH - 0.6);
     return `
-      <g data-tac-id="${escapeHtml(z.id)}" data-tac-label="${escapeHtml(labelTxt)}" style="cursor:pointer;">
+      <g data-tac-id="${escapeHtml(z.id)}" data-tac-label="${escapeHtml(labelTxt)}" data-tac-x="${cx.toFixed(1)}" data-tac-y="${cy.toFixed(1)}" style="cursor:pointer;">
         <circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${r.toFixed(1)}" fill="${fill}" stroke="${isSel ? '#ffffff' : stroke}" stroke-opacity="${isSel ? '0.95' : '0.68'}" stroke-width="${isSel ? '0.75' : '0.42'}" stroke-dasharray="1.8 1.4" />
         ${isPinged ? `<circle class="map-ping-ring" cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${(r + 2.5).toFixed(1)}" fill="none" stroke="#38bdf8" stroke-width="0.9" />` : ''}
         <rect x="${(cx - zPillW / 2).toFixed(1)}" y="${zLabelY.toFixed(1)}" width="${zPillW.toFixed(1)}" height="${zPillH.toFixed(1)}" rx="0.8" fill="rgba(5,10,18,0.82)" stroke="${stroke}" stroke-opacity="0.5" stroke-width="0.24" />
@@ -829,7 +829,7 @@ export function buildTacticalMapSvgContent(tm, selectedId, large = false) {
     const pingY = Math.max(1.5, cy - tokR - (fontSize + 2.6));
 
     return `
-      <g data-tac-id="${escapeHtml(a.id)}" data-tac-label="${escapeHtml(a.label || a.id)}" style="cursor:pointer;" opacity="${a.alive === false ? '0.45' : '1'}">
+      <g data-tac-id="${escapeHtml(a.id)}" data-tac-label="${escapeHtml(a.label || a.id)}" data-tac-x="${cx.toFixed(1)}" data-tac-y="${cy.toFixed(1)}" style="cursor:${a.isMe ? 'grab' : 'pointer'};" opacity="${a.alive === false ? '0.45' : '1'}">
         <title>${escapeHtml(a.label || a.id)}${a.note ? ` — ${escapeHtml(a.note)}` : ''}</title>
         <circle cx="${cx.toFixed(1)}" cy="${(cy + 0.45).toFixed(1)}" r="${(tokR + 0.3).toFixed(2)}" fill="rgba(0,0,0,0.52)" pointer-events="none" />
         ${a.isMe ? `<circle class="map-pulse-ring" cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${(tokR + 1.7).toFixed(1)}" fill="none" stroke="${col}" stroke-width="0.58" />` : ''}
@@ -891,7 +891,7 @@ export function buildTacticalMapSvgContent(tm, selectedId, large = false) {
       `;
     }).join('');
 
-  return `<defs>${sharedDefs}</defs>${bgSvg}${propsSvg}${zonesSvg}${conesSvg}${moveArrowsSvg}${tokensSvg}`;
+  return `<defs>${sharedDefs}</defs>${bgSvg}${propsSvg}${zonesSvg}${conesSvg}${moveArrowsSvg}${tokensSvg}<g class="tac-hover-ruler" pointer-events="none"></g><g class="tac-drag-preview" pointer-events="none"></g>`;
 }
 
 export function formatTacticalDetailHtml(tm, selectedId) {

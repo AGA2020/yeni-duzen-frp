@@ -3,7 +3,7 @@
 import { validateAlloc } from './character.js';
 import { $, buildCharacterObject, escapeHtml, generateRoomCode, showToast } from './dom.js';
 import { PEER_PREFIX, formatCharacterName, splitCharacterName } from './game-data.js';
-import { renderRecapModal } from './host-tools.js';
+import { closeSessionSummaryModal, openSessionSummaryModal, renderRecapModal } from './host-tools.js';
 import { bridgeFetch, bumpHostStateRev, defaultOfflineState, handleClientMessage, hostPersistPlayers, readHostToken, recordHostDiagnostic } from './host.js';
 import { closeIntroSequence, openIntroSequence, openRecapVideoSequence } from './intro.js';
 import { hostMaybeCompleteAudioCue, isAudioMediaKey, isAudioPlayable, resolveMediaUrl, safeSend, tryAutoPlayLatestNarration } from './p2p-media.js';
@@ -616,6 +616,10 @@ export function handleHostMessage(msg) {
     showToast('📺 Host "Önceki Bölümde…" özet videosunu tüm masada başlattı!');
     if (msg.mode === 'intro_ch1') openIntroSequence(false);
     else openRecapVideoSequence({ autoTriggered: false });
+  } else if (msg.type === 'watch_party_summary') {
+    $('recapModal')?.classList.add('hidden');
+    showToast('🏁 Host Operasyon Karnesini tüm masada açtı!');
+    openSessionSummaryModal();
   } else if (msg.type === 'join_rejected') {
     exitToEntryScreen(`Host bağlantıyı reddetti: ${msg.reason || 'bilinmeyen neden'}`);
   } else if (msg.type === 'room_closed') {
@@ -763,6 +767,7 @@ export function exitToEntryScreen(statusMessage = '') {
   app.inspectedPlayerId = null;
   closeTeammateModal();
   closeStashModal();
+  closeSessionSummaryModal();
   for (const t of app.typingPeers.values()) clearTimeout(t);
   app.typingPeers.clear();
   app.typingActiveIds.clear();

@@ -281,6 +281,12 @@ export class AudioEngine {
     this.volume = this.ambientVolume;
     this.currentMood = 'rain_dystopia';
     this.activeNodes = [];
+    this.combatMusicEnabled = this._readSavedBool('yd_combat_music', true);
+    this.tensionLevel = 0; // 0: calm, 1: high threat (4+), 2: active combat
+    this.tensionGain = null;
+    this.tensionNodes = [];
+    this.tensionTimer = null;
+    this.tensionStep = 0;
     this.ttsEnabled = true;
     this.narrationEl = null;
     this.narrationSource = null;
@@ -334,6 +340,146 @@ export class AudioEngine {
     } catch {
       return fallback;
     }
+  }
+
+  _readSavedBool(key, fallback) {
+    try {
+      const raw = localStorage.getItem(key);
+      if (raw === null) return fallback;
+      return raw === '1' || raw === 'true';
+    } catch {
+      return fallback;
+    }
+  }
+
+  setCombatMusicEnabled(on) {
+    this.combatMusicEnabled = Boolean(on);
+    try { localStorage.setItem('yd_combat_music', this.combatMusicEnabled ? '1' : '0'); } catch { /* ignore */ }
+    this._syncTensionAudio();
+    return this.combatMusicEnabled;
+  }
+
+  setTensionLevel(level) {
+    const lvl = Math.max(0, Math.min(2, Math.round(Number(level) || 0)));
+    if (lvl === this.tensionLevel) return;
+    this.tensionLevel = lvl;
+    this._syncTensionAudio();
+  }
+
+  _stopTensionAudio() {
+    if (this.tensionTimer) {
+      clearInterval(this.tensionTimer);
+      this.tensionTimer = null;
+    }
+    for (const node of this.tensionNodes) {
+      try {
+        if (typeof node.stop === 'function') node.stop();
+        if (typeof node.disconnect === 'function') node.disconnect();
+      } catch { /* ignore */ }
+    }
+    this.tensionNodes = [];
+    if (this.tensionGain) {
+      try { this.tensionGain.disconnect(); } catch { /* ignore */ }
+      this.tensionGain = null;
+    }
+  }
+
+  _syncTensionAudio() {
+    this._stopTensionAudio();
+    if (!this.enabled || !this.combatMusicEnabled || this.tensionLevel <= 0) return;
+    if (!this.ctx || !this.ambientGain) return;
+
+    const now = this.ctx.currentTime;
+    const bus = this.ctx.createGain();
+    bus.gain.setValueAtTime(0.001, now);
+    bus.gain.exponentialRampToValueAtTime(this.tensionLevel === 2 ? 0.42 : 0.28, now + 0.8);
+    bus.connect(this.ambientGain);
+    this.tensionGain = bus;
+
+    if (this.tensionLevel === 1) {
+      // High threat (4+): subtle sub-bass drone + slow tension pulse
+      const oscA = this.ctx.createOscillator();
+      const oscB = this.ctx.createOscillator();
+      const filter = this.ctx.createBiquadFilter();
+      const droneGain = this.ctx.createGain();
+      oscA.type = 'sine';
+      oscA.frequency.value = 55;
+      oscB.type = 'triangle';
+      oscB.frequency.value = 82.41;
+      filter.type = 'lowpass';
+      filter.frequency.value = 210;
+      droneGain.gain.value = 0.22;
+      oscA.connect(filter);
+      oscB.connect(filter);
+      filter.connect(droneGain);
+      droneGain.connect(bus);
+      oscA.start(now);
+      oscB.start(now);
+      this.tensionNodes.push(oscA, oscB, filter, droneGain);
+
+      this.tensionTimer = setInterval(() => {
+        if (!this.enabled || !this.combatMusicEnabled || this.tensionLevel !== 1 || !this.ctx || !this.tensionGain) return;
+        const t = this.ctx.currentTime;
+        const pOsc = this.ctx.createOscillator();
+        const pGain = this.ctx.createGain();
+        pOsc.type = 'sine';
+        pOsc.frequency.setValueAtTime(110, t);
+        pOsc.frequency.exponentialRampToValueAtTime(55, t + 0.55);
+        pGain.gain.setValueAtTime(0.001, t);
+        pGain.gain.linearRampToValueAtTime(0.18, t + 0.06);
+        pGain.gain.exponentialRampToValueAtTime(0.001, t + 0.65);
+        pOsc.connect(pGain);
+        pGain.connect(this.tensionGain);
+        pOsc.start(t);
+        pOsc.stop(t + 0.7);
+      }, 2400);
+      return;
+    }
+
+    // Active combat (level 2): rhythmic dark synth tactical pulse (105 BPM eighth-notes)
+    const pattern = [73.42, 0, 73.42, 87.31, 65.41, 0, 82.41, 73.42]; // D2 / F2 / C2 / E2
+    this.tensionStep = 0;
+    const playStep = () => {
+      if (!this.enabled || !this.combatMusicEnabled || this.tensionLevel !== 2 || !this.ctx || !this.tensionGain) return;
+      const t = this.ctx.currentTime;
+      const step = this.tensionStep % pattern.length;
+      this.tensionStep += 1;
+      const freq = pattern[step];
+      if (freq > 0) {
+        const osc = this.ctx.createOscillator();
+        const filter = this.ctx.createBiquadFilter();
+        const g = this.ctx.createGain();
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(freq, t);
+        filter.type = 'lowpass';
+        filter.frequency.setValueAtTime(step === 0 || step === 4 ? 380 : 260, t);
+        filter.frequency.exponentialRampToValueAtTime(115, t + 0.22);
+        g.gain.setValueAtTime(0.001, t);
+        g.gain.linearRampToValueAtTime(step === 0 || step === 4 ? 0.34 : 0.22, t + 0.015);
+        g.gain.exponentialRampToValueAtTime(0.001, t + 0.24);
+        osc.connect(filter);
+        filter.connect(g);
+        g.connect(this.tensionGain);
+        osc.start(t);
+        osc.stop(t + 0.26);
+      }
+      if (step === 0 || step === 4) {
+        const kick = this.ctx.createOscillator();
+        const kg = this.ctx.createGain();
+        kick.type = 'sine';
+        kick.frequency.setValueAtTime(98, t);
+        kick.frequency.exponentialRampToValueAtTime(36, t + 0.14);
+        kg.gain.setValueAtTime(0.001, t);
+        kg.gain.linearRampToValueAtTime(0.32, t + 0.01);
+        kg.gain.exponentialRampToValueAtTime(0.001, t + 0.18);
+        kick.connect(kg);
+        kg.connect(this.tensionGain);
+        kick.start(t);
+        kick.stop(t + 0.2);
+      }
+    };
+    playStep();
+    this.tensionTimer = setInterval(playStep, 285);
   }
 
   setNarrationRate(rate) {
@@ -419,6 +565,7 @@ export class AudioEngine {
   }
 
   stopAmbient() {
+    this._stopTensionAudio();
     for (const node of this.activeNodes) {
       try {
         if (typeof node.stop === 'function') node.stop();
@@ -503,6 +650,7 @@ export class AudioEngine {
       src.start();
       this.activeNodes.push(src, filter, nGain);
     }
+    this._syncTensionAudio();
   }
 
   playTone(freq, duration = 0.16, type = 'sine', gainVal = 0.18, delay = 0) {

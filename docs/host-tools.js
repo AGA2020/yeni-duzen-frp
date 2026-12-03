@@ -3,7 +3,8 @@
 import { diagnosticHistory } from './diagnostics.js';
 import { $, buildCharacterObject, escapeHtml, showToast } from './dom.js';
 import { bridgeFetch, broadcastStateToPeers, checkAllPlayersReadyAndSubmit, hostDiagnostics, hostPersistPlayers } from './host.js';
-import { isAudioPlayable } from './p2p-media.js';
+import { buildSessionAwards, formatSessionSummaryDiscord } from './items.js';
+import { isAudioPlayable, safeSend } from './p2p-media.js';
 import { renderAll, showLobbyScreen } from './render.js';
 import { applyIncomingState } from './session.js';
 import { app, audio } from './state.js';
@@ -47,6 +48,7 @@ export function renderRecapModal() {
       <div class="recap-video-actions">
         <button type="button" class="btn-primary btn-sm" data-play-recap-video="recap_ch2">▶ Videolu Özeti İzle</button>
         ${isHost ? '<button type="button" class="btn-amber btn-sm" data-watch-party-video="recap_ch2" title="Bağlı tüm oyuncuların ekranında Bölüm 2 özet videosunu aynı anda başlatır">📺 Tüm Masada Başlat (Watch Party)</button>' : ''}
+        <button type="button" class="btn-ghost btn-sm" data-open-session-summary="1" title="Ekip zar istatistikleri, gece ödülleri ve Discord özeti">📊 Operasyon Karnesi</button>
       </div>
     </div>
   `;
@@ -153,10 +155,163 @@ export async function endSession() {
     const stamp = new Date().toISOString().slice(0, 10);
     downloadFile(writingReportMarkdown(data.report, data.save), 'text/markdown;charset=utf-8', `yeni-duzen-karne-${stamp}-tur${app.state?.turnNumber ?? 0}.md`);
     closeSavesModal();
-    showToast(`🏁 Oturum kapanıyor. Yedek: ${data.save?.label || 'alındı'}. GM kapanışı yazınca 📖 Hikâye Kitabı'nı da indirebilirsin.`);
+    openSessionSummaryModal();
+    showToast(`🏁 Oturum kapanıyor. Yedek: ${data.save?.label || 'alındı'}. Operasyon Karnesi açıldı!`);
   } catch (err) {
     showToast('Oturum bitirilemedi: ' + err.message);
   }
+}
+
+export function openSessionSummaryModal() {
+  renderSessionSummaryModal();
+  $('sessionSummaryModal')?.classList.remove('hidden');
+}
+
+export function closeSessionSummaryModal() {
+  $('sessionSummaryModal')?.classList.add('hidden');
+}
+
+export function renderSessionSummaryModal() {
+  const body = $('sessionSummaryBody');
+  if (!body || !app.state) return;
+  const st = app.state;
+  const { totals, awards, rows } = buildSessionAwards(st);
+  const isHost = app.role === 'host';
+  const sec = st.sector || {};
+
+  const totalsHtml = `
+    <div class="session-summary-meta mono">
+      <span>📍 ${escapeHtml(sec.name || 'Sektör 04')}</span>
+      <span>•</span>
+      <span>🎬 ${escapeHtml(st.scene?.title || 'Operasyon')}</span>
+      <span>•</span>
+      <span>TUR #${totals.turns}</span>
+    </div>
+    <div class="session-summary-totals">
+      <div class="summary-stat-pill">
+        <div class="summary-stat-val mono">${totals.rolls}</div>
+        <div class="summary-stat-lbl">Toplam Zar (${totals.successRate ?? 0}%)</div>
+      </div>
+      <div class="summary-stat-pill is-good">
+        <div class="summary-stat-val mono">${totals.nat20} / ${totals.nat1}</div>
+        <div class="summary-stat-lbl">Nat 20 / Nat 1</div>
+      </div>
+      <div class="summary-stat-pill">
+        <div class="summary-stat-val mono">${totals.aliveCount}/${totals.totalPlayers}</div>
+        <div class="summary-stat-lbl">Hayatta Kalan</div>
+      </div>
+      <div class="summary-stat-pill">
+        <div class="summary-stat-val mono">${totals.assists + totals.heals}</div>
+        <div class="summary-stat-lbl">Destek &amp; Tedavi</div>
+      </div>
+      <div class="summary-stat-pill">
+        <div class="summary-stat-val mono">${totals.codexCount}</div>
+        <div class="summary-stat-lbl">Açılan Dosya</div>
+      </div>
+    </div>
+  `;
+
+  const awardsHtml = awards.length
+    ? `
+      <div class="summary-section-title mono">🏆 GECE ÖDÜLLERİ</div>
+      <div class="summary-awards-grid">
+        ${awards.map((a) => `
+          <div class="summary-award-card">
+            <div class="summary-award-icon">${escapeHtml(a.icon)}</div>
+            <div class="summary-award-info">
+              <div class="summary-award-title">${escapeHtml(a.title)}</div>
+              <div class="summary-award-winner">${escapeHtml(a.playerName)}</div>
+              <div class="summary-award-detail mono">${escapeHtml(a.detail)}</div>
+            </div>
+          </div>
+        `).join('')}
+      </div>
+    `
+    : '<div class="summary-empty mono">Henüz ödül dağıtacak kadar zar veya ekip aksiyonu kaydedilmedi. İlk çatışma ve zarlardan sonra gece ödülleri otomatik dolacak!</div>';
+
+  const rowsHtml = rows.length
+    ? `
+      <div class="summary-section-title mono">🪖 EKİP DÖKÜMÜ</div>
+      <div class="summary-table-wrap">
+        <table class="summary-table">
+          <thead>
+            <tr>
+              <th>Karakter</th>
+              <th class="num">Zar</th>
+              <th class="num">20 / 1</th>
+              <th class="num">Destek</th>
+              <th class="num">Hasar</th>
+              <th class="num">Durum</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${rows.map((r) => `
+              <tr class="${r.alive ? '' : 'is-kia'}">
+                <td>
+                  <strong>${escapeHtml(r.name)}</strong>
+                  <span class="summary-row-arch mono">${escapeHtml(r.archetype || '')}</span>
+                </td>
+                <td class="num mono">${r.rolls > 0 ? `${r.successes}/${r.rolls}` : '—'}</td>
+                <td class="num mono">${r.nat20}/${r.nat1}</td>
+                <td class="num mono">${r.assists + r.itemsGiven + r.heals}</td>
+                <td class="num mono">${r.damageTaken}</td>
+                <td class="num mono">${r.alive ? `HP ${r.hp}/${r.maxHp}` : '💀 KIA'}</td>
+              </tr>
+            `).join('')}
+          </tbody>
+        </table>
+      </div>
+    `
+    : '';
+
+  body.innerHTML = `
+    ${totalsHtml}
+    ${awardsHtml}
+    ${rowsHtml}
+    <div class="summary-actions">
+      <button type="button" class="btn-primary btn-sm" data-copy-summary-discord="1">📋 Discord İçin Kopyala</button>
+      ${isHost ? '<button type="button" class="btn-amber btn-sm" data-broadcast-summary="1" title="Operasyon Karnesini bağlı tüm oyuncuların ekranında açar">📺 Tüm Masada Göster</button>' : ''}
+      ${isHost && app.bridgeAvailable ? '<button type="button" class="btn-sm" data-download-story-summary="1">📖 Hikâye Kitabını İndir</button>' : ''}
+    </div>
+  `;
+}
+
+export async function copySessionSummaryDiscord() {
+  if (!app.state) return;
+  const md = formatSessionSummaryDiscord(app.state);
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(md);
+    } else {
+      const ta = document.createElement('textarea');
+      ta.value = md;
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      ta.remove();
+    }
+    showToast('📋 Operasyon Karnesi Discord formatında kopyalandı!');
+  } catch {
+    showToast('Panoya kopyalanamadı.');
+  }
+}
+
+export function hostBroadcastSessionSummary() {
+  if (app.role !== 'host') {
+    openSessionSummaryModal();
+    return;
+  }
+  let sent = 0;
+  for (const conn of app.clientConns.values()) {
+    if (conn.open) {
+      safeSend(conn, { type: 'watch_party_summary' });
+      sent += 1;
+    }
+  }
+  openSessionSummaryModal();
+  showToast(sent > 0
+    ? `📺 Operasyon Karnesi ${sent} bağlı oyuncunun ekranında açıldı!`
+    : '🏁 Operasyon Karnesi açıldı (bağlı oyuncu yok).');
 }
 
 export async function refreshWritingReport() {

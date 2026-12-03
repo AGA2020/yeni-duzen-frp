@@ -304,6 +304,9 @@ export function renderHudTop() {
   $('threatPips').innerHTML = [1, 2, 3, 4, 5]
     .map((n) => `<span class="threat-pip ${n <= lvl ? cls : ''}"></span>`)
     .join('');
+
+  const tension = app.state.combat?.active ? 2 : (lvl >= 4 ? 1 : 0);
+  audio.setTensionLevel(tension);
 }
 
 export function renderSquadAndSheet() {

@@ -1,6 +1,6 @@
 // GM cevabını oyun durumuna uygulama
 // (bridge/gm-bridge.mjs'ten bölündü; giriş noktası ve zamanlayıcılar gm-bridge.mjs'te)
-import { ROLL_TAGS, STAT_LABELS, WILLPOWER_MAX, armorOf, bleedOutTurnsOf, cleanTokenInspect, maxStressOf, normalizeNpcTrust, npcMoodInfo, npcTrustInfo, willpowerOf, willpowerTierInfo } from '../../docs/items.js';
+import { ROLL_TAGS, STAT_LABELS, WILLPOWER_MAX, armorOf, bleedOutTurnsOf, cleanTokenInspect, ensurePlayerSessionStats, maxStressOf, normalizeNpcTrust, npcMoodInfo, npcTrustInfo, willpowerOf, willpowerTierInfo } from '../../docs/items.js';
 import { normalizeMediaRequests, writeJobs } from '../media-jobs.mjs';
 import { VALID_STATS } from '../reply-check.mjs';
 import { appendStory, storyRecordFromFeed } from '../story-book.mjs';
@@ -119,6 +119,10 @@ export function applyOutboxReply(reply, fileName, state) {
         }
         const beforeHp = p.hp ?? maxHp;
         p.hp = Math.max(0, Math.min(maxHp, beforeHp + delta));
+        if (beforeHp > p.hp) {
+          const pStats = ensurePlayerSessionStats(state, pid);
+          if (pStats) pStats.damageTaken += (beforeHp - p.hp);
+        }
         if (beforeHp > 0 && p.hp === 0 && typeof patch.dyingTurns !== 'number' && p.alive !== false) {
           p.dyingTurns = bleedOutTurnsOf(p);
         }
@@ -126,6 +130,10 @@ export function applyOutboxReply(reply, fileName, state) {
       if (typeof patch.hp === 'number') {
         const beforeHp = p.hp ?? (p.maxHp || 12);
         p.hp = Math.max(0, Math.min(p.maxHp || 12, patch.hp));
+        if (beforeHp > p.hp) {
+          const pStats = ensurePlayerSessionStats(state, pid);
+          if (pStats) pStats.damageTaken += (beforeHp - p.hp);
+        }
         if (beforeHp > 0 && p.hp === 0 && typeof patch.dyingTurns !== 'number' && p.alive !== false) {
           p.dyingTurns = bleedOutTurnsOf(p);
         }
@@ -136,6 +144,10 @@ export function applyOutboxReply(reply, fileName, state) {
       }
       if (typeof patch.stress === 'number') {
         p.stress = Math.max(0, Math.min(maxS, patch.stress));
+      }
+      if (typeof patch.stressDelta === 'number' || typeof patch.stress === 'number') {
+        const pStats = ensurePlayerSessionStats(state, pid);
+        if (pStats) pStats.maxStress = Math.max(pStats.maxStress, p.stress || 0);
       }
       if (typeof patch.willpowerDelta === 'number' || typeof patch.willpower === 'number') {
         const beforeWp = willpowerOf(p);
