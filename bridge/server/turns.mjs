@@ -33,6 +33,19 @@ export function buildInboxPacket(state, { eventType, actions = [], resolvedRolls
     tacticalMap: state.tacticalMap || null,
     coverAvailable: sceneCoverMax(state),
     squadEffects: state.squadEffects || [],
+    ...(state.stash ? {
+      stash: {
+        label: state.stash.label || 'Ekip Kasası',
+        accessible: Boolean(state.stash.accessible),
+        items: (state.stash.items || []).map((i) => ({
+          id: i.id,
+          name: i.name,
+          type: i.type,
+          ...(typeof i.ammo === 'number' ? { ammo: i.ammo } : {}),
+          ...(typeof i.uses === 'number' ? { uses: i.uses } : {})
+        }))
+      }
+    } : {}),
     mediaJobs: pendingSummary(MEDIA_JOBS_DIR),
     writingAid: compactWritingAid(buildWritingAid(state, { habits, callbacks, tempo, recap, prep, voices, balance })),
     rosterSnapshot: Object.values(state.players || {}).map((p) => ({

@@ -4,7 +4,7 @@ import { COVER_LABEL } from './character.js';
 import { $, escapeHtml, showToast } from './dom.js';
 import { STATS_META, portraitForArchetype } from './game-data.js';
 import { bridgeFetch, broadcastStateToPeers } from './host.js';
-import { PERKS_BY_ID, WEAPON_PROFICIENCIES, WILLPOWER_MAX, assignLoadoutSlots, describeRule, formatMod, isProficientWithWeapon, maxStressOf, playerProficiencies, statModOf, statScoreOf, weaponTierOf, willpowerOf, willpowerTierInfo } from './items.js';
+import { PERKS_BY_ID, WEAPON_PROFICIENCIES, WILLPOWER_MAX, assignLoadoutSlots, canFitInLoadout, describeRule, formatMod, isProficientWithWeapon, maxStressOf, playerProficiencies, statModOf, statScoreOf, weaponTierOf, willpowerOf, willpowerTierInfo } from './items.js';
 import { resolveMediaUrl, safeSend } from './p2p-media.js';
 import { renderMap } from './panels.js';
 import { renderSquadAndSheet } from './render.js';
@@ -332,5 +332,175 @@ export async function dropInventoryItem(itemId, itemName = '') {
     }
   } else {
     showToast('Önizleme modunda eşya bırakma kapalı.');
+  }
+}
+
+// ================= SHARED TEAM STASH (HQ / VEHICLE CHEST) =================
+export function openStashModal() {
+  if (!app.state?.stash) return;
+  $('stashModal')?.classList.remove('hidden');
+  renderStashModal();
+}
+
+export function closeStashModal() {
+  $('stashModal')?.classList.add('hidden');
+}
+
+export function renderStashModal() {
+  const modal = $('stashModal');
+  if (!modal || modal.classList.contains('hidden')) return;
+  const stash = app.state?.stash;
+  const body = $('stashModalBody');
+  const titleEl = $('stashModalTitle');
+  if (!stash || !body) {
+    closeStashModal();
+    return;
+  }
+  const label = stash.label || 'Ortak Ekip Kasası';
+  if (titleEl) titleEl.textContent = `🚐 ${label}`;
+
+  const me = app.state?.players?.[app.myPlayerId];
+  const accessible = Boolean(stash.accessible);
+  const canUseNow = Boolean(
+    accessible
+    && app.state?.phase === 'playing'
+    && me
+    && me.alive !== false
+    && (me.hp ?? 1) > 0
+  );
+  const items = Array.isArray(stash.items) ? stash.items : [];
+
+  const renderStashCard = (item) => {
+    const wTier = weaponTierOf(item);
+    const tierBadge = wTier === 'expert'
+      ? (isProficientWithWeapon(me, item) ? '<span class="badge cyan">★ UZMAN ✓</span>' : '<span class="badge red">⚠ YETERSİZ</span>')
+      : wTier === 'simple' ? '<span class="badge">BASİT</span>' : '';
+    const qtyBadge = typeof item.ammo === 'number'
+      ? `<span class="badge ${item.ammo <= 4 ? 'red' : 'amber'}">${item.ammo}${item.maxAmmo ? '/' + item.maxAmmo : ''} MERMİ</span>`
+      : typeof item.uses === 'number'
+        ? `<span class="badge cyan">${item.uses} ADET</span>`
+        : '';
+    const ruleText = describeRule(item);
+    const candidate = typeof item.uses === 'number' && item.uses > 1 ? { ...item, uses: 1 } : item;
+    const fit = me ? canFitInLoadout(me.inventory || [], candidate) : { ok: false, reason: '' };
+    const takeLabel = typeof item.uses === 'number' && item.uses > 1 ? '📤 1 Adet Al' : '📤 Al';
+    const actionBtn = canUseNow
+      ? (fit.ok
+        ? `<button type="button" class="inv-use-btn inv-stash-btn" data-stash-take="${escapeHtml(item.id)}" data-stash-name="${escapeHtml(item.name)}">${takeLabel}</button>`
+        : `<button type="button" class="inv-use-btn" disabled title="${escapeHtml(fit.reason.replace(/^Alıcının /, 'Senin '))}">⚠ Slot Dolu</button>`)
+      : '';
+    return `
+      <div class="inv-item" style="cursor:default;">
+        <div class="inv-head">
+          <span>${escapeHtml(item.name)}</span>
+          <div style="display:flex; gap:4px; align-items:center; flex-wrap:wrap;">${[tierBadge, qtyBadge].filter(Boolean).join(' ')}</div>
+        </div>
+        ${item.desc ? `<div class="inv-desc">${escapeHtml(item.desc)}</div>` : ''}
+        ${ruleText ? `<div class="inv-rule">⚙ ${escapeHtml(ruleText)}</div>` : ''}
+        ${actionBtn ? `<div class="inv-use">${actionBtn}</div>` : ''}
+      </div>
+    `;
+  };
+
+  const myPuttable = canUseNow
+    ? (me.inventory || []).filter((it) => it && it.type !== 'intel' && me.pendingUse?.itemId !== it.id)
+    : [];
+
+  body.innerHTML = `
+    <div class="stash-status-bar ${accessible ? 'is-open' : 'is-locked'}">
+      <span class="badge ${accessible ? 'green' : 'amber'}">${accessible ? '🟢 ERİŞİLEBİLİR' : '🔒 UZAKTA'}</span>
+      <span>${accessible
+        ? 'Göreve çıkmadan önce 5 slotluk teçhizatını buradan değiştirebilirsin.'
+        : 'Şu an kasadan uzaktasın — yalnızca içeride neler kaldığını görebilirsin.'}</span>
+    </div>
+    <div class="stash-section-head mono">📦 KASADAKİ TEÇHİZAT (${items.length})</div>
+    ${items.length === 0
+      ? '<div class="mono" style="font-size:0.76rem; color:var(--text-dim); padding:10px; text-align:center;">Kasa şu an boş.</div>'
+      : items.map(renderStashCard).join('')}
+    ${canUseNow ? `
+      <div class="stash-section-head mono" style="margin-top:12px;">🎒 ÇANTANDAN KASAYA KOY (${myPuttable.length})</div>
+      ${myPuttable.length === 0
+        ? '<div class="mono" style="font-size:0.74rem; color:var(--text-dim); padding:6px 4px;">Kasaya bırakılabilecek eşyan yok.</div>'
+        : `<div class="stash-put-list">${myPuttable.map((it) => `
+          <div class="stash-put-row">
+            <span class="stash-put-name">${escapeHtml(it.name)}${typeof it.uses === 'number' ? ` <small class="mono">(${it.uses})</small>` : typeof it.ammo === 'number' ? ` <small class="mono">(${it.ammo} mermi)</small>` : ''}</span>
+            <button type="button" class="inv-use-btn inv-stash-btn" data-stash-put="${escapeHtml(it.id)}" data-stash-name="${escapeHtml(it.name)}">📥 Kasaya Koy</button>
+          </div>
+        `).join('')}</div>`}
+    ` : ''}
+  `;
+}
+
+export async function hostStashPut(playerId, itemId) {
+  if (app.role !== 'host' || !app.state) return { ok: false, error: 'Host aktif değil.' };
+  if (!app.bridgeAvailable) return { ok: false, error: 'Yerel GM köprüsü bağlı değil.' };
+  try {
+    const res = await bridgeFetch('/api/stash-put', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ playerId, itemId })
+    });
+    const data = await res.json();
+    if (!res.ok || !data.ok) return { ok: false, error: data.error || 'Eşya kasaya konulamadı.' };
+    if (data.state) {
+      applyIncomingState(data.state, app.whispersByPlayer);
+      broadcastStateToPeers();
+    }
+    return { ok: true, state: data.state, itemName: data.itemName };
+  } catch (err) {
+    return { ok: false, error: 'GM köprüsüne ulaşılamadı: ' + err.message };
+  }
+}
+
+export async function hostStashTake(playerId, itemId) {
+  if (app.role !== 'host' || !app.state) return { ok: false, error: 'Host aktif değil.' };
+  if (!app.bridgeAvailable) return { ok: false, error: 'Yerel GM köprüsü bağlı değil.' };
+  try {
+    const res = await bridgeFetch('/api/stash-take', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ playerId, itemId })
+    });
+    const data = await res.json();
+    if (!res.ok || !data.ok) return { ok: false, error: data.error || 'Eşya kasadan alınamadı.' };
+    if (data.state) {
+      applyIncomingState(data.state, app.whispersByPlayer);
+      broadcastStateToPeers();
+    }
+    return { ok: true, state: data.state, itemName: data.itemName };
+  } catch (err) {
+    return { ok: false, error: 'GM köprüsüne ulaşılamadı: ' + err.message };
+  }
+}
+
+export async function putItemInStash(itemId, itemName = '') {
+  if (!itemId) return;
+  const label = itemName || itemId;
+  if (app.role === 'host') {
+    const res = await hostStashPut(app.myPlayerId, itemId);
+    if (!res.ok) showToast(res.error || 'Eşya kasaya konulamadı.');
+    else showToast(`🚐 ${res.itemName || label} ortak kasaya konuldu.`);
+  } else if (app.role === 'client') {
+    if (sendToHost({ type: 'stash_put', itemId })) {
+      showToast(`🚐 ${label} kasaya konuluyor...`);
+    }
+  } else {
+    showToast('Önizleme modunda kasa kapalı.');
+  }
+}
+
+export async function takeItemFromStash(itemId, itemName = '') {
+  if (!itemId) return;
+  const label = itemName || itemId;
+  if (app.role === 'host') {
+    const res = await hostStashTake(app.myPlayerId, itemId);
+    if (!res.ok) showToast(res.error || 'Eşya kasadan alınamadı.');
+    else showToast(`📤 ${res.itemName || label} çantana alındı.`);
+  } else if (app.role === 'client') {
+    if (sendToHost({ type: 'stash_take', itemId })) {
+      showToast(`📤 ${label} kasadan alınıyor...`);
+    }
+  } else {
+    showToast('Önizleme modunda kasa kapalı.');
   }
 }

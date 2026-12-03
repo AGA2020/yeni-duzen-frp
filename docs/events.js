@@ -16,7 +16,7 @@ import { closePromotionModal, openPromotionModal, renderPromotionModal, submitPr
 import { closeLogModal, closeNpcModal, getStoryEntries, jumpVnLatest, openLogModal, openNpcModal, renderFeed, renderSpeakingBanner, renderVnDialogue, requestBioPolish, stepVn, syncVnToNarrationProgress } from './reader.js';
 import { renderAll, renderLobby, renderSavedProfilesModal, renderSquadAndSheet, showGameScreen, showLobbyScreen } from './render.js';
 import { closeHostLaunchModal, hostStartFreshFromLaunchModal, leaveOrCloseRoom, sendToHost, startClientMode, startHostMode, startSoloPreview } from './session.js';
-import { closeTeammateModal, dropInventoryItem, notifyMyTyping, openTeammateModal, sendMapPing, transferItemToTeammate } from './squad.js';
+import { closeStashModal, closeTeammateModal, dropInventoryItem, notifyMyTyping, openStashModal, openTeammateModal, putItemInStash, sendMapPing, takeItemFromStash, transferItemToTeammate } from './squad.js';
 import { app, audio, persistSavedProfiles } from './state.js';
 
 // ================= WIRE UP EVENTS =================
@@ -565,6 +565,13 @@ export function bindEvents() {
     const giveOpenBtn = e.target.closest('[data-give-open]');
     const giveTargetBtn = e.target.closest('[data-give-target]');
     const dropBtn = e.target.closest('[data-drop-item]');
+    const stashPutBtn = e.target.closest('[data-stash-put]');
+    if (stashPutBtn) {
+      app.usePickerFor = null;
+      app.givePickerFor = null;
+      putItemInStash(stashPutBtn.dataset.stashPut, stashPutBtn.dataset.stashName || '');
+      return;
+    }
     if (dropBtn) {
       app.usePickerFor = null;
       app.givePickerFor = null;
@@ -822,10 +829,26 @@ export function bindEvents() {
     if (e.target === $('npcModal')) closeNpcModal();
   });
 
-  // Teammate Loadout Inspector Modal
+  // Teammate Loadout Inspector & Shared Team Stash Modals
   $('btnCloseTeammate')?.addEventListener('click', closeTeammateModal);
   $('teammateModal')?.addEventListener('click', (e) => {
     if (e.target === $('teammateModal')) closeTeammateModal();
+  });
+  $('btnOpenStash')?.addEventListener('click', openStashModal);
+  $('btnCloseStash')?.addEventListener('click', closeStashModal);
+  $('stashModal')?.addEventListener('click', (e) => {
+    if (e.target === $('stashModal')) closeStashModal();
+  });
+  $('stashModalBody')?.addEventListener('click', (e) => {
+    const takeBtn = e.target.closest('[data-stash-take]');
+    if (takeBtn && !takeBtn.disabled) {
+      takeItemFromStash(takeBtn.dataset.stashTake, takeBtn.dataset.stashName || '');
+      return;
+    }
+    const putBtn = e.target.closest('[data-stash-put]');
+    if (putBtn && !putBtn.disabled) {
+      putItemInStash(putBtn.dataset.stashPut, putBtn.dataset.stashName || '');
+    }
   });
 
   // Map Tactical Ping & Battlemap Action button delegation
@@ -924,7 +947,7 @@ export function bindEvents() {
     const tag = document.activeElement?.tagName;
     if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
     if ($('gameScreen')?.classList.contains('hidden')) return;
-    const anyModalOpen = ['logModal', 'npcModal', 'tacticalInspectModal', 'promotionModal', 'teammateModal', 'mapModal', 'profileModal', 'recapModal', 'savesModal', 'savedProfilesModal', 'hostLaunchModal', 'patchNotes', 'rulesModal', 'lightbox', 'introOverlay']
+    const anyModalOpen = ['logModal', 'npcModal', 'tacticalInspectModal', 'promotionModal', 'teammateModal', 'stashModal', 'mapModal', 'profileModal', 'recapModal', 'savesModal', 'savedProfilesModal', 'hostLaunchModal', 'patchNotes', 'rulesModal', 'lightbox', 'introOverlay']
       .some((id) => $(id) && !$(id).classList.contains('hidden'));
     if (anyModalOpen) return;
     if (e.key === 'ArrowRight' || e.key === ' ') {

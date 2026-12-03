@@ -4267,3 +4267,73 @@ input:focus, textarea:focus, select:focus {
   background: rgba(127, 29, 29, 0.38);
   color: #fee2e2;
 }
+
+/* ================= v4.22 SHARED TEAM STASH (HQ / VEHICLE CHEST) ================= */
+.stash-open-btn.is-open {
+  border-color: rgba(34, 197, 94, 0.55);
+  background: rgba(20, 83, 45, 0.35);
+  color: #bbf7d0;
+}
+.stash-open-btn.is-open:hover {
+  background: rgba(20, 83, 45, 0.62);
+}
+.stash-open-btn.is-locked {
+  border-color: rgba(245, 158, 11, 0.35);
+  color: #fde68a;
+}
+.inv-stash-btn {
+  border-color: rgba(34, 197, 94, 0.45);
+  color: #bbf7d0;
+}
+.inv-stash-btn:hover:not(:disabled) {
+  border-color: rgba(34, 197, 94, 0.8);
+  background: rgba(20, 83, 45, 0.45);
+  color: #f0fdf4;
+}
+.stash-status-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 8px 10px;
+  border-radius: 8px;
+  font-size: 0.77rem;
+  margin-bottom: 10px;
+}
+.stash-status-bar.is-open {
+  background: rgba(20, 83, 45, 0.25);
+  border: 1px solid rgba(34, 197, 94, 0.4);
+  color: #dcfce7;
+}
+.stash-status-bar.is-locked {
+  background: rgba(120, 53, 15, 0.25);
+  border: 1px solid rgba(245, 158, 11, 0.4);
+  color: #fef3c7;
+}
+.stash-section-head {
+  font-size: 0.7rem;
+  color: var(--amber);
+  margin: 4px 0 6px;
+}
+.stash-put-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.stash-put-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 9px;
+  border-radius: 8px;
+  border: 1px solid rgba(148, 163, 184, 0.2);
+  background: rgba(15, 23, 36, 0.58);
+  font-size: 0.8rem;
+}
+.stash-put-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

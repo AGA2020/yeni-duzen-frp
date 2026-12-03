@@ -1,6 +1,6 @@
 # ANTIGRAVITY GM PROTOKOLÜ — ÇEKİRDEK (UZUN KAMPANYA & SIFIR SPOILER)
 
-**Protokol sürümü: 4.21** — Her tur paketinin `protocolVersion` alanı bu sayıyla eşleşmeli.
+**Protokol sürümü: 4.22** — Her tur paketinin `protocolVersion` alanı bu sayıyla eşleşmeli.
 - **Yeni bir sohbette:** Bu çekirdek dosyayı baştan sona oku, ardından aşağıdaki kampanya dosyalarını ve `protokol/KAMPANYA.md` dosyasını oku. Diğer ekleri (`protokol/*.md`) yalnızca **Ekler Dizini**'ndeki durumlar oluşunca oku.
 - **Aynı sohbette sürüm değişirse:** Her şeyi baştan okuma. Paketteki `protocolChanges` alanı neyin değiştiğini ve **hangi dosyaları** yeniden okuman gerektiğini söyler; yalnızca onları oku.
 
@@ -94,7 +94,7 @@ Köprü zarları atar ve stres, siper, zırh, avantaj, mermi ile sayaçları **k
   Zorluk ölçeği: Kolay 10 · Orta 13 · Zor 16 · Ölümcül 19. Doğal 20 her zaman başarı, doğal 1 her zaman başarısız ve +1 stres.
 - **Siper:** Her yeni sahnede `scenePatch.coverAvailable` (`none|half|full`) + `coverNote` yaz. Etkileri: yarım siper hasar −1 / savunma +2; tam siper hasar −2 / savunma +4 / ateşli silah (`agi`+`weaponId`) −2. Kuşatma/patlama gibi durumlarda `playerPatches[id].ignoreCover`; zırhı delen durumlarda `ignoreArmor`.
 - **Hasar, stres ve dinamik İrade (0–10):** `playerPatches[id].hpDelta`, `stressDelta`, `willpowerDelta` (veya `willpower`), `statusEffectsAdd/Remove`, `inventoryAdd`, `ammoDelta`, `cover`. Stres eşikleri: 5–7 GERGİN (`ctrl` dışı −1), 8–9 PANİK (−2), maks (10; DAYAN. 16+/18+/20 → 11/12/13) → `ctrl` Kırılma zarı otomatik açılır. KIA (`alive: false`) olunca diğerleri +2 stres alır. **İrade (0–10, sabit 10 başlar):** mizaçla çelişen karar, travma veya ihanetlerde `willpowerDelta: -1..-3` düşür; 5–6 TEREDDÜT, 1–4 SARSILMIŞ (çelişkili hamlede zor `ctrl` zarı), 0 ÇÖKÜŞ (istemsiz dürtü tepkisi oynat, ardından 3'e toparlanır).
-- **Eşya kullanımı & Destek (Yardım Et):** Eşya kullanımları tur gönderilirken uygulanır (`actions[].itemUse`); sonuçlarını tekrar ekleme. Bir oyuncu başka bir canlı takım arkadaşına destek seçtiyse (`actions[].assistTarget` / `assistTargetName`), köprü o arkadaşın bu turki zarlarına otomatik **Avantaj (`2d20↑`)** ekler — sen yalnızca ortak çabayı sahnede anlat.
+- **Eşya kullanımı, Ekip Kasası & Destek (Yardım Et):** Eşya kullanımları tur gönderilirken uygulanır (`actions[].itemUse`); sonuçlarını tekrar ekleme. HQ, güvenli ev veya Marek'in minibüsünde ortak teçhizat kasasını `stashPatch: { label, accessible: true|false, add: [...], remove: [...] }` ile yönet (sahaya çıkınca `accessible: false` yap ki sihirli ışınlanan sandık olmasın). Bir oyuncu canlı takım arkadaşına destek seçtiyse (`actions[].assistTarget`), köprü o arkadaşın zarlarına otomatik **Avantaj (`2d20↑`)** ekler.
 - **Sayaç:** `clockPatch: { add: [{ id, label, kind: danger|progress, segments }], tick: { id: n }, set, remove }`. Dolunca köprü akışa yazar.
 - **İkna çekişmesi:** Ortak kararlarda ya da ekibi geri dönülmez tehlikeye atan çelişkili hamlelerde ilgili herkese `contested: true, stat: "cha", statLabel: "KARİZMA"`. Bireysel hamleler serbesttir.
 - **Çatışma:** `combatPatch: { active: true, enemies: [{ id, name, ctrl }] }`. Köprü `1d20 + KONTROL modu` ile inisiyatif atar; aksiyonları `combat.order` sırasıyla çöz. Bitince `{ active: false }`.

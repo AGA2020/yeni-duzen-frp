@@ -11,7 +11,7 @@ import { renderCodex, renderMap, renderWhispers } from './panels.js';
 import { hostResolveRoll } from './promotion.js';
 import { renderFeed } from './reader.js';
 import { applyIncomingState, requestStateSync, sendToHost } from './session.js';
-import { renderTeammateModal } from './squad.js';
+import { renderStashModal, renderTeammateModal } from './squad.js';
 import { app, audio } from './state.js';
 
 // ================= SCREEN SWITCHING =================
@@ -54,6 +54,7 @@ export function renderAll() {
   renderMap();
   renderCodex();
   renderTeammateModal();
+  renderStashModal();
 }
 
 export function renderLobby() {
@@ -427,6 +428,22 @@ export function renderSquadAndSheet() {
       : '';
   }
 
+  const stash = app.state.stash || null;
+  const stashAccessible = Boolean(stash?.accessible);
+  const stashBtn = $('btnOpenStash');
+  if (stashBtn) {
+    stashBtn.classList.toggle('hidden', !stash);
+    if (stash) {
+      const count = Array.isArray(stash.items) ? stash.items.length : 0;
+      stashBtn.textContent = `${stashAccessible ? '🚐' : '🔒'} Kasa (${count})`;
+      stashBtn.classList.toggle('is-open', stashAccessible);
+      stashBtn.classList.toggle('is-locked', !stashAccessible);
+      stashBtn.title = stashAccessible
+        ? `${stash.label || 'Ortak Kasa'} — Erişilebilir (tıkla, teçhizat değiştir)`
+        : `${stash.label || 'Ortak Kasa'} — Uzakta (yalnızca görüntüleme)`;
+    }
+  }
+
   const canAct = me.alive !== false && (me.hp ?? 1) > 0;
   const canGive = canAct && app.state.phase === 'playing';
   const teammates = Object.values(app.state.players || {}).filter((p) => p.id !== me.id && p.alive !== false && (p.hp ?? 1) > 0);
@@ -457,6 +474,7 @@ export function renderSquadAndSheet() {
     const usableNow = isUsable(item) && canAct;
     const giveableNow = canGive && teammates.length > 0 && pending?.itemId !== item.id;
     const droppableNow = canGive && item.type !== 'intel' && pending?.itemId !== item.id;
+    const stashableNow = droppableNow && stashAccessible;
     let actionRow = '';
 
     if (usableNow && pending?.itemId === item.id) {
@@ -478,7 +496,9 @@ export function renderSquadAndSheet() {
       actionRow = `<div class="inv-use">
         ${usableNow ? `<button type="button" class="inv-use-btn" data-use-open="${id}">${useIcon} Kullan</button>` : ''}
         ${giveableNow ? `<button type="button" class="inv-use-btn inv-give-btn" data-give-open="${id}" title="Bu eşyayı takım arkadaşına ver">🤝 Ver</button>` : ''}
-        ${droppableNow ? `<button type="button" class="inv-use-btn inv-drop-btn" data-drop-item="${id}" data-drop-name="${escapeHtml(item.name)}" title="Eşyayı bırak / üsse zulala (slot açar)">📦 Bırak</button>` : ''}
+        ${stashableNow
+          ? `<button type="button" class="inv-use-btn inv-stash-btn" data-stash-put="${id}" data-stash-name="${escapeHtml(item.name)}" title="Eşyayı ortak kasaya koy (sonra geri alınabilir)">🚐 Kasaya</button>`
+          : (droppableNow ? `<button type="button" class="inv-use-btn inv-drop-btn" data-drop-item="${id}" data-drop-name="${escapeHtml(item.name)}" title="Eşyayı bırak / üsse zulala (slot açar)">📦 Bırak</button>` : '')}
       </div>`;
     }
     return `
@@ -517,7 +537,7 @@ export function renderSquadAndSheet() {
     sections.push(`<div class="inv-subhead">📄 BELGELER &amp; İSTİHBARAT</div>`, ...slots.intel.map((it) => renderInvItemCard(it)));
   }
   if (slots.overflow.length) {
-    sections.push(`<div class="inv-subhead warn">⚠ FAZLA YÜK (SLOT DIŞI) — Ver veya 📦 Bırak ile yer aç</div>`, ...slots.overflow.map((it) => renderInvItemCard(it)));
+    sections.push(`<div class="inv-subhead warn">⚠ FAZLA YÜK (SLOT DIŞI) — Ver veya ${stashAccessible ? '🚐 Kasaya koy' : '📦 Bırak'} ile yer aç</div>`, ...slots.overflow.map((it) => renderInvItemCard(it)));
   }
   $('myInventoryList').innerHTML = sections.join('');
 }

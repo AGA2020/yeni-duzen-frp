@@ -9,7 +9,7 @@ import { bumpStat, recordMoment, recordTiming, reviewReply } from '../writing-ai
 import { applyTacticalMapPatch, rollCombatInitiative } from './battle.mjs';
 import { noteGm } from './gm-feedback.mjs';
 import { broadcastSSE } from './http.mjs';
-import { COVER_DAMAGE_REDUCTION, COVER_LABEL, COVER_RANK, addStress, applyClockPatch, capCover, pushSystemFeed, queueBreakingRolls, sceneCoverMax, validCover } from './rules.mjs';
+import { COVER_DAMAGE_REDUCTION, COVER_LABEL, COVER_RANK, addStress, applyClockPatch, applyStashPatch, capCover, pushSystemFeed, queueBreakingRolls, sceneCoverMax, validCover } from './rules.mjs';
 import { INBOX_DIR, MEDIA_DIR, MEDIA_JOBS_DIR, PUBLIC_STATE_PATH, STORY_PATH, WHISPERS_PATH, appendLog, readJsonSafe, recordBridgeDiagnostic, writeJsonAtomic } from './store.mjs';
 import { archiveInboxPacket } from './turns.mjs';
 import crypto from 'node:crypto';
@@ -318,8 +318,9 @@ export function applyOutboxReply(reply, fileName, state) {
     p.assistTarget = null;
   }
 
-  // Clocks
+  // Clocks & Shared Team Stash (HQ / Vehicle Chest)
   applyClockPatch(state, reply.clockPatch);
+  applyStashPatch(state, reply.stashPatch);
   if (reply.clockPatch?.tick && typeof reply.clockPatch.tick === 'object') {
     for (const id of Object.keys(reply.clockPatch.tick)) {
       if (!(state.clocks || []).some((c) => c.id === id)) {

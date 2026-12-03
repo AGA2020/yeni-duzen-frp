@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=4.21" />
+  <link rel="stylesheet" href="style.css?v=4.22" />
   <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 </head>
 <body>
@@ -47,7 +47,7 @@
       <div style="display:flex; justify-content:space-between; align-items:center; margin-top:14px; gap:8px;">
         <button id="btnSoloPreview" class="btn-ghost btn-sm">🧪 Tek Başına Önizleme / Karakter Testi</button>
         <button id="btnVersion" type="button" class="version-btn" title="Yama notlarını aç" aria-haspopup="dialog">
-          <span id="versionLabel">v4.21</span> · Yama Notları<span id="versionNewDot" class="version-new hidden">YENİ</span>
+          <span id="versionLabel">v4.22</span> · Yama Notları<span id="versionNewDot" class="version-new hidden">YENİ</span>
         </button>
       </div>
 
@@ -306,6 +306,7 @@
           <div class="panel-title">
             <span>🎒 KARAKTER & TEÇHİZAT</span>
             <div style="display:flex; align-items:center; gap:5px;">
+              <button id="btnOpenStash" type="button" class="btn-ghost btn-xs stash-open-btn hidden" title="Ortak Araç / HQ Kasası — görev öncesi teçhizat değiştir">🚐 Kasa</button>
               <button id="btnToggleStats" type="button" class="btn-ghost btn-xs" title="Stat kutularını gizle/göster (envantere daha fazla yer aç)" aria-expanded="true">📊 Stat ▾</button>
               <button id="btnEditProfile" type="button" class="btn-sm" title="Oyun içinde karakter adını, biyografini ve portreni düzenle">✏️ Profil</button>
             </div>
@@ -747,6 +748,16 @@
     </div>
   </div>
 
+  <div id="stashModal" class="patch-notes hidden" role="dialog" aria-modal="true" aria-labelledby="stashModalTitle">
+    <div class="patch-notes-card" style="max-width:580px;">
+      <div class="patch-notes-head">
+        <h2 id="stashModalTitle">🚐 ORTAK EKİP KASASI</h2>
+        <button id="btnCloseStash" type="button" class="btn-ghost btn-sm" aria-label="Kapat">✕</button>
+      </div>
+      <div id="stashModalBody" class="patch-notes-body"></div>
+    </div>
+  </div>
+
   <div id="savedProfilesModal" class="patch-notes hidden" role="dialog" aria-modal="true" aria-labelledby="savedProfilesModalTitle">
     <div class="patch-notes-card" style="max-width:540px;">
       <div class="patch-notes-head">
@@ -889,32 +900,32 @@
   <script type="importmap">
   {
     "imports": {
-      "./actions.js": "./actions.js?v=4.21",
-      "./audio.js": "./audio.js?v=4.21",
-      "./boot.js": "./boot.js?v=4.21",
-      "./changelog.js": "./changelog.js?v=4.21",
-      "./character.js": "./character.js?v=4.21",
-      "./composer.js": "./composer.js?v=4.21",
-      "./diagnostics.js": "./diagnostics.js?v=4.21",
-      "./dom.js": "./dom.js?v=4.21",
-      "./events.js": "./events.js?v=4.21",
-      "./game-data.js": "./game-data.js?v=4.21",
-      "./host-tools.js": "./host-tools.js?v=4.21",
-      "./host.js": "./host.js?v=4.21",
-      "./intro.js": "./intro.js?v=4.21",
-      "./items.js": "./items.js?v=4.21",
-      "./p2p-media.js": "./p2p-media.js?v=4.21",
-      "./panels.js": "./panels.js?v=4.21",
-      "./promotion.js": "./promotion.js?v=4.21",
-      "./reader.js": "./reader.js?v=4.21",
-      "./render.js": "./render.js?v=4.21",
-      "./session.js": "./session.js?v=4.21",
-      "./squad.js": "./squad.js?v=4.21",
-      "./state.js": "./state.js?v=4.21",
-      "./sync.js": "./sync.js?v=4.21"
+      "./actions.js": "./actions.js?v=4.22",
+      "./audio.js": "./audio.js?v=4.22",
+      "./boot.js": "./boot.js?v=4.22",
+      "./changelog.js": "./changelog.js?v=4.22",
+      "./character.js": "./character.js?v=4.22",
+      "./composer.js": "./composer.js?v=4.22",
+      "./diagnostics.js": "./diagnostics.js?v=4.22",
+      "./dom.js": "./dom.js?v=4.22",
+      "./events.js": "./events.js?v=4.22",
+      "./game-data.js": "./game-data.js?v=4.22",
+      "./host-tools.js": "./host-tools.js?v=4.22",
+      "./host.js": "./host.js?v=4.22",
+      "./intro.js": "./intro.js?v=4.22",
+      "./items.js": "./items.js?v=4.22",
+      "./p2p-media.js": "./p2p-media.js?v=4.22",
+      "./panels.js": "./panels.js?v=4.22",
+      "./promotion.js": "./promotion.js?v=4.22",
+      "./reader.js": "./reader.js?v=4.22",
+      "./render.js": "./render.js?v=4.22",
+      "./session.js": "./session.js?v=4.22",
+      "./squad.js": "./squad.js?v=4.22",
+      "./state.js": "./state.js?v=4.22",
+      "./sync.js": "./sync.js?v=4.22"
     }
   }
   </script>
-  <script type="module" src="app.js?v=4.21"></script>
+  <script type="module" src="app.js?v=4.22"></script>
 </body>
 </html>

@@ -278,6 +278,78 @@ export function applyClockPatch(state, patch) {
   }
 }
 
+// ================= TEAM STASH (HQ / VEHICLE CHEST) =================
+export function ensureStash(state) {
+  if (!state.stash || typeof state.stash !== 'object') {
+    state.stash = { label: 'Ekip Kasası', accessible: false, items: [] };
+  }
+  if (!Array.isArray(state.stash.items)) state.stash.items = [];
+  if (typeof state.stash.label !== 'string' || !state.stash.label.trim()) {
+    state.stash.label = 'Ekip Kasası';
+  }
+  state.stash.accessible = Boolean(state.stash.accessible);
+  return state.stash;
+}
+
+export function addItemToStash(stash, rawItem) {
+  if (!stash || !rawItem || typeof rawItem !== 'object' || !rawItem.id) return false;
+  if (rawItem.type === 'intel') return false;
+  if (!Array.isArray(stash.items)) stash.items = [];
+  const item = { ...rawItem };
+  if (typeof item.uses === 'number') {
+    const existing = stash.items.find((i) => i.id === item.id && typeof i.uses === 'number');
+    if (existing) {
+      existing.uses += item.uses;
+      return true;
+    }
+  }
+  stash.items.push(item);
+  return true;
+}
+
+export function applyStashPatch(state, patch) {
+  if (!patch || typeof patch !== 'object') return;
+  const hadStash = Boolean(state.stash && typeof state.stash === 'object');
+  const prevAccessible = hadStash ? Boolean(state.stash.accessible) : null;
+  const stash = ensureStash(state);
+
+  if (typeof patch.label === 'string' && patch.label.trim()) {
+    stash.label = patch.label.trim().slice(0, 80);
+  }
+  if (typeof patch.accessible === 'boolean') {
+    stash.accessible = patch.accessible;
+  }
+  if (patch.replace === true && Array.isArray(patch.items)) {
+    stash.items = [];
+    for (const raw of patch.items) addItemToStash(stash, raw);
+  }
+  const addedNames = [];
+  if (Array.isArray(patch.add)) {
+    for (const raw of patch.add) {
+      if (addItemToStash(stash, raw)) {
+        addedNames.push(raw.name || raw.id);
+      }
+    }
+  }
+  if (Array.isArray(patch.remove) && patch.remove.length) {
+    const removeSet = new Set(patch.remove.map((x) => String(x)));
+    stash.items = stash.items.filter((i) => !removeSet.has(i.id));
+  }
+
+  if (addedNames.length > 0) {
+    pushSystemFeed(state, 'EKİP KASASI', `🚐 ${stash.label} içine eklendi: ${addedNames.join(', ')}`);
+  }
+  if (prevAccessible !== null && prevAccessible !== stash.accessible) {
+    pushSystemFeed(
+      state,
+      'EKİP KASASI',
+      stash.accessible
+        ? `🟢 ${stash.label} artık erişilebilir — görev öncesi teçhizat değiştirebilirsin.`
+        : `🔒 ${stash.label} geride kaldı — yalnızca mevcut envanterinle devam ediyorsun.`
+    );
+  }
+}
+
 // ================= ROSTER OWNERSHIP =================
 // Once the campaign runs, a living character's mechanics (HP, stress, ammo, cover…) change only on the
 // bridge: through GM patches, rolls and item use. The host browser sends its whole roster with every

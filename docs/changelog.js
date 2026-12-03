@@ -3,6 +3,15 @@
 // Yeni sürüm çıkarırken: buraya kayıt ekle + index.html içindeki ?v= değerlerini güncelle.
 export const CHANGELOG = [
   {
+    version: '4.22',
+    date: '2026-12-03',
+    title: 'Ortak Araç / HQ Kasası (Ekip Stash\'i) & Görev Öncesi Teçhizat Değişimi',
+    items: [
+      '🚐 Ortak Araç / HQ Kasası: Sol paneldeki Karakter & Teçhizat başlığına "🚐 Kasa" penceresi eklendi. Ekip HQ\'da, güvenli evde veya Marek\'in minibüsünün yanındayken kasa erişilebilir (🟢) olur; görev rotasına göre silah/ekipmanını "🚐 Kasaya" bırakıp kasadan "📤 Al" ile 5 slotluk çantanı hazırlayabilirsin.',
+      '🔒 Gerçekçi Erişim Kilidi & Paylaşımlı Sarf Eşyaları: Ekip yaya olarak sahaya çıktığında kasa uzakta/kilitli (🔒) görünür (yalnızca içeride ne kaldığına bakılabilir, çatışma ortasında eşya çekilemez). Kasadaki çok kullanımlı sarf eşyalarından (ör. 3 adet sargı/duman) tek tıkla 1\'er adet alınarak ekipçe paylaşılır; köprü 5 slot sınırını otomatik korur.'
+    ]
+  },
+  {
     version: '4.21',
     date: '2026-12-03',
     title: 'Destek Ver (Avantaj), Fısıltı Alarmı & Envanter Bırakma / Eşya Kısayolu',

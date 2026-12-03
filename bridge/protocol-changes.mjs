@@ -7,6 +7,14 @@
 // (Oyuncuya dönük yama notları docs/changelog.js'te ayrıca durur.)
 export const PROTOCOL_CHANGES = [
   {
+    version: '4.22',
+    changes: [
+      'Ortak Araç / HQ Kasası (Ekip Stash\'i) eklendi: GM `stashPatch: { label, accessible: true|false, add, remove }` ile ekip deposunu yönetir ve her tur paketinde `stash` özetini görür.',
+      'Kasa `accessible: true` iken (HQ / güvenli ev / Marek\'in minibüsü) oyuncular 5 slotluk teçhizatlarını görev rotasına göre kasayla değiştirebilir (`🚐 Kasaya` / `📤 Al`); sahaya yaya çıkıldığında `accessible: false` yapılarak sihirli sandık engellenir.'
+    ],
+    files: ['GM_PROTOCOL.md', 'protokol/MEKANIK.md']
+  },
+  {
     version: '4.21',
     changes: [
       'Destek Ver (Yardım Et / Assist) mekaniği eklendi: oyuncu hamle kutusunda canlı bir takım arkadaşına destek seçtiğinde inbox paketinde actions[].assistTarget / assistTargetName gelir ve köprü hedef arkadaşın o turki zarlarına otomatik Avantaj (2d20↑) uygular.',

@@ -8,7 +8,7 @@ import { appendStory, readStory, renderStoryHtml, renderStoryMarkdown } from '..
 import { audioCodecInfo } from '../tts.mjs';
 import { balanceHint, detectHabits, npcVoices, parseActionExtras, pickCallbacks, recapDraft, recordActions, recordMoment, recordRoll, sessionBeats, tempoHint, writingReport } from '../writing-aid.mjs';
 import { broadcastSSE, corsHeaders, isAuthorizedHost, isOriginAllowed, parseBody, sendJson, serveStaticFile, sseClients, sseEvent } from './http.mjs';
-import { COVER_LABEL, addStress, applyItemUse, capCover, coverRollMod, mergeHostRoster, pushSystemFeed, queueBreakingRolls, resolveBreakingRoll, rollDie, sceneCoverMax, stressPenalty, tickClock, validCover } from './rules.mjs';
+import { COVER_LABEL, addItemToStash, addStress, applyItemUse, capCover, coverRollMod, ensureStash, mergeHostRoster, pushSystemFeed, queueBreakingRolls, resolveBreakingRoll, rollDie, sceneCoverMax, stressPenalty, tickClock, validCover } from './rules.mjs';
 import { createSnapshot, listSnapshots, loadSnapshot, resetCampaignToTurn0 } from './snapshots.mjs';
 import { DOCS_DIR, MEDIA_DIR, PUBLIC_STATE_PATH, STORY_PATH, WHISPERS_PATH, appendLog, bridgeDiagnostics, readJsonSafe, recordBridgeDiagnostic, writeJsonAtomic } from './store.mjs';
 import { publishStagedTurn, queueInboxPacket } from './turns.mjs';
@@ -358,6 +358,114 @@ export const server = http.createServer(async (req, res) => {
       appendLog({ kind: 'drop_item', playerId, itemId: item.id, itemName: item.name });
       broadcastSSE('state_update', { state, whispersByPlayer: readJsonSafe(WHISPERS_PATH, {}) });
       return sendJson(res, 200, { ok: true, state, itemName: item.name });
+    } catch (err) {
+      return sendJson(res, 400, { ok: false, error: err.message });
+    }
+  }
+
+  // Put an item from a player's inventory into the shared HQ / vehicle stash (when accessible)
+  if (req.method === 'POST' && pathname === '/api/stash-put') {
+    if (!requireHostAuth()) return;
+    try {
+      const body = await parseBody(req);
+      const { playerId, itemId } = body || {};
+      const state = readJsonSafe(PUBLIC_STATE_PATH, {});
+      if (state.phase !== 'playing') {
+        return sendJson(res, 409, { ok: false, error: 'Kasa işlemleri yalnızca Oyuncu Turu aşamasında yapılabilir.', state });
+      }
+      if (!state.stash?.accessible) {
+        return sendJson(res, 409, { ok: false, error: 'Ortak kasa şu an erişilebilir değil (HQ veya araç yanında olmalısın).', state });
+      }
+      if (!playerId || !itemId) {
+        return sendJson(res, 400, { ok: false, error: 'Geçersiz kasa bırakma isteği.' });
+      }
+      const player = state.players?.[playerId];
+      if (!player || player.alive === false) {
+        return sendJson(res, 400, { ok: false, error: 'Yalnızca hayattaki oyuncular kasayı kullanabilir.' });
+      }
+      if ((player.hp ?? 1) <= 0) {
+        return sendJson(res, 400, { ok: false, error: 'Can çekişen bir oyuncu kasayı kullanamaz.' });
+      }
+      if (!Array.isArray(player.inventory)) player.inventory = [];
+      const idx = player.inventory.findIndex((i) => i.id === itemId);
+      if (idx < 0) {
+        return sendJson(res, 404, { ok: false, error: 'Bu eşya envanterinde bulunamadı.', state });
+      }
+      const candidate = player.inventory[idx];
+      if (candidate.type === 'intel') {
+        return sendJson(res, 400, { ok: false, error: 'Görev/istihbarat belgeleri slottan yemez ve kasaya bırakılamaz.', state });
+      }
+      const stash = ensureStash(state);
+      const [item] = player.inventory.splice(idx, 1);
+      if (player.pendingUse?.itemId === item.id) player.pendingUse = null;
+      addItemToStash(stash, item);
+
+      pushSystemFeed(state, 'EKİP KASASI', `🚐 ${player.name} → ${stash.label}: ${item.name}`);
+      writeJsonAtomic(PUBLIC_STATE_PATH, state);
+      appendLog({ kind: 'stash_put', playerId, itemId: item.id, itemName: item.name });
+      broadcastSSE('state_update', { state, whispersByPlayer: readJsonSafe(WHISPERS_PATH, {}) });
+      return sendJson(res, 200, { ok: true, state, itemName: item.name });
+    } catch (err) {
+      return sendJson(res, 400, { ok: false, error: err.message });
+    }
+  }
+
+  // Take an item from the shared HQ / vehicle stash into a player's 5-slot loadout (when accessible)
+  if (req.method === 'POST' && pathname === '/api/stash-take') {
+    if (!requireHostAuth()) return;
+    try {
+      const body = await parseBody(req);
+      const { playerId, itemId } = body || {};
+      const state = readJsonSafe(PUBLIC_STATE_PATH, {});
+      if (state.phase !== 'playing') {
+        return sendJson(res, 409, { ok: false, error: 'Kasa işlemleri yalnızca Oyuncu Turu aşamasında yapılabilir.', state });
+      }
+      if (!state.stash?.accessible) {
+        return sendJson(res, 409, { ok: false, error: 'Ortak kasa şu an erişilebilir değil (HQ veya araç yanında olmalısın).', state });
+      }
+      if (!playerId || !itemId) {
+        return sendJson(res, 400, { ok: false, error: 'Geçersiz kasadan alma isteği.' });
+      }
+      const player = state.players?.[playerId];
+      if (!player || player.alive === false) {
+        return sendJson(res, 400, { ok: false, error: 'Yalnızca hayattaki oyuncular kasadan eşya alabilir.' });
+      }
+      if ((player.hp ?? 1) <= 0) {
+        return sendJson(res, 400, { ok: false, error: 'Can çekişen bir oyuncu kasadan eşya alamaz.' });
+      }
+      const stash = ensureStash(state);
+      const idx = stash.items.findIndex((i) => i.id === itemId);
+      if (idx < 0) {
+        return sendJson(res, 404, { ok: false, error: 'Bu eşya kasada bulunamadı.', state });
+      }
+      if (!Array.isArray(player.inventory)) player.inventory = [];
+      const candidate = stash.items[idx];
+      const takingOneUse = typeof candidate.uses === 'number' && candidate.uses > 1 && body?.takeAll !== true;
+      const toTake = takingOneUse ? { ...candidate, uses: 1 } : candidate;
+      const fit = canFitInLoadout(player.inventory, toTake);
+      if (!fit.ok) {
+        return sendJson(res, 400, { ok: false, error: fit.reason.replace(/^Alıcının /, 'Senin '), state });
+      }
+      if (takingOneUse) {
+        candidate.uses -= 1;
+      } else {
+        stash.items.splice(idx, 1);
+      }
+
+      const existingSame = typeof toTake.uses === 'number'
+        ? player.inventory.find((i) => i.id === toTake.id && typeof i.uses === 'number')
+        : null;
+      if (existingSame) {
+        existingSame.uses += toTake.uses;
+      } else {
+        player.inventory.push({ ...toTake });
+      }
+
+      pushSystemFeed(state, 'EKİP KASASI', `📤 ${player.name} ← ${stash.label}: ${toTake.name}${takingOneUse ? ' (1 adet)' : ''}`);
+      writeJsonAtomic(PUBLIC_STATE_PATH, state);
+      appendLog({ kind: 'stash_take', playerId, itemId: toTake.id, itemName: toTake.name, count: takingOneUse ? 1 : (toTake.uses ?? 1) });
+      broadcastSSE('state_update', { state, whispersByPlayer: readJsonSafe(WHISPERS_PATH, {}) });
+      return sendJson(res, 200, { ok: true, state, itemName: toTake.name });
     } catch (err) {
       return sendJson(res, 400, { ok: false, error: err.message });
     }

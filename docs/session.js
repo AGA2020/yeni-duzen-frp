@@ -11,7 +11,7 @@ import { clearWhisperAlert, renderCodex, renderWhispers, syncMyWhispers } from '
 import { closePromotionModal, connectHostSSE } from './promotion.js';
 import { getStoryEntries, renderFeed } from './reader.js';
 import { enterRoomUI, finishDiceSpin, renderAll, renderSquadAndSheet, renderStage, showGameScreen, showLobbyScreen } from './render.js';
-import { applyMapPing, closeTeammateModal, hostSetTyping } from './squad.js';
+import { applyMapPing, closeStashModal, closeTeammateModal, hostSetTyping } from './squad.js';
 import { app, audio, loadHostPlayerSecrets } from './state.js';
 import { applyFeedPatch, pendingReadyAction } from './sync.js';
 
@@ -749,6 +749,7 @@ export function exitToEntryScreen(statusMessage = '') {
   app.unreadMapPing = false;
   app.inspectedPlayerId = null;
   closeTeammateModal();
+  closeStashModal();
   for (const t of app.typingPeers.values()) clearTimeout(t);
   app.typingPeers.clear();
   app.typingActiveIds.clear();

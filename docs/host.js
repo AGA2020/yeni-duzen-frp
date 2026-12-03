@@ -10,7 +10,7 @@ import { hostClaimPromotion, hostResolveRoll } from './promotion.js';
 import { hostPolishBio } from './reader.js';
 import { renderAll, renderSquadAndSheet } from './render.js';
 import { applyIncomingState, sendToHost } from './session.js';
-import { applyMapPing, hostDropItem, hostSetTyping, hostTransferItem } from './squad.js';
+import { applyMapPing, hostDropItem, hostSetTyping, hostStashPut, hostStashTake, hostTransferItem } from './squad.js';
 import { APP_VERSION_QS, app, audio, saveHostPlayerSecrets } from './state.js';
 import { stateSyncForPeer } from './sync.js';
 
@@ -145,6 +145,11 @@ export function defaultOfflineState() {
     },
     players: {},
     pendingRolls: [],
+    stash: {
+      label: "Marek'in Minibüsü Bagajı",
+      accessible: true,
+      items: []
+    },
     feed: [
       {
         id: 'off_1',
@@ -669,6 +674,22 @@ export function handleClientMessage(conn, msg) {
         safeSend(conn, { type: 'host_notice', text: res?.error || 'Eşya bırakılamadı.' });
       } else {
         safeSend(conn, { type: 'host_notice', text: `📦 ${res.itemName || 'Eşya'} bırakıldı/zulalandı.` });
+      }
+    });
+  } else if (msg.type === 'stash_put') {
+    hostStashPut(playerId, String(msg.itemId || '')).then((res) => {
+      if (!res?.ok) {
+        safeSend(conn, { type: 'host_notice', text: res?.error || 'Eşya kasaya konulamadı.' });
+      } else {
+        safeSend(conn, { type: 'host_notice', text: `🚐 ${res.itemName || 'Eşya'} ortak kasaya konuldu.` });
+      }
+    });
+  } else if (msg.type === 'stash_take') {
+    hostStashTake(playerId, String(msg.itemId || '')).then((res) => {
+      if (!res?.ok) {
+        safeSend(conn, { type: 'host_notice', text: res?.error || 'Eşya kasadan alınamadı.' });
+      } else {
+        safeSend(conn, { type: 'host_notice', text: `📤 ${res.itemName || 'Eşya'} çantana alındı.` });
       }
     });
   } else if (msg.type === 'claim_promotion') {
