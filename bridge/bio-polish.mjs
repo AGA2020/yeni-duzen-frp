@@ -43,8 +43,8 @@ export function fallbackPolishBio({ name = '', age = '', generation = '', archet
     : /işgal çocuğu/i.test(generation)
       ? 'İşgalin gölgesinde ve Solberg\'in dev ekranları altında büyümüş olmasına rağmen'
       : 'Enkaz yıllarında sokaklarda hayatta kalmayı öğrenmiş biri olarak';
-  const archNote = archetype ? `${archetype.toLowerCase()} tecrübesiyle` : 'eski dünya teçhizatıyla';
-  const tempNote = temperament ? `${temperament.toLowerCase()} mizacıyla ` : '';
+  const archNote = archetype ? `${archetype.toLocaleLowerCase('tr-TR')} tecrübesiyle` : 'eski dünya teçhizatıyla';
+  const tempNote = temperament ? `${temperament.toLocaleLowerCase('tr-TR')} mizacıyla ` : '';
   const ageNote = age ? `${age} yaşında, ` : '';
   const motiveTail = cleanMotive ? ` Direnişe katılma nedeni açık: ${cleanMotive}.` : '';
 
@@ -60,8 +60,8 @@ export function fallbackPolishMotive({ archetype = '', temperament = '', motive 
     return `${cleanMotive} — Asayiş devriyelerinin ve Solberg düzeninin gölgesinde bundan vazgeçmeyecek.`.slice(0, 220);
   }
   const cleanBio = String(bio || '').trim().replace(/[.!?]+$/, '');
-  const archHint = archetype ? `${archetype.toLowerCase()} becerilerini` : 'eski dünya tecrübesini';
-  const tempHint = temperament ? `${temperament.toLowerCase()} kararlılığıyla ` : '';
+  const archHint = archetype ? `${archetype.toLocaleLowerCase('tr-TR')} becerilerini` : 'eski dünya tecrübesini';
+  const tempHint = temperament ? `${temperament.toLocaleLowerCase('tr-TR')} kararlılığıyla ` : '';
   if (cleanBio) {
     return `Sektör 04'te boyun eğmeyi reddetmek ve ${tempHint}${archHint} işgale karşı kullanmak.`.slice(0, 220);
   }

@@ -200,11 +200,27 @@ export function bindEvents() {
     }
   });
 
+  const nudgeMissingTemperament = () => {
+    showToast('🎭 Karakterini kilitlemeden önce bir Mizaç seç (Dinamik İrade buna göre çalışır)!');
+    const chips = $('temperamentChips');
+    if (chips) {
+      chips.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      chips.classList.remove('is-missing-pulse');
+      void chips.offsetWidth;
+      chips.classList.add('is-missing-pulse');
+      setTimeout(() => chips.classList.remove('is-missing-pulse'), 1500);
+    }
+  };
+
   $('btnLockChar').addEventListener('click', () => {
     syncDraftFullName();
     if (!app.draft.firstName?.trim() && !app.draft.name?.trim()) {
       showToast('Karakterine en azından bir isim yaz!');
       $('charFirstName')?.focus();
+      return;
+    }
+    if (!app.draft.temperament?.trim()) {
+      nudgeMissingTemperament();
       return;
     }
     app.draft.locked = true;
@@ -455,6 +471,10 @@ export function bindEvents() {
     if (!window.confirm(confirmMsg)) return;
 
     if (!app.draft.locked) {
+      if (!app.draft.temperament?.trim()) {
+        nudgeMissingTemperament();
+        return;
+      }
       app.draft.locked = true;
       pushMyCharacterUpdate();
     }

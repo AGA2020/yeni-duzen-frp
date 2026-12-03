@@ -4460,3 +4460,23 @@ input:focus, textarea:focus, select:focus {
   outline: none;
   border-color: rgba(56, 189, 248, 0.65);
 }
+
+/* ================= v4.26 REQUIRED TEMPERAMENT NUDGE ================= */
+.field-req-hint {
+  color: var(--amber);
+  font-size: 0.72rem;
+  font-weight: 500;
+}
+.temp-chips.is-missing-pulse {
+  border-radius: 9px;
+  padding: 4px;
+  outline: 2px solid rgba(245, 158, 11, 0.9);
+  background: rgba(245, 158, 11, 0.12);
+  animation: tempMissingShake 0.45s ease;
+}
+@keyframes tempMissingShake {
+  0%, 100% { transform: translateX(0); }
+  22% { transform: translateX(-5px); }
+  48% { transform: translateX(5px); }
+  74% { transform: translateX(-3px); }
+}

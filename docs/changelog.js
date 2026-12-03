@@ -3,6 +3,15 @@
 // Yeni sürüm çıkarırken: buraya kayıt ekle + index.html içindeki ?v= değerlerini güncelle.
 export const CHANGELOG = [
   {
+    version: '4.26',
+    date: '2026-12-03',
+    title: 'Lobide Zorunlu Mizaç Seçimi & Türkçe Biyografi Düzeltmesi',
+    items: [
+      '🎭 Lobide Mizaç Uyarısı: Dinamik İrade mekaniğinin her oyuncuda eksiksiz çalışması için karakter kilitlerken Mizaç boş bırakılamıyor — eksikse uyarı verip doğrudan Mizaç çiplerini vurguluyor.',
+      '🇹🇷 Türkçe "İ" Küçük Harf Düzeltmesi: Çevrimdışı/yedek biyografi zenginleştiricisinde (bio-polish) "İdealist" / "İntikamcı" gibi kelimelerde oluşan noktalı `i̇` bozulması `toLocaleLowerCase("tr-TR")` ile giderildi.'
+    ]
+  },
+  {
     version: '4.25',
     date: '2026-12-03',
     title: 'Yeni Bölüm 1 Sinematik İntrosu — Marek\'in Minibüsü & 3. Bulvar Barikatı',

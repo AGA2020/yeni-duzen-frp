@@ -7,6 +7,13 @@
 // (Oyuncuya dönük yama notları docs/changelog.js'te ayrıca durur.)
 export const PROTOCOL_CHANGES = [
   {
+    version: '4.26',
+    changes: [
+      'Kural değişikliği yok: Lobide karakter kilitlerken Mizaç seçimi uyarısı/zorunluluğu eklendi (Dinamik İrade boş kalmaz) ve bio-polish yedek metnindeki Türkçe "İ" küçük harf dönüşümü düzeltildi.'
+    ],
+    files: []
+  },
+  {
     version: '4.25',
     changes: [
       'Kural değişikliği yok: Bölüm 1 Sinematik İntrosu (intro_chapter1.mp4) 2×15 sn Omni Flash 1.2 Marek minibüs içi planları ve Türkçe seslendirmeyle (Solberg araç radyosu kesintisi + Marek brifingi + 3. Bulvar barikat & tarama dronu yaklaşması) yükseltildi.'
