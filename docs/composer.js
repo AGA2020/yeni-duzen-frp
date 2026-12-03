@@ -1,11 +1,12 @@
-// Hamle kutusu: tarz, replik, taslak
+// Hamle kutusu: tarz, replik, destek, eşya ipucu, taslak
 // (docs/app.js'ten bölündü; ortak durum: state.js › app, DOM yardımcıları: dom.js)
 import { $, escapeHtml, showToast } from './dom.js';
+import { cleanAssistTarget, detectMentionedUsableItem, itemRule } from './items.js';
 import { linkifyNpcNames } from './reader.js';
 import { app } from './state.js';
 import { draftForTurn, draftStorageKey } from './sync.js';
 
-// ================= HAMLE KUTUSU: TARZ & REPLİK =================
+// ================= HAMLE KUTUSU: TARZ, DESTEK & REPLİK =================
 // Tarz ve replik düz metne işlenir (P2P protokolü değişmez); köprü bunları GM için ayrıştırır.
 export const ACTION_STYLE_LABELS = { 'dikkatli': '🎯 Dikkatli', 'hızlı': '⚡ Hızlı', 'sessiz': '🤫 Sessiz', 'gösterişli': '🔥 Gösterişli', 'kurnaz': '🦊 Kurnaz' };
 
@@ -19,8 +20,24 @@ export function setActionStyle(style) {
   });
 }
 
+export function selectedAssistTarget() {
+  const raw = $('assistTargetSelect')?.value || '';
+  return cleanAssistTarget(raw, app.myPlayerId, app.state?.players) || '';
+}
+
+export function setAssistTarget(targetId) {
+  const sel = $('assistTargetSelect');
+  if (!sel) return;
+  const clean = cleanAssistTarget(targetId, app.myPlayerId, app.state?.players) || '';
+  sel.value = clean;
+  sel.classList.toggle('is-active', Boolean(clean));
+}
+
 export function composeActionText() {
-  const base = ($('actionInput')?.value || '').trim();
+  const rawBase = ($('actionInput')?.value || '').trim();
+  const assistId = selectedAssistTarget();
+  const assistName = assistId ? (app.state?.players?.[assistId]?.name || '') : '';
+  const base = rawBase || (assistName ? `${assistName} kişisine destek oluyorum.` : '');
   if (!base) return '';
   const style = selectedActionStyle();
   const speech = ($('speechInput')?.value || '').trim().replace(/["“”]/g, "'");
@@ -36,6 +53,7 @@ export function saveComposerDraft() {
       text: $('actionInput')?.value || '',
       speech: $('speechInput')?.value || '',
       style: selectedActionStyle(),
+      assistTarget: selectedAssistTarget(),
       savedAt: Date.now()
     }));
   } catch { /* storage full / private mode */ }
@@ -51,24 +69,92 @@ export function loadComposerDraft(turnNumber) {
 
 export function updateComposerNudge() {
   const hint = $('composerHint');
-  if (!hint) return;
+  const itemHint = $('composerItemHint');
   const text = ($('actionInput')?.value || '').trim();
-  const short = text.length > 0 && text.length < 18 && !selectedActionStyle() && !($('speechInput')?.value || '').trim();
-  hint.classList.toggle('composer-hint-nudge', short);
-  hint.textContent = short
-    ? '💡 Nasıl ve neden yaptığını, ya da bir tarz/replik eklersen GM çok daha iyi yazar.'
-    : 'Herkes "Hazır" dediğinde tur otomatik olarak Antigravity GM\'e iletilir.';
+  const assistId = selectedAssistTarget();
+  const assistName = assistId ? (app.state?.players?.[assistId]?.name || '') : '';
+
+  if (hint) {
+    const short = !assistId && text.length > 0 && text.length < 18 && !selectedActionStyle() && !($('speechInput')?.value || '').trim();
+    hint.classList.toggle('composer-hint-nudge', short || Boolean(assistId));
+    if (assistId && assistName) {
+      hint.textContent = `🤝 ${assistName} kişisine destek veriyorsun — bu tur zarına otomatik Avantaj (2d20↑) kazanacak.`;
+    } else if (short) {
+      hint.textContent = '💡 Nasıl ve neden yaptığını, ya da bir tarz/replik eklersen GM çok daha iyi yazar.';
+    } else {
+      hint.textContent = 'Herkes "Hazır" dediğinde tur otomatik olarak Antigravity GM\'e iletilir.';
+    }
+  }
+
+  if (itemHint) {
+    const me = app.state?.players?.[app.myPlayerId];
+    const canSuggest = Boolean(
+      app.state?.phase === 'playing'
+      && me
+      && me.alive !== false
+      && (me.hp ?? 1) > 0
+      && !me.ready
+      && !me.pendingUse
+    );
+    const mentioned = canSuggest ? detectMentionedUsableItem(text, me.inventory) : null;
+    if (!mentioned) {
+      itemHint.classList.add('hidden');
+      itemHint.innerHTML = '';
+    } else {
+      const rule = itemRule(mentioned);
+      const id = escapeHtml(mentioned.id);
+      const myId = escapeHtml(me.id);
+      const anyTarget = rule?.target === 'any';
+      itemHint.classList.remove('hidden');
+      itemHint.innerHTML = `
+        <span class="composer-item-hint-text">🎒 <strong>${escapeHtml(mentioned.name)}</strong> envanterinde (${mentioned.uses} kullanım) — mekanik etki için sıraya al:</span>
+        <span class="composer-item-hint-btns">
+          <button type="button" class="btn-xs btn-cyan" data-quick-use-item="${id}" data-quick-use-target="${myId}">${anyTarget ? '🩹 Kendime Kullan' : '⚡ Kullan'}</button>
+          ${anyTarget ? `<button type="button" class="btn-xs btn-ghost" data-quick-use-pick="${id}">👥 Hedef Seç</button>` : ''}
+        </span>
+      `;
+    }
+  }
 }
 
-// Feed'deki hamle kaydında tarz etiketini rozet, repliği ayrı satır olarak göster
+// Feed'deki hamle kaydında tarz/destek etiketini rozet, repliği ayrı satır olarak göster
 export function formatActionHtml(rawText) {
   const text = String(rawText ?? '');
   const styleMatch = text.match(/\[Tarz:\s*([^\]\n]{1,24})\]/u);
+  const assistMatch = text.match(/\[🤝\s*Destek:\s*([^\]\n]{1,64})\]/u);
   const speechMatch = text.match(/💬\s*["“]([^"”\n]{1,200})["”]/u);
-  const main = text.replace(/\s*\[Tarz:\s*[^\]\n]{1,24}\]/u, '').replace(/\n?💬\s*["“][^"”\n]{1,200}["”]/u, '').trim();
+  const main = text
+    .replace(/\s*\[Tarz:\s*[^\]\n]{1,24}\]/u, '')
+    .replace(/\s*\[🤝\s*Destek:\s*[^\]\n]{1,64}\]/u, '')
+    .replace(/\n?💬\s*["“][^"”\n]{1,200}["”]/u, '')
+    .trim();
   const style = styleMatch ? styleMatch[1].trim().toLocaleLowerCase('tr') : '';
+  const assist = assistMatch ? assistMatch[1].trim() : '';
   return `${linkifyNpcNames(main)}${style ? `<span class="action-style-badge">${escapeHtml(ACTION_STYLE_LABELS[style] || style)}</span>` : ''}`
+    + `${assist ? `<span class="action-assist-badge">🤝 Destek: ${escapeHtml(assist)}</span>` : ''}`
     + `${speechMatch ? `<span class="action-speech">💬 “${escapeHtml(speechMatch[1].trim())}”</span>` : ''}`;
+}
+
+export function renderAssistSelect(disabled = false, isReady = false) {
+  const wrap = $('assistPickerWrap');
+  const sel = $('assistTargetSelect');
+  if (!wrap || !sel) return;
+  const me = app.state?.players?.[app.myPlayerId];
+  const teammates = Object.values(app.state?.players || {}).filter((p) => p && p.id !== app.myPlayerId && p.alive !== false);
+  wrap.classList.toggle('hidden', teammates.length === 0);
+  if (teammates.length === 0) {
+    sel.value = '';
+    sel.classList.remove('is-active');
+    return;
+  }
+  const prevVal = isReady
+    ? (cleanAssistTarget(me?.assistTarget, app.myPlayerId, app.state?.players) || '')
+    : (cleanAssistTarget(sel.value || me?.assistTarget, app.myPlayerId, app.state?.players) || '');
+  sel.innerHTML = `<option value="">Yok</option>`
+    + teammates.map((p) => `<option value="${escapeHtml(p.id)}">${escapeHtml(p.name)}</option>`).join('');
+  sel.value = teammates.some((p) => p.id === prevVal) ? prevVal : '';
+  sel.disabled = disabled || isReady;
+  sel.classList.toggle('is-active', Boolean(sel.value));
 }
 
 export function renderComposer() {
@@ -84,16 +170,18 @@ export function renderComposer() {
   $('actionInput').disabled = disabled || isReady;
   if ($('speechInput')) $('speechInput').disabled = disabled || isReady;
   document.querySelectorAll('#styleChips .quick-chip').forEach((chip) => { chip.disabled = disabled || isReady; });
+  renderAssistSelect(disabled, isReady);
   if (!isReady && me && !me.draftAction && app.state.phase === 'playing' && $('actionInput').dataset.lastTurn !== String(app.state.turnNumber)) {
     // New turn (or a fresh page): restore this turn's saved draft if there is one, otherwise start clean
     const saved = loadComposerDraft(app.state.turnNumber ?? 0);
     $('actionInput').value = saved?.text || '';
     if ($('speechInput')) $('speechInput').value = saved?.speech || '';
     setActionStyle(saved?.style || '');
-    updateComposerNudge();
+    setAssistTarget(saved?.assistTarget || '');
     $('actionInput').dataset.lastTurn = String(app.state.turnNumber);
     if (saved) showToast('📝 Yarım kalan hamlen geri yüklendi.');
   }
+  updateComposerNudge();
 
   const btn = $('btnToggleReady');
   btn.disabled = disabled;

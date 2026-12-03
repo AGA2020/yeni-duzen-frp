@@ -286,7 +286,7 @@ export function applyClockPatch(state, patch) {
 // Mirrors applyCharacterRules in docs/app.js: lobby, brand-new players and KIA slots are rebuilt by the host.
 // A rebuilt character carries a new charId; a stale copy of a fallen one still has the old id and must
 // not bring the dead back.
-export const HOST_OWNED_FIELDS = ['name', 'firstName', 'lastName', 'callsign', 'bio', 'motive', 'temperament', 'portrait', 'ready', 'draftAction', 'coverIntent', 'moveIntent', 'pendingUse', 'isHost', 'locked', 'afk'];
+export const HOST_OWNED_FIELDS = ['name', 'firstName', 'lastName', 'callsign', 'bio', 'motive', 'temperament', 'portrait', 'ready', 'draftAction', 'coverIntent', 'moveIntent', 'assistTarget', 'pendingUse', 'isHost', 'locked', 'afk'];
 
 export function mergeHostRoster(state, incoming) {
   const current = state.players || {};

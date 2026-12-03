@@ -102,6 +102,11 @@ export const app = {
   whispersByPlayer: {}, // Host keeps relay copy; UI strictly renders ONLY myPlayerId
   myWhispers: [],
   unreadWhispers: 0,
+  seenWhisperIds: new Set(),
+  didInitialWhispers: false,
+  whisperAlertCount: 0,
+  whisperAlertFrom: '',
+  whisperAlertIsGm: true,
   mediaCache: new Map(), // '/media/...' -> objectUrl or dataUrl
   mediaPayloads: new Map(), // host only: '/media/...' -> { bytes: Uint8Array, mime, isAudio }
   mediaFetching: new Map(), // host only: '/media/...' -> Promise

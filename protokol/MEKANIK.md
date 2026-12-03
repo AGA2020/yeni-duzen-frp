@@ -76,6 +76,8 @@ Eşya kuralları `docs/items.js` dosyasında tanımlı; köprü ve oyuncu arayü
   - `lockpick` (kilit): Maymuncuk, Bypass Kiti
   - `hack`, `repair` (tamir): Bypass Kiti
   - `stealth` (gizlilik), `escape` (kaçış): o tur kullanılan Sinyal Bozucu / Duman
+- **Destek Ver (Yardım Et / Assist — Köprü Otomatik Uygular):** Bir oyuncu hamle kutusundaki `🤝 Destek` seçicisiyle hayattaki bir takım arkadaşına destek olmayı seçebilir (`actions[].assistTarget` / `assistTargetName`). Köprü destek alan oyuncuya bu tur boyunca **otomatik Avantaj (`2d20↑`)** verir (kırılma zarı ve ikna çekişmesi hariç; avantaj/dezavantaj iptali geçerlidir). GM ayrıca `"advantage": true` yazmak zorunda değildir; yalnızca iki karakterin eşgüdümlü hamlesini anlatıya yedirir.
+- **Eşya Bırakma / Zulalama (`drop-item`):** Oyuncular 5 slotlu envanterde yer açmak için (özellikle Fazla Yük / overflow oluştuğunda) görev belgeleri (`type: "intel"`) dışındaki eşyaları `📦 Bırak` ile bırakabilir/zulalayabilir; işlem köprü akışına sistem kaydı düşer.
 - **Mermi:** Ateş zarına `"weaponId": "ak47"` ekle (isteğe bağlı `"ammoCost": 3` ile seri atış). Köprü her atışta mermiyi düşürür. Şarjör yetmiyorsa zar atılmaz ve sonuç otomatik BAŞARISIZ olur ("ŞARJÖR BOŞ"). `ammoDelta` ile mermiyi elle düzeltmeye devam edebilirsin (şarjör bulma vb.).
 - **Basit vs. Uzman Silah Yeterliliği (Köprü Otomatik Uygular):**
   - **Basit silahlar** (`makarov`, `pistol9`, `shotgun`, `bayonet`, `crowbar` veya `tier: "simple"`): Herkes cezasız kullanır.

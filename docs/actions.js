@@ -1,10 +1,10 @@
 // Karakter eşitleme & hamle/hazır
 // (docs/app.js'ten bölündü; ortak durum: state.js › app, DOM yardımcıları: dom.js)
 import { applyCharacterRules } from './character.js';
-import { composeActionText } from './composer.js';
+import { composeActionText, selectedAssistTarget } from './composer.js';
 import { $, buildCharacterObject, showToast } from './dom.js';
 import { broadcastStateToPeers, checkAllPlayersReadyAndSubmit, hostApplyCharacter, hostDispatchPlayerWhisper, hostPersistPlayers } from './host.js';
-import { cleanMoveIntent } from './items.js';
+import { cleanAssistTarget, cleanMoveIntent } from './items.js';
 import { renderMap, renderMapModal } from './panels.js';
 import { renderAll, renderSquadAndSheet } from './render.js';
 import { sendToHost } from './session.js';
@@ -69,6 +69,7 @@ export function toggleMyReady() {
   const me = app.state.players?.[app.myPlayerId];
   if (!me) return;
   const nextReady = !me.ready;
+  const assistTarget = cleanAssistTarget(selectedAssistTarget(), app.myPlayerId, app.state.players);
   const draftAction = composeActionText();
   if (nextReady && !draftAction) {
     showToast('Önce bu tur ne yapacağını kısaca yaz!');
@@ -77,6 +78,7 @@ export function toggleMyReady() {
   }
   me.ready = nextReady;
   me.draftAction = draftAction;
+  me.assistTarget = assistTarget;
   if (nextReady) notifyMyTyping(false);
 
   if (app.role === 'host') {
@@ -98,7 +100,8 @@ export function toggleMyReady() {
       ready: nextReady,
       draftAction,
       coverIntent: me.coverIntent ?? null,
-      moveIntent: cleanMoveIntent(me.moveIntent)
+      moveIntent: cleanMoveIntent(me.moveIntent),
+      assistTarget
     }, { silent: nextReady })) {
       if (nextReady) {
         // Weak connection: keep the lock locally and deliver it as soon as the host is back
@@ -106,7 +109,8 @@ export function toggleMyReady() {
           turn: app.state.turnNumber ?? 0,
           draftAction,
           coverIntent: me.coverIntent ?? null,
-          moveIntent: cleanMoveIntent(me.moveIntent)
+          moveIntent: cleanMoveIntent(me.moveIntent),
+          assistTarget
         };
         renderAll();
         showToast('📡 Host bağlantısı yok: hazır bilgin bağlantı gelince otomatik gönderilecek.');

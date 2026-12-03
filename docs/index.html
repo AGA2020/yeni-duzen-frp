@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=4.20" />
+  <link rel="stylesheet" href="style.css?v=4.21" />
   <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 </head>
 <body>
@@ -47,7 +47,7 @@
       <div style="display:flex; justify-content:space-between; align-items:center; margin-top:14px; gap:8px;">
         <button id="btnSoloPreview" class="btn-ghost btn-sm">🧪 Tek Başına Önizleme / Karakter Testi</button>
         <button id="btnVersion" type="button" class="version-btn" title="Yama notlarını aç" aria-haspopup="dialog">
-          <span id="versionLabel">v4.20</span> · Yama Notları<span id="versionNewDot" class="version-new hidden">YENİ</span>
+          <span id="versionLabel">v4.21</span> · Yama Notları<span id="versionNewDot" class="version-new hidden">YENİ</span>
         </button>
       </div>
 
@@ -370,6 +370,15 @@
           </div>
         </div>
 
+        <div id="whisperAlertBanner" class="whisper-alert-banner hidden" role="alert" aria-live="assertive">
+          <button type="button" id="btnOpenWhisperAlert" class="whisper-alert-main">
+            <span class="whisper-alert-icon">🤫</span>
+            <span id="whisperAlertText" class="whisper-alert-text">Sana özel yeni bir gözlem geldi — okumak için tıkla</span>
+            <span class="whisper-alert-cta mono">OKU ▸</span>
+          </button>
+          <button type="button" id="btnDismissWhisperAlert" class="whisper-alert-close" title="Bildirimi kapat" aria-label="Bildirimi kapat">✕</button>
+        </div>
+
         <div id="initiativeStrip" class="initiative-strip hidden" aria-label="Çatışma İnisiyatif Sırası"></div>
         <div id="clockStrip" class="clock-strip hidden" aria-label="Sayaçlar"></div>
 
@@ -384,13 +393,21 @@
             <button id="btnCreateReplacement" class="btn-amber">➕ Yeni Direnişçi Oluştur</button>
           </div>
           <div id="aliveComposerWrap">
-            <div id="styleChips" class="quick-chips style-chips" role="group" aria-label="Hamlenin tarzı (isteğe bağlı)">
-              <span class="style-chips-label mono">Tarz:</span>
-              <button type="button" class="quick-chip" data-style="dikkatli" aria-pressed="false">🎯 Dikkatli</button>
-              <button type="button" class="quick-chip" data-style="hızlı" aria-pressed="false">⚡ Hızlı</button>
-              <button type="button" class="quick-chip" data-style="sessiz" aria-pressed="false">🤫 Sessiz</button>
-              <button type="button" class="quick-chip" data-style="gösterişli" aria-pressed="false">🔥 Gösterişli</button>
-              <button type="button" class="quick-chip" data-style="kurnaz" aria-pressed="false">🦊 Kurnaz</button>
+            <div class="composer-toolbar">
+              <div id="styleChips" class="quick-chips style-chips" role="group" aria-label="Hamlenin tarzı (isteğe bağlı)">
+                <span class="style-chips-label mono">Tarz:</span>
+                <button type="button" class="quick-chip" data-style="dikkatli" aria-pressed="false">🎯 Dikkatli</button>
+                <button type="button" class="quick-chip" data-style="hızlı" aria-pressed="false">⚡ Hızlı</button>
+                <button type="button" class="quick-chip" data-style="sessiz" aria-pressed="false">🤫 Sessiz</button>
+                <button type="button" class="quick-chip" data-style="gösterişli" aria-pressed="false">🔥 Gösterişli</button>
+                <button type="button" class="quick-chip" data-style="kurnaz" aria-pressed="false">🦊 Kurnaz</button>
+              </div>
+              <label id="assistPickerWrap" class="assist-picker-wrap hidden" title="Bir takım arkadaşına destek ol (bu tur atacağı zara otomatik Avantaj 2d20↑ sağlar)">
+                <span class="style-chips-label mono">🤝 Destek:</span>
+                <select id="assistTargetSelect" class="assist-select" aria-label="Destek verilecek takım arkadaşı">
+                  <option value="">Yok</option>
+                </select>
+              </label>
             </div>
             <div class="composer-row">
               <textarea id="actionInput" placeholder="Ne yapıyorsun, nasıl ve neden? Replik için tırnak kullanabilirsin (ör: Minibüsün arkasından sürünüp &quot;Kimse kıpırdamasın!&quot; diye fısıldıyorum.)"></textarea>
@@ -399,6 +416,7 @@
                 <button id="btnForceSubmitTurn" class="btn-amber btn-sm hidden">📤 Turu Gönder</button>
               </div>
             </div>
+            <div id="composerItemHint" class="composer-item-hint hidden" role="status"></div>
             <div class="composer-foot">
               <span id="composerHint">Herkes "Hazır" dediğinde tur otomatik olarak Antigravity GM'e iletilir.</span>
               <span class="mono" style="font-size:0.68rem;">Ctrl+Enter = Hazır</span>
@@ -871,32 +889,32 @@
   <script type="importmap">
   {
     "imports": {
-      "./actions.js": "./actions.js?v=4.20",
-      "./audio.js": "./audio.js?v=4.20",
-      "./boot.js": "./boot.js?v=4.20",
-      "./changelog.js": "./changelog.js?v=4.20",
-      "./character.js": "./character.js?v=4.20",
-      "./composer.js": "./composer.js?v=4.20",
-      "./diagnostics.js": "./diagnostics.js?v=4.20",
-      "./dom.js": "./dom.js?v=4.20",
-      "./events.js": "./events.js?v=4.20",
-      "./game-data.js": "./game-data.js?v=4.20",
-      "./host-tools.js": "./host-tools.js?v=4.20",
-      "./host.js": "./host.js?v=4.20",
-      "./intro.js": "./intro.js?v=4.20",
-      "./items.js": "./items.js?v=4.20",
-      "./p2p-media.js": "./p2p-media.js?v=4.20",
-      "./panels.js": "./panels.js?v=4.20",
-      "./promotion.js": "./promotion.js?v=4.20",
-      "./reader.js": "./reader.js?v=4.20",
-      "./render.js": "./render.js?v=4.20",
-      "./session.js": "./session.js?v=4.20",
-      "./squad.js": "./squad.js?v=4.20",
-      "./state.js": "./state.js?v=4.20",
-      "./sync.js": "./sync.js?v=4.20"
+      "./actions.js": "./actions.js?v=4.21",
+      "./audio.js": "./audio.js?v=4.21",
+      "./boot.js": "./boot.js?v=4.21",
+      "./changelog.js": "./changelog.js?v=4.21",
+      "./character.js": "./character.js?v=4.21",
+      "./composer.js": "./composer.js?v=4.21",
+      "./diagnostics.js": "./diagnostics.js?v=4.21",
+      "./dom.js": "./dom.js?v=4.21",
+      "./events.js": "./events.js?v=4.21",
+      "./game-data.js": "./game-data.js?v=4.21",
+      "./host-tools.js": "./host-tools.js?v=4.21",
+      "./host.js": "./host.js?v=4.21",
+      "./intro.js": "./intro.js?v=4.21",
+      "./items.js": "./items.js?v=4.21",
+      "./p2p-media.js": "./p2p-media.js?v=4.21",
+      "./panels.js": "./panels.js?v=4.21",
+      "./promotion.js": "./promotion.js?v=4.21",
+      "./reader.js": "./reader.js?v=4.21",
+      "./render.js": "./render.js?v=4.21",
+      "./session.js": "./session.js?v=4.21",
+      "./squad.js": "./squad.js?v=4.21",
+      "./state.js": "./state.js?v=4.21",
+      "./sync.js": "./sync.js?v=4.21"
     }
   }
   </script>
-  <script type="module" src="app.js?v=4.20"></script>
+  <script type="module" src="app.js?v=4.21"></script>
 </body>
 </html>

@@ -7,6 +7,14 @@
 // (Oyuncuya dönük yama notları docs/changelog.js'te ayrıca durur.)
 export const PROTOCOL_CHANGES = [
   {
+    version: '4.21',
+    changes: [
+      'Destek Ver (Yardım Et / Assist) mekaniği eklendi: oyuncu hamle kutusunda canlı bir takım arkadaşına destek seçtiğinde inbox paketinde actions[].assistTarget / assistTargetName gelir ve köprü hedef arkadaşın o turki zarlarına otomatik Avantaj (2d20↑) uygular.',
+      'Oyuncular görev belgeleri (type: "intel") dışındaki eşyaları 📦 Bırak / Zulala ile bırakarak 5 slotlu envanterde yer açabilir; yeni GM fısıltıları sahne altında tıklanabilir bildirim şeridi + sesli uyarıyla görünür.'
+    ],
+    files: ['GM_PROTOCOL.md', 'protokol/MEKANIK.md']
+  },
+  {
     version: '4.20',
     changes: [
       'Edebî Üslup, Ritim & Anti-Kalıp Kuralları (protokol/YAZIM.md): 1 tur = 1 an (çatışma sonu + yolculuk + varışı tek paragrafta özetleme), zar öncesi kısa çerçeve (çift anlatım yasağı), 600+ karakter tek blok duvar paragraf yerine 2–3 kısa narration bloğu, NPC seçenek menüsü ("birincisi/ikincisi, karar sizin") yasağı, klişe/ünlem/tarz kopyalama yasağı ve oyuncu RP anlarına alan bırakma.',

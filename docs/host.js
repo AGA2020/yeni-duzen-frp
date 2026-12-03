@@ -3,14 +3,14 @@
 import { COVER_RANK, VALID_COVERS, applyCharacterRules, sceneCoverMax } from './character.js';
 import { DIAGNOSTIC_LIMIT, DIAGNOSTIC_OPERATIONS, diagnosticHistory, normalizeDiagnosticEvent } from './diagnostics.js';
 import { $, showToast } from './dom.js';
-import { cleanMoveIntent, isUsable, itemRule } from './items.js';
+import { cleanAssistTarget, cleanMoveIntent, isUsable, itemRule } from './items.js';
 import { ensureAndBroadcastDynamicMedia, handleMediaRequest, hostMaybeCompleteAudioCue, safeSend, sendActiveVisualMediaToPeer } from './p2p-media.js';
-import { renderWhispers } from './panels.js';
+import { renderWhispers, syncMyWhispers } from './panels.js';
 import { hostClaimPromotion, hostResolveRoll } from './promotion.js';
 import { hostPolishBio } from './reader.js';
 import { renderAll, renderSquadAndSheet } from './render.js';
 import { applyIncomingState, sendToHost } from './session.js';
-import { applyMapPing, hostSetTyping, hostTransferItem } from './squad.js';
+import { applyMapPing, hostDropItem, hostSetTyping, hostTransferItem } from './squad.js';
 import { APP_VERSION_QS, app, audio, saveHostPlayerSecrets } from './state.js';
 import { stateSyncForPeer } from './sync.js';
 
@@ -365,7 +365,7 @@ export async function hostDispatchPlayerWhisper({ fromPlayerId, fromName, toPlay
       const data = await res.json();
       if (res.ok && data.whispersByPlayer) {
         app.whispersByPlayer = data.whispersByPlayer;
-        app.myWhispers = app.whispersByPlayer[app.myPlayerId] || [];
+        syncMyWhispers(app.whispersByPlayer[app.myPlayerId] || []);
         broadcastStateToPeers();
         renderWhispers();
         return;
@@ -392,12 +392,7 @@ export async function hostDispatchPlayerWhisper({ fromPlayerId, fromName, toPlay
     from: `🤫 SEN → ${toName}`,
     text: cleanText
   });
-  if (toPlayerId === app.myPlayerId) {
-    app.unreadWhispers++;
-    audio.playWhisperPing();
-    showToast(`🤫 ${fromName} sana gizli fısıltı gönderdi!`);
-  }
-  app.myWhispers = app.whispersByPlayer[app.myPlayerId] || [];
+  syncMyWhispers(app.whispersByPlayer[app.myPlayerId] || []);
   broadcastStateToPeers();
   renderWhispers();
 }
@@ -482,6 +477,7 @@ export function checkAllPlayersReadyAndSubmit() {
       cover: p.cover,
       coverIntent: p.afk ? null : (p.coverIntent ?? null),
       ...(p.afk || !cleanMoveIntent(p.moveIntent) ? {} : { moveIntent: cleanMoveIntent(p.moveIntent) }),
+      ...(p.afk || !cleanAssistTarget(p.assistTarget, p.id, app.state.players) ? {} : { assistTarget: cleanAssistTarget(p.assistTarget, p.id, app.state.players) }),
       text: p.afk
         ? '(AFK — geçici olarak pasif, grubu takip ediyor)'
         : (p.draftAction || '(Pozisyonunu koruyor / bekliyor)')
@@ -632,6 +628,7 @@ export function handleClientMessage(conn, msg) {
     p.draftAction = String(msg.draftAction || '').slice(0, 1200);
     if ('coverIntent' in msg) p.coverIntent = cleanCoverIntent(p, msg.coverIntent);
     if ('moveIntent' in msg) p.moveIntent = cleanMoveIntent(msg.moveIntent);
+    if ('assistTarget' in msg) p.assistTarget = cleanAssistTarget(msg.assistTarget, playerId, app.state.players);
     if (p.ready) hostSetTyping(playerId, false);
     hostPersistPlayers();
     broadcastStateToPeers();
@@ -664,6 +661,14 @@ export function handleClientMessage(conn, msg) {
     hostTransferItem(playerId, String(msg.itemId || ''), String(msg.toPlayerId || '')).then((res) => {
       if (!res?.ok) {
         safeSend(conn, { type: 'host_notice', text: res?.error || 'Eşya devredilemedi.' });
+      }
+    });
+  } else if (msg.type === 'drop_item') {
+    hostDropItem(playerId, String(msg.itemId || '')).then((res) => {
+      if (!res?.ok) {
+        safeSend(conn, { type: 'host_notice', text: res?.error || 'Eşya bırakılamadı.' });
+      } else {
+        safeSend(conn, { type: 'host_notice', text: `📦 ${res.itemName || 'Eşya'} bırakıldı/zulalandı.` });
       }
     });
   } else if (msg.type === 'claim_promotion') {

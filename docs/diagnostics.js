@@ -9,6 +9,7 @@ export const DIAGNOSTIC_OPERATIONS = Object.freeze({
   '/api/saves/load': 'save_load',
   '/api/saves/reset': 'save_reset',
   '/api/transfer-item': 'transfer_item',
+  '/api/drop-item': 'drop_item',
   '/api/claim-promotion': 'claim_promotion'
 });
 

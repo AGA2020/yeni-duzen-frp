@@ -3,20 +3,20 @@
 import { formatNarrationRate } from './audio.js';
 import { pushMyCharacterUpdate, sendPlayerWhisper, setMyMoveIntent, toggleMyReady } from './actions.js';
 import { validateAlloc } from './character.js';
-import { composeActionText, saveComposerDraft, setActionStyle, updateComposerNudge } from './composer.js';
+import { composeActionText, saveComposerDraft, selectedAssistTarget, setActionStyle, setAssistTarget, updateComposerNudge } from './composer.js';
 import { $, computeStats, escapeHtml, showToast } from './dom.js';
 import { ARCHETYPES, GENERATIONS, MAX_FREE_POINTS, PORTRAIT_PRESETS, STATS_META, TEMPERAMENTS, deleteSavedProfile, draftFromSavedProfile, formatCharacterName, portraitForArchetype, recommendedAllocFor, splitCharacterName, upsertSavedProfile } from './game-data.js';
 import { closeRecapModal, closeSavesModal, createCampaignSave, downloadStoryBook, endSession, exportCampaignLogMarkdown, exportHostDiagnostics, loadCampaignSave, openRecapModal, openSavesModal, refreshWritingReport, renderRecapModal, resetCampaign, togglePlayerAfk } from './host-tools.js';
 import { hostSubmitTurnToBridge, queueItemUse } from './host.js';
 import { closeIntroSequence, jumpIntroNextChapter, openIntroSequence, syncIntroOverlays } from './intro.js';
-import { STAT_MAX_LOBBY, STAT_MIN_LOBBY } from './items.js';
+import { STAT_MAX_LOBBY, STAT_MIN_LOBBY, cleanAssistTarget, cleanMoveIntent } from './items.js';
 import { isAudioPlayable, requestMediaFromHost, resolveMediaUrl } from './p2p-media.js';
-import { closeMapModal, closeTacticalInspectModal, openMapModal, openTacticalInspectModal, renderCodex, renderMap, renderMapModal, renderTacticalMap, renderWhispers, renderWorldMap, resolveTacticalActors, syncMapSubtabUI, syncMoveIntentControls } from './panels.js';
+import { clearWhisperAlert, closeMapModal, closeTacticalInspectModal, openMapModal, openTacticalInspectModal, renderCodex, renderMap, renderMapModal, renderTacticalMap, renderWhispers, renderWorldMap, resolveTacticalActors, syncMapSubtabUI, syncMoveIntentControls } from './panels.js';
 import { closePromotionModal, openPromotionModal, renderPromotionModal, submitPromotionClaim } from './promotion.js';
 import { closeLogModal, closeNpcModal, getStoryEntries, jumpVnLatest, openLogModal, openNpcModal, renderFeed, renderSpeakingBanner, renderVnDialogue, requestBioPolish, stepVn, syncVnToNarrationProgress } from './reader.js';
 import { renderAll, renderLobby, renderSavedProfilesModal, renderSquadAndSheet, showGameScreen, showLobbyScreen } from './render.js';
 import { closeHostLaunchModal, hostStartFreshFromLaunchModal, leaveOrCloseRoom, sendToHost, startClientMode, startHostMode, startSoloPreview } from './session.js';
-import { closeTeammateModal, notifyMyTyping, openTeammateModal, sendMapPing, transferItemToTeammate } from './squad.js';
+import { closeTeammateModal, dropInventoryItem, notifyMyTyping, openTeammateModal, sendMapPing, transferItemToTeammate } from './squad.js';
 import { app, audio, persistSavedProfiles } from './state.js';
 
 // ================= WIRE UP EVENTS =================
@@ -506,6 +506,26 @@ export function bindEvents() {
     updateComposerNudge();
     saveComposerDraft();
   });
+  $('assistTargetSelect')?.addEventListener('change', (e) => {
+    setAssistTarget(e.target.value);
+    updateComposerNudge();
+    saveComposerDraft();
+  });
+  $('composerItemHint')?.addEventListener('click', (e) => {
+    const quickBtn = e.target.closest('[data-quick-use-item]');
+    if (quickBtn) {
+      queueItemUse(quickBtn.dataset.quickUseItem, quickBtn.dataset.quickUseTarget || app.myPlayerId);
+      updateComposerNudge();
+      return;
+    }
+    const pickBtn = e.target.closest('[data-quick-use-pick]');
+    if (pickBtn) {
+      app.givePickerFor = null;
+      app.usePickerFor = pickBtn.dataset.quickUsePick;
+      renderSquadAndSheet();
+      $('myInventoryList')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+  });
   $('actionInput').addEventListener('blur', () => {
     notifyMyTyping(false);
   });
@@ -513,17 +533,26 @@ export function bindEvents() {
   $('btnForceSubmitTurn').addEventListener('click', () => {
     if (app.role !== 'host') return;
     const me = app.state.players?.[app.myPlayerId];
-    if (me && $('actionInput').value.trim()) {
-      me.draftAction = composeActionText();
-      me.ready = true;
+    if (me) {
+      const assistId = cleanAssistTarget(selectedAssistTarget(), app.myPlayerId, app.state.players);
+      const composed = composeActionText();
+      if (composed) {
+        me.draftAction = composed;
+        me.assistTarget = assistId;
+        me.ready = true;
+      }
     }
     const players = Object.values(app.state.players || {}).filter((p) => p.alive !== false);
     const actions = players.map((p) => ({
       playerId: p.id,
       playerName: p.name,
       cover: p.cover,
-      coverIntent: p.coverIntent ?? null,
-      text: p.draftAction || '(Pozisyonunu koruyor / bekliyor)'
+      coverIntent: p.afk ? null : (p.coverIntent ?? null),
+      ...(p.afk || !cleanMoveIntent(p.moveIntent) ? {} : { moveIntent: cleanMoveIntent(p.moveIntent) }),
+      ...(p.afk || !cleanAssistTarget(p.assistTarget, p.id, app.state.players) ? {} : { assistTarget: cleanAssistTarget(p.assistTarget, p.id, app.state.players) }),
+      text: p.afk
+        ? '(AFK — geçici olarak pasif, grubu takip ediyor)'
+        : (p.draftAction || '(Pozisyonunu koruyor / bekliyor)')
     }));
     hostSubmitTurnToBridge({ eventType: 'player_turn', actions });
   });
@@ -535,6 +564,13 @@ export function bindEvents() {
     const targetBtn = e.target.closest('[data-use-target]');
     const giveOpenBtn = e.target.closest('[data-give-open]');
     const giveTargetBtn = e.target.closest('[data-give-target]');
+    const dropBtn = e.target.closest('[data-drop-item]');
+    if (dropBtn) {
+      app.usePickerFor = null;
+      app.givePickerFor = null;
+      dropInventoryItem(dropBtn.dataset.dropItem, dropBtn.dataset.dropName || '');
+      return;
+    }
     if (openBtn) {
       app.givePickerFor = null;
       app.usePickerFor = openBtn.dataset.useOpen;
@@ -582,6 +618,8 @@ export function bindEvents() {
       : `${name} kullanıyorum: `;
     input.value = input.value.trim() ? `${input.value.trim()} ${snippet}` : snippet;
     input.focus();
+    updateComposerNudge();
+    saveComposerDraft();
   });
 
   // In-game Profile Editor Modal (Name, Bio, Portrait)
@@ -933,26 +971,42 @@ export function bindEvents() {
     $('lightbox').classList.remove('hidden');
   });
 
-  // Tabs
+  // Tabs + Private Whisper Alert Banner
+  const activateRightTab = (tabName) => {
+    document.querySelectorAll('.tab-btn').forEach((b) => b.classList.toggle('active', b.dataset.tab === tabName));
+    app.activeTab = tabName;
+    $('tabWhispers').classList.toggle('hidden', app.activeTab !== 'whispers');
+    $('tabMap').classList.toggle('hidden', app.activeTab !== 'map');
+    $('tabCodex').classList.toggle('hidden', app.activeTab !== 'codex');
+    if (app.activeTab === 'whispers') {
+      app.unreadWhispers = 0;
+      clearWhisperAlert();
+      renderWhispers();
+    } else if (app.activeTab === 'map') {
+      app.unreadMapPing = false;
+      renderMap();
+    } else if (app.activeTab === 'codex') {
+      app.unreadCodex = false;
+      renderCodex();
+    }
+  };
   document.querySelectorAll('.tab-btn').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      document.querySelectorAll('.tab-btn').forEach((b) => b.classList.remove('active'));
-      btn.classList.add('active');
-      app.activeTab = btn.dataset.tab;
-      $('tabWhispers').classList.toggle('hidden', app.activeTab !== 'whispers');
-      $('tabMap').classList.toggle('hidden', app.activeTab !== 'map');
-      $('tabCodex').classList.toggle('hidden', app.activeTab !== 'codex');
-      if (app.activeTab === 'whispers') {
-        app.unreadWhispers = 0;
-        renderWhispers();
-      } else if (app.activeTab === 'map') {
-        app.unreadMapPing = false;
-        renderMap();
-      } else if (app.activeTab === 'codex') {
-        app.unreadCodex = false;
-        renderCodex();
-      }
-    });
+    btn.addEventListener('click', () => activateRightTab(btn.dataset.tab));
+  });
+  $('btnOpenWhisperAlert')?.addEventListener('click', () => {
+    activateRightTab('whispers');
+    const list = $('whisperList');
+    if (list) list.scrollTop = 0;
+    const pane = $('tabWhispers');
+    if (pane) {
+      pane.classList.remove('whisper-flash');
+      void pane.offsetWidth;
+      pane.classList.add('whisper-flash');
+    }
+  });
+  $('btnDismissWhisperAlert')?.addEventListener('click', () => clearWhisperAlert());
+  $('whisperList')?.addEventListener('click', () => {
+    if (app.whisperAlertCount > 0) clearWhisperAlert();
   });
 
   // Map click, pinned tactical controls, modal expand & local/world subtab toggle

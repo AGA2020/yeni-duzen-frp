@@ -290,3 +290,47 @@ export async function transferItemToTeammate(itemId, toPlayerId) {
     showToast('Önizleme modunda eşya devri kapalı.');
   }
 }
+
+export async function hostDropItem(playerId, itemId) {
+  if (app.role !== 'host' || !app.state) return { ok: false, error: 'Host aktif değil.' };
+  if (!app.bridgeAvailable) {
+    return { ok: false, error: 'Yerel GM köprüsü bağlı değil.' };
+  }
+  try {
+    const res = await bridgeFetch('/api/drop-item', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ playerId, itemId })
+    });
+    const data = await res.json();
+    if (!res.ok || !data.ok) {
+      return { ok: false, error: data.error || 'Eşya bırakılamadı.' };
+    }
+    if (data.state) {
+      applyIncomingState(data.state, app.whispersByPlayer);
+      broadcastStateToPeers();
+    }
+    return { ok: true, state: data.state, itemName: data.itemName };
+  } catch (err) {
+    return { ok: false, error: 'GM köprüsüne ulaşılamadı: ' + err.message };
+  }
+}
+
+export async function dropInventoryItem(itemId, itemName = '') {
+  if (!itemId) return;
+  const label = itemName || itemId;
+  if (!window.confirm(`"${label}" eşyasını bırakmak / üsse zulalamak istediğine emin misin?\n(Envanter slotunu boşaltır.)`)) {
+    return;
+  }
+  if (app.role === 'host') {
+    const res = await hostDropItem(app.myPlayerId, itemId);
+    if (!res.ok) showToast(res.error || 'Eşya bırakılamadı.');
+    else showToast(`📦 ${res.itemName || label} bırakıldı/zulalandı.`);
+  } else if (app.role === 'client') {
+    if (sendToHost({ type: 'drop_item', itemId })) {
+      showToast(`📦 ${label} bırakma isteği gönderildi...`);
+    }
+  } else {
+    showToast('Önizleme modunda eşya bırakma kapalı.');
+  }
+}

@@ -1,7 +1,7 @@
 // HTTP uçları (/api/*) ve statik sunum
 // (bridge/gm-bridge.mjs'ten bölündü; giriş noktası ve zamanlayıcılar gm-bridge.mjs'te)
 import { DIAGNOSTIC_OPERATIONS } from '../../docs/diagnostics.js';
-import { PERKS_BY_ID, STAT_KEYS, STAT_LABELS, STAT_MAX, archetypeRollEffects, canFitInLoadout, cleanMoveIntent, hasPerk, isLegacyStats, rollAdvantage, statModOf, statModifier } from '../../docs/items.js';
+import { PERKS_BY_ID, STAT_KEYS, STAT_LABELS, STAT_MAX, archetypeRollEffects, canFitInLoadout, cleanAssistTarget, cleanMoveIntent, hasPerk, isLegacyStats, rollAdvantage, statModOf, statModifier } from '../../docs/items.js';
 import { polishCharacterBio } from '../bio-polish.mjs';
 import { VALID_STATS } from '../reply-check.mjs';
 import { appendStory, readStory, renderStoryHtml, renderStoryMarkdown } from '../story-book.mjs';
@@ -314,6 +314,48 @@ export const server = http.createServer(async (req, res) => {
       pushSystemFeed(state, 'EKİP PAYLAŞIMI', `🤝 ${fromP.name} → ${toP.name}: ${item.name}`);
       writeJsonAtomic(PUBLIC_STATE_PATH, state);
       appendLog({ kind: 'transfer_item', fromPlayerId, toPlayerId, itemId: item.id, itemName: item.name });
+      broadcastSSE('state_update', { state, whispersByPlayer: readJsonSafe(WHISPERS_PATH, {}) });
+      return sendJson(res, 200, { ok: true, state, itemName: item.name });
+    } catch (err) {
+      return sendJson(res, 400, { ok: false, error: err.message });
+    }
+  }
+
+  // Drop or stash an inventory item to free up a loadout slot (bridge-authoritative)
+  if (req.method === 'POST' && pathname === '/api/drop-item') {
+    if (!requireHostAuth()) return;
+    try {
+      const body = await parseBody(req);
+      const { playerId, itemId } = body || {};
+      const state = readJsonSafe(PUBLIC_STATE_PATH, {});
+      if (state.phase !== 'playing') {
+        return sendJson(res, 409, { ok: false, error: 'Eşya bırakma/zulalama yalnızca Oyuncu Turu aşamasında yapılabilir.', state });
+      }
+      if (!playerId || !itemId) {
+        return sendJson(res, 400, { ok: false, error: 'Geçersiz eşya bırakma isteği.' });
+      }
+      const player = state.players?.[playerId];
+      if (!player || player.alive === false) {
+        return sendJson(res, 400, { ok: false, error: 'Yalnızca hayattaki oyuncular eşya bırakabilir.' });
+      }
+      if ((player.hp ?? 1) <= 0) {
+        return sendJson(res, 400, { ok: false, error: 'Can çekişen bir oyuncu eşya bırakamaz.' });
+      }
+      if (!Array.isArray(player.inventory)) player.inventory = [];
+      const idx = player.inventory.findIndex((i) => i.id === itemId);
+      if (idx < 0) {
+        return sendJson(res, 404, { ok: false, error: 'Bu eşya envanterinde bulunamadı.', state });
+      }
+      const candidate = player.inventory[idx];
+      if (candidate.type === 'intel') {
+        return sendJson(res, 400, { ok: false, error: 'Görev/istihbarat belgeleri slottan yemez ve bırakılamaz.', state });
+      }
+      const [item] = player.inventory.splice(idx, 1);
+      if (player.pendingUse?.itemId === item.id) player.pendingUse = null;
+
+      pushSystemFeed(state, 'ENVANTER', `📦 ${player.name} eşyayı bıraktı/zulaladı: ${item.name}`);
+      writeJsonAtomic(PUBLIC_STATE_PATH, state);
+      appendLog({ kind: 'drop_item', playerId, itemId: item.id, itemName: item.name });
       broadcastSSE('state_update', { state, whispersByPlayer: readJsonSafe(WHISPERS_PATH, {}) });
       return sendJson(res, 200, { ok: true, state, itemName: item.name });
     } catch (err) {
@@ -669,23 +711,44 @@ export const server = http.createServer(async (req, res) => {
       }
 
       if (body.eventType === 'player_turn' && Array.isArray(body.actions)) {
-        // Squad-wide item effects (jammer, smoke) last for exactly one turn
+        // Squad-wide item & assist effects last for exactly one turn
         state.squadEffects = [];
         for (const act of body.actions) {
           if (!act.text?.trim()) continue;
           const actor = state.players?.[act.playerId];
           const intent = validCover(actor?.coverIntent);
           const moveIntent = cleanMoveIntent(actor?.moveIntent ?? act.moveIntent);
+          const canAssist = Boolean(actor && !actor.afk && actor.alive !== false && (actor.hp ?? 1) > 0);
+          const assistTarget = canAssist
+            ? cleanAssistTarget(actor?.assistTarget ?? act.assistTarget, act.playerId, state.players)
+            : null;
+          const assistPlayer = assistTarget ? state.players?.[assistTarget] : null;
           // Tell the GM (and the table) where this player is trying to move
           act.cover = validCover(actor?.cover) || 'open';
           act.coverIntent = intent;
           if (moveIntent) act.moveIntent = moveIntent;
           else delete act.moveIntent;
+          if (assistTarget && assistPlayer) {
+            act.assistTarget = assistTarget;
+            act.assistTargetName = assistPlayer.name || assistTarget;
+            state.squadEffects.push({
+              kind: 'assist',
+              targetPlayerId: assistTarget,
+              byPlayerId: act.playerId,
+              by: actor.name || act.playerName || act.playerId,
+              source: `Destek (${actor.name || act.playerName || act.playerId})`,
+              turn: state.turnNumber || 0
+            });
+          } else {
+            delete act.assistTarget;
+            delete act.assistTargetName;
+          }
           const extras = parseActionExtras(act.text);
           if (extras.style) act.style = extras.style;
           if (extras.speech) act.speech = extras.speech;
           const intentNote = intent && intent !== act.cover ? `  [🛡️ Hedef: ${COVER_LABEL[intent]}]` : '';
           const moveNote = moveIntent ? `  [🎯 Konum: ${moveIntent.label ? `${moveIntent.label} ` : ''}(${moveIntent.x}, ${moveIntent.y})]` : '';
+          const assistNote = assistTarget && assistPlayer ? `  [🤝 Destek: ${assistPlayer.name || assistTarget}]` : '';
           state.feed.push({
             id: `act_${Date.now()}_${crypto.randomBytes(2).toString('hex')}`,
             turn: state.turnNumber || 0,
@@ -693,8 +756,11 @@ export const server = http.createServer(async (req, res) => {
             type: 'action',
             speaker: act.playerName || act.playerId,
             portrait: actor?.portrait || null,
-            text: act.text.trim() + intentNote + moveNote
+            text: act.text.trim() + intentNote + moveNote + assistNote
           });
+          if (assistTarget && assistPlayer) {
+            pushSystemFeed(state, 'DESTEK (YARDIM ET)', `🤝 ${actor.name} → ${assistPlayer.name} kişisine destek oluyor (bu tur zarına Avantaj 2d20↑).`);
+          }
           // Queued item use resolves now, so the GM narrates with the result already applied
           if (actor?.pendingUse) {
             const result = applyItemUse(state, actor, actor.pendingUse);

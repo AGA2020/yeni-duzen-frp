@@ -528,6 +528,56 @@ export function cleanMoveIntent(raw) {
   return out;
 }
 
+/**
+ * Validates a D&D-style Assist (Help / Destek Ver) target playerId.
+ * Must be another living teammate (never self, never KIA).
+ */
+export function cleanAssistTarget(rawId, selfId, players = null) {
+  if (typeof rawId !== 'string') return null;
+  const id = rawId.trim();
+  if (!id || id === selfId) return null;
+  if (players && typeof players === 'object') {
+    const target = players[id];
+    if (!target || target.alive === false) return null;
+  }
+  return id;
+}
+
+const USABLE_ITEM_KEYWORDS = {
+  bandage_1: ['sargı bez', 'sargi bez', 'bandaj'],
+  medkit: ['travma çanta', 'travma canta', 'ilk yardım çanta', 'ilk yardim canta', 'medkit'],
+  stim: ['ağrı kesici', 'agri kesici', 'stim'],
+  jammer: ['sinyal bozucu', 'jammer'],
+  smoke: ['duman bomba', 'sis bomba']
+};
+
+/**
+ * Detects if a player's draft action text mentions a usable/consumable item they currently own,
+ * so the UI can offer a 1-click mechanical "Kullan" shortcut without forcing anything.
+ */
+export function detectMentionedUsableItem(text, inventory = []) {
+  const normText = String(text || '').trim().toLocaleLowerCase('tr-TR');
+  if (normText.length < 4 || !Array.isArray(inventory) || inventory.length === 0) return null;
+  const usable = inventory.filter((it) => isUsable(it));
+  if (usable.length === 0) return null;
+
+  for (const item of usable) {
+    const known = USABLE_ITEM_KEYWORDS[item.id];
+    if (known && known.some((kw) => normText.includes(kw))) {
+      return item;
+    }
+    const rawName = String(item.name || '').replace(/\([^)]*\)/g, ' ');
+    const segments = rawName.split('/').map((s) => s.trim().toLocaleLowerCase('tr-TR')).filter((s) => s.length >= 5);
+    for (const seg of segments) {
+      const stem = seg.length >= 7 && /[aeıioöuü]$/.test(seg) ? seg.slice(0, -1) : seg;
+      if (normText.includes(seg) || (stem.length >= 6 && normText.includes(stem))) {
+        return item;
+      }
+    }
+  }
+  return null;
+}
+
 export const NPC_TRUST_MIN = -2;
 export const NPC_TRUST_MAX = 2;
 
@@ -842,6 +892,9 @@ export function rollAdvantage(roll, player, squadEffects = []) {
   for (const src of archFx.advantageSources) adv.push(src);
   for (const eff of squadEffects || []) {
     if (eff?.tag && tags.includes(eff.tag)) adv.push(eff.source || 'Ekip');
+    if (eff?.kind === 'assist' && eff.targetPlayerId && player?.id && eff.targetPlayerId === player.id && !roll.contested) {
+      adv.push(eff.source || (eff.by ? `Destek (${eff.by})` : 'Destek'));
+    }
   }
   const uniq = (a) => [...new Set(a)];
   if (adv.length && !dis.length) return { mode: 'advantage', sources: uniq(adv) };

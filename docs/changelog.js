@@ -3,6 +3,16 @@
 // Yeni sürüm çıkarırken: buraya kayıt ekle + index.html içindeki ?v= değerlerini güncelle.
 export const CHANGELOG = [
   {
+    version: '4.21',
+    date: '2026-12-03',
+    title: 'Destek Ver (Avantaj), Fısıltı Alarmı & Envanter Bırakma / Eşya Kısayolu',
+    items: [
+      '🤝 Destek Ver (Yardım Et / Assist): Hamle kutusuna "🤝 Destek" seçicisi eklendi. Hayattaki bir takım arkadaşına destek olmayı seçtiğinde köprü onun bu tur atacağı zara otomatik Avantaj (2d20↑) uygular ve ekip kartında 🤝 rozeti görünür.',
+      '🤫 Kaçırılmaz Özel Fısıltı Uyarısı & Çınlama: Sana özel yeni bir GM gözlemi veya gizli fısıltı geldiğinde sahnenin hemen altında yanıp sönen tıklanabilir bir bildirim şeridi açılır ve ortam sesi kapalı olsa bile (anlatıcı açıkken) yumuşak bir telsiz çınlaması çalar — tek tıkla doğrudan Fısıltı sekmesine zıplarsın.',
+      '📦 Envanterde "Bırak / Zulala" & Akıllı Sarf Eşyası Kısayolu: 5 slot dolduğunda (Fazla Yük) artık görev belgeleri dışındaki eşyaları tek tıkla bırakıp/zulalayıp yer açabilirsin; ayrıca hamle kutusuna elindeki bir sarf eşyasının adını yazdığında (ör. "sargı bezi", "travma çantası", "duman bombası") mekanik kullanım için tek tık kısayol çubuğu belirir.'
+    ]
+  },
+  {
     version: '4.20',
     date: '2026-12-03',
     title: 'Anlatı Kalitesi, Anti-Kalıp Üslup Denetçisi & Edebî Hazırlık',

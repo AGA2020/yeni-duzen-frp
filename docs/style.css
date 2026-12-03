@@ -4100,3 +4100,170 @@ input:focus, textarea:focus, select:focus {
   width: 100%;
   justify-content: center;
 }
+
+/* ================= v4.21 ASSIST, WHISPER ALERT & DROP/ITEM HINT ================= */
+.whisper-alert-banner {
+  display: flex;
+  align-items: stretch;
+  gap: 6px;
+  border-radius: 10px;
+  border: 1px solid rgba(192, 132, 252, 0.7);
+  background: linear-gradient(90deg, rgba(88, 28, 135, 0.48), rgba(146, 64, 14, 0.36));
+  box-shadow: 0 0 18px rgba(168, 85, 247, 0.28);
+  animation: whisperPulse 2.1s ease-in-out infinite;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+.whisper-alert-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 11px;
+  border: none;
+  background: transparent;
+  color: #f5f3ff;
+  cursor: pointer;
+  text-align: left;
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+.whisper-alert-main:hover {
+  background: rgba(255, 255, 255, 0.08);
+}
+.whisper-alert-icon {
+  font-size: 1rem;
+  flex-shrink: 0;
+}
+.whisper-alert-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.whisper-alert-cta {
+  font-size: 0.68rem;
+  font-weight: 700;
+  color: #fde68a;
+  background: rgba(245, 158, 11, 0.22);
+  border: 1px solid rgba(245, 158, 11, 0.55);
+  border-radius: 999px;
+  padding: 2px 8px;
+  flex-shrink: 0;
+}
+.whisper-alert-close {
+  border: none;
+  border-left: 1px solid rgba(192, 132, 252, 0.3);
+  background: transparent;
+  color: #ddd6fe;
+  padding: 0 10px;
+  cursor: pointer;
+  font-size: 0.78rem;
+}
+.whisper-alert-close:hover {
+  background: rgba(255, 255, 255, 0.1);
+  color: #fff;
+}
+@keyframes whisperPulse {
+  0%, 100% { box-shadow: 0 0 10px rgba(168, 85, 247, 0.22); border-color: rgba(192, 132, 252, 0.65); }
+  50% { box-shadow: 0 0 22px rgba(245, 158, 11, 0.38); border-color: rgba(245, 158, 11, 0.85); }
+}
+.whisper-pane.whisper-flash {
+  animation: whisperPaneFlash 1.1s ease-out;
+}
+@keyframes whisperPaneFlash {
+  0% { box-shadow: inset 0 0 0 2px rgba(192, 132, 252, 0.9), inset 0 0 28px rgba(168, 85, 247, 0.25); }
+  100% { box-shadow: inset 0 0 0 0 transparent; }
+}
+
+.composer-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.composer-toolbar .style-chips {
+  margin-bottom: 0;
+}
+.assist-picker-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+.assist-select {
+  padding: 2px 7px;
+  font-size: 0.72rem;
+  border-radius: 999px;
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  background: rgba(15, 23, 36, 0.85);
+  color: var(--text);
+  max-width: 170px;
+  cursor: pointer;
+}
+.assist-select.is-active {
+  border-color: rgba(34, 197, 94, 0.7);
+  background: rgba(20, 83, 45, 0.45);
+  color: #bbf7d0;
+  font-weight: 600;
+}
+.assist-select:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.composer-item-hint {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 5px;
+  padding: 5px 9px;
+  border-radius: 8px;
+  border: 1px solid rgba(56, 189, 248, 0.42);
+  background: rgba(14, 116, 144, 0.22);
+  font-size: 0.73rem;
+  color: #e0f2fe;
+}
+.composer-item-hint-btns {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+.btn-cyan {
+  background: rgba(14, 116, 144, 0.6);
+  border: 1px solid rgba(56, 189, 248, 0.65);
+  color: #f0f9ff;
+}
+.btn-cyan:hover:not(:disabled) {
+  background: rgba(14, 116, 144, 0.88);
+}
+
+.action-assist-badge {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-family: var(--font-mono);
+  font-size: 0.66rem;
+  font-weight: 600;
+  color: #bbf7d0;
+  background: rgba(20, 83, 45, 0.45);
+  border: 1px solid rgba(34, 197, 94, 0.45);
+  vertical-align: middle;
+}
+
+.inv-drop-btn {
+  border-color: rgba(248, 113, 113, 0.35);
+  color: #fca5a5;
+}
+.inv-drop-btn:hover:not(:disabled) {
+  border-color: rgba(239, 68, 68, 0.7);
+  background: rgba(127, 29, 29, 0.38);
+  color: #fee2e2;
+}

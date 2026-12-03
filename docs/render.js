@@ -345,6 +345,7 @@ export function renderSquadAndSheet() {
               <div style="display:flex; gap:4px; align-items:center; flex-wrap:wrap; justify-content:flex-end;">
                 <span class="badge" title="${escapeHtml(COVER_EFFECT[p.cover] || COVER_EFFECT.open)}">🛡️ ${coverMap[p.cover] || 'Açıkta'}${p.coverIntent ? ` → ${coverShort[p.coverIntent]}` : ''}</span>
                 ${p.moveIntent ? `<span class="badge cyan" title="Krokide hareket oku: ${escapeHtml(p.moveIntent.label || `(${p.moveIntent.x}, ${p.moveIntent.y})`)}">🎯</span>` : ''}
+                ${p.assistTarget && app.state.players?.[p.assistTarget] ? `<span class="badge green" title="Bu tur ${escapeHtml(app.state.players[p.assistTarget].name)} kişisine destek oluyor (Avantaj 2d20↑)">🤝</span>` : ''}
                 ${p.pendingUse ? '<span class="badge cyan" title="Bu tur bir eşya kullanacak">🎒</span>' : ''}
                 ${p.pendingPromotion ? '<span class="badge amber" title="Bölüm sonu terfisi hazır!">🎖️</span>' : ''}
                 ${(app.state.phase === 'playing' && !p.ready && !p.afk && p.alive !== false && app.typingActiveIds.has(p.id)) ? '<span class="badge typing-badge">✍️ Yazıyor...</span>' : ''}
@@ -455,6 +456,7 @@ export function renderSquadAndSheet() {
     const id = escapeHtml(item.id);
     const usableNow = isUsable(item) && canAct;
     const giveableNow = canGive && teammates.length > 0 && pending?.itemId !== item.id;
+    const droppableNow = canGive && item.type !== 'intel' && pending?.itemId !== item.id;
     let actionRow = '';
 
     if (usableNow && pending?.itemId === item.id) {
@@ -471,11 +473,12 @@ export function renderSquadAndSheet() {
       actionRow = `<div class="inv-use">Kime ver:
         ${teammates.map((p) => `<button type="button" class="inv-use-btn target" data-give-item="${id}" data-give-target="${escapeHtml(p.id)}">${escapeHtml(p.name)}</button>`).join('')}
         <button type="button" class="inv-use-btn ghost" data-give-close="1">Vazgeç</button></div>`;
-    } else if (usableNow || giveableNow) {
+    } else if (usableNow || giveableNow || droppableNow) {
       const useIcon = item.type === 'med' ? '🩹' : '⚡';
       actionRow = `<div class="inv-use">
         ${usableNow ? `<button type="button" class="inv-use-btn" data-use-open="${id}">${useIcon} Kullan</button>` : ''}
         ${giveableNow ? `<button type="button" class="inv-use-btn inv-give-btn" data-give-open="${id}" title="Bu eşyayı takım arkadaşına ver">🤝 Ver</button>` : ''}
+        ${droppableNow ? `<button type="button" class="inv-use-btn inv-drop-btn" data-drop-item="${id}" data-drop-name="${escapeHtml(item.name)}" title="Eşyayı bırak / üsse zulala (slot açar)">📦 Bırak</button>` : ''}
       </div>`;
     }
     return `
@@ -514,7 +517,7 @@ export function renderSquadAndSheet() {
     sections.push(`<div class="inv-subhead">📄 BELGELER &amp; İSTİHBARAT</div>`, ...slots.intel.map((it) => renderInvItemCard(it)));
   }
   if (slots.overflow.length) {
-    sections.push(`<div class="inv-subhead warn">⚠ FAZLA YÜK (SLOT DIŞI)</div>`, ...slots.overflow.map((it) => renderInvItemCard(it)));
+    sections.push(`<div class="inv-subhead warn">⚠ FAZLA YÜK (SLOT DIŞI) — Ver veya 📦 Bırak ile yer aç</div>`, ...slots.overflow.map((it) => renderInvItemCard(it)));
   }
   $('myInventoryList').innerHTML = sections.join('');
 }

@@ -62,8 +62,11 @@ export function draftForTurn(stored, turnNumber) {
   if (stored.turn !== turnNumber) return null;
   const text = typeof stored.text === 'string' ? stored.text : '';
   const speech = typeof stored.speech === 'string' ? stored.speech : '';
-  if (!text.trim() && !speech.trim()) return null;
-  return { text, speech, style: typeof stored.style === 'string' ? stored.style : '' };
+  const assistTarget = typeof stored.assistTarget === 'string' ? stored.assistTarget.trim() : '';
+  if (!text.trim() && !speech.trim() && !assistTarget) return null;
+  const out = { text, speech, style: typeof stored.style === 'string' ? stored.style : '' };
+  if (assistTarget) out.assistTarget = assistTarget;
+  return out;
 }
 
 /**

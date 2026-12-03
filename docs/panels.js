@@ -1,14 +1,78 @@
 // Yan paneller: fısıltılar, haritalar, saha krokisi, dosya (codex)
 // (docs/app.js'ten bölündü; ortak durum: state.js › app, DOM yardımcıları: dom.js)
-import { $, escapeHtml } from './dom.js';
+import { $, escapeHtml, showToast } from './dom.js';
 import { portraitForArchetype } from './game-data.js';
 import { defaultOfflineState } from './host.js';
 import { buildTacticalInspectData, cleanMoveIntent, npcTrustInfo } from './items.js';
 import { resolveMediaUrl } from './p2p-media.js';
-import { app } from './state.js';
+import { app, audio } from './state.js';
+
+function whisperKey(w) {
+  return w?.id || `${w?.turn ?? 0}:${w?.kind || 'gm'}:${w?.from || ''}:${String(w?.text || '').slice(0, 64)}`;
+}
+
+export function renderWhisperAlert() {
+  const banner = $('whisperAlertBanner');
+  if (!banner) return;
+  const count = Number(app.whisperAlertCount || 0);
+  banner.classList.toggle('hidden', count <= 0);
+  if (count <= 0) return;
+  const textEl = $('whisperAlertText');
+  if (!textEl) return;
+  const suffix = count > 1 ? ` (${count})` : '';
+  if (app.whisperAlertIsGm) {
+    textEl.textContent = `Sana özel yeni bir GM gözlemi geldi${suffix} — okumak için tıkla`;
+  } else {
+    const sender = app.whisperAlertFrom || 'Bir takım arkadaşın';
+    textEl.textContent = `${sender} sana gizli fısıltı gönderdi${suffix} — okumak için tıkla`;
+  }
+}
+
+export function clearWhisperAlert() {
+  app.whisperAlertCount = 0;
+  app.whisperAlertFrom = '';
+  renderWhisperAlert();
+}
+
+export function syncMyWhispers(nextList, { initial = false } = {}) {
+  const list = Array.isArray(nextList) ? nextList : [];
+  if (initial || !app.didInitialWhispers) {
+    for (const w of list) app.seenWhisperIds.add(whisperKey(w));
+    app.myWhispers = list;
+    app.didInitialWhispers = true;
+    renderWhisperAlert();
+    return 0;
+  }
+  const freshIncoming = [];
+  for (const w of list) {
+    const key = whisperKey(w);
+    if (!app.seenWhisperIds.has(key)) {
+      app.seenWhisperIds.add(key);
+      if (w?.kind !== 'p2p_sent') freshIncoming.push(w);
+    }
+  }
+  app.myWhispers = list;
+  if (freshIncoming.length > 0) {
+    const latest = freshIncoming[freshIncoming.length - 1];
+    const isGm = latest.kind !== 'p2p';
+    app.unreadWhispers += freshIncoming.length;
+    app.whisperAlertCount = (app.whisperAlertCount || 0) + freshIncoming.length;
+    app.whisperAlertIsGm = isGm;
+    app.whisperAlertFrom = isGm
+      ? ''
+      : String(latest.from || '').replace(/^🤫\s*/, '').replace(/\s*\(SADECE SANA\)$/i, '').trim();
+    audio.playWhisperPing();
+    showToast(isGm
+      ? '🤫 Sana özel yeni bir GM gözlemi geldi!'
+      : `🤫 ${app.whisperAlertFrom || 'Takım arkadaşın'} sana gizli fısıltı gönderdi!`);
+    renderWhisperAlert();
+  }
+  return freshIncoming.length;
+}
 
 export function renderWhispers() {
   $('whisperDot').classList.toggle('hidden', app.unreadWhispers === 0 || app.activeTab === 'whispers');
+  renderWhisperAlert();
 
   // Populate P2P whisper target dropdown
   const sel = $('whisperTargetSelect');

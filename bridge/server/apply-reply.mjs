@@ -315,6 +315,7 @@ export function applyOutboxReply(reply, fileName, state) {
     }
     p.coverIntent = null;
     p.moveIntent = null;
+    p.assistTarget = null;
   }
 
   // Clocks

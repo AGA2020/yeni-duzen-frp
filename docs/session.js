@@ -7,7 +7,7 @@ import { renderRecapModal } from './host-tools.js';
 import { bridgeFetch, bumpHostStateRev, defaultOfflineState, handleClientMessage, hostPersistPlayers, readHostToken, recordHostDiagnostic } from './host.js';
 import { closeIntroSequence, openIntroSequence } from './intro.js';
 import { hostMaybeCompleteAudioCue, isAudioMediaKey, isAudioPlayable, resolveMediaUrl, safeSend, tryAutoPlayLatestNarration } from './p2p-media.js';
-import { renderCodex, renderWhispers } from './panels.js';
+import { clearWhisperAlert, renderCodex, renderWhispers, syncMyWhispers } from './panels.js';
 import { closePromotionModal, connectHostSSE } from './promotion.js';
 import { getStoryEntries, renderFeed } from './reader.js';
 import { enterRoomUI, finishDiceSpin, renderAll, renderSquadAndSheet, renderStage, showGameScreen, showLobbyScreen } from './render.js';
@@ -172,7 +172,7 @@ export async function startHostMode(opts = {}) {
       }
       app.state = fetchedState;
       app.whispersByPlayer = data.whispersByPlayer || {};
-      app.myWhispers = app.whispersByPlayer[app.myPlayerId] || [];
+      syncMyWhispers(app.whispersByPlayer[app.myPlayerId] || [], { initial: true });
     } catch (err) {
       recordHostDiagnostic('host_state_unavailable', { errorType: err?.name });
       app.state = defaultOfflineState();
@@ -545,10 +545,19 @@ export function flushPendingReady() {
   if (!pending || app.role !== 'client') return;
   const action = pendingReadyAction(pending, app.state, app.myPlayerId);
   if (action === 'send') {
-    if (!sendToHost({ type: 'player_ready', playerId: app.myPlayerId, ready: true, draftAction: pending.draftAction, coverIntent: pending.coverIntent, moveIntent: pending.moveIntent ?? null }, { silent: true })) return;
+    if (!sendToHost({
+      type: 'player_ready',
+      playerId: app.myPlayerId,
+      ready: true,
+      draftAction: pending.draftAction,
+      coverIntent: pending.coverIntent,
+      moveIntent: pending.moveIntent ?? null,
+      assistTarget: pending.assistTarget ?? null
+    }, { silent: true })) return;
     const me = app.state.players[app.myPlayerId];
     me.ready = true;
     me.draftAction = pending.draftAction;
+    me.assistTarget = pending.assistTarget ?? null;
     showToast('✅ Bağlantı geri geldi: hazır bilgin gönderildi.');
   } else if (action === 'drop') {
     showToast('Tur ilerlediği için bekleyen hazır bilgin gönderilmedi; yeni turda tekrar yaz.');
@@ -591,13 +600,7 @@ export function handleHostMessage(msg) {
       requestStateSync();
     }
   } else if (msg.type === 'whispers_sync' && Array.isArray(msg.whispers)) {
-    const prevLen = app.myWhispers.length;
-    app.myWhispers = msg.whispers;
-    if (msg.whispers.length > prevLen) {
-      app.unreadWhispers += msg.whispers.length - prevLen;
-      audio.playWhisperPing();
-      showToast('📡 Yeni gizli fısıltı geldi!');
-    }
+    syncMyWhispers(msg.whispers, { initial: !app.didInitialWhispers });
     renderWhispers();
   } else if (msg.type === 'roll_outcome') {
     finishDiceSpin(msg);
@@ -737,6 +740,10 @@ export function exitToEntryScreen(statusMessage = '') {
   app.playedSfxIds.clear();
   app.seenCodexUnlockIds.clear();
   app.unreadCodex = false;
+  app.seenWhisperIds.clear();
+  app.didInitialWhispers = false;
+  app.unreadWhispers = 0;
+  clearWhisperAlert();
   if (app.activeMapPing?.timer) clearTimeout(app.activeMapPing.timer);
   app.activeMapPing = null;
   app.unreadMapPing = false;
@@ -865,13 +872,7 @@ export function applyIncomingState(newState, whispersMap) {
 
   if (whispersMap && app.role === 'host') {
     app.whispersByPlayer = whispersMap;
-    const mine = whispersMap[app.myPlayerId] || [];
-    if (mine.length > app.myWhispers.length) {
-      app.unreadWhispers += mine.length - app.myWhispers.length;
-      audio.playWhisperPing();
-      showToast('📡 Yeni gizli fısıltı geldi!');
-    }
-    app.myWhispers = mine;
+    syncMyWhispers(whispersMap[app.myPlayerId] || [], { initial: isFirstSnapshot });
   }
 
   // Auto-transition between lobby and game when campaign starts or resets

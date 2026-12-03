@@ -578,10 +578,30 @@ export class AudioEngine {
   }
 
   playWhisperPing() {
-    if (!this.enabled || !this.ensureCtx()) return;
-    this.playNoiseClick(0.04, 2100, 0.07, 0);
-    this.playTone(880, 0.1, 'sine', 0.15, 0.02);
-    this.playTone(1174.66, 0.2, 'sine', 0.13, 0.1);
+    if ((!this.enabled && !this.ttsEnabled) || !this.ensureCtx()) return;
+    const vol = this.enabled
+      ? Math.max(0.18, this.ambientVolume)
+      : Math.max(0.16, this.narrationVolume * 0.45);
+    if (vol <= 0.01) return;
+    const ctx = this.ctx;
+    const now = ctx.currentTime;
+    const out = ctx.createGain();
+    out.gain.value = vol;
+    out.connect(ctx.destination);
+    this.playNoiseClick(0.032, 2100, 0.06, 0, out);
+    for (const [freq, dur, delay, peak] of [[880, 0.14, 0.025, 0.22], [1174.66, 0.28, 0.125, 0.2]]) {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, now + delay);
+      gain.gain.setValueAtTime(0.0001, now + delay);
+      gain.gain.exponentialRampToValueAtTime(peak, now + delay + 0.014);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + delay + dur);
+      osc.connect(gain);
+      gain.connect(out);
+      osc.start(now + delay);
+      osc.stop(now + delay + dur + 0.03);
+    }
   }
 
   playMapPing() {
