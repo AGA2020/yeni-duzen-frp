@@ -29,7 +29,7 @@
 ### Oturumu Bitirirken
 Kampanyanın tüm anlatısı (akış yalnızca son 90 kaydı gösterir) **💾 Kayıtlar → 📖 İndir** ile bölüm bölüm bir HTML kitap olarak iner; fısıltı ve gizli bilgi içermez.
 
-Oyunun sonunda **💾 Kayıtlar → 🏁 Bitir** de: tarihli bir yedek alınır, GM kapanış sahnesini ve bir sonraki oturumda seslendirilecek "Önceki Bölümde" özetini yazar, arşivi ve sonraki oturumun hazırlık defterini günceller. GM'in yazım karnesi `.md` dosyası olarak iner.
+Oyunun sonunda **💾 Kayıtlar → 🏁 Bitir** de. GM kapanış cevabını yazınca oturum raporu (karne, hikâye, GM günlüğü, teknik rapor) **kendiliğinden** özel rapor deposuna (`ydReportRepo`) gönderilir; hiçbir şey indirmen gerekmez. Bitir şunları yapar: tarihli bir yedek alınır, GM kapanış sahnesini ve bir sonraki oturumda seslendirilecek "Önceki Bölümde" özetini yazar, arşivi ve sonraki oturumun hazırlık defterini günceller. GM'in yazım karnesi `.md` dosyası olarak iner.
 
 ### 3. Tek Başına Prova (Bot Oyuncular)
 Arkadaşlar gelmeden önce tüm sistemi (GM, Görsel Ajanı, hazırlık defteri) bot oyuncularla deneyebilirsin:

@@ -2,14 +2,14 @@
 
 Bu dosya OpenAI Codex ve repoda çalışan diğer kodlama ajanları için proje kurallarını tanımlar.
 
-## ⚠️ KRİTİK KURAL — SIFIR SPOILER & GİZLİLİK
-- Bu projede kullanıcı **oyuncudur** ve oyunun **tek GM'i Antigravity'dir**. Sen GM değilsin; yalnızca kod, arayüz, köprü, kural ve test geliştirirsin.
-- **ASLA şu dosya ve klasörleri okuma, özetleme, düzenleme, terminale yazdırma veya GitHub'a commit etme:**
-  - `campaign/gm_secret/` (dünya İncili, gizli NPC sırları, hikâye defteri)
+## ⚠️ KRİTİK KURAL — GM, GİZLİLİK & SPOILER
+- Oyunun **tek GM'i Antigravity'dir (Neon)**. GM sohbetinde değilsen GM değilsin: kod, arayüz, köprü, kural ve test geliştirirsin; hikâye yazmaz, GM kararı vermez, gizli GM dosyalarını düzenlemezsin.
+- Kullanıcı aynı zamanda **oyuncudur**. Aşağıdaki dosyalar hata ayıklama / GM tutarlılık incelemesi için **okunabilir**, ama içerikleri kullanıcıya **anlatılmaz** (yalnızca sorun ve çözüm söylenir):
+  - `campaign/gm_secret/` (dünya İncili, gizli NPC sırları, hikâye defteri, hazırlık defteri)
   - `campaign/whispers.json` (oyuncular arası ve GM gizli fısıltıları)
   - `campaign/saves/` (gizli dosyaları da içeren yerel oturum yedekleri)
-  - `.env` ve `.env.*` (yerel API anahtarları — yalnızca `.env.example` repodadır)
-- `.gitignore` bu yolları hariç tutar; her commit öncesi `git status --short` ile kontrol et.
+- **Oyunculara sızıntı yok:** gizli bilgi oyunculara giden duruma (`public_state.json`, akış, P2P) asla girmez.
+- **Herkese açık bu depoya asla commit edilmez:** yukarıdakiler ve `.env` / `.env.*` (API anahtarları; hiçbir yere yazdırılmaz). `.gitignore` bunları dışarıda tutar; her commit öncesi `git status --short` ile kontrol et. Oturum raporları yalnızca kullanıcının **özel** rapor deposuna gider (`bridge/session-report.mjs`).
 
 ## Güncel Mimari
 - **`docs/`** — GitHub Pages (`https://aga2020.github.io/yeni-duzen-frp/`) üzerinden yayınlanan tamamen statik, **sıfır npm bağımlılıklı** (vanilla HTML/CSS/ES module JS) çok oyunculu FRP arayüzü:
@@ -41,6 +41,7 @@ Bu dosya OpenAI Codex ve repoda çalışan diğer kodlama ajanları için proje 
   - Hazırlık Ajanı (`HAZIRLIK_AJANI_PROTOKOLU.md`) gizli `campaign/gm_secret/hazirlik.md` defterini yazar; köprü yalnızca dosyanın var olup olmadığına ve mtime'ına bakar (`prepStatus`, `writingAid.prep`), içeriğini asla okumaz.
   - `bridge/sim-players.mjs` — Bot oyuncularla tek başına prova (`--yeni` önce "Prova öncesi (otomatik)" yedeği alır, `--geri-yukle` döner). Host anahtarını köprünün açılışta yazdığı `campaign/logs/host_token` (0600, git-ignored, sunulmaz) dosyasından okur.
   - `bridge/story-book.mjs` — Hikâye Kitabı: oyuncuların gördüğü anlatı `campaign/logs/story.jsonl`'a eklenir (yalnız narration/npc/broadcast/action + sahne, özet, oturum sonu; fısıltı ASLA; reddedilen GM cevabı girmez), yedeklerle taşınır, sıfırlamada arşivlenir; `GET /api/story?format=html|md|json` (host).
+  - `bridge/session-report.mjs` — Oturum raporu: GM `session_end` cevabını yazınca karne, hikâye kitabı, GM günlüğü (fısıltı **metinleri** ayıklanmış), teknik rapor ve oyun durumu `campaign/logs/reports/<tarih>-tur<N>/` altında hazırlanır ve kullanıcının **özel** deposuna (`package.json` › `ydReportRepo` ya da `YD_REPORT_REPO`) gönderilir; çalışma kopyası `campaign/logs/report-repo` (git-ignored). Gizli GM dosyaları yalnız `YD_REPORT_INCLUDE_SECRETS=1` ile girer. `YD_CAMPAIGN_DIR` ayarlıysa (testler) açık adres verilmedikçe gönderilmez. Elle: `npm run report`.
   - `bridge/wait-for-turn.mjs` — Antigravity GM'ini yeni oyuncu turu geldiğinde uyandıran dinleyici.
 - **`tests/`** — Node.js yerleşik test koşucusu (`npm test` → `node --test "tests/*.test.mjs"`):
   - `tests/bridge.e2e.test.mjs`, `tests/items.test.mjs`, `tests/saves_afk.test.mjs`, `tests/helpers.mjs`.

@@ -93,7 +93,8 @@ export async function startBridge({
   state = baseState(),
   dice = [],
   hostToken = `test_${Math.random().toString(36).slice(2, 12)}_${Date.now().toString(36)}`,
-  inboxPacket
+  inboxPacket,
+  env: extraEnv = {}
 } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'yd-bridge-test-'));
   fs.writeFileSync(path.join(dir, 'public_state.json'), JSON.stringify(state, null, 2));
@@ -105,7 +106,7 @@ export async function startBridge({
   }
   const port = await freePort();
   const child = spawn(process.execPath, [BRIDGE], {
-    env: { ...process.env, PORT: String(port), YD_CAMPAIGN_DIR: dir, YD_TEST_DICE: dice.join(','), YD_HOST_TOKEN: hostToken },
+    env: { ...process.env, PORT: String(port), YD_CAMPAIGN_DIR: dir, YD_TEST_DICE: dice.join(','), YD_HOST_TOKEN: hostToken, ...extraEnv },
     stdio: ['ignore', 'pipe', 'pipe']
   });
   let output = '';

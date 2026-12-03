@@ -2,10 +2,11 @@
 
 > Not: Tüm kodlama ajanları (Claude Code, OpenAI Codex vb.) için güncel mimari ve sıfır-spoiler kuralları **[AGENTS.md](./AGENTS.md)** dosyasında ortaktır. Önce `AGENTS.md` dosyasını oku.
 
-## ⚠️ KRİTİK KURAL — SIFIR SPOILER & GİZLİLİK
-- Bu projede kullanıcı **oyuncudur** ve oyunun **tek GM'i Antigravity'dir**.
-- **ASLA `campaign/gm_secret/`, `campaign/whispers.json`, `campaign/saves/` veya `.env` dosyalarını okuma, özetleme, düzenleme, terminale yazdırma veya GitHub'a commit etme!**
-- `.gitignore` bu dosyaları dışarıda tutar; commit öncesi mutlaka `git status --short` ile kontrol et.
+## ⚠️ KRİTİK KURAL — GM, GİZLİLİK & SPOILER
+- Oyunun **tek GM'i Antigravity'dir (Neon)**. Diğer ajanlar (Claude, Codex) GM'lik yapmaz: hikâye yazmaz, GM kararı vermez, `gm_secret` dosyalarını **düzenlemez**.
+- Kullanıcı aynı zamanda **oyuncudur**. Hata ayıklama ya da GM tutarlılığını incelemek için `campaign/gm_secret/`, `campaign/saves/`, `campaign/whispers.json` okunabilir; ama içerikleri (sırlar, gelecek olaylar, NPC'lerin gizli yüzü, başkalarının fısıltıları) kullanıcıya **anlatılmaz**. Yalnızca sorunun ve çözümün ne olduğu söylenir.
+- Bu dosyalar **herkese açık bu depoya asla commit edilmez** (`.gitignore` dışarıda tutar; commit öncesi `git status --short`). Oturum raporları yalnızca kullanıcının **özel** rapor deposuna gider (`bridge/session-report.mjs`).
+- `.env` (API anahtarları) hiçbir yere yazdırılmaz, commit edilmez.
 
 ## Hızlı Kontrol Listesi
 1. Vanilla HTML/CSS/ES module JS + sıfır npm bağımlılığı yaklaşımını koru.

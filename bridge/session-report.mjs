@@ -1,0 +1,238 @@
+// Oturum Raporu: oyun bitince karne, hikâye, GM günlüğü ve teknik raporu kullanıcının ÖZEL rapor deposuna
+// gönderir; böylece kimse dosya indirip taşımadan (Claude dahil) oturum incelenebilir.
+//
+//   Otomatik: GM oturum sonu (session_end) cevabını yazınca köprü raporu hazırlayıp gönderir.
+//   Elle:     node bridge/session-report.mjs            → yalnız hazırla (campaign/logs/reports/)
+//             node bridge/session-report.mjs --push     → hazırla + özel depoya gönder
+//             node bridge/session-report.mjs --push --etiket "Bölüm 2 sonu"
+//
+// Depo adresi: ortam değişkeni YD_REPORT_REPO, yoksa package.json › ydReportRepo.
+// Mahremiyet: oyuncular arası fısıltıların ve GM'in kişiye özel fısıltılarının METNİ rapora girmez.
+// Gizli GM dosyaları (campaign/gm_secret/) varsayılan olarak girmez: YD_REPORT_INCLUDE_SECRETS=1 ile açılır.
+// Herkese açık oyun deposuna hiçbir şey yazılmaz; çalışma kopyası campaign/logs/report-repo (git-ignored).
+import fs from 'node:fs';
+import path from 'node:path';
+import { spawn } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { writingReport } from './writing-aid.mjs';
+import { readStory, renderStoryMarkdown } from './story-book.mjs';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const ROOT = path.resolve(__dirname, '..');
+
+export function reportConfig(campaignDir = process.env.YD_CAMPAIGN_DIR ? path.resolve(process.env.YD_CAMPAIGN_DIR) : path.join(ROOT, 'campaign')) {
+  let pkg = {};
+  try { pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')); } catch { /* yok */ }
+  // Testler/özel kampanya klasörü: açıkça adres verilmedikçe gerçek depoya gönderme
+  const isolated = Boolean(process.env.YD_CAMPAIGN_DIR);
+  const repoUrl = process.env.YD_REPORT_REPO || (isolated ? '' : (pkg.ydReportRepo || ''));
+  return {
+    campaignDir,
+    logsDir: path.join(campaignDir, 'logs'),
+    repoUrl,
+    disabled: process.env.YD_DISABLE_REPORT === '1',
+    includeSecrets: process.env.YD_REPORT_INCLUDE_SECRETS === '1' || pkg.ydReportIncludeSecrets === true
+  };
+}
+
+const readJson = (file, fallback) => {
+  try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return fallback; }
+};
+
+/** Günlük satırından fısıltı METİNLERİNİ çıkarır (kim kime, kaç tane kalır). */
+export function sanitizeLogEntry(entry) {
+  if (!entry || typeof entry !== 'object') return entry;
+  if (entry.kind === 'p2p_whisper') {
+    const { text, ...rest } = entry;
+    return { ...rest, textLength: typeof text === 'string' ? text.length : 0, text: '[fısıltı metni rapora alınmaz]' };
+  }
+  if (entry.reply && Array.isArray(entry.reply.whispers)) {
+    const { whispers, ...reply } = entry.reply;
+    return { ...entry, reply: { ...reply, whispers: whispers.map((w) => ({ playerId: w?.playerId, from: w?.from, textLength: String(w?.text || '').length })) } };
+  }
+  return entry;
+}
+
+function sessionLogSince(file, offset) {
+  let buf;
+  try { buf = fs.readFileSync(file); } catch { return { lines: [], end: offset }; }
+  const start = offset > buf.length ? 0 : offset; // günlük sıfırlandıysa baştan
+  const lines = buf.subarray(start).toString('utf8').split('\n').filter((l) => l.trim());
+  const out = [];
+  for (const l of lines) {
+    try { out.push(JSON.stringify(sanitizeLogEntry(JSON.parse(l)))); } catch { /* yarım satır */ }
+  }
+  return { lines: out, end: buf.length };
+}
+
+const stamp = (d = new Date()) => d.toISOString().slice(0, 10);
+
+/**
+ * Raporu campaign/logs/reports/<tarih>-tur<N>/ altında hazırlar.
+ * @returns {{ dir: string, name: string, files: string[] }}
+ */
+export function buildSessionReport({ label = '', now = new Date(), config = reportConfig() } = {}) {
+  const { campaignDir, logsDir } = config;
+  const state = readJson(path.join(campaignDir, 'public_state.json'), {});
+  const reportsDir = path.join(logsDir, 'reports');
+  fs.mkdirSync(reportsDir, { recursive: true });
+  let name = `${stamp(now)}-tur${state.turnNumber || 0}`;
+  for (let i = 2; fs.existsSync(path.join(reportsDir, name)); i++) name = `${stamp(now)}-tur${state.turnNumber || 0}-${i}`;
+  const dir = path.join(reportsDir, name);
+  fs.mkdirSync(dir, { recursive: true });
+  const files = [];
+  const write = (rel, content) => {
+    const target = path.join(dir, rel);
+    fs.mkdirSync(path.dirname(target), { recursive: true });
+    fs.writeFileSync(target, content);
+    files.push(rel);
+  };
+
+  // Karne
+  const report = writingReport(JSON.parse(JSON.stringify(state)));
+  write('karne.md', [
+    `# GM Yazım Karnesi — ${state.campaignTitle || 'YENİ DÜZEN'}`,
+    '', `- Tarih: ${now.toLocaleString('tr-TR')}`, `- Tur: #${state.turnNumber || 0}`, label ? `- Etiket: ${label}` : null,
+    '', '## Özet', ...report.lines.map((l) => `- ${l}`),
+    '', '## Ham Sayaçlar', '```json', JSON.stringify({ stats: report.stats, rates: report.rates, timing: report.timing, balance: report.balance }, null, 2), '```', ''
+  ].filter((l) => l !== null).join('\n'));
+
+  // Hikâye kitabı (tüm kampanya)
+  const story = readStory(path.join(logsDir, 'story.jsonl'));
+  write('hikaye.md', renderStoryMarkdown(story, { title: state.campaignTitle || 'YENİ DÜZEN: İŞGALİN 20. YILI' }));
+
+  // GM günlüğü: son rapordan bu yana (fısıltı metinleri ayıklanmış)
+  const reportStatePath = path.join(logsDir, 'report-state.json');
+  const rstate = readJson(reportStatePath, {});
+  const log = sessionLogSince(path.join(logsDir, 'session_01.jsonl'), Number(rstate.logOffset) || 0);
+  write('gm-gunlugu.jsonl', log.lines.join('\n') + (log.lines.length ? '\n' : ''));
+
+  // Teknik rapor & oyun durumu
+  write('teknik.json', JSON.stringify({
+    gmNotesWaiting: readJson(path.join(logsDir, 'gm_notes.json'), []),
+    bridgeDiagnostics: readJson(path.join(logsDir, 'host_diagnostics.json'), []),
+    timing: report.timing,
+    gmLogEntries: log.lines.length
+  }, null, 2));
+  write('durum.json', JSON.stringify(state, null, 2));
+
+  // Gizli GM dosyaları (yalnız açıkça istenirse)
+  if (config.includeSecrets) {
+    const secretDir = path.join(campaignDir, 'gm_secret');
+    if (fs.existsSync(secretDir)) {
+      for (const f of fs.readdirSync(secretDir)) {
+        const src = path.join(secretDir, f);
+        if (fs.statSync(src).isFile()) write(path.join('gm-gizli', f), fs.readFileSync(src));
+      }
+    }
+  }
+
+  const players = Object.values(state.players || {}).map((p) => p?.name).filter(Boolean);
+  write('README.md', [
+    `# Oturum Raporu — ${name}`, '',
+    `- Kampanya: ${state.campaignTitle || 'YENİ DÜZEN'}`,
+    `- Tur: #${state.turnNumber || 0} · Sahne: ${state.scene?.title || '—'}`,
+    `- Oyuncular: ${players.join(', ') || '—'}`,
+    label ? `- Etiket: ${label}` : null,
+    `- Hikâye kitabı: ${story.length} kayıt · GM günlüğü: ${log.lines.length} kayıt (son rapordan bu yana)`,
+    '', '| Dosya | İçerik |', '|---|---|',
+    '| `karne.md` | GM yazım karnesi: üslup notları, karşılık bulan hamleler, cevap süreleri, zar dengesi |',
+    '| `hikaye.md` | Kampanyanın oyuncuların gördüğü tüm anlatısı |',
+    '| `gm-gunlugu.jsonl` | GM\'e giden tur paketleri ve GM cevapları (fısıltı metinleri çıkarılmış) |',
+    '| `teknik.json` | Köprü teşhis olayları, bekleyen GM notları, süreler |',
+    '| `durum.json` | Oturum sonundaki oyun durumu |',
+    config.includeSecrets ? '| `gm-gizli/` | ⚠️ Gizli GM dosyaları — oyuncuysan açma |' : null,
+    ''
+  ].filter((l) => l !== null).join('\n'));
+
+  fs.writeFileSync(reportStatePath, JSON.stringify({ ...rstate, logOffset: log.end, lastReport: name, lastBuiltAt: now.toISOString() }, null, 2));
+  return { dir, name, files };
+}
+
+function run(cmd, args, opts = {}) {
+  return new Promise((resolve) => {
+    const child = spawn(cmd, args, {
+      ...opts,
+      env: { ...process.env, GIT_TERMINAL_PROMPT: '0', ...(opts.env || {}) },
+      stdio: ['ignore', 'pipe', 'pipe'],
+      windowsHide: true
+    });
+    let out = '';
+    child.stdout.on('data', (d) => { out += d; });
+    child.stderr.on('data', (d) => { out += d; });
+    const timer = setTimeout(() => child.kill(), opts.timeoutMs || 120000);
+    child.on('error', (err) => { clearTimeout(timer); resolve({ code: -1, out: String(err.message) }); });
+    child.on('close', (code) => { clearTimeout(timer); resolve({ code, out }); });
+  });
+}
+
+const GIT_ID = ['-c', 'user.name=YENİ DÜZEN köprüsü', '-c', 'user.email=kopru@yeni-duzen.local'];
+
+/** Hazır raporu özel depoya gönderir. Başarısızsa rapor yerelde kalır, sonraki gönderimde tekrar denenir. */
+export async function publishReport(report, { config = reportConfig() } = {}) {
+  if (!config.repoUrl) return { ok: false, skipped: true, reason: 'rapor deposu ayarlı değil (YD_REPORT_REPO / package.json ydReportRepo)' };
+  const clone = path.join(config.logsDir, 'report-repo');
+  if (!fs.existsSync(path.join(clone, '.git'))) {
+    fs.mkdirSync(config.logsDir, { recursive: true });
+    const c = await run('git', ['clone', '--depth', '20', config.repoUrl, clone]);
+    if (c.code !== 0) return { ok: false, reason: `clone başarısız: ${c.out.trim().slice(-300)}` };
+  } else {
+    await run('git', ['-C', clone, 'pull', '--rebase', '--autostash'], { timeoutMs: 60000 });
+  }
+  // Bu rapor ve daha önce gönderilememiş olanlar
+  const reportsDir = path.join(config.logsDir, 'reports');
+  const names = report ? [report.name] : [];
+  for (const n of fs.existsSync(reportsDir) ? fs.readdirSync(reportsDir) : []) {
+    if (!fs.existsSync(path.join(clone, 'oturumlar', n)) && !names.includes(n)) names.push(n);
+  }
+  for (const n of names) fs.cpSync(path.join(reportsDir, n), path.join(clone, 'oturumlar', n), { recursive: true });
+  await run('git', ['-C', clone, 'add', '-A']);
+  const status = await run('git', ['-C', clone, 'status', '--porcelain']);
+  if (status.out.trim()) {
+    const commit = await run('git', ['-C', clone, ...GIT_ID, 'commit', '-m', `Oturum raporu: ${names.join(', ')}`]);
+    if (commit.code !== 0) return { ok: false, reason: `commit başarısız: ${commit.out.trim().slice(-300)}` };
+  }
+  const push = await run('git', ['-C', clone, 'push', 'origin', 'HEAD'], { timeoutMs: 180000 });
+  if (push.code !== 0) return { ok: false, reason: `push başarısız (rapor yerelde duruyor, sonra tekrar denenir): ${push.out.trim().slice(-300)}` };
+  return { ok: true, pushed: names };
+}
+
+let chain = Promise.resolve();
+/** Köprü için: oyunu bekletmeden arka planda hazırla + gönder. Sonucu logs/report-state.json'a yazar. */
+export function runSessionReportInBackground({ label = '' } = {}) {
+  const config = reportConfig();
+  if (config.disabled) return chain;
+  chain = chain.then(async () => {
+    let result;
+    try {
+      const report = buildSessionReport({ label, config });
+      result = await publishReport(report, { config });
+      result.report = report.name;
+    } catch (err) {
+      result = { ok: false, reason: err.message };
+    }
+    const statePath = path.join(config.logsDir, 'report-state.json');
+    const rs = readJson(statePath, {});
+    fs.writeFileSync(statePath, JSON.stringify({ ...rs, lastResult: { ...result, at: new Date().toISOString() } }, null, 2));
+    if (result.ok) console.log(`[rapor] Oturum raporu özel depoya gönderildi: ${result.pushed.join(', ')}`);
+    else if (result.skipped) console.log(`[rapor] Rapor hazırlandı (${result.report}); gönderilmedi: ${result.reason}`);
+    else console.warn(`[rapor] Rapor hazırlandı ama gönderilemedi: ${result.reason}`);
+    return result;
+  });
+  return chain;
+}
+
+// ---------------- CLI ----------------
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const args = process.argv.slice(2);
+  const i = args.indexOf('--etiket');
+  const label = i >= 0 ? args[i + 1] || '' : '';
+  const config = reportConfig();
+  const report = buildSessionReport({ label, config });
+  console.log(`📦 Rapor hazır: ${path.relative(process.cwd(), report.dir)} (${report.files.length} dosya)`);
+  if (args.includes('--push')) {
+    const res = await publishReport(report, { config });
+    if (res.ok) console.log(`✅ Özel depoya gönderildi: ${res.pushed.join(', ')}`);
+    else { console.error(`❌ Gönderilemedi: ${res.reason}`); process.exitCode = 1; }
+  }
+}

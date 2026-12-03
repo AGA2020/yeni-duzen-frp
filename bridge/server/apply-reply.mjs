@@ -14,6 +14,7 @@ import { INBOX_DIR, MEDIA_DIR, MEDIA_JOBS_DIR, PUBLIC_STATE_PATH, STORY_PATH, WH
 import { archiveInboxPacket } from './turns.mjs';
 import crypto from 'node:crypto';
 import path from 'node:path';
+import { runSessionReportInBackground } from '../session-report.mjs';
 
 export function applyOutboxReply(reply, fileName, state) {
   const whispersMap = readJsonSafe(WHISPERS_PATH, {});
@@ -772,6 +773,10 @@ export function applyOutboxReply(reply, fileName, state) {
       if (r) story.push(r);
     }
     appendStory(STORY_PATH, story);
+    // Oturum sonu cevabı yazıldı: raporu arka planda hazırla ve özel depoya gönder (oyunu bekletmez)
+    if (requestPacket?.eventType === 'session_end') {
+      runSessionReportInBackground({ label: state.recap?.title || '' });
+    }
   } catch (err) {
     console.warn('[story] Hikâye kitabına yazılamadı:', err.message);
   }
