@@ -4,10 +4,11 @@ import { $, escapeHtml, showToast } from './dom.js';
 import { cleanAssistTarget, detectMentionedUsableItem, itemRule, lastUnreadyStatus } from './items.js';
 import { linkifyNpcNames } from './reader.js';
 import { app, audio } from './state.js';
-import { draftForTurn, draftStorageKey } from './sync.js';
+import { draftForTurn, draftStorageKey, draftText, insertSpeechMarker } from './sync.js';
 
 // ================= HAMLE KUTUSU: TARZ, DESTEK & REPLİK =================
 // Tarz ve replik düz metne işlenir (P2P protokolü değişmez); köprü bunları GM için ayrıştırır.
+// Replik ayrı bir kutuda değil, ana metinde tırnak içinde durur: 💬 Replik çipi işareti ekler (sahne görseli küçülmez).
 export const ACTION_STYLE_LABELS = { 'dikkatli': '🎯 Dikkatli', 'hızlı': '⚡ Hızlı', 'sessiz': '🤫 Sessiz', 'gösterişli': '🔥 Gösterişli', 'kurnaz': '🦊 Kurnaz' };
 
 export function selectedActionStyle() {
@@ -15,7 +16,7 @@ export function selectedActionStyle() {
 }
 
 export function setActionStyle(style) {
-  document.querySelectorAll('#styleChips .quick-chip').forEach((chip) => {
+  document.querySelectorAll('#styleChips .quick-chip[data-style]').forEach((chip) => {
     chip.setAttribute('aria-pressed', String(Boolean(style) && chip.dataset.style === style));
   });
 }
@@ -40,8 +41,19 @@ export function composeActionText() {
   const base = rawBase || (assistName ? `${assistName} kişisine destek oluyorum.` : '');
   if (!base) return '';
   const style = selectedActionStyle();
-  const speech = ($('speechInput')?.value || '').trim().replace(/["“”]/g, "'");
-  return `${base}${style ? ` [Tarz: ${style}]` : ''}${speech ? `\n💬 "${speech}"` : ''}`.slice(0, 1200);
+  return `${base}${style ? ` [Tarz: ${style}]` : ''}`.slice(0, 1200);
+}
+
+/** 💬 Replik çipi: hamle kutusuna, imlecin olduğu yere 💬 "" koyar ve imleci tırnakların arasına alır. */
+export function insertSpeechIntoAction() {
+  const input = $('actionInput');
+  if (!input || input.disabled) return;
+  const { text, caret } = insertSpeechMarker(input.value, input.selectionStart ?? input.value.length, input.selectionEnd ?? input.value.length);
+  input.value = text;
+  input.focus();
+  input.setSelectionRange(caret, caret);
+  updateComposerNudge();
+  saveComposerDraft();
 }
 
 // Hamle taslağı tarayıcıda saklanır: kopma, yenileme ya da yeniden bağlanmada kaybolmaz
@@ -51,7 +63,6 @@ export function saveComposerDraft() {
     localStorage.setItem(draftStorageKey(app.myPlayerId), JSON.stringify({
       turn: app.state.turnNumber ?? 0,
       text: $('actionInput')?.value || '',
-      speech: $('speechInput')?.value || '',
       style: selectedActionStyle(),
       assistTarget: selectedAssistTarget(),
       savedAt: Date.now()
@@ -76,14 +87,14 @@ export function updateComposerNudge() {
 
   const lastSt = lastUnreadyStatus(app.state, app.myPlayerId);
   if (hint) {
-    const short = !assistId && text.length > 0 && text.length < 18 && !selectedActionStyle() && !($('speechInput')?.value || '').trim();
+    const short = !assistId && text.length > 0 && text.length < 18 && !selectedActionStyle() && !/["“”]/.test(text);
     hint.classList.toggle('composer-hint-nudge', lastSt.isLast || short || Boolean(assistId));
     if (lastSt.isLast) {
       hint.textContent = `⏳ Ekip seni bekliyor (${lastSt.readyCount}/${lastSt.activeCount} hazır) — hazırsan hamleni kilitle!`;
     } else if (assistId && assistName) {
       hint.textContent = `🤝 ${assistName} kişisine destek veriyorsun — bu tur zarına otomatik Avantaj (2d20↑) kazanacak.`;
     } else if (short) {
-      hint.textContent = '💡 Nasıl ve neden yaptığını, ya da bir tarz/replik eklersen GM çok daha iyi yazar.';
+      hint.textContent = '💡 Nasıl ve neden yaptığını yaz, bir tarz seç ya da 💬 Replik ile karakterine söz söylet: GM çok daha iyi yazar.';
     } else {
       hint.textContent = 'Herkes "Hazır" dediğinde tur otomatik olarak Antigravity GM\'e iletilir.';
     }
@@ -171,14 +182,12 @@ export function renderComposer() {
   const isReady = Boolean(me?.ready);
 
   $('actionInput').disabled = disabled || isReady;
-  if ($('speechInput')) $('speechInput').disabled = disabled || isReady;
   document.querySelectorAll('#styleChips .quick-chip').forEach((chip) => { chip.disabled = disabled || isReady; });
   renderAssistSelect(disabled, isReady);
   if (!isReady && me && !me.draftAction && app.state.phase === 'playing' && $('actionInput').dataset.lastTurn !== String(app.state.turnNumber)) {
     // New turn (or a fresh page): restore this turn's saved draft if there is one, otherwise start clean
     const saved = loadComposerDraft(app.state.turnNumber ?? 0);
-    $('actionInput').value = saved?.text || '';
-    if ($('speechInput')) $('speechInput').value = saved?.speech || '';
+    $('actionInput').value = draftText(saved);
     setActionStyle(saved?.style || '');
     setAssistTarget(saved?.assistTarget || '');
     $('actionInput').dataset.lastTurn = String(app.state.turnNumber);

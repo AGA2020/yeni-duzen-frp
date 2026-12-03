@@ -3,6 +3,15 @@
 // Yeni sürüm çıkarırken: buraya kayıt ekle + index.html içindeki ?v= değerlerini güncelle.
 export const CHANGELOG = [
   {
+    version: '4.33',
+    date: '2026-12-03',
+    title: '💬 Replik Çipi',
+    items: [
+      '💬 Tarz çiplerinin yanında "💬 Replik" düğmesi var: hamle kutusuna, imlecin olduğu yere 💬 "" koyar, imleci tırnakların arasına alır. Seçili bir cümle varsa onu tırnağa alır. Karakterinin söylediği söz GM\'e ayrıca iletilir ve akışta italik satır olarak görünür; ayrı bir kutu açılmadığı için sahne görseli küçülmez.',
+      '🧹 Kısa hamle ipucu artık ekranda olmayan replik kutusunu değil 💬 Replik düğmesini öneriyor. Eski sürümden kalan yarım taslaklardaki replik kaybolmuyor, hamle metnine ekleniyor.'
+    ]
+  },
+  {
     version: '4.32',
     date: '2026-12-03',
     title: 'Oturum Raporu Bildirimi',

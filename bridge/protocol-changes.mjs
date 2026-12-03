@@ -7,6 +7,11 @@
 // (Oyuncuya dönük yama notları docs/changelog.js'te ayrıca durur.)
 export const PROTOCOL_CHANGES = [
   {
+    version: '4.33',
+    changes: ['Yalnız oyuncu arayüzü: hamle kutusuna 💬 Replik düğmesi geldi; replikler hamle metninde 💬 "…" olarak, paketteki `actions[].speech` alanında her zamanki gibi gelir. GM için kural değişikliği yok.'],
+    files: []
+  },
+  {
     version: '4.32',
     changes: ['Yalnız Host arayüzü ve köprü: oturum raporunun gönderilip gönderilmediği Host ekranında bildiriliyor. GM için değişiklik yok.'],
     files: []

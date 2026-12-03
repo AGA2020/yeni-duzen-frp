@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=4.32" />
+  <link rel="stylesheet" href="style.css?v=4.33" />
   <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 </head>
 <body>
@@ -47,7 +47,7 @@
       <div style="display:flex; justify-content:space-between; align-items:center; margin-top:14px; gap:8px;">
         <button id="btnSoloPreview" class="btn-ghost btn-sm">🧪 Tek Başına Önizleme / Karakter Testi</button>
         <button id="btnVersion" type="button" class="version-btn" title="Yama notlarını aç" aria-haspopup="dialog">
-          <span id="versionLabel">v4.32</span> · Yama Notları<span id="versionNewDot" class="version-new hidden">YENİ</span>
+          <span id="versionLabel">v4.33</span> · Yama Notları<span id="versionNewDot" class="version-new hidden">YENİ</span>
         </button>
       </div>
 
@@ -408,6 +408,7 @@
                 <button type="button" class="quick-chip" data-style="sessiz" aria-pressed="false">🤫 Sessiz</button>
                 <button type="button" class="quick-chip" data-style="gösterişli" aria-pressed="false">🔥 Gösterişli</button>
                 <button type="button" class="quick-chip" data-style="kurnaz" aria-pressed="false">🦊 Kurnaz</button>
+                <button type="button" id="btnInsertSpeech" class="quick-chip speech-chip" title="Replik ekle: karakterinin söylediği sözü tırnak içine yaz; GM onu karakterinin sesi olarak kullanır" aria-label="Hamleye replik ekle">💬 Replik</button>
               </div>
               <label id="assistPickerWrap" class="assist-picker-wrap hidden" title="Bir takım arkadaşına destek ol (bu tur atacağı zara otomatik Avantaj 2d20↑ sağlar)">
                 <span class="style-chips-label mono">🤝 Destek:</span>
@@ -927,32 +928,32 @@
   <script type="importmap">
   {
     "imports": {
-      "./actions.js": "./actions.js?v=4.32",
-      "./audio.js": "./audio.js?v=4.32",
-      "./boot.js": "./boot.js?v=4.32",
-      "./changelog.js": "./changelog.js?v=4.32",
-      "./character.js": "./character.js?v=4.32",
-      "./composer.js": "./composer.js?v=4.32",
-      "./diagnostics.js": "./diagnostics.js?v=4.32",
-      "./dom.js": "./dom.js?v=4.32",
-      "./events.js": "./events.js?v=4.32",
-      "./game-data.js": "./game-data.js?v=4.32",
-      "./host-tools.js": "./host-tools.js?v=4.32",
-      "./host.js": "./host.js?v=4.32",
-      "./intro.js": "./intro.js?v=4.32",
-      "./items.js": "./items.js?v=4.32",
-      "./p2p-media.js": "./p2p-media.js?v=4.32",
-      "./panels.js": "./panels.js?v=4.32",
-      "./promotion.js": "./promotion.js?v=4.32",
-      "./reader.js": "./reader.js?v=4.32",
-      "./render.js": "./render.js?v=4.32",
-      "./session.js": "./session.js?v=4.32",
-      "./squad.js": "./squad.js?v=4.32",
-      "./state.js": "./state.js?v=4.32",
-      "./sync.js": "./sync.js?v=4.32"
+      "./actions.js": "./actions.js?v=4.33",
+      "./audio.js": "./audio.js?v=4.33",
+      "./boot.js": "./boot.js?v=4.33",
+      "./changelog.js": "./changelog.js?v=4.33",
+      "./character.js": "./character.js?v=4.33",
+      "./composer.js": "./composer.js?v=4.33",
+      "./diagnostics.js": "./diagnostics.js?v=4.33",
+      "./dom.js": "./dom.js?v=4.33",
+      "./events.js": "./events.js?v=4.33",
+      "./game-data.js": "./game-data.js?v=4.33",
+      "./host-tools.js": "./host-tools.js?v=4.33",
+      "./host.js": "./host.js?v=4.33",
+      "./intro.js": "./intro.js?v=4.33",
+      "./items.js": "./items.js?v=4.33",
+      "./p2p-media.js": "./p2p-media.js?v=4.33",
+      "./panels.js": "./panels.js?v=4.33",
+      "./promotion.js": "./promotion.js?v=4.33",
+      "./reader.js": "./reader.js?v=4.33",
+      "./render.js": "./render.js?v=4.33",
+      "./session.js": "./session.js?v=4.33",
+      "./squad.js": "./squad.js?v=4.33",
+      "./state.js": "./state.js?v=4.33",
+      "./sync.js": "./sync.js?v=4.33"
     }
   }
   </script>
-  <script type="module" src="app.js?v=4.32"></script>
+  <script type="module" src="app.js?v=4.33"></script>
 </body>
 </html>

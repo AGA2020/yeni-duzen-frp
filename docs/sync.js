@@ -69,6 +69,31 @@ export function draftForTurn(stored, turnNumber) {
   return out;
 }
 
+/** Saklı taslağın hamle metni; eski sürümlerin ayrı replik alanı varsa metnin sonuna 💬 "…" olarak eklenir. */
+export function draftText(draft) {
+  const text = String(draft?.text || '');
+  const speech = String(draft?.speech || '').trim().replace(/["“”]/g, "'");
+  if (!speech) return text;
+  return `${text.trimEnd()}${text.trim() ? ' ' : ''}💬 "${speech}"`;
+}
+
+/**
+ * 💬 Replik düğmesi: imlecin olduğu yere 💬 "" ekler, imleci tırnakların arasına koyar.
+ * Seçili metin varsa onu tırnağın içine alır. Dönüş: { text, caret }.
+ */
+export function insertSpeechMarker(text, start = String(text ?? '').length, end = start) {
+  const src = String(text ?? '');
+  const s = Math.max(0, Math.min(start, src.length));
+  const e = Math.max(s, Math.min(end, src.length));
+  const before = src.slice(0, s);
+  const after = src.slice(e);
+  const inner = src.slice(s, e).replace(/["“”]/g, "'");
+  const lead = before && !/\s$/.test(before) ? ' ' : '';
+  const trail = after && !/^\s/.test(after) ? ' ' : '';
+  const marker = `${lead}💬 "${inner}"`;
+  return { text: `${before}${marker}${trail}${after}`, caret: before.length + marker.length - 1 };
+}
+
 /**
  * Bağlantı yokken basılan "Hazır" ne olacak? Yeniden bağlanınca:
  *  'send'  → aynı tur hâlâ oynanıyor, Host'ta henüz hazır değilsin: gönder

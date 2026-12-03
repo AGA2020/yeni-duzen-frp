@@ -1352,12 +1352,17 @@ input:focus, textarea:focus, select:focus {
 .quick-chip:disabled { opacity: 0.5; cursor: not-allowed; }
 .style-chips { align-items: center; margin-bottom: 6px; }
 .style-chips-label { font-size: 0.68rem; color: var(--text-muted); margin-right: 2px; }
-.speech-input {
-  width: 100%;
-  margin-top: 6px;
-  padding: 6px 10px;
-  font-size: 0.8rem;
-  font-style: italic;
+/* 💬 Replik: tarz çiplerinden ayrı duran, metne işaret ekleyen düğme (seçim değil) */
+.quick-chip.speech-chip {
+  margin-left: 6px;
+  border-style: dashed;
+  color: var(--text);
+}
+.quick-chip.speech-chip:hover:not(:disabled) {
+  border-style: solid;
+  border-color: var(--cyan, #22d3ee);
+  color: #cffafe;
+  background: rgba(34, 211, 238, 0.12);
 }
 .composer-hint-nudge { color: var(--amber); }
 .action-style-badge {

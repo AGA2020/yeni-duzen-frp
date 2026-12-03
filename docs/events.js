@@ -3,7 +3,7 @@
 import { formatNarrationRate } from './audio.js';
 import { pushMyCharacterUpdate, sendPlayerWhisper, setMyMoveIntent, toggleMyReady } from './actions.js';
 import { validateAlloc } from './character.js';
-import { composeActionText, saveComposerDraft, selectedAssistTarget, setActionStyle, setAssistTarget, updateComposerNudge } from './composer.js';
+import { composeActionText, insertSpeechIntoAction, saveComposerDraft, selectedAssistTarget, setActionStyle, setAssistTarget, updateComposerNudge } from './composer.js';
 import { $, computeStats, escapeHtml, showToast } from './dom.js';
 import { ARCHETYPES, GENERATIONS, MAX_FREE_POINTS, PORTRAIT_PRESETS, STATS_META, TEMPERAMENTS, deleteSavedProfile, draftFromSavedProfile, formatCharacterName, portraitForArchetype, recommendedAllocFor, splitCharacterName, upsertSavedProfile } from './game-data.js';
 import { closeRecapModal, closeSavesModal, closeSessionSummaryModal, copySessionSummaryDiscord, createCampaignSave, downloadStoryBook, endSession, exportCampaignLogMarkdown, exportHostDiagnostics, hostBroadcastSessionSummary, loadCampaignSave, openRecapModal, openSavesModal, openSessionSummaryModal, refreshWritingReport, renderRecapModal, resetCampaign, togglePlayerAfk } from './host-tools.js';
@@ -508,18 +508,11 @@ export function bindEvents() {
     updateComposerNudge();
     saveComposerDraft();
   });
-  $('speechInput')?.addEventListener('keydown', (e) => {
-    if ((e.ctrlKey && e.key === 'Enter') || e.key === 'Enter') {
-      e.preventDefault();
-      if (e.ctrlKey) toggleMyReady();
-      else $('actionInput').focus();
-    }
-  });
-  $('speechInput')?.addEventListener('input', () => {
-    updateComposerNudge();
-    saveComposerDraft();
-  });
   $('styleChips')?.addEventListener('click', (e) => {
+    if (e.target.closest('#btnInsertSpeech')) {
+      insertSpeechIntoAction();
+      return;
+    }
     const chip = e.target.closest('.quick-chip[data-style]');
     if (!chip || chip.disabled) return;
     setActionStyle(chip.getAttribute('aria-pressed') === 'true' ? '' : chip.dataset.style);
