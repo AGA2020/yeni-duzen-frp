@@ -68,6 +68,8 @@ Test, yerel bir sinyal sunucusunda iki tarayıcıyla masa kurar. Tur gönderilir
 
 `tests/browser/v4-table.test.mjs` masa özelliklerini de iki ekranda dener: 🤝 Destek → Avantaj, 🔥 Kendini Zorla, kritik zar rozeti, GM fısıltı şeridi, 🚐 ortak kasa, krokide sürükle-bırak hareket oku, 📦 Bırak, ⏳ son kalan oyuncu uyarısı, 📺 Watch Party, 📊 karneyi masada gösterme ve "▶ Kaldığın Yerden Devam Et". GM'e hiç yakıt harcatmaz; GM sahte cevaplarla oynanır. Herhangi bir ekranda JavaScript hatası çıkarsa test kırmızı olur.
 
+`tests/browser/full-table.test.mjs` 5 kişilik gerçek masayı dener: kayıtlı kampanya Host + 3 oyuncuyla açılır, gelmeyen oyuncu Host'un ⏸ AFK düğmesiyle pasife alınınca tur gider, iki oyuncu aynı anda zar atar, herkesin akışı Host'unkiyle aynı kalır, geç gelen oyuncu masaya döner, sayfayı yenileyen oyuncu yarım hamlesiyle devam eder.
+
 Oyun gecesinden önce **gerçek kaydın** sorunsuz açıldığını görmek için devam testini kaydın bir kopyasıyla çalıştır (gerçek dosyaya dokunmaz):
 
 ```powershell
