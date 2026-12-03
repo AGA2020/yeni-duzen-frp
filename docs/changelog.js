@@ -3,6 +3,15 @@
 // Yeni sürüm çıkarırken: buraya kayıt ekle + index.html içindeki ?v= değerlerini güncelle.
 export const CHANGELOG = [
   {
+    version: '4.25',
+    date: '2026-12-03',
+    title: 'Yeni Bölüm 1 Sinematik İntrosu — Marek\'in Minibüsü & 3. Bulvar Barikatı',
+    items: [
+      '🎬 Sinematik İntro Bölüm 2 Yükseltmesi (Omni Flash 1.2 · 720p): Açılış introsunun ikinci yarısı, Marek\'in yağmurlu gecede minibüsün direksiyonunda Solberg\'in zorunlu radyo yayınını tek tıkla susturup aynadan ekibe dönmesi ve ön camdan 3. Bulvar barikatı ile kırmızı tarama dronunun belirmesiyle baştan kurgulandı.',
+      '🎙️ Tam Zamanlamalı Türkçe Seslendirme & Altyazı: Solberg\'in kesilen radyo yayını, mekanik radyo kapanma sesi ve Marek\'in iki parçalı Türkçe brifingi tam kareye oturtuldu; tüm intro altyazı ve bölüm başlıkları güncellendi.'
+    ]
+  },
+  {
     version: '4.24',
     date: '2026-12-03',
     title: 'Masa Geneli Kritik Zar (Doğal 20 / 1) Patlaması & Kişisel Saha Notlarım',

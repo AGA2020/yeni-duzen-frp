@@ -7,6 +7,13 @@
 // (Oyuncuya dönük yama notları docs/changelog.js'te ayrıca durur.)
 export const PROTOCOL_CHANGES = [
   {
+    version: '4.25',
+    changes: [
+      'Kural değişikliği yok: Bölüm 1 Sinematik İntrosu (intro_chapter1.mp4) 2×15 sn Omni Flash 1.2 Marek minibüs içi planları ve Türkçe seslendirmeyle (Solberg araç radyosu kesintisi + Marek brifingi + 3. Bulvar barikat & tarama dronu yaklaşması) yükseltildi.'
+    ],
+    files: []
+  },
+  {
     version: '4.24',
     changes: [
       'Kural değişikliği yok: Doğal 20 / Doğal 1 atıldığında tüm masada görünen 1.8 sn sinematik kritik zar rozeti + SFX ve 📁 DOSYA sekmesinde tarayıcıya özel Kişisel Saha Notlarım kutusu eklendi.'

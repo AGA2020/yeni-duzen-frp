@@ -4,8 +4,8 @@ import { $ } from './dom.js';
 import { tryAutoPlayLatestNarration } from './p2p-media.js';
 import { audio } from './state.js';
 
-// ================= 57s NARRATED CINEMATIC INTRO & LOG EXPORT =================
-export const INTRO_MASTER_SRC = 'assets/intro_chapter1.mp4?v=3.32';
+// ================= 56s NARRATED CINEMATIC INTRO & LOG EXPORT =================
+export const INTRO_MASTER_SRC = 'assets/intro_chapter1.mp4?v=4.25';
 export const INTRO_CHAPTERS = [
   {
     start: 0.0,
@@ -20,22 +20,22 @@ export const INTRO_CHAPTERS = [
     subtitle: 'Sokakları insan işbirlikçilere, gökyüzünü dronlara bıraktılar. Ama her kontrol noktasının arkasında, soğuk gözleri hâlâ üzerimizde.'
   },
   {
-    start: 26.9,
-    kicker: 'ZORUNLU YAYIN · MERKEZ KULE',
+    start: 26.3,
+    kicker: 'ZORUNLU YAYIN · ARAÇ RADYOSU',
     title: 'Chairman Henrik Solberg',
-    subtitle: 'Ekranlardaki kuklaları buna "Yeni Düzen" diyor. Güvence, barış… ve itaat.'
+    subtitle: 'Solberg (Radyo): "Yeni Düzen güvencenizdir. Kontrol noktalarında asayiş devriyelerine—"'
   },
   {
-    start: 35.7,
-    kicker: 'YERALTI HATTI · İSTASYON 9',
-    title: 'Direniş Karargâhı',
-    subtitle: 'Ama rayların altında, paslı eski dünya silahları ve kırık frekanslarla hâlâ nefes alan birileri var.'
+    start: 29.8,
+    kicker: 'SEKTÖR 04 · MAREK\'İN MİNİBÜSÜ',
+    title: 'Üçüncü Bulvar\'a Giriş',
+    subtitle: 'Marek: "Radyoyu kapattım, bu herifin sesine daha fazla dayanamam. Dinleyin ekip… Üçüncü Bulvar\'a giriyoruz. Ara sokak kapalı, kontrol noktasından geçmek zorundayız."'
   },
   {
-    start: 46.0,
-    kicker: 'SEKTÖR 04 · 3. BULVAR',
-    title: 'Direniş Konvoyu — Kontrol Noktası',
-    subtitle: 'Sektör Sıfır Dört. Üçüncü Bulvar. Bu gece, ilk kıvılcım sizin elinizde.'
+    start: 41.3,
+    kicker: '3. BULVAR · KONTROL NOKTASI',
+    title: 'Barikat Göründü — Plan Ne?',
+    subtitle: 'Marek: "Üstünüzde silah yok, sivil örtüdeyiz; kimse erken davranmasın. Taramayı atlatırsak yeraltı hattı üç sokak ileride. Hazır olun… barikat göründü. Plan ne?"'
   }
 ];
 export let introIdx = 0;
