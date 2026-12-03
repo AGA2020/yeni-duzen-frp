@@ -19,6 +19,7 @@
 
 ## Kademeli NPC Geçmişi & Dosya Sistemi (`codexAdd.npcs`)
 - Önemli NPC'lerin ayrıntılı geçmişleri yalnızca `campaign/gm_secret/npcs.json` içinde saklanır; oyunculara **oyunda gerçekten öğrendikleri** kadar açılır.
+- **`codexAdd.npcs` oyunculara gider.** Oraya `secret`, `gizli…`, `hidden…`, `agenda`, `plan`, `truth`, `gerçek…`, `gm…` gibi gizli bilgi taşıyan alan **yazma**: köprü bunları atar ve seni uyarır, `check-reply` de önceden uyarır. Gizli katman `gm_secret/npcs.json`'da durur; oyuncular öğrendikçe `factsAdd` ile açılır.
 - **Ünlü figürler (ör. Chairman Henrik Solberg):** Herkesin bildiği kamuya açık geçmiş maddeleri en baştan `public: true` olarak açık olabilir; ancak gizli katmanlar için `unknownSlots` (ör. `2`) bırakılır.
 - **Yeraltı / direniş NPC'leri:** İlk tanışmada yalnızca kısa ilk izlenim (`notes`) ve `unknownSlots: 2–3` ile eklenir; oyuncular sohbet, sorgu, güven veya belge yoluyla yeni bir geçmiş detayı öğrendiğinde `factsAdd` ile o maddeyi aç:
   ```json

@@ -2,7 +2,7 @@
 // (bridge/gm-bridge.mjs'ten bölündü; giriş noktası ve zamanlayıcılar gm-bridge.mjs'te)
 import { ROLL_TAGS, STAT_LABELS, WILLPOWER_MAX, armorOf, bleedOutTurnsOf, cleanTokenInspect, ensurePlayerSessionStats, maxStressOf, normalizeNpcTrust, npcMoodInfo, npcTrustInfo, willpowerOf, willpowerTierInfo } from '../../docs/items.js';
 import { normalizeMediaRequests, writeJobs } from '../media-jobs.mjs';
-import { VALID_STATS } from '../reply-check.mjs';
+import { VALID_STATS, secretNpcFields } from '../reply-check.mjs';
 import { appendStory, storyRecordFromFeed } from '../story-book.mjs';
 import { getTtsConfig, synthesizeTurnAudio } from '../tts.mjs';
 import { bumpStat, recordMoment, recordTiming, reviewReply } from '../writing-aid.mjs';
@@ -460,6 +460,12 @@ export function applyOutboxReply(reply, fileName, state) {
           unknownSlots = Math.max(0, unknownSlots - newSecretForThisNpc);
         }
 
+        // Oyunculara giden dosyaya adı gizli bilgiye işaret eden alan girmez (secret, gizli, agenda, plan…)
+        const leaked = secretNpcFields(rest);
+        for (const k of leaked) delete rest[k];
+        if (leaked.length) {
+          noteGm('uyarı', `codexAdd.npcs "${rawNpc.id}": ${leaked.join(', ')} alanı oyunculara gideceği için atıldı. Gizli katmanı gm_secret/npcs.json'da tut; oyuncular öğrenince factsAdd ile aç.`);
+        }
         const mergedNpc = {
           ...(existing || {}),
           ...rest

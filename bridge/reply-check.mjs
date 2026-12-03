@@ -18,6 +18,14 @@ const VALID_COVER = ['none', 'half', 'full'];
  *   infos    → köprü senin yerine tamamlar (gmNotes "bilgi")
  *   style    → yazım kalitesi (gmNotes "üslup")
  */
+// NPC dosyası (codexAdd.npcs) oyunculara gider. Adı gizli bilgiye işaret eden alanlar oraya girmemeli;
+// gizli katmanlar campaign/gm_secret/npcs.json'da durur, oyunculara factsAdd ile açılır.
+export const SECRET_FIELD_RE = /secret|gizli|hidden|agenda|plan|truth|ger[cç]ek|private|spoiler|^gm|gmnote|motive_?true|real_?/i;
+export function secretNpcFields(npc) {
+  if (!npc || typeof npc !== 'object') return [];
+  return Object.keys(npc).filter((k) => k !== 'id' && SECRET_FIELD_RE.test(k));
+}
+
 export function checkReply(reply, state, packet = null) {
   const errors = [];
   const warnings = [];
@@ -98,6 +106,12 @@ export function checkReply(reply, state, packet = null) {
     for (const id of Object.keys(reply.clockPatch.tick)) {
       if (!clocks.has(id)) warnings.push(`clockPatch.tick: "${id}" adında sayaç yok; önce clockPatch.add ile ekle.`);
     }
+  }
+
+  // NPC dosyasına gizli alan
+  for (const npc of Array.isArray(reply.codexAdd?.npcs) ? reply.codexAdd.npcs : []) {
+    const bad = secretNpcFields(npc);
+    if (bad.length) warnings.push(`codexAdd.npcs "${npc?.id || '?'}": ${bad.join(', ')} alanı oyunculara gider; köprü bunu atar. Gizli katmanı gm_secret/npcs.json'da tut, oyunculara factsAdd ile aç.`);
   }
 
   // Fısıltılar
