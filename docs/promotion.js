@@ -181,6 +181,33 @@ export async function hostResolveRoll(playerId, rollId, { pushWillpower = false 
   }
 }
 
+// Oturum raporu (oyun sonu → özel depo) gidip gitmediğini yalnız Host görür
+export function showReportStatus(info) {
+  if (!info || app.role !== 'host') return;
+  if (info.status === 'sending') {
+    showToast('📦 Oturum raporu özel depoya gönderiliyor…');
+  } else if (info.status === 'sent') {
+    showToast('📦 Oturum raporu özel depoya gönderildi.');
+    if ($('connBanner')?.dataset.report === '1') setConnBanner(null);
+  } else if (info.status === 'failed') {
+    setConnBanner('warn', '⚠️ Oturum raporu gönderilemedi; bilgisayarında duruyor, bir sonraki oturum sonunda yeniden denenecek.', {
+      label: 'Tekrar Dene',
+      fn: async () => {
+        setConnBanner(null);
+        try {
+          const res = await bridgeFetch('/api/report/retry', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        } catch (err) {
+          showReportStatus({ status: 'failed', reason: err.message });
+        }
+      }
+    });
+    const banner = $('connBanner');
+    if (banner) banner.dataset.report = '1';
+    if (info.reason) console.warn('[rapor]', info.reason);
+  }
+}
+
 export function connectHostSSE() {
   if (!app.bridgeAvailable) return;
   if (app.sse) app.sse.close();
@@ -213,6 +240,10 @@ export function connectHostSSE() {
         connectHostSSE();
       }
     });
+  });
+  stream.addEventListener('report_status', (ev) => {
+    if (app.sse !== stream) return;
+    try { showReportStatus(JSON.parse(ev.data)); } catch { /* bildirim isteğe bağlı */ }
   });
   stream.addEventListener('state_update', (ev) => {
     if (app.sse !== stream) return;

@@ -3,6 +3,7 @@
 import { DIAGNOSTIC_OPERATIONS } from '../../docs/diagnostics.js';
 import { PERKS_BY_ID, PUSH_ROLL_BONUS, PUSH_WILLPOWER_COST, STAT_KEYS, STAT_LABELS, STAT_MAX, archetypeRollEffects, canFitInLoadout, canPushRoll, cleanAssistTarget, cleanMoveIntent, ensurePlayerSessionStats, hasPerk, isLegacyStats, rollAdvantage, statModOf, statModifier, willpowerOf, willpowerTierInfo } from '../../docs/items.js';
 import { polishCharacterBio } from '../bio-polish.mjs';
+import { retryReportPublishInBackground } from '../session-report.mjs';
 import { VALID_STATS } from '../reply-check.mjs';
 import { appendStory, readStory, renderStoryHtml, renderStoryMarkdown } from '../story-book.mjs';
 import { audioCodecInfo } from '../tts.mjs';
@@ -87,6 +88,13 @@ export const server = http.createServer(async (req, res) => {
     broadcastSSE('state_update', { state, whispersByPlayer: readJsonSafe(WHISPERS_PATH, {}) });
     console.log(`[bridge] Session end queued (${inboxFile}); snapshot ${save.id}`);
     return sendJson(res, 200, { ok: true, save, report, state }, req);
+  }
+
+  // Oturum raporu gönderilemediyse Host'un "Tekrar Dene" düğmesi (yeni rapor hazırlamaz)
+  if (req.method === 'POST' && pathname === '/api/report/retry') {
+    if (!requireHostAuth()) return;
+    retryReportPublishInBackground({ onStatus: (s) => broadcastSSE('report_status', s) });
+    return sendJson(res, 202, { ok: true }, req);
   }
 
   // Hikâye Kitabı (yalnız oyuncuların gördüğü anlatı): ?format=html | md | json

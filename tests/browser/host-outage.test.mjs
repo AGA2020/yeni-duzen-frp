@@ -202,7 +202,8 @@ test('Uzun akışta rutin güncellemeler yalnız son kayıtları taşır; oyuncu
     speaker: i % 4 ? 'SAHNE' : 'MAREK', text: `Eski kayıt ${i}: yağmur, beton ve uzak sirenler.`
   }));
   const b = await startBridge({
-    state: baseState({ feed: oldFeed, players: { [hostPlayer.id]: hostPlayer, [remotePlayer.id]: remotePlayer } })
+    state: baseState({ feed: oldFeed, players: { [hostPlayer.id]: hostPlayer, [remotePlayer.id]: remotePlayer } }),
+    env: { YD_REPORT_REPO: '/nonexistent/yd-report-test.git' } // oturum raporu gönderimi başarısız olsun
   });
   t.after(() => b.stop());
   const signaling = await startSignaling();
@@ -259,16 +260,12 @@ test('Uzun akışta rutin güncellemeler yalnız son kayıtları taşır; oyuncu
   await toggle.uncheck();
   assert.equal(await host.page.evaluate(() => localStorage.getItem('yd_low_bandwidth')), '0');
 
-  // Host: Oturumu Bitir → karne dosyası iner, GM'e kapanış paketi gider, masa GM'i bekler
-  const [download] = await Promise.all([
-    host.page.waitForEvent('download'),
-    host.page.locator('#btnEndSession').click()
-  ]);
-  assert.match(download.suggestedFilename(), /^yeni-duzen-karne-\d{4}-\d{2}-\d{2}-tur14\.md$/);
-  const karne = fs.readFileSync(await download.path(), 'utf8');
-  assert.match(karne, /# GM Yazım Karnesi/);
-  assert.match(karne, /Yedek: Oturum sonu/);
+  // Host: Oturumu Bitir → hiçbir dosya inmez (karne rapora girer), GM'e kapanış paketi gider, masa GM'i bekler
+  let downloads = 0;
+  host.page.on('download', () => { downloads++; });
+  await host.page.locator('#btnEndSession').click();
   await waitFor(() => b.latestInbox()?.eventType === 'session_end', { what: 'session_end packet' });
+  assert.equal(downloads, 0, 'oturum sonunda dosya indirilmez');
 
   // v4.30+: oturum bitince Host'ta "Operasyon Karnesi & Ekip Ödülleri" açılır; gördükten sonra kapat
   const summary = host.page.locator('#sessionSummaryModal');
@@ -287,6 +284,12 @@ test('Uzun akışta rutin güncellemeler yalnız son kayıtları taşır; oyuncu
   assert.match(bookHtml, /Yeni kayıt T14-3/);
   assert.match(bookHtml, /Oturum sonu/);
   await client.page.waitForFunction(() => /OTURUM SONU/.test(document.getElementById('feedList').textContent));
+
+  // GM kapanışı → rapor gönderilemez → Host'ta kalıcı uyarı + Tekrar Dene (oyuncuda yok)
+  await b.gmReply({ feedEntries: [{ type: 'narration', text: 'Kapanış sahnesi.' }], recapPatch: { title: 'Önceki Bölümde', summary: 'Kapanış.' } });
+  await host.page.locator('#connBannerText', { hasText: 'Oturum raporu gönderilemedi' }).waitFor({ state: 'visible', timeout: 20_000 });
+  assert.equal((await host.page.locator('#connBannerAction').textContent()).trim(), 'Tekrar Dene');
+  assert.equal(await client.page.locator('#connBannerText', { hasText: 'Oturum raporu' }).count(), 0, 'oyuncu rapor uyarısı görmez');
 });
 
 test('Yarım hamle sayfa yenilenince geri gelir; bağlantı yokken basılan "Hazır" bağlantı dönünce Host\'a ulaşır', { timeout: 150_000 }, async (t) => {

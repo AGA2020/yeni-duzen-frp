@@ -781,7 +781,7 @@ export function applyOutboxReply(reply, fileName, state) {
     appendStory(STORY_PATH, story);
     // Oturum sonu cevabı yazıldı: raporu arka planda hazırla ve özel depoya gönder (oyunu bekletmez)
     if (requestPacket?.eventType === 'session_end') {
-      runSessionReportInBackground({ label: state.recap?.title || '' });
+      runSessionReportInBackground({ label: state.recap?.title || '', onStatus: (s) => broadcastSSE('report_status', s) });
     }
   } catch (err) {
     console.warn('[story] Hikâye kitabına yazılamadı:', err.message);

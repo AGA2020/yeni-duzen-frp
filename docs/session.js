@@ -34,6 +34,7 @@ export function setConnBanner(kind, text = '', action = null) {
   const el = $('connBanner');
   if (!el) return;
   clearTimeout(app.connBannerTimer);
+  delete el.dataset.report; // rapor uyarısı mı? (promotion.js › showReportStatus işaretler)
   if (!kind) {
     el.classList.add('hidden');
     return;

@@ -208,16 +208,22 @@ export async function publishReport(report, { config = reportConfig() } = {}) {
 }
 
 let chain = Promise.resolve();
-/** Köprü için: oyunu bekletmeden arka planda hazırla + gönder. Sonucu logs/report-state.json'a yazar. */
-export function runSessionReportInBackground({ label = '' } = {}) {
-  const config = reportConfig();
-  if (config.disabled) return chain;
+
+/** Host ekranındaki bildirim için kısa durum: sending | sent | failed | skipped */
+export function reportStatusOf(result) {
+  if (!result) return null;
+  if (result.ok) return { status: 'sent', reports: result.pushed || [] };
+  if (result.skipped) return { status: 'skipped', report: result.report || null, reason: result.reason };
+  return { status: 'failed', report: result.report || null, reason: String(result.reason || 'bilinmeyen hata').slice(0, 300) };
+}
+
+function queueReportJob(job, { config, onStatus }) {
+  if (config.disabled) return Promise.resolve(null);
   chain = chain.then(async () => {
+    if (config.repoUrl) onStatus?.({ status: 'sending' });
     let result;
     try {
-      const report = buildSessionReport({ label, config });
-      result = await publishReport(report, { config });
-      result.report = report.name;
+      result = await job();
     } catch (err) {
       result = { ok: false, reason: err.message };
     }
@@ -227,9 +233,27 @@ export function runSessionReportInBackground({ label = '' } = {}) {
     if (result.ok) console.log(`[rapor] Oturum raporu özel depoya gönderildi: ${result.pushed.join(', ')}`);
     else if (result.skipped) console.log(`[rapor] Rapor hazırlandı (${result.report}); gönderilmedi: ${result.reason}`);
     else console.warn(`[rapor] Rapor hazırlandı ama gönderilemedi: ${result.reason}`);
+    try { onStatus?.(reportStatusOf(result)); } catch { /* bildirim isteğe bağlı */ }
     return result;
   });
   return chain;
+}
+
+/** Köprü için: oyunu bekletmeden arka planda hazırla + gönder. Sonucu logs/report-state.json'a yazar. */
+export function runSessionReportInBackground({ label = '', onStatus } = {}) {
+  const config = reportConfig();
+  return queueReportJob(async () => {
+    const report = buildSessionReport({ label, config });
+    const result = await publishReport(report, { config });
+    result.report = report.name;
+    return result;
+  }, { config, onStatus });
+}
+
+/** Host'un "Tekrar Dene" düğmesi: yeni rapor hazırlamadan, gönderilememiş raporları yeniden gönderir. */
+export function retryReportPublishInBackground({ onStatus } = {}) {
+  const config = reportConfig();
+  return queueReportJob(() => publishReport(null, { config }), { config, onStatus });
 }
 
 // ---------------- CLI ----------------

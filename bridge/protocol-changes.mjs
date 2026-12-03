@@ -7,6 +7,11 @@
 // (Oyuncuya dönük yama notları docs/changelog.js'te ayrıca durur.)
 export const PROTOCOL_CHANGES = [
   {
+    version: '4.32',
+    changes: ['Yalnız Host arayüzü ve köprü: oturum raporunun gönderilip gönderilmediği Host ekranında bildiriliyor. GM için değişiklik yok.'],
+    files: []
+  },
+  {
     version: '4.31',
     changes: [
       'codexAdd.npcs içine gizli bilgi taşıyan alan (secret, gizli…, hidden…, agenda, plan, truth, gerçek…, gm…) yazma: oyunculara gider; köprü atar ve uyarır. Gizli katman gm_secret/npcs.json + factsAdd.',

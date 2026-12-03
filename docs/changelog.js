@@ -3,6 +3,15 @@
 // Yeni sürüm çıkarırken: buraya kayıt ekle + index.html içindeki ?v= değerlerini güncelle.
 export const CHANGELOG = [
   {
+    version: '4.32',
+    date: '2026-12-03',
+    title: 'Oturum Raporu Bildirimi',
+    items: [
+      '📦 Oyun bitince oturum raporunun özel depoya gidip gitmediği Host ekranında görünüyor. Gönderilemezse kalıcı bir uyarı ve "Tekrar Dene" düğmesi çıkıyor; rapor bilgisayarda kalıyor, kaybolmuyor.',
+      '🧹 "🏁 Bitir" artık karne dosyası indirmiyor: karne zaten oturum raporunda.'
+    ]
+  },
+  {
     version: '4.31',
     date: '2026-12-03',
     title: 'Otomatik Oturum Raporu (Özel Depo), NPC Dosyası Sızıntı Koruması & Protokol Diyeti',

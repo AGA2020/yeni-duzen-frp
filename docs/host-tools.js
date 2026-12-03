@@ -112,26 +112,6 @@ export async function openSavesModal() {
   await Promise.all([refreshSavesList(), refreshWritingReport()]);
 }
 
-export function writingReportMarkdown(report, save) {
-  const when = new Date().toLocaleString('tr-TR');
-  const lines = [
-    `# GM Yazım Karnesi — ${app.state?.campaignTitle || 'YENİ DÜZEN'}`,
-    '',
-    `- Tarih: ${when}`,
-    `- Tur: #${app.state?.turnNumber ?? 0}`,
-    save?.label ? `- Yedek: ${save.label}` : null,
-    '',
-    '## Özet',
-    ...(report?.lines || []).map((l) => `- ${l}`),
-    '',
-    '## Ham Sayaçlar',
-    '```json',
-    JSON.stringify({ stats: report?.stats, rates: report?.rates, timing: report?.timing }, null, 2),
-    '```'
-  ];
-  return lines.filter((l) => l !== null).join('\n');
-}
-
 export async function downloadStoryBook() {
   if (app.role !== 'host' || !app.bridgeAvailable) return;
   try {
@@ -147,13 +127,11 @@ export async function downloadStoryBook() {
 
 export async function endSession() {
   if (app.role !== 'host' || !app.bridgeAvailable) return;
-  if (!window.confirm('Oturumu bitirmek istiyor musun?\n\nTarihli bir yedek alınacak ve GM kapanış sahnesiyle "Önceki Bölümde" özetini yazacak.')) return;
+  if (!window.confirm('Oturumu bitirmek istiyor musun?\n\nTarihli bir yedek alınacak ve GM kapanış sahnesiyle "Önceki Bölümde" özetini yazacak. Ardından oturum raporu (karne, hikâye, GM günlüğü) kendiliğinden özel rapor deposuna gider.')) return;
   try {
     const res = await bridgeFetch('/api/session/end', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
     const data = await res.json();
     if (!res.ok || !data.ok) throw new Error(data.error || `HTTP ${res.status}`);
-    const stamp = new Date().toISOString().slice(0, 10);
-    downloadFile(writingReportMarkdown(data.report, data.save), 'text/markdown;charset=utf-8', `yeni-duzen-karne-${stamp}-tur${app.state?.turnNumber ?? 0}.md`);
     closeSavesModal();
     openSessionSummaryModal();
     showToast(`🏁 Oturum kapanıyor. Yedek: ${data.save?.label || 'alındı'}. Operasyon Karnesi açıldı!`);
