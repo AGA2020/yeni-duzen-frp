@@ -13,6 +13,25 @@ async function joinWithCode(client, code) {
   await client.page.locator('#btnJoinRoom').click();
 }
 
+// Bütün ekranlar aynı tura gelmeli; gelmeyen olursa hangisi, hangi turda ve ne gördüğü yazılır.
+async function expectAllTurn(pages, turn, b) {
+  const results = await Promise.allSettled(Object.values(pages).map((p) => expectTurn(p.page, turn)));
+  if (results.every((r) => r.status === 'fulfilled')) return;
+  const report = await Promise.all(Object.entries(pages).map(async ([who, p]) => {
+    const info = await p.page.evaluate(() => ({
+      badge: document.getElementById('hudTurnBadge')?.textContent,
+      phase: document.getElementById('readyCounterBadge')?.textContent,
+      banner: document.getElementById('connBannerText')?.textContent,
+      toast: document.getElementById('toast')?.textContent
+    })).catch((e) => ({ error: e.message }));
+    return `${who}: ${JSON.stringify(info)}`;
+  }));
+  const bridge = b
+    ? await b.state().then((st) => `köprü: tur ${st.turnNumber}, ${st.phase}\n${b.output.split('\n').slice(-25).join('\n')}`).catch(() => '')
+    : '';
+  throw new Error(`TUR #${turn} bekleniyordu:\n${report.join('\n')}\n${bridge}`);
+}
+
 const feedTexts = (page) => page.evaluate(() => [...document.querySelectorAll('#feedList .feed-entry')]
   .map((el) => el.textContent.replace(/\s+/g, ' ').trim()));
 
@@ -89,7 +108,7 @@ test('👥 5 kişilik masa: gelmeyen AFK, aynı anda iki zar, geç gelen döner,
       { id: 'r_bora', playerId: bora.id, stat: 'agi', dc: 10, reason: 'Siper' }
     ]
   });
-  await Promise.all(Object.values(pages).map((p) => expectTurn(p.page, 13)));
+  await expectAllTurn(pages, 13, b);
   await Promise.all([ayse, bora].map((p) => seats[p.id].page.locator('#btnRollNow').waitFor({ state: 'visible' })));
   assert.equal(await seats[cem.id].page.locator('#btnRollNow').count(), 0, 'zar istenmeyen oyuncuda zar düğmesi yok');
   await Promise.all([ayse, bora].map((p) => seats[p.id].page.locator('#btnRollNow').click()));
@@ -101,7 +120,7 @@ test('👥 5 kişilik masa: gelmeyen AFK, aynı anda iki zar, geç gelen döner,
 
   // Herkesin akışı Host'unkiyle aynı
   await b.gmReply({ turnNumber: 14, phase: 'playing', tts: false, feedEntries: [{ type: 'narration', speaker: 'SAHNE', text: 'Tur 14: sessizlik.' }] });
-  await Promise.all(Object.values(pages).map((p) => expectTurn(p.page, 14)));
+  await expectAllTurn(pages, 14, b);
   await waitFor(async () => (await Promise.all(Object.values(seats).map((s) => feedTexts(s.page))))
     .every((f) => f.some((x) => x.includes('Tur 14: sessizlik.'))), { what: 'feeds caught up', timeout: 10_000 });
   const hostFeed = await feedTexts(host.page);

@@ -13,7 +13,7 @@ import { getStoryEntries, renderFeed } from './reader.js';
 import { enterRoomUI, finishDiceSpin, renderAll, renderSquadAndSheet, renderStage, showGameScreen, showLobbyScreen, triggerCritRollOverlay } from './render.js';
 import { applyMapPing, closeStashModal, closeTeammateModal, hostSetTyping } from './squad.js';
 import { app, audio, loadHostPlayerSecrets } from './state.js';
-import { applyFeedPatch, pendingReadyAction } from './sync.js';
+import { applyFeedPatch, isStaleState, pendingReadyAction } from './sync.js';
 
 // ================= CONNECTION STATUS / SESSION =================
 // sessionStorage survives a refresh of the SAME tab only, so a reload drops you back into your
@@ -834,6 +834,7 @@ export function hydrateDraftFromPlayer(p) {
 
 export function applyIncomingState(newState, whispersMap) {
   if (!newState) return;
+  if (isStaleState(newState, app.state)) return;
   const submission = app.turnSubmission;
   if (submission && (newState.turnSubmissions?.[submission.id] || newState.phase !== submission.phase
     || (newState.turnNumber || 0) !== submission.turnNumber

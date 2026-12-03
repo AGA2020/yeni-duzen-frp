@@ -7,6 +7,11 @@
 // (Oyuncuya dönük yama notları docs/changelog.js'te ayrıca durur.)
 export const PROTOCOL_CHANGES = [
   {
+    version: '4.35',
+    changes: ['Yalnız köprü ve Host arayüzü: public_state her yazışta artan bir stateSeq damgası taşıyor; Host eski damgalı durumu yok sayıyor. GM bu alana dokunmaz; kural değişikliği yok.'],
+    files: []
+  },
+  {
     version: '4.34',
     changes: ['Yalnız oyuncu arayüzü ve testler: Kendini Zorla zarının bildirimi +2 irade bonusunu da gösteriyor. GM için kural değişikliği yok.'],
     files: []

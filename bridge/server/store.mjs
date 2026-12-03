@@ -75,7 +75,19 @@ export function readJsonSafe(filePath, fallback) {
   }
 }
 
+// Every write of the public state gets a strictly increasing stateSeq (also across bridge restarts: it starts
+// from the clock). The host browser gets states from several paths at once — SSE pushes and the HTTP answers
+// to its own requests (rolls, item use, turns) — and a slow answer can land after a newer push. With stateSeq
+// the host keeps the newest state instead of rolling the table back a turn (docs/session.js applyIncomingState).
+let lastStateSeq = 0;
+export function nextStateSeq() {
+  if (!lastStateSeq) lastStateSeq = Number(readJsonSafe(PUBLIC_STATE_PATH, {})?.stateSeq) || 0; // clock may have gone back
+  lastStateSeq = Math.max(lastStateSeq + 1, Date.now());
+  return lastStateSeq;
+}
+
 export function writeJsonAtomic(filePath, data) {
+  if (filePath === PUBLIC_STATE_PATH && data && typeof data === 'object') data.stateSeq = nextStateSeq();
   const tmp = `${filePath}.tmp.${process.pid}.${Date.now()}`;
   fs.writeFileSync(tmp, JSON.stringify(data, null, 2), 'utf8');
   fs.renameSync(tmp, filePath);

@@ -3,6 +3,15 @@
 // Yeni sürüm çıkarırken: buraya kayıt ekle + index.html içindeki ?v= değerlerini güncelle.
 export const CHANGELOG = [
   {
+    version: '4.35',
+    date: '2026-12-03',
+    title: 'Kalabalık Masada Tur Kayması Düzeltmesi',
+    items: [
+      '🛠️ İki oyuncu aynı anda zar atıp GM hemen cevap verince Host ekranı ve onunla birlikte bütün masa bir tur geride kalabiliyordu (yeni anlatı görünmüyordu). Köprü artık her durumu sıra numarasıyla damgalıyor; Host geç gelen eski bir durumu yeni olanın üstüne yazmıyor.',
+      '🧪 5 kişilik masa (Host + 3 oyuncu, 1 gelmeyen) her güncellemede iki tarayıcıda otomatik deneniyor: AFK, aynı anda zar, geç gelen oyuncu, sayfayı yenileyen oyuncu.'
+    ]
+  },
+  {
     version: '4.34',
     date: '2026-12-03',
     title: 'Bölüm 2 Öncesi Masa Kontrolü',

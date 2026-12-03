@@ -125,3 +125,14 @@ export function createUploadBudget(bytesPerSec, now = () => Date.now()) {
     }
   };
 }
+
+/**
+ * Köprü public_state'i her yazışında artan bir `stateSeq` basar. Host durumu birden çok yoldan alır (SSE ve kendi
+ * isteklerinin HTTP cevapları); yavaş bir cevap daha yeni bir durumdan sonra gelirse masayı bir tur geri sarar.
+ * Eski damgalı durum yok sayılır. Damgası olmayan durum (eski kayıt, önizleme) her zaman kabul edilir.
+ */
+export function isStaleState(incoming, current) {
+  const next = Number(incoming?.stateSeq);
+  const have = Number(current?.stateSeq);
+  return next > 0 && have > 0 && next < have;
+}

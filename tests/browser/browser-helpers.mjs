@@ -86,6 +86,12 @@ export async function newPlayerPage(browser, { player, bridge, signalPort, isHos
   const errors = [];
   page.on('pageerror', (error) => errors.push(error.message));
   page.on('dialog', (dialog) => dialog.accept());
+  // YD_TEST_CPU_SLOWDOWN=4: yavaş bir CI makinesini taklit eder (yalnız Chromium tabanlı tarayıcılar)
+  const slowdown = Number(process.env.YD_TEST_CPU_SLOWDOWN || 0);
+  if (slowdown > 1) {
+    const cdp = await context.newCDPSession(page);
+    await cdp.send('Emulation.setCPUThrottlingRate', { rate: slowdown });
+  }
   await page.goto(bridge.base, { waitUntil: 'domcontentloaded' });
   return { context, page, errors };
 }
