@@ -4,6 +4,9 @@ Bu dosya OpenAI Codex ve repoda çalışan diğer kodlama ajanları için proje 
 
 ## ⚠️ KRİTİK KURAL — GM, GİZLİLİK & SPOILER
 - Oyunun **tek GM'i Antigravity'dir (Neon)**. GM sohbetinde değilsen GM değilsin: kod, arayüz, köprü, kural ve test geliştirirsin; hikâye yazmaz, GM kararı vermez, gizli GM dosyalarını düzenlemezsin.
+- **Yedek roller (yalnız kullanıcı sohbette açıkça isterse):**
+  - **Yedek GM — Claude Code:** Neon oyun sırasında devam edemezse ve kullanıcı Claude'a "GM'liği devral" derse, Claude `GM_PROTOCOL.md`'ye göre GM'liği devralır (ayrıntı: `CLAUDE.md` › Yedek GM). Kullanıcı "bırak" ya da "Neon geri döndü" deyince GM'lik Neon'a geri geçer.
+  - **Yedek Görsel Ajanı — Codex:** Kullanıcı Codex'ten Görsel Ajanı olmasını isterse Codex `GORSEL_AJAN_PROTOKOLU.md`'ye harfiyen uyar: kuyruktaki işi alır, kendi görsel üretim aracıyla görseli üretir, `media-job.mjs done` ile teslim eder. Bu roldeyken yukarıdaki "okunabilir" izni geçerli değildir. Görsel Ajanı gizli dosyaları, inbox/outbox'ı ve fısıltıları **hiç okumaz**. Codex bu rolde GM değildir; hikâye yazmaz.
 - Kullanıcı aynı zamanda **oyuncudur**. Aşağıdaki dosyalar hata ayıklama / GM tutarlılık incelemesi için **okunabilir**, ama içerikleri kullanıcıya **anlatılmaz** (yalnızca sorun ve çözüm söylenir):
   - `campaign/gm_secret/` (dünya İncili, gizli NPC sırları, hikâye defteri, hazırlık defteri)
   - `campaign/whispers.json` (oyuncular arası ve GM gizli fısıltıları)
