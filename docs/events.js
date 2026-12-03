@@ -11,7 +11,7 @@ import { hostSubmitTurnToBridge, queueItemUse } from './host.js';
 import { closeIntroSequence, jumpIntroNextChapter, openIntroSequence, syncIntroOverlays } from './intro.js';
 import { STAT_MAX_LOBBY, STAT_MIN_LOBBY, cleanAssistTarget, cleanMoveIntent } from './items.js';
 import { isAudioPlayable, requestMediaFromHost, resolveMediaUrl } from './p2p-media.js';
-import { clearWhisperAlert, closeMapModal, closeTacticalInspectModal, openMapModal, openTacticalInspectModal, renderCodex, renderMap, renderMapModal, renderTacticalMap, renderWhispers, renderWorldMap, resolveTacticalActors, syncMapSubtabUI, syncMoveIntentControls } from './panels.js';
+import { FIELD_NOTES_COLLAPSED_KEY, clearWhisperAlert, closeMapModal, closeTacticalInspectModal, loadPersonalFieldNotes, openMapModal, openTacticalInspectModal, renderCodex, renderMap, renderMapModal, renderTacticalMap, renderWhispers, renderWorldMap, resolveTacticalActors, savePersonalFieldNotes, syncMapSubtabUI, syncMoveIntentControls } from './panels.js';
 import { closePromotionModal, openPromotionModal, renderPromotionModal, submitPromotionClaim } from './promotion.js';
 import { closeLogModal, closeNpcModal, getStoryEntries, jumpVnLatest, openLogModal, openNpcModal, renderFeed, renderSpeakingBanner, renderVnDialogue, requestBioPolish, stepVn, syncVnToNarrationProgress } from './reader.js';
 import { renderAll, renderLobby, renderSavedProfilesModal, renderSquadAndSheet, showGameScreen, showLobbyScreen } from './render.js';
@@ -993,6 +993,43 @@ export function bindEvents() {
     $('lightboxVideo').play().catch(() => {});
     $('lightbox').classList.remove('hidden');
   });
+
+  // Personal local-only Field Notes inside Codex tab
+  const notesInput = $('personalFieldNotes');
+  const notesStatus = $('fieldNotesStatus');
+  const notesBody = $('fieldNotesBody');
+  const notesToggle = $('btnToggleFieldNotes');
+  if (notesInput) {
+    notesInput.value = loadPersonalFieldNotes();
+    let notesSaveTimer = null;
+    notesInput.addEventListener('input', () => {
+      savePersonalFieldNotes(notesInput.value);
+      if (notesStatus) {
+        notesStatus.textContent = '✓ Kaydedildi';
+        notesStatus.classList.add('is-saved');
+        clearTimeout(notesSaveTimer);
+        notesSaveTimer = setTimeout(() => {
+          notesStatus.textContent = '🔒 Yerel';
+          notesStatus.classList.remove('is-saved');
+        }, 1200);
+      }
+    });
+  }
+  if (notesToggle && notesBody) {
+    let collapsed = false;
+    try { collapsed = localStorage.getItem(FIELD_NOTES_COLLAPSED_KEY) === '1'; } catch { /* ignore */ }
+    const syncNotesCollapse = () => {
+      notesBody.classList.toggle('hidden', collapsed);
+      notesToggle.textContent = collapsed ? '📝 KİŞİSEL SAHA NOTLARIM ▸' : '📝 KİŞİSEL SAHA NOTLARIM ▾';
+      notesToggle.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
+    };
+    syncNotesCollapse();
+    notesToggle.addEventListener('click', () => {
+      collapsed = !collapsed;
+      try { localStorage.setItem(FIELD_NOTES_COLLAPSED_KEY, collapsed ? '1' : '0'); } catch { /* ignore */ }
+      syncNotesCollapse();
+    });
+  }
 
   // Tabs + Private Whisper Alert Banner
   const activateRightTab = (tabName) => {

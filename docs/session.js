@@ -10,7 +10,7 @@ import { hostMaybeCompleteAudioCue, isAudioMediaKey, isAudioPlayable, resolveMed
 import { clearWhisperAlert, renderCodex, renderWhispers, syncMyWhispers } from './panels.js';
 import { closePromotionModal, connectHostSSE } from './promotion.js';
 import { getStoryEntries, renderFeed } from './reader.js';
-import { enterRoomUI, finishDiceSpin, renderAll, renderSquadAndSheet, renderStage, showGameScreen, showLobbyScreen } from './render.js';
+import { enterRoomUI, finishDiceSpin, renderAll, renderSquadAndSheet, renderStage, showGameScreen, showLobbyScreen, triggerCritRollOverlay } from './render.js';
 import { applyMapPing, closeStashModal, closeTeammateModal, hostSetTyping } from './squad.js';
 import { app, audio, loadHostPlayerSecrets } from './state.js';
 import { applyFeedPatch, pendingReadyAction } from './sync.js';
@@ -739,6 +739,10 @@ export function exitToEntryScreen(statusMessage = '') {
   app.playedAudioIds.clear();
   app.playedSfxIds.clear();
   app.seenCodexUnlockIds.clear();
+  app.seenCritRollIds.clear();
+  clearTimeout(app.critOverlayTimer);
+  app.critOverlayTimer = null;
+  $('critRollOverlay')?.classList.add('hidden');
   app.unreadCodex = false;
   app.seenWhisperIds.clear();
   app.didInitialWhispers = false;
@@ -852,6 +856,9 @@ export function applyIncomingState(newState, whispersMap) {
     if (newState.lastCodexUnlock?.id) {
       app.seenCodexUnlockIds.add(newState.lastCodexUnlock.id);
     }
+    if (newState.lastCritRoll?.id) {
+      app.seenCritRollIds.add(newState.lastCritRoll.id);
+    }
   } else {
     if (newState.lastSfx?.id && newState.lastSfx?.cue && !app.playedSfxIds.has(newState.lastSfx.id)) {
       app.playedSfxIds.add(newState.lastSfx.id);
@@ -862,6 +869,10 @@ export function applyIncomingState(newState, whispersMap) {
       if (app.activeTab !== 'codex') app.unreadCodex = true;
       const names = (newState.lastCodexUnlock.names || []).join(', ');
       showToast(names ? `📁 Dosya güncellendi: ${names}` : '📁 Dosya (Codex) güncellendi!');
+    }
+    if (newState.lastCritRoll?.id && !app.seenCritRollIds.has(newState.lastCritRoll.id)) {
+      app.seenCritRollIds.add(newState.lastCritRoll.id);
+      triggerCritRollOverlay(newState.lastCritRoll);
     }
   }
 

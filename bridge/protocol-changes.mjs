@@ -7,6 +7,13 @@
 // (Oyuncuya dönük yama notları docs/changelog.js'te ayrıca durur.)
 export const PROTOCOL_CHANGES = [
   {
+    version: '4.24',
+    changes: [
+      'Kural değişikliği yok: Doğal 20 / Doğal 1 atıldığında tüm masada görünen 1.8 sn sinematik kritik zar rozeti + SFX ve 📁 DOSYA sekmesinde tarayıcıya özel Kişisel Saha Notlarım kutusu eklendi.'
+    ],
+    files: []
+  },
+  {
     version: '4.23',
     changes: [
       '5 yeni hazır düşman portresi (enemy_peacekeeper.jpg, enemy_drone.jpg, enemy_heavy.jpg, enemy_sniper.jpg, enemy_thug.jpg + mevcut enemy_overseer.jpg) eklendi; tokens[].icon (guard|drone|heavy|sniper|thug|alien) veya Türkçe düşman adıyla kroki jetonuna, BG3 inceleme kartına ve konuşmacı bandına otomatik bağlanır (sıfır P2P yükü).'

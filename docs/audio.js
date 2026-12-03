@@ -577,6 +577,45 @@ export class AudioEngine {
     }
   }
 
+  playCritBurst(natural) {
+    if ((!this.enabled && !this.ttsEnabled) || !this.ensureCtx()) return;
+    if (natural !== 20 && natural !== 1) return;
+    const vol = this.enabled
+      ? Math.max(0.2, this.ambientVolume)
+      : Math.max(0.18, this.narrationVolume * 0.45);
+    if (vol <= 0.01) return;
+    const ctx = this.ctx;
+    const now = ctx.currentTime;
+    const out = ctx.createGain();
+    out.gain.value = vol;
+    out.connect(ctx.destination);
+    const notes = natural === 20
+      ? [
+          [523.25, 0.14, 0, 'triangle', 0.24],
+          [659.25, 0.16, 0.08, 'triangle', 0.24],
+          [783.99, 0.2, 0.16, 'triangle', 0.26],
+          [1046.5, 0.36, 0.24, 'sine', 0.24]
+        ]
+      : [
+          [185, 0.22, 0, 'sawtooth', 0.22],
+          [123.47, 0.3, 0.15, 'sawtooth', 0.24],
+          [82.41, 0.38, 0.32, 'triangle', 0.22]
+        ];
+    for (const [freq, dur, delay, type, peak] of notes) {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, now + delay);
+      gain.gain.setValueAtTime(0.0001, now + delay);
+      gain.gain.exponentialRampToValueAtTime(peak, now + delay + 0.015);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + delay + dur);
+      osc.connect(gain);
+      gain.connect(out);
+      osc.start(now + delay);
+      osc.stop(now + delay + dur + 0.03);
+    }
+  }
+
   playWhisperPing() {
     if ((!this.enabled && !this.ttsEnabled) || !this.ensureCtx()) return;
     const vol = this.enabled

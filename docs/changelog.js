@@ -3,6 +3,15 @@
 // Yeni sürüm çıkarırken: buraya kayıt ekle + index.html içindeki ?v= değerlerini güncelle.
 export const CHANGELOG = [
   {
+    version: '4.24',
+    date: '2026-12-03',
+    title: 'Masa Geneli Kritik Zar (Doğal 20 / 1) Patlaması & Kişisel Saha Notlarım',
+    items: [
+      '💥 Masa Geneli Kritik Zar Rozeti & SFX: Masadan biri Doğal 20 veya Doğal 1 attığında artık tüm oyuncuların ekranında sahne üstünde tıklamayı engellemeyen 1.8 sn\'lik sinematik altın/kızıl rozet ve özel ses efekti patlıyor.',
+      '📝 Kişisel Saha Notlarım (📁 DOSYA): Sağdaki Dosya sekmesinin üstüne tamamen kendi tarayıcında (`localStorage`) saklanan, kimseye gönderilmeyen kişisel not kutusu eklendi — kapı kodları, NPC şüpheleri ve teorilerin için Alt-Tab yapmadan not tutabilirsin.'
+    ]
+  },
+  {
     version: '4.23',
     date: '2026-12-03',
     title: 'Düşman Portre Paketi (Kroki Jetonları & BG3 İnceleme Kartı)',

@@ -729,8 +729,22 @@ export const server = http.createServer(async (req, res) => {
         recordRoll(state, r);
         if (r.outOfAmmo) {
           recordMoment(state, { kind: 'empty_mag', playerIds: [r.playerId], text: `${r.playerName} kritik anda tetiğe bastı ama ${r.ammo?.name || 'silah'} tık diye boşa düştü — "${r.reason}"` });
-        } else if (!isBreaking && !isContested && (r.natural === 20 || r.natural === 1)) {
-          recordMoment(state, { kind: r.natural === 20 ? 'nat20' : 'nat1', playerIds: [r.playerId], text: `${r.playerName} doğal ${r.natural} attı — "${r.reason}"` });
+        } else {
+          if (r.natural === 20 || r.natural === 1) {
+            state.lastCritRoll = {
+              id: `crit_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`,
+              playerId: r.playerId,
+              playerName: r.playerName,
+              statLabel: r.statLabel || '',
+              natural: r.natural,
+              total: r.total,
+              reason: String(r.reason || '').slice(0, 96),
+              turn: state.turnNumber || 0
+            };
+          }
+          if (!isBreaking && !isContested && (r.natural === 20 || r.natural === 1)) {
+            recordMoment(state, { kind: r.natural === 20 ? 'nat20' : 'nat1', playerIds: [r.playerId], text: `${r.playerName} doğal ${r.natural} attı — "${r.reason}"` });
+          }
         }
         if (isBreaking) {
           resolveBreakingRoll(state, roller, r);

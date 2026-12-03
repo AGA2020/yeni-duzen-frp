@@ -1398,6 +1398,25 @@ export function closeMapModal() {
   $('mapModal')?.classList.add('hidden');
 }
 
+export const FIELD_NOTES_STORAGE_KEY = 'yd_personal_field_notes_v1';
+export const FIELD_NOTES_COLLAPSED_KEY = 'yd_field_notes_collapsed';
+
+export function loadPersonalFieldNotes() {
+  try {
+    return String(localStorage.getItem(FIELD_NOTES_STORAGE_KEY) || '').slice(0, 4000);
+  } catch {
+    return '';
+  }
+}
+
+export function savePersonalFieldNotes(raw) {
+  const clean = String(raw ?? '').slice(0, 4000);
+  try {
+    localStorage.setItem(FIELD_NOTES_STORAGE_KEY, clean);
+  } catch { /* storage full / private mode */ }
+  return clean;
+}
+
 export function renderCodex() {
   $('codexDot')?.classList.toggle('hidden', !app.unreadCodex || app.activeTab === 'codex');
   const codex = app.state.codex || { npcs: [], intel: [] };
@@ -1449,11 +1468,14 @@ export function renderCodex() {
     </div>
   `).join('');
 
-  $('tabCodex').innerHTML = `
-    <div class="mono" style="font-size:0.72rem; color:var(--amber); margin-bottom:6px;">ÖNEMLİ KİŞİLER</div>
-    ${npcsHtml || '<div class="mono" style="font-size:0.75rem; color:var(--text-muted); margin-bottom:10px;">Henüz kayıt yok.</div>'}
-    <div class="mono" style="font-size:0.72rem; color:var(--amber); margin:10px 0 6px;">İSTİHBARAT & BELGELER</div>
-    ${intelHtml || '<div class="mono" style="font-size:0.75rem; color:var(--text-muted);">Henüz belge yok.</div>'}
-    ${fallenHtml ? `<div class="mono" style="font-size:0.72rem; color:#fca5a5; margin:12px 0 6px;">🕯️ KAYIPLAR (KIA)</div>${fallenHtml}` : ''}
-  `;
+  const codexTarget = $('codexContent') || $('tabCodex');
+  if (codexTarget) {
+    codexTarget.innerHTML = `
+      <div class="mono" style="font-size:0.72rem; color:var(--amber); margin-bottom:6px;">ÖNEMLİ KİŞİLER</div>
+      ${npcsHtml || '<div class="mono" style="font-size:0.75rem; color:var(--text-muted); margin-bottom:10px;">Henüz kayıt yok.</div>'}
+      <div class="mono" style="font-size:0.72rem; color:var(--amber); margin:10px 0 6px;">İSTİHBARAT & BELGELER</div>
+      ${intelHtml || '<div class="mono" style="font-size:0.75rem; color:var(--text-muted);">Henüz belge yok.</div>'}
+      ${fallenHtml ? `<div class="mono" style="font-size:0.72rem; color:#fca5a5; margin:12px 0 6px;">🕯️ KAYIPLAR (KIA)</div>${fallenHtml}` : ''}
+    `;
+  }
 }

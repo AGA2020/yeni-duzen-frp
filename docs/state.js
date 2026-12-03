@@ -166,6 +166,8 @@ export const app = {
   myTypingSentAt: 0,
   playedSfxIds: new Set(),
   seenCodexUnlockIds: new Set(),
+  seenCritRollIds: new Set(),
+  critOverlayTimer: null,
   unreadCodex: false,
   activeMapPing: null,
   unreadMapPing: false,

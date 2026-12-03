@@ -542,6 +542,37 @@ export function renderSquadAndSheet() {
   $('myInventoryList').innerHTML = sections.join('');
 }
 
+export function triggerCritRollOverlay(crit) {
+  if (!crit || (crit.natural !== 20 && crit.natural !== 1)) return;
+  const el = $('critRollOverlay');
+  if (el) {
+    const isNat20 = crit.natural === 20;
+    const who = escapeHtml(crit.playerName || 'Oyuncu');
+    const stat = crit.statLabel ? ` · ${escapeHtml(crit.statLabel)}` : '';
+    const reason = crit.reason ? `<div class="crit-roll-reason">${escapeHtml(crit.reason)}</div>` : '';
+    el.className = `crit-roll-overlay ${isNat20 ? 'is-nat20' : 'is-nat1'}`;
+    el.innerHTML = `
+      <div class="crit-roll-card">
+        <div class="crit-roll-badge mono">${isNat20 ? '🌟 DOĞAL 20! · KRİTİK BAŞARI' : '💀 DOĞAL 1! · KRİTİK HATA'}</div>
+        <div class="crit-roll-who">${who}<span class="mono">${stat}</span></div>
+        ${reason}
+      </div>
+    `;
+    clearTimeout(app.critOverlayTimer);
+    app.critOverlayTimer = setTimeout(() => {
+      el.classList.add('is-fading');
+      app.critOverlayTimer = setTimeout(() => {
+        el.className = 'crit-roll-overlay hidden';
+        el.innerHTML = '';
+        app.critOverlayTimer = null;
+      }, 320);
+    }, 1800);
+  }
+  if (!(crit.playerId === app.myPlayerId && audio.enabled)) {
+    audio.playCritBurst(crit.natural);
+  }
+}
+
 export function renderStage() {
   const sc = app.state.scene || {};
   $('stageTitle').textContent = sc.title || 'Sektör 04';

@@ -4337,3 +4337,126 @@ input:focus, textarea:focus, select:focus {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* ================= v4.23 TABLE-WIDE CRIT OVERLAY & PERSONAL FIELD NOTES ================= */
+.crit-roll-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  padding: 18px;
+  transition: opacity 0.3s ease;
+}
+.crit-roll-overlay.is-fading {
+  opacity: 0;
+}
+.crit-roll-card {
+  max-width: 420px;
+  text-align: center;
+  padding: 13px 22px;
+  border-radius: 14px;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  animation: critPopIn 0.28s cubic-bezier(0.22, 1.28, 0.36, 1) forwards;
+}
+.crit-roll-overlay.is-nat20 .crit-roll-card {
+  background: radial-gradient(circle at top, rgba(180, 83, 9, 0.92), rgba(28, 25, 23, 0.92));
+  border: 2px solid rgba(251, 191, 36, 0.95);
+  box-shadow: 0 0 36px rgba(245, 158, 11, 0.6), 0 12px 30px rgba(0, 0, 0, 0.65);
+}
+.crit-roll-overlay.is-nat1 .crit-roll-card {
+  background: radial-gradient(circle at top, rgba(153, 27, 27, 0.92), rgba(24, 10, 14, 0.94));
+  border: 2px solid rgba(248, 113, 113, 0.95);
+  box-shadow: 0 0 36px rgba(239, 68, 68, 0.6), 0 12px 30px rgba(0, 0, 0, 0.65);
+  animation: critPopIn 0.24s ease forwards, critShake 0.42s ease 0.14s;
+}
+.crit-roll-badge {
+  font-size: 0.96rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+}
+.crit-roll-overlay.is-nat20 .crit-roll-badge { color: #fef08a; }
+.crit-roll-overlay.is-nat1 .crit-roll-badge { color: #fecaca; }
+.crit-roll-who {
+  margin-top: 4px;
+  font-size: 0.92rem;
+  font-weight: 700;
+  color: #f8fafc;
+}
+.crit-roll-who span {
+  font-size: 0.74rem;
+  color: rgba(241, 245, 249, 0.8);
+}
+.crit-roll-reason {
+  margin-top: 3px;
+  font-size: 0.74rem;
+  color: rgba(226, 232, 240, 0.85);
+}
+@keyframes critPopIn {
+  0% { opacity: 0; transform: scale(0.76) translateY(8px); }
+  100% { opacity: 1; transform: scale(1) translateY(0); }
+}
+@keyframes critShake {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-7px); }
+  45% { transform: translateX(7px); }
+  70% { transform: translateX(-4px); }
+  85% { transform: translateX(4px); }
+}
+
+.field-notes-card {
+  border: 1px solid rgba(56, 189, 248, 0.28);
+  border-radius: 9px;
+  background: rgba(10, 18, 30, 0.68);
+  padding: 7px 9px;
+  margin-bottom: 12px;
+}
+.field-notes-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.field-notes-toggle {
+  border: none;
+  background: transparent;
+  color: var(--cyan);
+  font-size: 0.71rem;
+  font-weight: 700;
+  padding: 2px 0;
+  cursor: pointer;
+  text-align: left;
+}
+.field-notes-toggle:hover {
+  color: #e0f2fe;
+}
+.field-notes-status {
+  font-size: 0.64rem;
+  color: var(--text-muted);
+}
+.field-notes-status.is-saved {
+  color: #86efac;
+}
+.field-notes-body {
+  margin-top: 6px;
+}
+.field-notes-input {
+  width: 100%;
+  min-height: 76px;
+  resize: vertical;
+  padding: 7px 9px;
+  border-radius: 7px;
+  border: 1px solid rgba(148, 163, 184, 0.24);
+  background: rgba(5, 10, 18, 0.78);
+  color: var(--text);
+  font-size: 0.77rem;
+  line-height: 1.45;
+  font-family: inherit;
+}
+.field-notes-input:focus {
+  outline: none;
+  border-color: rgba(56, 189, 248, 0.65);
+}

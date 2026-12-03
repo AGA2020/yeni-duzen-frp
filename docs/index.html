@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=4.23" />
+  <link rel="stylesheet" href="style.css?v=4.24" />
   <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 </head>
 <body>
@@ -47,7 +47,7 @@
       <div style="display:flex; justify-content:space-between; align-items:center; margin-top:14px; gap:8px;">
         <button id="btnSoloPreview" class="btn-ghost btn-sm">🧪 Tek Başına Önizleme / Karakter Testi</button>
         <button id="btnVersion" type="button" class="version-btn" title="Yama notlarını aç" aria-haspopup="dialog">
-          <span id="versionLabel">v4.23</span> · Yama Notları<span id="versionNewDot" class="version-new hidden">YENİ</span>
+          <span id="versionLabel">v4.24</span> · Yama Notları<span id="versionNewDot" class="version-new hidden">YENİ</span>
         </button>
       </div>
 
@@ -344,6 +344,7 @@
           </div>
 
           <div id="stageSpeakerBanner" class="stage-speaker-banner hidden" role="status" aria-live="polite"></div>
+          <div id="critRollOverlay" class="crit-roll-overlay hidden" role="status" aria-live="assertive"></div>
 
           <div id="vnDialogueBox" class="vn-dialogue-box">
             <img id="vnPortrait" class="vn-portrait hidden" src="" alt="" />
@@ -522,7 +523,18 @@
             </div>
           </div>
 
-          <div id="tabCodex" class="scroll-box hidden"></div>
+          <div id="tabCodex" class="scroll-box hidden">
+            <section id="personalNotesCard" class="field-notes-card" aria-label="Kişisel Saha Notlarım">
+              <div class="field-notes-head">
+                <button type="button" id="btnToggleFieldNotes" class="field-notes-toggle mono" aria-expanded="true">📝 KİŞİSEL SAHA NOTLARIM ▾</button>
+                <span id="fieldNotesStatus" class="mono field-notes-status" title="Yalnızca bu tarayıcıda saklanır — diğer oyunculara veya köprüye gönderilmez">🔒 Yerel</span>
+              </div>
+              <div id="fieldNotesBody" class="field-notes-body">
+                <textarea id="personalFieldNotes" class="field-notes-input" rows="4" maxlength="4000" placeholder="Kapı kodları, NPC şüphelerin, kendi teorilerin... (Yalnızca senin tarayıcında saklanır)"></textarea>
+              </div>
+            </section>
+            <div id="codexContent"></div>
+          </div>
         </div>
       </aside>
     </main>
@@ -900,32 +912,32 @@
   <script type="importmap">
   {
     "imports": {
-      "./actions.js": "./actions.js?v=4.23",
-      "./audio.js": "./audio.js?v=4.23",
-      "./boot.js": "./boot.js?v=4.23",
-      "./changelog.js": "./changelog.js?v=4.23",
-      "./character.js": "./character.js?v=4.23",
-      "./composer.js": "./composer.js?v=4.23",
-      "./diagnostics.js": "./diagnostics.js?v=4.23",
-      "./dom.js": "./dom.js?v=4.23",
-      "./events.js": "./events.js?v=4.23",
-      "./game-data.js": "./game-data.js?v=4.23",
-      "./host-tools.js": "./host-tools.js?v=4.23",
-      "./host.js": "./host.js?v=4.23",
-      "./intro.js": "./intro.js?v=4.23",
-      "./items.js": "./items.js?v=4.23",
-      "./p2p-media.js": "./p2p-media.js?v=4.23",
-      "./panels.js": "./panels.js?v=4.23",
-      "./promotion.js": "./promotion.js?v=4.23",
-      "./reader.js": "./reader.js?v=4.23",
-      "./render.js": "./render.js?v=4.23",
-      "./session.js": "./session.js?v=4.23",
-      "./squad.js": "./squad.js?v=4.23",
-      "./state.js": "./state.js?v=4.23",
-      "./sync.js": "./sync.js?v=4.23"
+      "./actions.js": "./actions.js?v=4.24",
+      "./audio.js": "./audio.js?v=4.24",
+      "./boot.js": "./boot.js?v=4.24",
+      "./changelog.js": "./changelog.js?v=4.24",
+      "./character.js": "./character.js?v=4.24",
+      "./composer.js": "./composer.js?v=4.24",
+      "./diagnostics.js": "./diagnostics.js?v=4.24",
+      "./dom.js": "./dom.js?v=4.24",
+      "./events.js": "./events.js?v=4.24",
+      "./game-data.js": "./game-data.js?v=4.24",
+      "./host-tools.js": "./host-tools.js?v=4.24",
+      "./host.js": "./host.js?v=4.24",
+      "./intro.js": "./intro.js?v=4.24",
+      "./items.js": "./items.js?v=4.24",
+      "./p2p-media.js": "./p2p-media.js?v=4.24",
+      "./panels.js": "./panels.js?v=4.24",
+      "./promotion.js": "./promotion.js?v=4.24",
+      "./reader.js": "./reader.js?v=4.24",
+      "./render.js": "./render.js?v=4.24",
+      "./session.js": "./session.js?v=4.24",
+      "./squad.js": "./squad.js?v=4.24",
+      "./state.js": "./state.js?v=4.24",
+      "./sync.js": "./sync.js?v=4.24"
     }
   }
   </script>
-  <script type="module" src="app.js?v=4.23"></script>
+  <script type="module" src="app.js?v=4.24"></script>
 </body>
 </html>
