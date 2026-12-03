@@ -616,6 +616,32 @@ export class AudioEngine {
     }
   }
 
+  playReadyNudge() {
+    if ((!this.enabled && !this.ttsEnabled) || !this.ensureCtx()) return;
+    const vol = this.enabled
+      ? Math.max(0.16, this.ambientVolume * 0.9)
+      : Math.max(0.14, this.narrationVolume * 0.35);
+    if (vol <= 0.01) return;
+    const ctx = this.ctx;
+    const now = ctx.currentTime;
+    const out = ctx.createGain();
+    out.gain.value = vol;
+    out.connect(ctx.destination);
+    for (const [freq, dur, delay, peak] of [[659.25, 0.11, 0, 0.16], [880, 0.18, 0.1, 0.15]]) {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, now + delay);
+      gain.gain.setValueAtTime(0.0001, now + delay);
+      gain.gain.exponentialRampToValueAtTime(peak, now + delay + 0.014);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + delay + dur);
+      osc.connect(gain);
+      gain.connect(out);
+      osc.start(now + delay);
+      osc.stop(now + delay + dur + 0.03);
+    }
+  }
+
   playWhisperPing() {
     if ((!this.enabled && !this.ttsEnabled) || !this.ensureCtx()) return;
     const vol = this.enabled

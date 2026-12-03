@@ -4481,6 +4481,84 @@ input:focus, textarea:focus, select:focus {
   74% { transform: translateX(-3px); }
 }
 
+/* ================= v4.29 PUSH YOURSELF, LAST-UNREADY NUDGE & HUD VIGNETTE ================= */
+.roll-banner-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  flex-shrink: 0;
+}
+.roll-push-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 9px;
+  border-radius: 8px;
+  border: 1px solid rgba(245, 158, 11, 0.4);
+  background: rgba(120, 53, 15, 0.25);
+  color: #fde68a;
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  font-weight: 600;
+  cursor: pointer;
+  user-select: none;
+  transition: border-color 0.15s, background 0.15s, box-shadow 0.15s;
+}
+.roll-push-toggle:hover {
+  border-color: rgba(251, 191, 36, 0.8);
+  background: rgba(146, 64, 14, 0.42);
+}
+.roll-push-toggle.active {
+  border-color: rgba(251, 191, 36, 0.95);
+  background: rgba(180, 83, 9, 0.55);
+  color: #fef9c3;
+  box-shadow: 0 0 14px rgba(245, 158, 11, 0.35);
+}
+.roll-push-toggle input {
+  accent-color: #f59e0b;
+  margin: 0;
+  cursor: pointer;
+}
+
+.btn-primary.is-last-unready {
+  border-color: rgba(251, 191, 36, 0.95);
+  box-shadow: 0 0 16px rgba(245, 158, 11, 0.45);
+  animation: lastUnreadyPulse 1.6s ease-in-out infinite;
+}
+@keyframes lastUnreadyPulse {
+  0%, 100% { box-shadow: 0 0 8px rgba(245, 158, 11, 0.3); }
+  50% { box-shadow: 0 0 22px rgba(251, 191, 36, 0.75); }
+}
+
+.hud-vignette {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 4;
+  opacity: 0;
+  transition: opacity 0.45s ease;
+}
+.hud-vignette[data-state="wounded"] {
+  opacity: 1;
+  background: radial-gradient(ellipse at center, transparent 62%, rgba(185, 28, 28, 0.28) 100%);
+  animation: vignettePulse 2.8s ease-in-out infinite;
+}
+.hud-vignette[data-state="panic"] {
+  opacity: 1;
+  background: radial-gradient(ellipse at center, transparent 64%, rgba(79, 70, 229, 0.24) 100%);
+  animation: vignettePulse 3.4s ease-in-out infinite;
+}
+.hud-vignette[data-state="critical"] {
+  opacity: 1;
+  background: radial-gradient(ellipse at center, transparent 56%, rgba(153, 27, 27, 0.38) 100%);
+  animation: vignettePulse 1.7s ease-in-out infinite;
+}
+@keyframes vignettePulse {
+  0%, 100% { opacity: 0.72; }
+  50% { opacity: 1; }
+}
+
 /* ================= v4.28 CHAPTER 2 RECAP VIDEO & WATCH PARTY ================= */
 .recap-video-banner {
   display: flex;

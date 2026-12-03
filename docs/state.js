@@ -158,6 +158,8 @@ export const app = {
   selectedWorldSector: 'sector_04',
   rollingNow: false,
   rollingRollId: null,
+  pushRollId: null,
+  lastUnreadyAlertKey: '',
   usePickerFor: null, // itemId whose target picker is open
   givePickerFor: null, // itemId whose teammate transfer picker is open
   typingPeers: new Map(), // host only: playerId -> expire timer

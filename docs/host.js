@@ -720,7 +720,7 @@ export function handleClientMessage(conn, msg) {
     broadcastStateToPeers();
     renderAll();
   } else if (msg.type === 'roll_request') {
-    hostResolveRoll(playerId, String(msg.rollId || '')).then(({ state, ...outcome }) => {
+    hostResolveRoll(playerId, String(msg.rollId || ''), { pushWillpower: Boolean(msg.pushWillpower) }).then(({ state, ...outcome }) => {
       safeSend(conn, { type: 'roll_outcome', rollId: msg.rollId, ...outcome });
       if (state) {
         applyIncomingState(state, app.whispersByPlayer);

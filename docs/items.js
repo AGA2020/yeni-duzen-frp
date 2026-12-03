@@ -370,6 +370,8 @@ export const STAT_MIN_LOBBY = 6;
 export const STAT_MAX_LOBBY = 18;
 export const STAT_MAX = 20;
 export const WILLPOWER_MAX = 10;
+export const PUSH_WILLPOWER_COST = 2;
+export const PUSH_ROLL_BONUS = 2;
 
 /**
  * Converts a 0–20 stat score to its D&D-style roll modifier:
@@ -472,6 +474,42 @@ export function willpowerOf(player) {
   const v = Number(player?.willpower);
   if (!Number.isFinite(v)) return WILLPOWER_MAX;
   return Math.max(0, Math.min(WILLPOWER_MAX, Math.round(v)));
+}
+
+/** Whether a player can actively spend 2 Willpower ("Kendini Zorla") for +2 on this roll. */
+export function canPushRoll(roll, player) {
+  if (!roll || roll.kind === 'breaking' || roll.contested) return false;
+  if (!player || player.alive === false) return false;
+  return willpowerOf(player) >= PUSH_WILLPOWER_COST;
+}
+
+/** Detects whether `myPlayerId` is the single remaining unready active player in a 2+ squad. */
+export function lastUnreadyStatus(state, myPlayerId) {
+  if (!state || state.phase !== 'playing' || !myPlayerId) {
+    return { isLast: false, readyCount: 0, activeCount: 0 };
+  }
+  const active = Object.values(state.players || {}).filter((p) => p && p.alive !== false && !p.afk);
+  const activeCount = active.length;
+  const readyCount = active.filter((p) => p.ready).length;
+  if (activeCount < 2) return { isLast: false, readyCount, activeCount };
+  const me = state.players?.[myPlayerId];
+  const isLast = Boolean(me && me.alive !== false && !me.afk && !me.ready && readyCount === activeCount - 1);
+  return { isLast, readyCount, activeCount };
+}
+
+/** Computes subtle peripheral HUD atmosphere ('none' | 'wounded' | 'panic' | 'critical') for the local player. */
+export function playerHudAtmosphere(player) {
+  if (!player || player.alive === false) return 'none';
+  const maxHp = Math.max(1, Number(player.maxHp) || 12);
+  const hp = Number(player.hp ?? maxHp);
+  const statuses = Array.isArray(player.statusEffects) ? player.statusEffects : [];
+  const bleeding = statuses.some((s) => /kanama/i.test(String(s)));
+  const wounded = hp <= 0 || (hp / maxHp) <= 0.35 || bleeding;
+  const panic = (Number(player.stress) || 0) >= 8 || willpowerOf(player) <= 4;
+  if (wounded && panic) return 'critical';
+  if (wounded) return 'wounded';
+  if (panic) return 'panic';
+  return 'none';
 }
 
 export function willpowerTierInfo(wp) {

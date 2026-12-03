@@ -745,6 +745,10 @@ export function exitToEntryScreen(statusMessage = '') {
   app.playedSfxIds.clear();
   app.seenCodexUnlockIds.clear();
   app.seenCritRollIds.clear();
+  app.pushRollId = null;
+  app.lastUnreadyAlertKey = '';
+  const vig = $('hudVignette');
+  if (vig) vig.dataset.state = 'none';
   clearTimeout(app.critOverlayTimer);
   app.critOverlayTimer = null;
   $('critRollOverlay')?.classList.add('hidden');

@@ -5,7 +5,7 @@ import { renderComposer } from './composer.js';
 import { $, computeStats, escapeHtml, showToast } from './dom.js';
 import { ARCHETYPES, ARCH_BIO_HINTS, GENERATIONS, MAX_FREE_POINTS, PORTRAIT_PRESETS, STATS_META, TEMPERAMENTS, portraitForArchetype } from './game-data.js';
 import { broadcastStateToPeers } from './host.js';
-import { ARCHETYPE_PASSIVES, ARCHETYPE_PROFICIENCIES, PERKS_BY_ID, ROLL_TAGS, STAT_MAX_LOBBY, STAT_MIN_LOBBY, WEAPON_PROFICIENCIES, WILLPOWER_MAX, archetypePassiveOf, archetypeRollEffects, assignLoadoutSlots, bleedOutTurnsOf, describeRule, formatMod, hasPerk, isProficientWithWeapon, isUsable, itemRule, maxStressOf, rollAdvantage, statModOf, statModifier, statScoreOf, weaponTierOf, willpowerOf, willpowerTierInfo } from './items.js';
+import { ARCHETYPE_PASSIVES, ARCHETYPE_PROFICIENCIES, PERKS_BY_ID, PUSH_ROLL_BONUS, PUSH_WILLPOWER_COST, ROLL_TAGS, STAT_MAX_LOBBY, STAT_MIN_LOBBY, WEAPON_PROFICIENCIES, WILLPOWER_MAX, archetypePassiveOf, archetypeRollEffects, assignLoadoutSlots, bleedOutTurnsOf, canPushRoll, describeRule, formatMod, hasPerk, isProficientWithWeapon, isUsable, itemRule, maxStressOf, playerHudAtmosphere, rollAdvantage, statModOf, statModifier, statScoreOf, weaponTierOf, willpowerOf, willpowerTierInfo } from './items.js';
 import { resolveMediaUrl } from './p2p-media.js';
 import { renderCodex, renderMap, renderWhispers } from './panels.js';
 import { hostResolveRoll } from './promotion.js';
@@ -378,6 +378,8 @@ export function renderSquadAndSheet() {
   }).join('');
 
   const me = app.state.players?.[app.myPlayerId];
+  const vig = $('hudVignette');
+  if (vig) vig.dataset.state = playerHudAtmosphere(me);
   if (!me) return;
   // Cover is read-only: updated dynamically by the GM/bridge based on player actions
   const myCover = me.cover || 'open';
@@ -724,7 +726,18 @@ export function renderRollBanner() {
       myRoll.coverOnSuccess ? `🛡️ Başarı→${COVER_LABEL[myRoll.coverOnSuccess]}` : ''
     ].filter(Boolean).join(' · ');
     const diceLabel = adv.mode ? `2d20${adv.mode === 'advantage' ? '↑' : '↓'}` : '1d20';
-    const rollBtnText = empty ? '🔫 BOŞ TETİK' : `🎲 ZARI AT (${diceLabel} ${sign(bonus)})`;
+    const canPush = !empty && canPushRoll(myRoll, me);
+    if (!canPush && app.pushRollId === myRoll.id) app.pushRollId = null;
+    const isPushed = canPush && app.pushRollId === myRoll.id;
+    const displayBonus = bonus + (isPushed ? PUSH_ROLL_BONUS : 0);
+    const myWp = willpowerOf(me);
+    const rollBtnText = empty ? '🔫 BOŞ TETİK' : `🎲 ZARI AT (${diceLabel} ${sign(displayBonus)})`;
+    const pushControl = canPush
+      ? `<label class="roll-push-toggle ${isPushed ? 'active' : ''}" title="${PUSH_WILLPOWER_COST} İrade harcayarak bu zara +${PUSH_ROLL_BONUS} bonus al (İrade: ${myWp}/${WILLPOWER_MAX} → ${myWp - PUSH_WILLPOWER_COST}/${WILLPOWER_MAX})">
+          <input id="chkPushWillpower" type="checkbox" ${isPushed ? 'checked' : ''} ${app.rollingNow ? 'disabled' : ''} />
+          <span>🔥 Zorla (−${PUSH_WILLPOWER_COST} İrd → +${PUSH_ROLL_BONUS})</span>
+        </label>`
+      : '';
     banner.classList.toggle('breaking', isBreaking);
     banner.innerHTML = `
       <div class="roll-banner-main">
@@ -737,9 +750,19 @@ export function renderRollBanner() {
           <div class="mono roll-banner-meta">${metaChips}</div>
         </div>
       </div>
-      <button id="btnRollNow" class="btn-amber btn-sm" ${app.rollingNow ? 'disabled' : ''}>${rollBtnText}</button>
+      <div class="roll-banner-actions">
+        ${pushControl}
+        <button id="btnRollNow" class="btn-amber btn-sm" ${app.rollingNow ? 'disabled' : ''}>${rollBtnText}</button>
+      </div>
     `;
-    $('btnRollNow').onclick = () => requestDiceRoll(myRoll);
+    const pushChk = $('chkPushWillpower');
+    if (pushChk) {
+      pushChk.onchange = () => {
+        app.pushRollId = pushChk.checked ? myRoll.id : null;
+        renderRollBanner();
+      };
+    }
+    $('btnRollNow').onclick = () => requestDiceRoll(myRoll, app.pushRollId === myRoll.id);
   } else {
     banner.classList.remove('breaking');
     const names = pending.map((r) => `${r.playerName} (${r.statLabel})`).join(', ');
@@ -781,13 +804,14 @@ export async function hostRollFor(playerId, rollId, btn) {
 // Dice are never rolled in a player's browser: the client asks the host, the host asks the
 // local GM bridge (crypto RNG + stats from the host's state), and the result comes back here
 // only to land the animation.
-export function requestDiceRoll(rollReq) {
+export function requestDiceRoll(rollReq, pushWillpower = false) {
   if (app.rollingNow) return;
   app.rollingRollId = rollReq.id;
+  app.pushRollId = null;
   startDiceSpin();
 
   if (app.role === 'host') {
-    hostResolveRoll(app.myPlayerId, rollReq.id).then(({ state, ...outcome }) => {
+    hostResolveRoll(app.myPlayerId, rollReq.id, { pushWillpower: Boolean(pushWillpower) }).then(({ state, ...outcome }) => {
       finishDiceSpin(outcome);
       if (state) {
         applyIncomingState(state, app.whispersByPlayer);
@@ -795,7 +819,7 @@ export function requestDiceRoll(rollReq) {
       }
     });
   } else if (app.role === 'client' && app.hostConn?.open) {
-    sendToHost({ type: 'roll_request', rollId: rollReq.id });
+    sendToHost({ type: 'roll_request', rollId: rollReq.id, pushWillpower: Boolean(pushWillpower) });
   } else if (app.role === 'solo') {
     // Offline preview only: nothing is at stake, roll locally
     const me = app.state.players?.[app.myPlayerId];
@@ -804,7 +828,9 @@ export function requestDiceRoll(rollReq) {
     const dice = adv.mode ? [d20(), d20()] : [d20()];
     const natural = adv.mode === 'advantage' ? Math.max(...dice) : Math.min(...dice);
     const passFx = archetypeRollEffects(rollReq, me);
-    const bonus = statModOf(me, rollReq.stat) + passFx.bonus;
+    const pushed = Boolean(pushWillpower) && canPushRoll(rollReq, me);
+    if (pushed) me.willpower = Math.max(0, willpowerOf(me) - PUSH_WILLPOWER_COST);
+    const bonus = statModOf(me, rollReq.stat) + passFx.bonus + (pushed ? PUSH_ROLL_BONUS : 0);
     const penalty = (rollReq.kind === 'breaking' || passFx.ignoreStress) ? 0 : stressPenalty(me?.stress, rollReq.stat, me);
     const coverMod = coverRollMod(me?.cover, rollReq, me);
     const total = natural + bonus + penalty + coverMod;

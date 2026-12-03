@@ -3,6 +3,16 @@
 // Yeni sürüm çıkarırken: buraya kayıt ekle + index.html içindeki ?v= değerlerini güncelle.
 export const CHANGELOG = [
   {
+    version: '4.29',
+    date: '2026-12-03',
+    title: 'Kendini Zorla (Aktif İrade), Son Kalan Hazır Uyarısı & Yaralanma/Panik Atmosferi',
+    items: [
+      '🔥 Kendini Zorla (Aktif İrade Harcama): Normal zarlarda (kırılma ve ikna çekişmesi hariç) "🎲 Zarı At" yanında "🔥 Zorla (−2 İrd → +2)" seçeneği açıldı. Kritik anlarda kendi İrade puanını yakıp +2 bonus alabilir, karşılığında Tereddüt/Sarsılmış eşiğine yaklaşma riskini göze alabilirsin.',
+      '⏳ Son Kalan Sensin! Hazır Hatırlatıcısı: Aktif oyunculardan yalnızca 1 kişi hamlesini kilitlemediyse, sadece o son oyuncunun ekranında "⏳ Hazır / Kilitle" butonu nazikçe parlar, altında "Ekip seni bekliyor" yazar ve tek seferlik yumuşak bir çınlama çalar.',
+      '🩸 Kişisel Yaralanma & Panik Atmosferi: Ağır yaralı (HP ≤ %35 veya Kanama) ya da Panik/Sarsılmış durumdaki oyuncunun ekran kenarlarında okumayı bozmayan ince kızıl/soğuk gerilim vignette\'i belirir.'
+    ]
+  },
+  {
     version: '4.28',
     date: '2026-12-03',
     title: 'Bölüm 2: "Önceki Bölümde..." Sinematik Özet Videosu & Watch Party',

@@ -155,7 +155,7 @@ export async function submitPromotionClaim() {
 }
 
 // Asks the bridge to roll the d20 for a pending roll. The bridge is the only place dice are rolled.
-export async function hostResolveRoll(playerId, rollId) {
+export async function hostResolveRoll(playerId, rollId, { pushWillpower = false } = {}) {
   const roll = (app.state.pendingRolls || []).find((r) => r.id === rollId);
   if (!roll || roll.resolved || roll.playerId !== playerId) {
     return { ok: false, error: 'Bu zar sana ait değil ya da zaten atıldı.' };
@@ -167,7 +167,7 @@ export async function hostResolveRoll(playerId, rollId) {
     const res = await bridgeFetch('/api/turn', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ eventType: 'roll_request', rollId, playerId, players: app.state.players })
+      body: JSON.stringify({ eventType: 'roll_request', rollId, playerId, pushWillpower: Boolean(pushWillpower), players: app.state.players })
     });
     const data = await res.json();
     if (!res.ok || !data.ok || !data.roll) {

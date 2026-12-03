@@ -1,9 +1,9 @@
 // Hamle kutusu: tarz, replik, destek, eşya ipucu, taslak
 // (docs/app.js'ten bölündü; ortak durum: state.js › app, DOM yardımcıları: dom.js)
 import { $, escapeHtml, showToast } from './dom.js';
-import { cleanAssistTarget, detectMentionedUsableItem, itemRule } from './items.js';
+import { cleanAssistTarget, detectMentionedUsableItem, itemRule, lastUnreadyStatus } from './items.js';
 import { linkifyNpcNames } from './reader.js';
-import { app } from './state.js';
+import { app, audio } from './state.js';
 import { draftForTurn, draftStorageKey } from './sync.js';
 
 // ================= HAMLE KUTUSU: TARZ, DESTEK & REPLİK =================
@@ -74,10 +74,13 @@ export function updateComposerNudge() {
   const assistId = selectedAssistTarget();
   const assistName = assistId ? (app.state?.players?.[assistId]?.name || '') : '';
 
+  const lastSt = lastUnreadyStatus(app.state, app.myPlayerId);
   if (hint) {
     const short = !assistId && text.length > 0 && text.length < 18 && !selectedActionStyle() && !($('speechInput')?.value || '').trim();
-    hint.classList.toggle('composer-hint-nudge', short || Boolean(assistId));
-    if (assistId && assistName) {
+    hint.classList.toggle('composer-hint-nudge', lastSt.isLast || short || Boolean(assistId));
+    if (lastSt.isLast) {
+      hint.textContent = `⏳ Ekip seni bekliyor (${lastSt.readyCount}/${lastSt.activeCount} hazır) — hazırsan hamleni kilitle!`;
+    } else if (assistId && assistName) {
       hint.textContent = `🤝 ${assistName} kişisine destek veriyorsun — bu tur zarına otomatik Avantaj (2d20↑) kazanacak.`;
     } else if (short) {
       hint.textContent = '💡 Nasıl ve neden yaptığını, ya da bir tarz/replik eklersen GM çok daha iyi yazar.';
@@ -183,14 +186,24 @@ export function renderComposer() {
   }
   updateComposerNudge();
 
+  const lastSt = lastUnreadyStatus(app.state, app.myPlayerId);
   const btn = $('btnToggleReady');
   btn.disabled = disabled;
   if (isReady) {
     btn.textContent = '↺ Hazırı Geri Al';
     btn.className = 'btn-danger';
   } else {
-    btn.textContent = '✓ Hazır / Kilitle';
-    btn.className = 'btn-primary';
+    btn.textContent = lastSt.isLast ? '⏳ Hazır / Kilitle' : '✓ Hazır / Kilitle';
+    btn.className = lastSt.isLast ? 'btn-primary is-last-unready' : 'btn-primary';
+  }
+  if (lastSt.isLast) {
+    const key = `${app.state.turnNumber ?? 0}:${lastSt.activeCount}`;
+    if (app.lastUnreadyAlertKey !== key) {
+      app.lastUnreadyAlertKey = key;
+      audio.playReadyNudge();
+    }
+  } else {
+    app.lastUnreadyAlertKey = '';
   }
 
   $('btnForceSubmitTurn').classList.toggle('hidden', app.role !== 'host' || app.state.phase !== 'playing');

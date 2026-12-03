@@ -1,7 +1,7 @@
 // HTTP uçları (/api/*) ve statik sunum
 // (bridge/gm-bridge.mjs'ten bölündü; giriş noktası ve zamanlayıcılar gm-bridge.mjs'te)
 import { DIAGNOSTIC_OPERATIONS } from '../../docs/diagnostics.js';
-import { PERKS_BY_ID, STAT_KEYS, STAT_LABELS, STAT_MAX, archetypeRollEffects, canFitInLoadout, cleanAssistTarget, cleanMoveIntent, hasPerk, isLegacyStats, rollAdvantage, statModOf, statModifier } from '../../docs/items.js';
+import { PERKS_BY_ID, PUSH_ROLL_BONUS, PUSH_WILLPOWER_COST, STAT_KEYS, STAT_LABELS, STAT_MAX, archetypeRollEffects, canFitInLoadout, canPushRoll, cleanAssistTarget, cleanMoveIntent, hasPerk, isLegacyStats, rollAdvantage, statModOf, statModifier, willpowerOf, willpowerTierInfo } from '../../docs/items.js';
 import { polishCharacterBio } from '../bio-polish.mjs';
 import { VALID_STATS } from '../reply-check.mjs';
 import { appendStory, readStory, renderStoryHtml, renderStoryMarkdown } from '../story-book.mjs';
@@ -637,6 +637,18 @@ export const server = http.createServer(async (req, res) => {
           }
         }
 
+        // Active Willpower Push ("Kendini Zorla"): spend 2 Willpower for +2 roll bonus (bridge-authoritative)
+        let pushWillpower = false;
+        let pushBonus = 0;
+        let willpowerBefore = willpowerOf(player);
+        let willpowerAfter = willpowerBefore;
+        if (Boolean(body.pushWillpower) && !outOfAmmo && canPushRoll(targetRoll, player)) {
+          pushWillpower = true;
+          pushBonus = PUSH_ROLL_BONUS;
+          willpowerAfter = Math.max(0, willpowerBefore - PUSH_WILLPOWER_COST);
+          player.willpower = willpowerAfter;
+        }
+
         // Advantage: 2d20 keep high / disadvantage: keep low
         const adv = rollAdvantage(targetRoll, player, state.squadEffects);
         let natural = null;
@@ -650,7 +662,7 @@ export const server = http.createServer(async (req, res) => {
             dice = [natural];
           }
         }
-        const total = outOfAmmo ? null : natural + bonus + penalty + coverMod;
+        const total = outOfAmmo ? null : natural + bonus + pushBonus + penalty + coverMod;
         const success = outOfAmmo
           ? false
           : targetRoll.contested
@@ -671,6 +683,10 @@ export const server = http.createServer(async (req, res) => {
           perkBonus,
           passiveBonus: passFx.bonus,
           passiveSources: passFx.bonusSources,
+          pushWillpower,
+          pushBonus,
+          willpowerBefore,
+          willpowerAfter,
           stressIgnoredByPassive,
           stressPenalty: penalty,
           coverMod,
@@ -697,10 +713,12 @@ export const server = http.createServer(async (req, res) => {
         const diceText = r.advantageMode
           ? `2d20${r.advantageMode === 'advantage' ? '↑' : '↓'}(${r.dice.join(', ')}→${r.natural})`
           : `d20(${r.natural})`;
-        const math = `${diceText} ${r.bonus >= 0 ? '+' : ''}${r.bonus}${r.stressPenalty ? ` ${r.stressPenalty} stres` : ''}${r.coverMod ? ` ${r.coverMod > 0 ? '+' : ''}${r.coverMod} siper` : ''} = ${r.total}`;
+        const pushMath = r.pushBonus ? ` +${r.pushBonus} irade` : '';
+        const math = `${diceText} ${r.bonus >= 0 ? '+' : ''}${r.bonus}${pushMath}${r.stressPenalty ? ` ${r.stressPenalty} stres` : ''}${r.coverMod ? ` ${r.coverMod > 0 ? '+' : ''}${r.coverMod} siper` : ''} = ${r.total}`;
         const advNote = r.advantageMode && r.advantageSources?.length
           ? ` [${r.advantageMode === 'advantage' ? 'Avantaj' : 'Dezavantaj'}: ${r.advantageSources.join(', ')}]`
           : '';
+        const pushNote = r.pushWillpower ? ` [🔥 Kendini Zorladı · İrade ${r.willpowerBefore}→${r.willpowerAfter}]` : '';
         const passiveTags = [
           ...(Array.isArray(r.passiveSources) ? r.passiveSources : []),
           ...(r.stressIgnoredByPassive ? ['Stres Yoksayıldı'] : [])
@@ -711,7 +729,7 @@ export const server = http.createServer(async (req, res) => {
           ? `🔫 ŞARJÖR BOŞ — ${r.ammo.name} tık diye boşa düştü (${r.ammo.left}/${r.ammo.cost} mermi) → BAŞARISIZ — "${r.reason}"`
           : isContested
             ? `⚖️ İKNA ÇEKİŞMESİ: ${math}${advNote}${passiveNote} — "${r.reason}"`
-            : `${isBreaking ? '💥' : '🎲'} ${math} (Zorluk ${r.dc}) → ${badge}${advNote}${passiveNote} — "${r.reason}"${ammoNote}`;
+            : `${isBreaking ? '💥' : '🎲'} ${math} (Zorluk ${r.dc}) → ${badge}${advNote}${pushNote}${passiveNote} — "${r.reason}"${ammoNote}`;
 
         state.feed.push({
           id: `roll_${Date.now()}_${crypto.randomBytes(2).toString('hex')}`,
@@ -727,6 +745,10 @@ export const server = http.createServer(async (req, res) => {
         const roller = state.players?.[r.playerId];
         const targetRoll = (state.pendingRolls || []).find((pr) => pr.id === r.id);
         recordRoll(state, r);
+        if (r.pushWillpower && r.willpowerAfter <= 6) {
+          const wpInfo = willpowerTierInfo(r.willpowerAfter);
+          pushSystemFeed(state, 'İRADE · KENDİNİ ZORLAMA', `🔥 ${r.playerName} kendini zorladı — İrade ${r.willpowerAfter}/10 (${wpInfo.tier}).`);
+        }
         if (r.outOfAmmo) {
           recordMoment(state, { kind: 'empty_mag', playerIds: [r.playerId], text: `${r.playerName} kritik anda tetiğe bastı ama ${r.ammo?.name || 'silah'} tık diye boşa düştü — "${r.reason}"` });
         } else {

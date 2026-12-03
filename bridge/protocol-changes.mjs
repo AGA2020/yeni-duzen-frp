@@ -7,6 +7,14 @@
 // (Oyuncuya dönük yama notları docs/changelog.js'te ayrıca durur.)
 export const PROTOCOL_CHANGES = [
   {
+    version: '4.29',
+    changes: [
+      'Kendini Zorla (Aktif İrade Harcama) eklendi: oyuncu normal zarlarda (kırılma ve ikna çekişmesi hariç) kendi isteğiyle 2 İrade harcayarak +2 zar bonusu alabilir; köprü İrade\'yi düşürür ve resolvedRolls[].pushWillpower alanıyla bildirir.',
+      'Arayüz iyileştirmeleri: aktif oyunculardan son 1 kişi hazırsız kaldığında o oyuncunun Hazır butonu parlar ve nazik bir uyarı çalar; ağır yaralı/kanamalı veya panik/sarsılmış durumdaki oyuncunun ekran kenarlarında ince atmosferik vignette belirir.'
+    ],
+    files: ['protokol/MEKANIK.md']
+  },
+  {
     version: '4.28',
     changes: [
       'Kural değişikliği yok: Bölüm 2 açılışı için 47 sn\'lik sesli "Önceki Bölümde..." sinematik özet videosu (docs/assets/recap_chapter2.mp4) ve Host\'un tüm oyuncularda aynı anda başlatabildiği Watch Party P2P oynatıcısı eklendi.'
