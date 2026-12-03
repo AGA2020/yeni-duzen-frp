@@ -89,6 +89,21 @@ async function newPlayerPage(browser, { player, bridge, signalPort, isHost, isOf
   return { context, page };
 }
 
+// v4.13+: Host "Kampanyayı Başlat" deyince Bölüm 1 sinematik girişi her zaman açılır. Gerçek bir oyuncu
+// gibi "✕ Geç" ile oyuna dön (açılmadıysa bir şey yapma) ve girişin gerçekten kapandığını doğrula.
+async function skipIntroIfOpen(page, { expectOpen = false } = {}) {
+  const overlay = page.locator('#introOverlay');
+  try {
+    await overlay.waitFor({ state: 'visible', timeout: expectOpen ? 10_000 : 3_000 });
+  } catch (err) {
+    if (expectOpen) throw err;
+    return false;
+  }
+  await page.locator('#btnIntroSkip').click();
+  await overlay.waitFor({ state: 'hidden' });
+  return true;
+}
+
 async function expectTurn(page, turn) {
   await page.locator('#gameScreen').waitFor({ state: 'visible' });
   await page.waitForFunction((number) => document.getElementById('hudTurnBadge').textContent === `TUR #${number}`, turn);
@@ -120,6 +135,7 @@ test('Host P2P bağlantısı tur gönderilirken 30 saniye kopar ve iki tarayıc�
   await client.page.locator('#btnJoinRoom').click();
   await client.page.locator('#lobbyRoomBadge').waitFor({ state: 'visible' });
   await host.page.locator('#btnStartCampaign').click();
+  await skipIntroIfOpen(host.page, { expectOpen: true });
   await waitFor(() => b.latestInbox()?.eventType === 'start_campaign', { what: 'campaign start' });
   await b.gmReply({ turnNumber: 3, phase: 'playing', tts: false });
   await Promise.all([expectTurn(host.page, 3), expectTurn(client.page, 3)]);
@@ -205,6 +221,7 @@ test('Uzun akışta rutin güncellemeler yalnız son kayıtları taşır; oyuncu
   await client.page.locator('#btnJoinRoom').click();
   await client.page.locator('#lobbyRoomBadge').waitFor({ state: 'visible' });
   await host.page.locator('#btnStartCampaign').click();
+  await skipIntroIfOpen(host.page, { expectOpen: true });
   await waitFor(() => b.latestInbox()?.eventType === 'start_campaign', { what: 'campaign start' });
   await b.gmReply({ turnNumber: 11, phase: 'playing', tts: false, feedEntries: [{ type: 'narration', speaker: 'SAHNE', text: 'Yeni kayıt A1' }] });
   await Promise.all([expectTurn(host.page, 11), expectTurn(client.page, 11)]);
@@ -253,6 +270,12 @@ test('Uzun akışta rutin güncellemeler yalnız son kayıtları taşır; oyuncu
   assert.match(karne, /Yedek: Oturum sonu/);
   await waitFor(() => b.latestInbox()?.eventType === 'session_end', { what: 'session_end packet' });
 
+  // v4.30+: oturum bitince Host'ta "Operasyon Karnesi & Ekip Ödülleri" açılır; gördükten sonra kapat
+  const summary = host.page.locator('#sessionSummaryModal');
+  await summary.waitFor({ state: 'visible' });
+  await host.page.locator('#btnCloseSessionSummary').click();
+  await summary.waitFor({ state: 'hidden' });
+
   // Host: Hikâye Kitabı iner ve bu oturumun anlatısını içerir
   await host.page.locator('#btnSavesHud').click();
   const [book] = await Promise.all([
@@ -288,6 +311,7 @@ test('Yarım hamle sayfa yenilenince geri gelir; bağlantı yokken basılan "Haz
   await client.page.locator('#btnJoinRoom').click();
   await client.page.locator('#lobbyRoomBadge').waitFor({ state: 'visible' });
   await host.page.locator('#btnStartCampaign').click();
+  await skipIntroIfOpen(host.page, { expectOpen: true });
   await waitFor(() => b.latestInbox()?.eventType === 'start_campaign', { what: 'campaign start' });
   await b.gmReply({ turnNumber: 2, phase: 'playing', tts: false });
   await Promise.all([expectTurn(host.page, 2), expectTurn(client.page, 2)]);
