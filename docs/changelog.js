@@ -3,6 +3,15 @@
 // Yeni sürüm çıkarırken: buraya kayıt ekle + index.html içindeki ?v= değerlerini güncelle.
 export const CHANGELOG = [
   {
+    version: '4.27',
+    date: '2026-12-03',
+    title: 'Sinematik İntro Düzeltmesi — Omuz Arkası Marek Çekimi & Kusursuz Ses Zamanlaması',
+    items: [
+      '🎬 Dudak Uyumsuzluğu Kaldırıldı: İntronun Marek minibüs planı doğrudan omuz arkasından (sadece bere/ceket, radyo düğmesi ve yağmurlu ön cam görünürken) yeniden çekilip kurgulandı; böylece oyun içi sabit Türkçe Marek sesiyle sıfır senkron kayması sağlanıyor.',
+      '⏱️ Kare-Doğru Zamanlama: Solberg radyo yayını Marek\'in düğmeyi çevirdiği tam karede (`30.45 sn`) kesiliyor, 2. replik ise kamera aynadan ön camdaki barikat ve kırmızı tarama dronuna geçtikten sonra başlıyor.'
+    ]
+  },
+  {
     version: '4.26',
     date: '2026-12-03',
     title: 'Lobide Zorunlu Mizaç Seçimi & Türkçe Biyografi Düzeltmesi',

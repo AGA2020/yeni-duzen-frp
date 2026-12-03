@@ -7,6 +7,13 @@
 // (Oyuncuya dönük yama notları docs/changelog.js'te ayrıca durur.)
 export const PROTOCOL_CHANGES = [
   {
+    version: '4.27',
+    changes: [
+      'Kural değişikliği yok: Bölüm 1 Sinematik İntrosu\'nun Marek sahnesi omuz arkası çekimle yenilenerek dudak senkronu uyumsuzluğu tamamen giderildi (radyo kapanma anı ve 3. Bulvar barikat ses zamanlaması kareye oturtuldu).'
+    ],
+    files: []
+  },
+  {
     version: '4.26',
     changes: [
       'Kural değişikliği yok: Lobide karakter kilitlerken Mizaç seçimi uyarısı/zorunluluğu eklendi (Dinamik İrade boş kalmaz) ve bio-polish yedek metnindeki Türkçe "İ" küçük harf dönüşümü düzeltildi.'

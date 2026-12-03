@@ -5,7 +5,7 @@ import { tryAutoPlayLatestNarration } from './p2p-media.js';
 import { audio } from './state.js';
 
 // ================= 56s NARRATED CINEMATIC INTRO & LOG EXPORT =================
-export const INTRO_MASTER_SRC = 'assets/intro_chapter1.mp4?v=4.25';
+export const INTRO_MASTER_SRC = 'assets/intro_chapter1.mp4?v=4.27';
 export const INTRO_CHAPTERS = [
   {
     start: 0.0,
@@ -20,19 +20,19 @@ export const INTRO_CHAPTERS = [
     subtitle: 'Sokakları insan işbirlikçilere, gökyüzünü dronlara bıraktılar. Ama her kontrol noktasının arkasında, soğuk gözleri hâlâ üzerimizde.'
   },
   {
-    start: 26.3,
+    start: 26.2,
     kicker: 'ZORUNLU YAYIN · ARAÇ RADYOSU',
     title: 'Chairman Henrik Solberg',
     subtitle: 'Solberg (Radyo): "Yeni Düzen güvencenizdir. Kontrol noktalarında asayiş devriyelerine—"'
   },
   {
-    start: 29.8,
+    start: 30.6,
     kicker: 'SEKTÖR 04 · MAREK\'İN MİNİBÜSÜ',
     title: 'Üçüncü Bulvar\'a Giriş',
     subtitle: 'Marek: "Radyoyu kapattım, bu herifin sesine daha fazla dayanamam. Dinleyin ekip… Üçüncü Bulvar\'a giriyoruz. Ara sokak kapalı, kontrol noktasından geçmek zorundayız."'
   },
   {
-    start: 41.3,
+    start: 42.4,
     kicker: '3. BULVAR · KONTROL NOKTASI',
     title: 'Barikat Göründü — Plan Ne?',
     subtitle: 'Marek: "Üstünüzde silah yok, sivil örtüdeyiz; kimse erken davranmasın. Taramayı atlatırsak yeraltı hattı üç sokak ileride. Hazır olun… barikat göründü. Plan ne?"'
