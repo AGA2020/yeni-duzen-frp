@@ -3,6 +3,14 @@
 // Yeni sürüm çıkarırken: buraya kayıt ekle + index.html içindeki ?v= değerlerini güncelle.
 export const CHANGELOG = [
   {
+    version: '4.19',
+    date: '2026-12-03',
+    title: 'Göreve Geçiş, Rota & Yaklaşma Temposu (Işınlama Yasağı)',
+    items: [
+      '🧭 Göreve Işınlanma Yerine Rota & Yaklaşma: Yeni bir görev veya uzak mekân başladığında ekip artık tek hamlede olayın ortasına ışınlanmıyor — GM önce 2–3 yaklaşma rotası ve hazırlık fırsatı (ekipman paylaşımı, kılık, keşif) sunuyor, gerektiğinde kısa bir yol/gözlem anı oynatıyor ve sahneyi hedefin içine değil eşiğine keserek ilk hamleyi ekibe bırakıyor.'
+    ]
+  },
+  {
     version: '4.18',
     date: '2026-12-03',
     title: 'Oturum-1 Büyük Cila Paketi: Ses Senkronu, Akıllı VN, Kroki & Lobi',

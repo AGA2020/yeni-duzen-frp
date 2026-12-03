@@ -215,3 +215,12 @@ test('v4.18 #8, #9, #12, #13, #14: UI and bridge wiring hooks are present', () =
   assert.match(panelsJs, /pr\.kind === 'vehicle'/);
   assert.match(applyReplyMjs, /tok\.side = 'enemy'/);
 });
+
+test('v4.19: mission transition & approach rule (no-teleport) is documented in core, YAZIM, and GM_BRIEF', () => {
+  const core = fs.readFileSync(path.join(ROOT, 'GM_PROTOCOL.md'), 'utf8');
+  const yazim = fs.readFileSync(path.join(ROOT, 'protokol/YAZIM.md'), 'utf8');
+  const feedback = fs.readFileSync(path.join(ROOT, 'bridge/server/gm-feedback.mjs'), 'utf8');
+  assert.match(core, /Işınlama Yasağı/);
+  assert.match(yazim, /## Göreve Geçiş, Rota & Yaklaşma/);
+  assert.match(feedback, /Işınlama Yasağı/);
+});

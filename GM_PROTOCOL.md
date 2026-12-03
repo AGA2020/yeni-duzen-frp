@@ -1,6 +1,6 @@
 # ANTIGRAVITY GM PROTOKOLÜ — ÇEKİRDEK (UZUN KAMPANYA & SIFIR SPOILER)
 
-**Protokol sürümü: 4.18** — Her tur paketinin `protocolVersion` alanı bu sayıyla eşleşmeli.
+**Protokol sürümü: 4.19** — Her tur paketinin `protocolVersion` alanı bu sayıyla eşleşmeli.
 - **Yeni bir sohbette:** Bu çekirdek dosyayı baştan sona oku, ardından aşağıdaki kampanya dosyalarını ve `protokol/KAMPANYA.md` dosyasını oku. Diğer ekleri (`protokol/*.md`) yalnızca **Ekler Dizini**'ndeki durumlar oluşunca oku.
 - **Aynı sohbette sürüm değişirse:** Her şeyi baştan okuma. Paketteki `protocolChanges` alanı neyin değiştiğini ve **hangi dosyaları** yeniden okuman gerektiğini söyler; yalnızca onları oku.
 
@@ -65,7 +65,7 @@ Her cevapta bu üç adımı izle.
 
 **Plan ASLA oyunculara ulaşmaz.** `feedEntries`, `scenePatch.summary`, `recapPatch.summary` veya `whispers` içine `PLAN:`, `<plan>`, `## Plan`, `[GM NOT]`, `KONTROL LİSTESİ:` gibi plan/taslak metni yazarsan köprü cevabı **bütünüyle reddeder** (`"hata"`). Outbox'a `plan` gibi bir alan da yazma; yok sayılır. Kalıcı bir not tutman gerekiyorsa bunu yalnızca `campaign/gm_secret/story_ledger.md` içine yaz.
 
-**2. Yaz:** Planı izle ama kalıba sokma. Her sahneyi farklı bir duyu, ses veya hareketle aç (`writingAid.recentOpenings`).
+**2. Yaz:** Planı izle ama kalıba sokma. Her sahneyi farklı bir duyu, ses veya hareketle aç (`writingAid.recentOpenings`). **Göreve Geçiş (Işınlama Yasağı):** Yeni bir görev veya mekâna geçerken ekibi tek turda hedefin/çatışmanın ortasına ışınlama — önce 2–3 yaklaşma rotası ve hazırlık fırsatı sun, geçişi hedefin ortasına değil eşiğine kes ki ilk teması oyuncular seçsin (ayrıntı: `protokol/YAZIM.md`).
 
 **3. Denetle (göndermeden önce):**
 - Hamle yapan her oyuncunun adı geçiyor mu ya da sonucunu bir yama veya zar mı taşıyor?

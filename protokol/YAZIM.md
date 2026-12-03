@@ -35,6 +35,13 @@ Oyuncular hamle kutusunda isteğe bağlı bir **tarz** etiketi seçebilir ve kar
 ## Tempo (`writingAid.tempo`)
 Aynı sahnede 4 veya daha fazla tur geçmiş, bu sürede hiçbir sayaç ilerlememiş ve çatışma durumu değişmemişse köprü tempo uyarısı verir. Uyarı devam ederse en fazla 3 turda bir tekrarlanır. Uyarı gelirse bu cevapta **bir şey olsun**: devriye yaklaşır, telsiz cızırdar, bir NPC sabrını kaybeder, hava veya ışık değişir, bir sayaç ilerler. Ya da sahneyi kapatıp yeni bir sahneye geç (`scenePatch.title`). Uzun sahne kendi başına kötü değildir; kötü olan, hiçbir şeyin değişmemesidir.
 
+## Göreve Geçiş, Rota & Yaklaşma (Işınlama Yasağı)
+Yeni bir görev veya uzak bir mekâna geçerken oyuncuları tek bir sıçramayla doğrudan hedef kapısının içine ya da çatışmanın ortasına **ışınlama** — bu hem kontrol (ajans) hissini hem harita/dünya ölçeğini öldürür. Boş yürüme turlarına da boğmadan şu 3 adımlı dengeyi kur:
+1. **Rota & Hazırlık Seçimi (1 tur):** Görev kabul edildiğinde hemen sahne kesme. Haritadaki konuma uygun **2–3 yaklaşma rotası** sun (ör. *ana cadde hızlı ama kontrollü*, *servis tüneli sessiz ama dar*, *çatı/arka sokak gözlem için ideal*). Oyuncular kılık, eşya paylaşımı, kimin önden gideceği ve yaklaşım tarzını burada kursun.
+2. **Kısa Yol / Keşif Dokunuşu (0–1 sahne):** Her yolculukta çatışma çıkarmaya gerek yok; ancak seçilen rotanın doğal sonucu olarak gerektiğinde 1 kısa yol engeli, kontrol noktası, yerel muhbir veya uzaktan dürbünle çevre gözetleme anı oynat ki hedefe gerçekten **gidildiği** hissedilsin. (Kaçakçı, Sokak Çocuğu ve Firari Asayiş pasifleri/bilgileri burada parlar.)
+3. **Eşiğe Kes, Ortaya Değil:** Sinematik sıçrama yaparken bile sahneyi hedefin **ortasına değil eşiğine** (ör. sokağın karşı köşesinde yağmurun altında gölgede, içeri girmeden hemen önce) bırak; ilk teması (sızma, blöf, pusu, gözlem veya baskın) oyuncular başlatsın.
+- *İstisna:* Oyuncular kendileri açıkça *"vakit kaybetmeden direkt kapıya basıyoruz / hızlıca geçelim"* dediyse ya da acil bir sayaç anında müdahale gerektiriyorsa hızlarını kesme.
+
 ## "Önceki Bölümde" Taslağı (`writingAid.recapDraft`)
 Son özetten beri yeterince anı biriktiğinde köprü bunları tur sırasıyla `beats` olarak verir. Bölüm veya sahne kapanışında bunları **kendi anlatıcı üslubunla** 4–6 cümlelik bir `recapPatch.summary` metnine dönüştür. Listeyi olduğu gibi kopyalama ve gizli bilgi ekleme. Taslak 4 turda bir tekrarlanır; özeti yazdığında sayaç sıfırlanır.
 

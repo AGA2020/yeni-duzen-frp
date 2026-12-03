@@ -7,6 +7,13 @@
 // (Oyuncuya dönük yama notları docs/changelog.js'te ayrıca durur.)
 export const PROTOCOL_CHANGES = [
   {
+    version: '4.19',
+    changes: [
+      'Göreve Geçiş, Rota & Yaklaşma (Işınlama Yasağı): Yeni görev/mekân açılırken oyuncuları tek turda hedefin/çatışmanın ortasına ışınlama; önce 2–3 yaklaşma rotası ve hazırlık fırsatı sun, gerektiğinde seçilen rotada kısa bir yol/keşif anı oynat ve geçişi hedefin ortasına değil eşiğine kes ki ilk teması oyuncular başlatsın.'
+    ],
+    files: ['GM_PROTOCOL.md', 'protokol/YAZIM.md']
+  },
+  {
     version: '4.18',
     changes: [
       'DC çeşitliliği (10/13/16/19 bandı + flat_low_dc uyarısı) ve İrade (willpowerDelta) hatırlatması güçlendirildi.',
