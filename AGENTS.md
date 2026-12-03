@@ -9,7 +9,7 @@ Bu dosya OpenAI Codex ve repoda çalışan diğer kodlama ajanları için proje 
   - `campaign/whispers.json` (oyuncular arası ve GM gizli fısıltıları)
   - `campaign/saves/` (gizli dosyaları da içeren yerel oturum yedekleri)
 - **Oyunculara sızıntı yok:** gizli bilgi oyunculara giden duruma (`public_state.json`, akış, P2P) asla girmez.
-- **Herkese açık bu depoya asla commit edilmez:** yukarıdakiler ve `.env` / `.env.*` (API anahtarları; hiçbir yere yazdırılmaz). `.gitignore` bunları dışarıda tutar; her commit öncesi `git status --short` ile kontrol et. Oturum raporları yalnızca kullanıcının **özel** rapor deposuna gider (`bridge/session-report.mjs`).
+- **Herkese açık bu depoya asla commit edilmez:** yukarıdakiler ve `.env` / `.env.*` (API anahtarları; hiçbir yere yazdırılmaz). `.gitignore` bunları dışarıda tutar; her commit öncesi `git status --short` ile kontrol et. `campaign/public_state.json` oyun sırasında canlı kayıtla dolar (GM alanları dahil): yalnızca temiz Tur 0 hâli commit edilir, canlı hâlini commit'e ekleme. `.githooks/pre-commit` (`git config core.hooksPath .githooks`) ikisini de commit anında durdurur; kancayı `--no-verify` ile atlama. Oturum raporları yalnızca kullanıcının **özel** rapor deposuna gider (`bridge/session-report.mjs`).
 
 ## Güncel Mimari
 - **`docs/`** — GitHub Pages (`https://aga2020.github.io/yeni-duzen-frp/`) üzerinden yayınlanan tamamen statik, **sıfır npm bağımlılıklı** (vanilla HTML/CSS/ES module JS) çok oyunculu FRP arayüzü:

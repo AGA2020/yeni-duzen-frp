@@ -893,7 +893,7 @@ export function finishDiceSpin(outcome) {
     const diceText = r.advantageMode && r.dice?.length === 2
       ? `2d20${r.advantageMode === 'advantage' ? '↑' : '↓'} (${r.dice.join(', ')}) → ${r.natural}`
       : `${r.natural}`;
-    const math = `${diceText} ${r.bonus >= 0 ? '+' : ''}${r.bonus}${r.stressPenalty ? ` ${r.stressPenalty} stres` : ''}${r.coverMod ? ` ${r.coverMod > 0 ? '+' : ''}${r.coverMod} siper` : ''} = ${r.total}`;
+    const math = `${diceText} ${r.bonus >= 0 ? '+' : ''}${r.bonus}${r.pushBonus ? ` +${r.pushBonus} irade` : ''}${r.stressPenalty ? ` ${r.stressPenalty} stres` : ''}${r.coverMod ? ` ${r.coverMod > 0 ? '+' : ''}${r.coverMod} siper` : ''} = ${r.total}`;
     showToast(r.breakEffect
       ? `💥 ${math} → ${r.breakEffect}`
       : r.contested

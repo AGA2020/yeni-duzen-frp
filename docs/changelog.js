@@ -3,6 +3,16 @@
 // Yeni sürüm çıkarırken: buraya kayıt ekle + index.html içindeki ?v= değerlerini güncelle.
 export const CHANGELOG = [
   {
+    version: '4.34',
+    date: '2026-12-03',
+    title: 'Bölüm 2 Öncesi Masa Kontrolü',
+    items: [
+      '🔥 Kendini Zorla ile atılan zarın bildirimi artık +2 İrade bonusunu da yazıyor; ekranda gördüğün hesap toplamla birebir tutuyor (köprü zaten doğru hesaplıyordu).',
+      '🧪 Destek, Kendini Zorla, kritik zar rozeti, fısıltı şeridi, ortak kasa, krokide sürükle-bırak, eşya bırakma, son kalan uyarısı, Watch Party, karneyi masada gösterme ve Kaldığın Yerden Devam Et artık her güncellemede iki gerçek tarayıcıda otomatik deneniyor.',
+      '🛡️ Canlı oyun kaydı ya da gizli GM dosyaları herkese açık depoya yanlışlıkla gönderilemiyor: commit anında duruyor, CI de ayrıca denetliyor.'
+    ]
+  },
+  {
     version: '4.33',
     date: '2026-12-03',
     title: '💬 Replik Çipi',

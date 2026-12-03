@@ -1,113 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import path from 'node:path';
-import { spawn } from 'node:child_process';
-import { createRequire } from 'node:module';
 import { setTimeout as delay } from 'node:timers/promises';
 import { baseState, GEAR, makePlayer, startBridge, waitFor } from '../helpers.mjs';
-
-const requireTestPackage = createRequire(process.env.YD_BROWSER_TEST_DEPS
-  ? path.resolve(process.env.YD_BROWSER_TEST_DEPS, 'package.json')
-  : import.meta.url);
-const { chromium } = requireTestPackage('playwright-core');
-const peerServerModule = requireTestPackage.resolve('peer');
-const peerClient = fs.readFileSync(path.join(path.dirname(requireTestPackage.resolve('peerjs')), 'peerjs.min.js'), 'utf8');
-const peerScriptUrl = 'https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js';
-
-async function startSignaling() {
-  const child = spawn(process.execPath, ['-e', `
-    const { PeerServer } = require(process.argv[1]);
-    PeerServer({ port: 0, host: '127.0.0.1', path: '/signal' },
-      (server) => process.stdout.write(String(server.address().port) + '\\n'));
-  `, peerServerModule], { stdio: ['ignore', 'pipe', 'pipe'] });
-  let output = '';
-  child.stdout.on('data', (chunk) => { output += chunk; });
-  try {
-    const port = await waitFor(() => /^\d+\r?\n/.test(output) && Number(output.trim()), { what: 'local signaling server' });
-    return { port, close: () => child.kill() };
-  } catch (error) {
-    child.kill();
-    throw error;
-  }
-}
-
-async function newPlayerPage(browser, { player, bridge, signalPort, isHost, isOffline }) {
-  const context = await browser.newContext({ viewport: { width: 1500, height: 1000 } });
-  const signalOrigin = `http://127.0.0.1:${signalPort}`;
-  await context.route('**/*', (route) => {
-    const url = new URL(route.request().url());
-    if (url.origin === bridge.base || url.origin === signalOrigin) return route.continue();
-    return route.abort();
-  });
-  await context.route(peerScriptUrl, (route) => route.fulfill({
-    contentType: 'text/javascript',
-    body: `${peerClient}\n;window.Peer = class extends window.Peer {
-      constructor(id) {
-        const options = { host: '127.0.0.1', port: ${signalPort}, path: '/signal', secure: false, config: { iceServers: [] } };
-        super(...(id ? [id, options] : [options]));
-      }
-    };`
-  }));
-  if (isHost) {
-    await context.routeWebSocket((url) => url.hostname === '127.0.0.1' && url.port === String(signalPort), (socket) => {
-      if (isOffline()) socket.close();
-      else socket.connectToServer();
-    });
-  }
-  await context.addInitScript(({ playerId, token, port }) => {
-    localStorage.setItem('yd_player_id', playerId);
-    sessionStorage.setItem('yd_intro_played', '1');
-    if (!token) return;
-    sessionStorage.setItem('yd_host_token', token);
-    const signals = new Set();
-    const connections = new Set();
-    const NativeSocket = window.WebSocket;
-    const NativeRTC = window.RTCPeerConnection;
-    window.WebSocket = class extends NativeSocket {
-      constructor(url, ...args) {
-        super(url, ...args);
-        if (new URL(url).port === String(port)) signals.add(this);
-      }
-    };
-    window.RTCPeerConnection = class extends NativeRTC {
-      constructor(...args) {
-        super(...args);
-        connections.add(this);
-      }
-    };
-    window.cutTestConnections = () => {
-      for (const socket of signals) socket.close();
-      for (const connection of connections) connection.close();
-      signals.clear();
-      connections.clear();
-    };
-  }, { playerId: player.id, token: isHost ? bridge.hostToken : '', port: signalPort });
-  const page = await context.newPage();
-  page.on('dialog', (dialog) => dialog.accept());
-  await page.goto(bridge.base, { waitUntil: 'domcontentloaded' });
-  return { context, page };
-}
-
-// v4.13+: Host "Kampanyayı Başlat" deyince Bölüm 1 sinematik girişi her zaman açılır. Gerçek bir oyuncu
-// gibi "✕ Geç" ile oyuna dön (açılmadıysa bir şey yapma) ve girişin gerçekten kapandığını doğrula.
-async function skipIntroIfOpen(page, { expectOpen = false } = {}) {
-  const overlay = page.locator('#introOverlay');
-  try {
-    await overlay.waitFor({ state: 'visible', timeout: expectOpen ? 10_000 : 3_000 });
-  } catch (err) {
-    if (expectOpen) throw err;
-    return false;
-  }
-  await page.locator('#btnIntroSkip').click();
-  await overlay.waitFor({ state: 'hidden' });
-  return true;
-}
-
-async function expectTurn(page, turn) {
-  await page.locator('#gameScreen').waitFor({ state: 'visible' });
-  await page.waitForFunction((number) => document.getElementById('hudTurnBadge').textContent === `TUR #${number}`, turn);
-}
+import { chromium, expectTurn, failOnPageErrors, newPlayerPage, skipIntroIfOpen, startSignaling } from './browser-helpers.mjs';
 
 test('Host P2P bağlantısı tur gönderilirken 30 saniye kopar ve iki tarayıcı aynı tura döner', { timeout: 120_000 }, async (t) => {
   const hostPlayer = makePlayer('p_host1', 'Test Host', { locked: true });
@@ -128,6 +24,7 @@ test('Host P2P bağlantısı tur gönderilirken 30 saniye kopar ve iki tarayıc�
     player: hostPlayer, bridge: b, signalPort: signaling.port, isHost: true, isOffline: () => offline
   });
   const client = await newPlayerPage(clientBrowser, { player: remotePlayer, bridge: b, signalPort: signaling.port });
+  failOnPageErrors(t, { host, client });
   await host.page.locator('#btnHostRoom').click();
   const room = host.page.locator('#lobbyRoomBadge');
   await room.waitFor({ state: 'visible' });
@@ -215,6 +112,7 @@ test('Uzun akışta rutin güncellemeler yalnız son kayıtları taşır; oyuncu
 
   const host = await newPlayerPage(hostBrowser, { player: hostPlayer, bridge: b, signalPort: signaling.port, isHost: true, isOffline: () => false });
   const client = await newPlayerPage(clientBrowser, { player: remotePlayer, bridge: b, signalPort: signaling.port });
+  failOnPageErrors(t, { host, client });
   await host.page.locator('#btnHostRoom').click();
   const room = host.page.locator('#lobbyRoomBadge');
   await room.waitFor({ state: 'visible' });
@@ -307,6 +205,7 @@ test('Yarım hamle sayfa yenilenince geri gelir; bağlantı yokken basılan "Haz
   let offline = false;
   const host = await newPlayerPage(hostBrowser, { player: hostPlayer, bridge: b, signalPort: signaling.port, isHost: true, isOffline: () => offline });
   const client = await newPlayerPage(clientBrowser, { player: remotePlayer, bridge: b, signalPort: signaling.port });
+  failOnPageErrors(t, { host, client });
   await host.page.locator('#btnHostRoom').click();
   const room = host.page.locator('#lobbyRoomBadge');
   await room.waitFor({ state: 'visible' });

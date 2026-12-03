@@ -65,3 +65,23 @@ npm run test:browser
 ```
 
 Test, yerel bir sinyal sunucusunda iki tarayıcıyla masa kurar. Tur gönderilirken test Host'unun oyuncu bağlantısını 30 saniyeliğine keser. Oyuncunun güncel tura döndüğünü, hamlelerin korunduğunu ve eşya ile zarın birer kez işlendiğini denetler.
+
+`tests/browser/v4-table.test.mjs` masa özelliklerini de iki ekranda dener: 🤝 Destek → Avantaj, 🔥 Kendini Zorla, kritik zar rozeti, GM fısıltı şeridi, 🚐 ortak kasa, krokide sürükle-bırak hareket oku, 📦 Bırak, ⏳ son kalan oyuncu uyarısı, 📺 Watch Party, 📊 karneyi masada gösterme ve "▶ Kaldığın Yerden Devam Et". GM'e hiç yakıt harcatmaz; GM sahte cevaplarla oynanır. Herhangi bir ekranda JavaScript hatası çıkarsa test kırmızı olur.
+
+Oyun gecesinden önce **gerçek kaydın** sorunsuz açıldığını görmek için devam testini kaydın bir kopyasıyla çalıştır (gerçek dosyaya dokunmaz):
+
+```powershell
+$env:YD_RESUME_STATE = (Resolve-Path campaign/public_state.json).Path
+node --test --test-name-pattern="Kaldığın" tests/browser/v4-table.test.mjs
+Remove-Item Env:YD_RESUME_STATE
+```
+
+### Commit koruması
+
+`campaign/public_state.json` oyun sırasında canlı kayıtla dolar (oyuncular, GM alanları). Depoya yalnızca temiz Tur 0 hâli girmeli. Klonladıktan sonra bir kez aç:
+
+```powershell
+git config core.hooksPath .githooks
+```
+
+Bundan sonra canlı kayıt ya da gizli bir dosya (`gm_secret`, `whispers.json`, `saves`, `logs`, `.env`) commit'e girmek üzereyse commit durur. CI aynı denetimi her gönderimde tekrarlar.

@@ -32,12 +32,14 @@ jobs:
       - name: Sözdizimi denetimi (node --check)
         run: |
           set -e
-          for f in bridge/*.mjs bridge/server/*.mjs docs/*.js tests/*.mjs tests/browser/*.mjs; do node --check "$f"; done
+          for f in bridge/*.mjs bridge/server/*.mjs docs/*.js tests/*.mjs tests/browser/*.mjs .githooks/*.mjs; do node --check "$f"; done
       - name: Gizli dosya denetimi (gm_secret, whispers, saves, .env repoda olmamalı)
         run: |
           set -e
           leaked=$(git ls-files 'campaign/gm_secret/*' 'campaign/whispers.json' 'campaign/saves/*' '.env' '.env.*' | grep -v '^.env.example$' || true)
           if [ -n "$leaked" ]; then echo "::error::Gizli dosya repoda: $leaked"; exit 1; fi
+          # Canlı oyun kaydı (oyuncular, GM alanları) değil, yalnız temiz Tur 0 durumu repoda olmalı
+          node .githooks/check-public-state.mjs < campaign/public_state.json || { echo "::error::campaign/public_state.json canlı oyun kaydı"; exit 1; }
       - name: npm test
         run: npm test
 
