@@ -12,6 +12,7 @@ export const DIAGNOSTIC_OPERATIONS = Object.freeze({
   '/api/drop-item': 'drop_item',
   '/api/explore-move': 'explore_move',
   '/api/interact': 'interact',
+  '/api/noise': 'noise',
   '/api/stash-put': 'stash_put',
   '/api/stash-take': 'stash_take',
   '/api/claim-promotion': 'claim_promotion'

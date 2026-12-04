@@ -10,6 +10,7 @@ import { audioCodecInfo } from '../tts.mjs';
 import { balanceHint, detectHabits, npcVoices, parseActionExtras, pickCallbacks, recapDraft, recordActions, recordMoment, recordRoll, sessionBeats, tempoHint, writingReport } from '../writing-aid.mjs';
 import { applyExploreMove, commitCombatMove } from './battle.mjs';
 import { applyInteract } from './triggers.mjs';
+import { applyThrow } from './noise.mjs';
 import { broadcastSSE, corsHeaders, isAuthorizedHost, isOriginAllowed, parseBody, sendJson, serveStaticFile, sseClients, sseEvent } from './http.mjs';
 import { COVER_LABEL, addItemToStash, addStress, applyItemUse, capCover, coverRollMod, ensureStash, mergeHostRoster, pushSystemFeed, queueBreakingRolls, resolveBreakingRoll, rollDie, sceneCoverMax, stressPenalty, tickClock, validCover } from './rules.mjs';
 import { createSnapshot, listSnapshots, loadSnapshot, resetCampaignToTurn0 } from './snapshots.mjs';
@@ -421,6 +422,30 @@ export const server = http.createServer(async (req, res) => {
       appendLog({ kind: 'interact', playerId, target: String(body.target || '').slice(0, 48) });
       broadcastSSE('state_update', { state, whispersByPlayer: readJsonSafe(WHISPERS_PATH, {}) });
       return sendJson(res, 200, { ok: true, events: result.events, state });
+    } catch (err) {
+      return sendJson(res, 400, { ok: false, error: err.message });
+    }
+  }
+
+  // v4.43: distraction — a player throws a stone; guards within earshot walk toward the noise next turn
+  if (req.method === 'POST' && pathname === '/api/noise') {
+    if (!requireHostAuth()) return;
+    try {
+      const body = await parseBody(req);
+      const playerId = typeof body?.playerId === 'string' ? body.playerId : '';
+      if (!playerId) return sendJson(res, 400, { ok: false, error: 'Geçersiz atış isteği.' });
+      const nowMs = Date.now();
+      if (nowMs - (exploreLastAt.get(`n:${playerId}`) || 0) < 400) {
+        return sendJson(res, 429, { ok: false, error: 'Biraz yavaş: bir an bekle.' });
+      }
+      exploreLastAt.set(`n:${playerId}`, nowMs);
+      const state = readJsonSafe(PUBLIC_STATE_PATH, {});
+      const result = applyThrow(state, playerId, { x: body.x, y: body.y });
+      if (!result.ok) return sendJson(res, 409, { ok: false, error: result.error, state });
+      writeJsonAtomic(PUBLIC_STATE_PATH, state);
+      appendLog({ kind: 'noise', playerId, x: result.noise.x, y: result.noise.y });
+      broadcastSSE('state_update', { state, whispersByPlayer: readJsonSafe(WHISPERS_PATH, {}) });
+      return sendJson(res, 200, { ok: true, noise: result.noise, state });
     } catch (err) {
       return sendJson(res, 400, { ok: false, error: err.message });
     }

@@ -1,7 +1,7 @@
 // Çatışmada kroki ana sahnede (v4.36): düzen değişimi, sahne küçük kartı ve taahhütlü hareket önizlemesi
 // (panels.js'ten bölündü; ortak durum: state.js › app, kurallar: items.js)
 import { $ } from './dom.js';
-import { moveBudgetM, playerTacticalPos, resolveCommittedMove } from './items.js';
+import { exploreBlockReason, moveBudgetM, playerTacticalPos, resolveCommittedMove } from './items.js';
 import { resolveMediaUrl } from './p2p-media.js';
 import { app } from './state.js';
 
@@ -53,6 +53,19 @@ export function syncStageLayout() {
   const tm = app.state?.tacticalMap || null;
   $('tacticalStealthPill')?.classList.toggle('hidden', !(tm?.stealth && !app.state?.combat?.active));
   $('tacticalFogPill')?.classList.toggle('hidden', !(tm?.fog && !app.state?.combat?.active));
+  // v4.43: taş at düğmesi keşifte görünür; kilitliyken basınca sebebini söyler
+  const throwBlock = tm ? exploreBlockReason(app.state, app.myPlayerId) : { applies: false };
+  const canThrow = Boolean(tm) && (throwBlock === null || throwBlock.applies);
+  if (!canThrow) app.throwMode = false;
+  for (const id of ['btnThrowStone', 'btnThrowStoneModal']) {
+    const btn = $(id);
+    if (!btn) continue;
+    btn.classList.toggle('hidden', !canThrow);
+    btn.classList.toggle('is-active', Boolean(app.throwMode));
+    btn.setAttribute('aria-pressed', app.throwMode ? 'true' : 'false');
+  }
+  $('tacticalMapSvg')?.classList.toggle('throw-mode-active', Boolean(app.throwMode));
+  $('mapModalSvg')?.classList.toggle('throw-mode-active', Boolean(app.throwMode));
   const haltPill = $('tacticalHaltPill');
   if (haltPill) {
     const halt = app.state?.exploreHalt;

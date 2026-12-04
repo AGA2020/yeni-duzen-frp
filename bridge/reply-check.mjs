@@ -165,6 +165,13 @@ export function checkReply(reply, state, packet = null) {
     }
   }
 
+  // v4.43 gürültü: noises: [{ x, y, rM?, label }]
+  if (reply.noises !== undefined) {
+    if (!Array.isArray(reply.noises)) warnings.push('noises bir dizi olmalı: [{ x, y, rM?, label }]; yok sayılır.');
+    else if (reply.noises.some((n) => !n || !Number.isFinite(Number(n.x)) || !Number.isFinite(Number(n.y)))) warnings.push('noises: her ses için x/y sayı olmalı; geçersizler atlanır.');
+    else if (state?.combat?.active || reply.combatPatch?.active === true) infos.push('noises: çatışmada ses düşmanları yürütmez; yalnız masaya "🔊 SES" satırı düşer.');
+  }
+
   // v4.41 devriye rotaları: yalnız NPC/düşman jetonlarına, en az bir geçerli durakla
   for (const t of Array.isArray(reply.tacticalMapPatch?.tokens) ? reply.tacticalMapPatch.tokens : []) {
     if (!t || !Array.isArray(t.patrol) || !t.patrol.length) continue;

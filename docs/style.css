@@ -3408,6 +3408,12 @@ input:focus, textarea:focus, select:focus {
   outline: 1.5px dashed rgba(245, 158, 11, 0.85);
   outline-offset: -2px;
 }
+/* v4.43: taş atma modu */
+.map-svg.throw-mode-active {
+  cursor: crosshair;
+  outline: 1.5px dashed rgba(251, 191, 36, 0.9);
+  outline-offset: -2px;
+}
 
 .btn-move-toggle.is-active {
   background: rgba(245, 158, 11, 0.24) !important;

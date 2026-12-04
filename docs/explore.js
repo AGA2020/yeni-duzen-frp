@@ -220,7 +220,7 @@ export function buildPatrolSvg(tm, large = false) {
     if (t.alert) {
       parts.push(`<line x1="${f(t.x)}" y1="${f(t.y)}" x2="${f(t.alert.x)}" y2="${f(t.alert.y)}" stroke="rgba(250,204,21,0.8)" stroke-width="${sw * 1.4}" stroke-dasharray="0.6 0.9" />`);
       parts.push(`<text x="${f(t.x)}" y="${f(Number(t.y) - (large ? 3.6 : 4.4))}" text-anchor="middle" font-size="${large ? 2.6 : 3.2}">❗</text>`);
-      parts.push(`<title>${escapeHtml(`${t.label || t.id} şüphelendi: ${t.alert.by || 'birini'} gördüğü yere bakıyor, sıradaki tur oraya yürür`)}</title>`);
+      parts.push(`<title>${escapeHtml(t.alert.noise ? `${t.label || t.id} bir ses duydu: oraya bakıyor, sıradaki tur oraya yürür` : `${t.label || t.id} şüphelendi: ${t.alert.by || 'birini'} gördüğü yere bakıyor, sıradaki tur oraya yürür`)}</title>`);
     }
     return parts.length ? `<g class="patrol-route" pointer-events="none">${parts.join('')}</g>` : '';
   }).join('');
@@ -248,4 +248,101 @@ export function buildFogSvg(tm, large = false) {
     parts.push(`<g class="fog-ghost" opacity="0.6"><circle cx="${f(g.x)}" cy="${f(g.y)}" r="${rr}" fill="rgba(127,29,29,0.25)" stroke="#f87171" stroke-width="0.3" stroke-dasharray="0.7 0.6" /><text x="${f(g.x)}" y="${f(Number(g.y) + fs * 0.36)}" text-anchor="middle" fill="#fecaca" font-size="${(fs * 1.2).toFixed(2)}" font-weight="700">?</text><text x="${f(g.x)}" y="${f(Number(g.y) + rr + fs)}" text-anchor="middle" fill="#fca5a5" font-size="${fs.toFixed(2)}" font-family="JetBrains Mono, monospace">${escapeHtml(g.label || g.id)}</text><title>${escapeHtml(`${g.label || g.id}: son görüldüğü yer${g.turn ? ` (Tur ${g.turn})` : ''}. Şu an nerede olduğunu bilmiyorsunuz.`)}</title></g>`);
   }
   return parts.length ? `<g class="fog-layer" pointer-events="none">${parts.join('')}</g>` : '';
+}
+
+// ================= v4.43: GÜRÜLTÜ & DİKKAT DAĞITMA =================
+export const THROW_RANGE_M = 12;
+
+/** Bu turun ses halkaları (taş, tetikleyici, GM): oyuncular sesin nereye düştüğünü görür, kimin duyduğunu değil. */
+export function buildNoiseSvg(large = false) {
+  const turn = app.state?.turnNumber || 0;
+  const list = (Array.isArray(app.state?.noiseEvents) ? app.state.noiseEvents : []).filter((e) => e && (e.turn ?? turn) === turn);
+  const f = (v) => Number(v).toFixed(1);
+  return list.map((e) => {
+    if (!Number.isFinite(Number(e.x)) || !Number.isFinite(Number(e.y))) return '';
+    const r = Number(e.rM || 8) / TACTICAL_M_PER_UNIT;
+    return `<g class="noise-ring" pointer-events="none"><circle cx="${f(e.x)}" cy="${f(e.y)}" r="${f(r)}" fill="rgba(251,191,36,0.07)" stroke="rgba(251,191,36,0.7)" stroke-width="${large ? 0.24 : 0.3}" stroke-dasharray="1.4 1" /><text x="${f(e.x)}" y="${f(Number(e.y) + 1)}" text-anchor="middle" font-size="${large ? 2.4 : 2.9}">🔊</text><title>${escapeHtml(`${e.label || 'Bir ses'} — yakındaki düşmanlar duymuş olabilir; sıradaki tur buraya bakarlar.`)}</title></g>`;
+  }).join('');
+}
+
+/** Host: taş atışını köprüye işletir, yeni durumu masaya dağıtır. */
+export async function hostThrow(playerId, target) {
+  if (app.role !== 'host' || !app.state) return { ok: false, error: 'Host aktif değil.' };
+  if (!app.bridgeAvailable) return { ok: false, error: 'Yerel GM köprüsü bağlı değil.' };
+  try {
+    const res = await bridgeFetch('/api/noise', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ playerId, x: target?.x, y: target?.y })
+    });
+    const data = await res.json();
+    if (data.state) {
+      applyIncomingState(data.state, app.whispersByPlayer);
+      broadcastStateToPeers();
+    }
+    if (!res.ok || !data.ok) return { ok: false, error: data.error || 'Taş atılamadı.' };
+    return { ok: true, noise: data.noise };
+  } catch (err) {
+    return { ok: false, error: 'GM köprüsüne ulaşılamadı: ' + err.message };
+  }
+}
+
+/** "🪨 Taş At" modunu aç/kapat: açıkken krokiye tıklanan nokta taşın düştüğü yer olur. */
+export function toggleThrowMode() {
+  const block = exploreBlockReason(app.state, app.myPlayerId);
+  if (block) {
+    app.throwMode = false;
+    showToast(block.applies ? block.reason : 'Taş yalnız çatışma dışında, keşif sırasında atılır.');
+  } else {
+    app.throwMode = !app.throwMode;
+    if (app.throwMode) {
+      app.moveIntentMode = false;
+      showToast(`🪨 Taşı atacağın noktaya tıkla (en fazla ${THROW_RANGE_M} m). Yakındaki düşmanlar sese yürür. Esc iptal.`);
+    }
+  }
+  renderTacticalMap();
+  renderMapModal();
+}
+
+/** Taş at: menzil ön kontrolü, sonra host köprüye / istemci host'a gönderir. */
+export function throwAt(pt) {
+  app.throwMode = false;
+  const block = exploreBlockReason(app.state, app.myPlayerId);
+  if (block) {
+    showToast(block.applies ? block.reason : 'Taş yalnız çatışma dışında, keşif sırasında atılır.');
+    return false;
+  }
+  const tm = app.state.tacticalMap;
+  const pos = playerTacticalPos(tm, app.myPlayerId, Object.values(app.state.players || {}));
+  const distM = pos ? Math.hypot(pt.x - pos.x, pt.y - pos.y) * TACTICAL_M_PER_UNIT : 0;
+  if (distM > THROW_RANGE_M) {
+    showToast(`🪨 O kadar uzağa atamazsın (~${Math.round(distM)} m, en fazla ${THROW_RANGE_M} m).`);
+    renderTacticalMap();
+    renderMapModal();
+    return false;
+  }
+  const target = { x: Math.round(pt.x * 10) / 10, y: Math.round(pt.y * 10) / 10 };
+  if (app.role === 'host') {
+    hostThrow(app.myPlayerId, target).then((r) => { if (!r.ok) showToast(`🪨 ${r.error}`); });
+  } else if (app.role === 'client') {
+    if (!sendToHost({ type: 'throw', x: target.x, y: target.y })) showToast('Host bağlantısı yok; taş atılmadı.');
+  } else {
+    showToast('Önizleme modunda taş atmak için GM köprüsü gerekir.');
+  }
+  renderTacticalMap();
+  renderMapModal();
+  return true;
+}
+
+/** Krokiye tıklama taş modundaysa taşı o noktaya atar ve true döner. */
+export function tryThrowFromClick(e, svg) {
+  if (!app.throwMode) return false;
+  const ctm = svg?.getScreenCTM?.();
+  if (!ctm || typeof svg.createSVGPoint !== 'function') return false;
+  const p = svg.createSVGPoint();
+  p.x = e.clientX;
+  p.y = e.clientY;
+  const local = p.matrixTransform(ctm.inverse());
+  throwAt({ x: local.x, y: local.y });
+  return true;
 }

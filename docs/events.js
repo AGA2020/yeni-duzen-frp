@@ -18,7 +18,7 @@ import { renderAll, renderLobby, renderSavedProfilesModal, renderSquadAndSheet, 
 import { closeHostLaunchModal, hostStartFreshFromLaunchModal, leaveOrCloseRoom, sendToHost, startClientMode, startHostMode, startSoloPreview } from './session.js';
 import { buildDragMovePreviewSvg, buildRangeRulerSvg, closeStashModal, closeTeammateModal, dropInventoryItem, notifyMyTyping, openStashModal, openTeammateModal, putItemInStash, sendMapPing, takeItemFromStash, transferItemToTeammate } from './squad.js';
 import { isTacticalStage, previewMyCommittedMove } from './stage-layout.js';
-import { interactWith, previewExploreMove } from './explore.js';
+import { interactWith, toggleThrowMode, tryThrowFromClick, previewExploreMove } from './explore.js';
 import { app, audio, persistSavedProfiles } from './state.js';
 
 // ================= WIRE UP EVENTS =================
@@ -1128,6 +1128,8 @@ export function bindEvents() {
     if (app.moveIntentMode) showToast('🎯 Krokide ilerlemek istediğin noktaya tıkla (veya Shift+Tıkla).');
   };
   $('btnToggleMoveMode')?.addEventListener('click', toggleMoveMode);
+  $('btnThrowStone')?.addEventListener('click', toggleThrowMode);
+  $('btnThrowStoneModal')?.addEventListener('click', toggleThrowMode);
   $('btnToggleMoveModeModal')?.addEventListener('click', toggleMoveMode);
   $('btnClearMoveIntent')?.addEventListener('click', () => setMyMoveIntent(null));
   $('btnClearMoveIntentModal')?.addEventListener('click', () => setMyMoveIntent(null));
@@ -1301,6 +1303,7 @@ export function bindEvents() {
 
   $('tacticalMapSvg')?.addEventListener('click', (e) => {
     if (suppressNextTacClick) return;
+    if (tryThrowFromClick(e, $('tacticalMapSvg'))) return;
     if (tryPlaceMoveIntentFromClick(e, $('tacticalMapSvg'))) return;
     handleTacticalItemPick(e);
   });
@@ -1308,6 +1311,7 @@ export function bindEvents() {
   $('worldMapSvg').addEventListener('click', handleWorldSectorPick);
   $('mapModalSvg')?.addEventListener('click', (e) => {
     if (suppressNextTacClick) return;
+    if (app.modalMapMode === 'tactical' && tryThrowFromClick(e, $('mapModalSvg'))) return;
     if (app.modalMapMode === 'tactical' && tryPlaceMoveIntentFromClick(e, $('mapModalSvg'))) return;
     handleTacticalItemPick(e);
     handleLocalNodePick(e);
@@ -1584,6 +1588,10 @@ export function bindEvents() {
       if (app.moveIntentMode) {
         app.moveIntentMode = false;
         syncMoveIntentControls();
+      }
+      if (app.throwMode) {
+        app.throwMode = false;
+        renderTacticalMap();
       }
       $('audioMixerPop')?.classList.add('hidden');
       if ($('recapModal') && !$('recapModal').classList.contains('hidden')) closeRecapModal();

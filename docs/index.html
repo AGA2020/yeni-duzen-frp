@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=4.42" />
+  <link rel="stylesheet" href="style.css?v=4.43" />
   <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 </head>
 <body>
@@ -47,7 +47,7 @@
       <div style="display:flex; justify-content:space-between; align-items:center; margin-top:14px; gap:8px;">
         <button id="btnSoloPreview" class="btn-ghost btn-sm">🧪 Tek Başına Önizleme / Karakter Testi</button>
         <button id="btnVersion" type="button" class="version-btn" title="Yama notlarını aç" aria-haspopup="dialog">
-          <span id="versionLabel">v4.42</span> · Yama Notları<span id="versionNewDot" class="version-new hidden">YENİ</span>
+          <span id="versionLabel">v4.43</span> · Yama Notları<span id="versionNewDot" class="version-new hidden">YENİ</span>
         </button>
       </div>
 
@@ -453,6 +453,7 @@
               <span id="tacticalBackdropPending" class="badge amber media-pending-pill hidden" title="Görsel Ajanı bu sahnenin kuşbakışı zeminini çiziyor; hazır olunca otomatik yerleşir">🎨 Çiziliyor…</span>
             </div>
             <div class="pinned-tactical-btns">
+              <button type="button" id="btnThrowStone" class="btn-ghost btn-xs btn-move-toggle hidden" title="Taş at: krokide bir noktaya tıkla (en fazla 12 m); yakındaki düşmanlar sese yürür">🪨</button>
               <button type="button" id="btnToggleMoveMode" class="btn-ghost btn-xs btn-move-toggle hidden" title="Krokide hareket oku bırak (veya Shift+Tıkla)">🎯</button>
               <button type="button" id="btnClearMoveIntent" class="btn-ghost btn-xs hidden" title="Hareket okunu iptal et">✕</button>
               <button type="button" id="btnToggleStageLayout" class="btn-ghost btn-xs hidden" title="Krokiyi ana ekrana al (sahne görseli sağ panele geçer)" aria-pressed="false">⤢</button>
@@ -718,6 +719,7 @@
             <button type="button" class="map-subtab" data-modal-map-mode="local">📍 Aktif Bölge</button>
             <button type="button" class="map-subtab" data-modal-map-mode="world">🌍 Dünya Ağı</button>
           </div>
+          <button type="button" id="btnThrowStoneModal" class="btn-sm btn-move-toggle hidden" title="Taş at: krokide bir noktaya tıkla (en fazla 12 m); yakındaki düşmanlar sese yürür">🪨 Taş At</button>
           <button type="button" id="btnToggleMoveModeModal" class="btn-sm btn-move-toggle hidden" title="Krokide ilerlemek istediğin noktaya tıkla (veya Shift+Tıkla)">🎯 Hareket Oku</button>
           <button type="button" id="btnClearMoveIntentModal" class="btn-ghost btn-sm hidden" title="Hareket okunu iptal et">✕ Oku Sil</button>
           <span id="mapModalBackdropPending" class="badge amber media-pending-pill hidden" title="Görsel Ajanı bu sahnenin kuşbakışı zeminini çiziyor; hazır olunca otomatik yerleşir">🎨 Harita çiziliyor…</span>
@@ -938,34 +940,34 @@
   <script type="importmap">
   {
     "imports": {
-      "./actions.js": "./actions.js?v=4.42",
-      "./audio.js": "./audio.js?v=4.42",
-      "./boot.js": "./boot.js?v=4.42",
-      "./changelog.js": "./changelog.js?v=4.42",
-      "./character.js": "./character.js?v=4.42",
-      "./composer.js": "./composer.js?v=4.42",
-      "./diagnostics.js": "./diagnostics.js?v=4.42",
-      "./dom.js": "./dom.js?v=4.42",
-      "./events.js": "./events.js?v=4.42",
-      "./explore.js": "./explore.js?v=4.42",
-      "./game-data.js": "./game-data.js?v=4.42",
-      "./host-tools.js": "./host-tools.js?v=4.42",
-      "./host.js": "./host.js?v=4.42",
-      "./intro.js": "./intro.js?v=4.42",
-      "./items.js": "./items.js?v=4.42",
-      "./p2p-media.js": "./p2p-media.js?v=4.42",
-      "./panels.js": "./panels.js?v=4.42",
-      "./promotion.js": "./promotion.js?v=4.42",
-      "./reader.js": "./reader.js?v=4.42",
-      "./render.js": "./render.js?v=4.42",
-      "./session.js": "./session.js?v=4.42",
-      "./squad.js": "./squad.js?v=4.42",
-      "./stage-layout.js": "./stage-layout.js?v=4.42",
-      "./state.js": "./state.js?v=4.42",
-      "./sync.js": "./sync.js?v=4.42"
+      "./actions.js": "./actions.js?v=4.43",
+      "./audio.js": "./audio.js?v=4.43",
+      "./boot.js": "./boot.js?v=4.43",
+      "./changelog.js": "./changelog.js?v=4.43",
+      "./character.js": "./character.js?v=4.43",
+      "./composer.js": "./composer.js?v=4.43",
+      "./diagnostics.js": "./diagnostics.js?v=4.43",
+      "./dom.js": "./dom.js?v=4.43",
+      "./events.js": "./events.js?v=4.43",
+      "./explore.js": "./explore.js?v=4.43",
+      "./game-data.js": "./game-data.js?v=4.43",
+      "./host-tools.js": "./host-tools.js?v=4.43",
+      "./host.js": "./host.js?v=4.43",
+      "./intro.js": "./intro.js?v=4.43",
+      "./items.js": "./items.js?v=4.43",
+      "./p2p-media.js": "./p2p-media.js?v=4.43",
+      "./panels.js": "./panels.js?v=4.43",
+      "./promotion.js": "./promotion.js?v=4.43",
+      "./reader.js": "./reader.js?v=4.43",
+      "./render.js": "./render.js?v=4.43",
+      "./session.js": "./session.js?v=4.43",
+      "./squad.js": "./squad.js?v=4.43",
+      "./stage-layout.js": "./stage-layout.js?v=4.43",
+      "./state.js": "./state.js?v=4.43",
+      "./sync.js": "./sync.js?v=4.43"
     }
   }
   </script>
-  <script type="module" src="app.js?v=4.42"></script>
+  <script type="module" src="app.js?v=4.43"></script>
 </body>
 </html>

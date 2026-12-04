@@ -26,6 +26,10 @@ export function refreshFog(state) {
  * izlerini çıkarır; son görüldükleri yeri `tacticalMap.lastSeen` olarak ekler. Değişiklik yoksa aynı nesneyi döndürür.
  */
 export function fogView(state) {
+  // v4.43: oyuncular sesi duyar ama kimin duyduğunu bilmez
+  if (Array.isArray(state?.noiseEvents) && state.noiseEvents.some((e) => e?.heard)) {
+    state = { ...state, noiseEvents: state.noiseEvents.map(({ heard, ...e }) => e) };
+  }
   const tm = state?.tacticalMap;
   if (!tm || typeof tm !== 'object' || !Array.isArray(tm.tokens)) return state;
   const hidden = fogHiddenIds(state);
@@ -46,7 +50,13 @@ export function fogView(state) {
   if (Array.isArray(tm.interactables)) outTm.interactables = tm.interactables.filter((i) => !hidden.has(i?.target));
   const out = { ...state, tacticalMap: outTm };
   if (hidden.size && Array.isArray(state.exploreMoves)) {
-    out.exploreMoves = state.exploreMoves.map((m) => (Array.isArray(m?.watchers) ? { ...m, watchers: m.watchers.filter((w) => !hiddenLabels.has(w)) } : m));
+    out.exploreMoves = state.exploreMoves.map((m) => {
+      if (!m || typeof m !== 'object') return m;
+      const next = { ...m };
+      if (Array.isArray(m.watchers)) next.watchers = m.watchers.filter((w) => !hiddenLabels.has(w));
+      if (Array.isArray(m.checks)) next.checks = m.checks.map((c) => (hiddenLabels.has(c?.source) ? { ...c, source: 'görülmeyen biri' } : c));
+      return next;
+    });
   }
   if (hidden.size && Array.isArray(state.patrolEvents)) {
     out.patrolEvents = state.patrolEvents.filter((e) => !hidden.has(e?.id));

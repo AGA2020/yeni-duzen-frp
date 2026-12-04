@@ -6,7 +6,7 @@ import { defaultOfflineState } from './host.js';
 import { TACTICAL_M_PER_UNIT, autoPlayerSpot, buildTacticalInspectData, cleanMoveIntent, moveBudgetM, npcTrustInfo, visionConeOutline } from './items.js';
 import { resolveMediaUrl } from './p2p-media.js';
 import { isCommittedMoveActive, syncStageLayout } from './stage-layout.js';
-import { buildFogSvg, buildInteractMarkersSvg, buildPatrolSvg, interactButtonHtml } from './explore.js';
+import { buildFogSvg, buildInteractMarkersSvg, buildNoiseSvg, buildPatrolSvg, interactButtonHtml } from './explore.js';
 import { app, audio } from './state.js';
 
 function whisperKey(w) {
@@ -897,7 +897,7 @@ export function buildTacticalMapSvgContent(tm, selectedId, large = false, idPref
       `;
     }).join('');
 
-  return `<defs>${sharedDefs}</defs>${bgSvg}${propsSvg}${zonesSvg}${buildFogSvg(tm, large)}${conesSvg}${buildPatrolSvg(tm, large)}${moveRangeSvg}${moveArrowsSvg}${tokensSvg}${buildInteractMarkersSvg(tm, large)}<g class="tac-hover-ruler" pointer-events="none"></g><g class="tac-drag-preview" pointer-events="none"></g>`;
+  return `<defs>${sharedDefs}</defs>${bgSvg}${propsSvg}${zonesSvg}${buildFogSvg(tm, large)}${buildNoiseSvg(large)}${conesSvg}${buildPatrolSvg(tm, large)}${moveRangeSvg}${moveArrowsSvg}${tokensSvg}${buildInteractMarkersSvg(tm, large)}<g class="tac-hover-ruler" pointer-events="none"></g><g class="tac-drag-preview" pointer-events="none"></g>`;
 }
 
 export function formatTacticalDetailHtml(tm, selectedId) {

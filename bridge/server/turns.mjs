@@ -35,6 +35,7 @@ export function buildInboxPacket(state, { eventType, actions = [], resolvedRolls
     // v4.37: çatışma dışında bu tur krokide yürüyenler (konumlar tacticalMap'te zaten güncel)
     ...(Array.isArray(state.exploreMoves) && state.exploreMoves.length ? { exploreMoves: state.exploreMoves } : {}),
     ...(Array.isArray(state.patrolEvents) && state.patrolEvents.length ? { patrolEvents: state.patrolEvents } : {}),
+    ...(Array.isArray(state.noiseEvents) && state.noiseEvents.length ? { noiseEvents: state.noiseEvents } : {}),
     // v4.38: bu tur ateşlenen tetikleyiciler (GM notu ve zar sonucuyla), kurulu tetikleyiciler, keşif durdurması
     ...(Array.isArray(state.gmTriggerEvents) && state.gmTriggerEvents.length ? { triggerEvents: state.gmTriggerEvents } : {}),
     ...(Array.isArray(state.gmTriggers) && state.gmTriggers.length ? { triggers: triggersForPacket(state) } : {}),

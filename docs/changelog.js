@@ -3,6 +3,16 @@
 // Yeni sürüm çıkarırken: buraya kayıt ekle + index.html içindeki ?v= değerlerini güncelle.
 export const CHANGELOG = [
   {
+    version: '4.43',
+    date: '2026-12-04',
+    title: 'Gürültü & Dikkat Dağıtma',
+    items: [
+      '🪨 Keşifte "🪨 Taş At" ile en fazla 12 m öteye bir taş fırlatabilirsin (tur başına bir kez). Yakındaki düşmanlar sesi duyar ve sıradaki tur oraya yürür: nöbetçiyi kapıdan uzaklaştırıp arkasından geçin.',
+      '🔊 Ses artık önemli: başarısız bir kilit kurcalama, kırılan bir cam ya da GM tarafından anlatılan bir gürültü krokide halka olarak görünür ve düşmanları oraya çeker. Kimin duyduğunu bilemezsiniz.',
+      '🌫️ Sisli sahnede görmediğiniz biri sizi fark ederse masadaki satır onun adını vermez.'
+    ]
+  },
+  {
     version: '4.42',
     date: '2026-12-04',
     title: 'Savaş Sisi',

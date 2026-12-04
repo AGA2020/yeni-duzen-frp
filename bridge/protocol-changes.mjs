@@ -7,6 +7,14 @@
 // (Oyuncuya dönük yama notları docs/changelog.js'te ayrıca durur.)
 export const PROTOCOL_CHANGES = [
   {
+    version: '4.43',
+    changes: [
+      'Gürültü: cevaba noises: [{ x, y, rM? (m, varsayılan 10), label }] ekle; masaya "🔊 SES" düşer, halkadaki düşmanlar alert { noise: true } alıp sıradaki tur oraya yürür. Tetikleyicide noise / failNoise (m) sesi bölgenin ya da nesnenin yerinde çıkarır.',
+      'Oyuncular keşifte 🪨 Taş At ile en fazla 12 m öteye 8 m ses çıkarır (tur başına bir). Pakette noiseEvents (kind: throw | trigger | gm, heard: duyanlar) gelir; heard oyunculara gitmez. Sisli sahnede görülmeyen düşmanın adı gizlilik satırına düşmez.'
+    ],
+    files: ['GM_PROTOCOL.md', 'protokol/HARITA_MEDYA.md']
+  },
+  {
     version: '4.42',
     changes: [
       'Savaş sisi: tacticalMapPatch.fog: true (fog: false kapatır) + visionM (4–50 m, varsayılan 15). Oyunculara yalnız ekibin görüş menzilinde ve görüş hattında olan düşmanlar gider; görülmeyenin yalnız son görüldüğü yer. Çatışmada sis kalkar.',

@@ -9,7 +9,7 @@ import { renderWhispers, syncMyWhispers } from './panels.js';
 import { hostClaimPromotion, hostResolveRoll } from './promotion.js';
 import { hostPolishBio } from './reader.js';
 import { renderAll, renderSquadAndSheet } from './render.js';
-import { hostExploreMove, hostInteract } from './explore.js';
+import { hostExploreMove, hostInteract, hostThrow } from './explore.js';
 import { applyIncomingState, sendToHost } from './session.js';
 import { applyMapPing, hostDropItem, hostSetTyping, hostStashPut, hostStashTake, hostTransferItem } from './squad.js';
 import { APP_VERSION_QS, app, audio, saveHostPlayerSecrets } from './state.js';
@@ -733,6 +733,12 @@ export function handleClientMessage(conn, msg) {
     if (!p) return;
     hostInteract(playerId, String(msg.target || '').slice(0, 48)).then((r) => {
       if (!r.ok) safeSend(conn, { type: 'host_notice', text: `✋ ${r.error}` });
+    });
+  } else if (msg.type === 'throw') {
+    // v4.43 dikkat dağıtma: köprü menzili ve tur başına bir taşı doğrular, gürültüyü işletir
+    if (!p) return;
+    hostThrow(playerId, { x: msg.x, y: msg.y }).then((r) => {
+      if (!r.ok) safeSend(conn, { type: 'host_notice', text: `🪨 ${r.error}` });
     });
   } else if (msg.type === 'roll_request') {
     hostResolveRoll(playerId, String(msg.rollId || ''), { pushWillpower: Boolean(msg.pushWillpower) }).then(({ state, ...outcome }) => {

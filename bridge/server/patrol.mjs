@@ -76,7 +76,7 @@ function checkPlayersAgainst(state, movedIds, events) {
       const key = `watcher:${h.id}`;
       if (done.has(key)) continue;
       done.add(key);
-      const c = stealthCheck(state, p, h, pos, `devriye geçerken ${h.label} görüşünde kaldı`);
+      const c = stealthCheck(state, p, h, pos, (who) => `devriye geçerken ${who} görüşünde kaldı`);
       const ev = events.find((e) => e.id === h.id);
       if (ev) (ev.checks ||= []).push({ playerId: p.id, name: p.name || p.id, ...c });
       if (!c.success && ev) ev.spotted = [...new Set([...(ev.spotted || []), p.name || p.id])];

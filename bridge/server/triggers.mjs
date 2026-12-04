@@ -5,8 +5,9 @@
 // (`tacticalMap.interactables`: hedef + fiil) ve tetiklenince masaya düşen metni görür.
 import {
   HALF_COVER_STEALTH_BONUS, INTERACT_REACH_M, STAT_KEYS, STAT_LABELS, TACTICAL_M_PER_UNIT, distanceToTacticalTarget,
-  exploreBlockReason, hazardSourcesAt, pathPoints, playerTacticalPos, statModOf
+  exploreBlockReason, fogHiddenIds, hazardSourcesAt, pathPoints, playerTacticalPos, statModOf
 } from '../../docs/items.js';
+import { makeNoise, noiseRadiusM } from './noise.mjs';
 import { pushSystemFeed, rollDie, stressPenalty } from './rules.mjs';
 
 export const DEFAULT_DETECT_DC = 12;
@@ -52,6 +53,11 @@ export function normalizeTrigger(raw, prev = null) {
   const halt = raw.halt !== undefined ? raw.halt : prev?.halt;
   if (halt === true || halt === 'always') t.halt = 'always';
   else if (halt === 'fail') t.halt = 'fail';
+  // v4.43 gürültü (m): noise her ateşlenişte, failNoise yalnız zar başarısızsa; yakındaki düşmanlar sese yürür
+  for (const k of ['noise', 'failNoise']) {
+    const v = raw[k] !== undefined ? noiseRadiusM(raw[k]) : prev?.[k];
+    if (v) t[k] = v;
+  }
   return t;
 }
 
@@ -123,12 +129,15 @@ function detectDcOf(h) {
  */
 export function stealthCheck(state, player, h, pt, what) {
   const name = player.name || player.id;
+  // v4.43: sisli sahnede ekibin görmediği düşmanın adı masaya düşmez
+  const unseen = h.kind === 'watcher' && fogHiddenIds(state).has(h.id);
+  const line = typeof what === 'function' ? what(unseen ? 'görmediğin birinin' : h.label) : what;
   const bonus = h.cover ? HALF_COVER_STEALTH_BONUS : 0;
   const c = passiveCheck(player, 'agi', detectDcOf(h), bonus);
   const coverNote = h.cover ? ` (${h.cover} arkasında, yarım siper +${bonus})` : '';
-  pushSystemFeed(state, '🤫 GİZLİLİK', `${name} ${what}${coverNote}: ${formatCheck(c)}${c.success ? ' — fark edilmedi.' : ' — FARK EDİLDİ!'}`);
+  pushSystemFeed(state, '🤫 GİZLİLİK', `${name} ${line}${coverNote}: ${formatCheck(c)}${c.success ? ' — fark edilmedi.' : ' — FARK EDİLDİ!'}`);
   if (!c.success) {
-    halt(state, name, `${name} fark edildi (${h.label})`);
+    halt(state, name, `${name} fark edildi (${unseen ? 'görülmeyen biri' : h.label})`);
     if (h.kind === 'watcher' && h.src) h.src.alert = { x: Math.round(pt.x * 10) / 10, y: Math.round(pt.y * 10) / 10, by: name };
   }
   return { source: h.label, ...c, ...(h.cover ? { cover: h.cover, coverBonus: bonus } : {}) };
@@ -158,6 +167,14 @@ export function fireTrigger(state, trig, player, via) {
     const speaker = trig.kind === 'interact' ? `✋ ${String(trig.verb || 'ETKİLEŞİM').toLocaleUpperCase('tr-TR')}` : '⚡ SAHNE OLAYI';
     pushSystemFeed(state, speaker, lines.join('\n'));
   }
+  const noiseM = trig.noise || (ev.roll && !ev.roll.success ? trig.failNoise : null);
+  if (noiseM) {
+    const at = triggerPoint(state.tacticalMap, trig);
+    if (at) {
+      makeNoise(state, { ...at, rM: noiseM, label: `${trig.label || trig.verb || 'Bir şey'}: ses yankılandı.`, by: player.id, kind: 'trigger' });
+      ev.noise = noiseM;
+    }
+  }
   trig.fired = true;
   if (!trig.firedBy.includes(player.id)) trig.firedBy.push(player.id);
   if (trig.halt === 'always' || (trig.halt === 'fail' && ev.roll && !ev.roll.success)) {
@@ -169,6 +186,14 @@ export function fireTrigger(state, trig, player, via) {
   if (state.gmTriggerEvents.length > 20) state.gmTriggerEvents.splice(0, state.gmTriggerEvents.length - 20);
   syncInteractables(state);
   return { verb: trig.verb || null, revealed: lines.length > 0, roll: ev.roll || null, halted: Boolean(ev.halted) };
+}
+
+// Tetikleyicinin krokideki yeri: bölgenin merkezi ya da etkileşilen nesne/jeton/alan
+function triggerPoint(tm, trig) {
+  if (trig.kind === 'zone') return { x: trig.x, y: trig.y };
+  const all = [...(tm?.props || []), ...(tm?.tokens || []), ...(tm?.zones || [])];
+  const it = all.find((o) => o && o.id === trig.target);
+  return it && Number.isFinite(Number(it.x)) && Number.isFinite(Number(it.y)) ? { x: Number(it.x), y: Number(it.y) } : null;
 }
 
 function canFire(trig, playerId) {
@@ -198,7 +223,7 @@ export function runExploreChecks(state, playerId, from, to) {
         const key = `${h.kind}:${h.id}`;
         if (done.has(key) || h.src.detect === false) continue;
         done.add(key);
-        const what = h.kind === 'zone' ? `${h.label} alanına girdi` : `${h.label} görüş alanına girdi`;
+        const what = h.kind === 'zone' ? `${h.label} alanına girdi` : (who) => `${who} görüş alanına girdi`;
         const c = stealthCheck(state, player, h, pts[i], what);
         out.checks.push(c);
         if (!c.success) {

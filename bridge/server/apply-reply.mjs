@@ -9,6 +9,7 @@ import { bumpStat, recordMoment, recordTiming, reviewReply } from '../writing-ai
 import { applySurpriseOrder, applyTacticalMapPatch, gmPlacedTokenIds, resolveSurprise, rollCombatInitiative, stealthOutcome } from './battle.mjs';
 import { advancePatrols } from './patrol.mjs';
 import { refreshFog } from './fog.mjs';
+import { applyGmNoises } from './noise.mjs';
 import { noteGm } from './gm-feedback.mjs';
 import { applyTriggersPatch, resetTurnTriggers, syncInteractables } from './triggers.mjs';
 import { broadcastSSE } from './http.mjs';
@@ -340,6 +341,7 @@ export function applyOutboxReply(reply, fileName, state) {
   // v4.37: this turn's exploration walks were handed to the GM; start the next turn fresh
   state.exploreMoves = [];
   state.patrolEvents = [];
+  state.noiseEvents = [];
   // v4.38: trigger events / stealth checks / halt were in the packet; spent one-shot triggers go
   resetTurnTriggers(state);
 
@@ -752,6 +754,8 @@ export function applyOutboxReply(reply, fileName, state) {
 
   // v4.41: a new player turn begins outside combat; patrols take their next step (GM-placed tokens stay put)
   advancePatrols(state, gmPlacedTokenIds(reply.tacticalMapPatch));
+  // v4.43: noises the GM narrated this reply; guards that hear them walk there next turn
+  for (const problem of applyGmNoises(state, reply.noises)) noteGm('uyarı', problem);
   // v4.42: fog of war remembers where the team last saw each enemy
   refreshFog(state);
 
