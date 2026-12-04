@@ -1,0 +1,215 @@
+{
+  "campaignTitle": "TEST",
+  "turnNumber": 8,
+  "phase": "playing",
+  "sector": {
+    "name": "Test Sektörü",
+    "threatLevel": 1
+  },
+  "scene": {
+    "title": "Toplanma Noktası",
+    "summary": "Test sahnesi"
+  },
+  "players": {
+    "p_ali": {
+      "id": "p_ali",
+      "name": "Ali",
+      "archetype": "veteran",
+      "hp": 12,
+      "maxHp": 12,
+      "stress": 0,
+      "cover": "open",
+      "coverIntent": null,
+      "pendingUse": null,
+      "alive": true,
+      "ready": false,
+      "stats": {
+        "aim": 2,
+        "agi": 1,
+        "end": 1,
+        "int": 0,
+        "wil": 1
+      },
+      "statusEffects": [],
+      "inventory": [],
+      "draftAction": "",
+      "moveIntent": null,
+      "assistTarget": null
+    }
+  },
+  "pendingRolls": [],
+  "feed": [
+    {
+      "id": "act_1796424087308_1cb6",
+      "turn": 7,
+      "timestamp": "2026-12-04T22:41:27.308Z",
+      "type": "action",
+      "speaker": "Ali",
+      "portrait": null,
+      "text": "Bekliyorum"
+    },
+    {
+      "id": "gm_1796424087393_1b0f20",
+      "turn": 8,
+      "timestamp": "2026-12-04T22:41:27.390Z",
+      "type": "narration",
+      "speaker": "GM",
+      "portrait": null,
+      "text": "Sessizlik."
+    },
+    {
+      "id": "sys_1796424087493_51094a",
+      "turn": 8,
+      "timestamp": "2026-12-04T22:41:27.493Z",
+      "type": "system",
+      "speaker": "OTURUM SONU",
+      "text": "🏁 Oturum kapanıyor: GM son sahneyi ve \"Önceki Bölümde\" özetini yazıyor."
+    },
+    {
+      "id": "gm_1796424087649_bb9dc6",
+      "turn": 8,
+      "timestamp": "2026-12-04T22:41:27.647Z",
+      "type": "narration",
+      "speaker": "GM",
+      "portrait": null,
+      "text": "Gece çöktü."
+    }
+  ],
+  "map": {
+    "title": "Test Haritası",
+    "nodes": [
+      {
+        "id": "a",
+        "label": "A",
+        "status": "current"
+      }
+    ],
+    "edges": []
+  },
+  "codex": {
+    "npcs": [],
+    "intel": [],
+    "fallen": []
+  },
+  "squadEffects": [],
+  "writingMemory": {
+    "actionHistory": {
+      "p_ali": [
+        {
+          "turn": 7,
+          "text": "Bekliyorum",
+          "kinds": [
+            "waiting"
+          ]
+        }
+      ]
+    },
+    "lastMentionedTurn": {},
+    "openings": [
+      "Sessizlik.",
+      "Gece çöktü."
+    ],
+    "recentCliches": [],
+    "habitFlags": {},
+    "moments": [],
+    "pending": {
+      "quiet": [],
+      "habits": [],
+      "callbacks": [],
+      "tempo": false,
+      "recap": false
+    },
+    "scene": {
+      "title": "Toplanma Noktası",
+      "sinceTurn": 7,
+      "lastProgressTurn": 7,
+      "signature": "|combat:0",
+      "lastTempoHint": null,
+      "lastRecapHint": null
+    },
+    "prep": {
+      "lastMtime": null,
+      "lastHintTurn": 7,
+      "hintedScene": "Toplanma Noktası"
+    },
+    "timings": [
+      {
+        "turn": 8,
+        "ms": 93,
+        "eventType": "player_turn",
+        "media": false,
+        "rejected": false
+      },
+      {
+        "turn": 8,
+        "ms": 160,
+        "eventType": "session_end",
+        "media": false,
+        "rejected": false
+      }
+    ],
+    "npcLines": {},
+    "rolls": [],
+    "balance": {
+      "lastHintTurn": null
+    },
+    "stats": {
+      "gmReplies": 2,
+      "actionsReviewed": 1,
+      "unaddressed": 1,
+      "npcStage": 0,
+      "repeatOpening": 0,
+      "tooLong": 0,
+      "wallParagraph": 0,
+      "exclamationFlood": 0,
+      "npcMenu": 0,
+      "clicheRepeat": 0,
+      "styleEcho": 0,
+      "preRollLong": 0,
+      "planLeak": 0,
+      "planField": 0,
+      "quietOffered": 2,
+      "quietAnswered": 0,
+      "habitsOffered": 0,
+      "habitsAnswered": 0,
+      "callbacksOffered": 0,
+      "callbacksAnswered": 0,
+      "moments": 0,
+      "tempoOffered": 0,
+      "tempoAnswered": 0,
+      "recapOffered": 0,
+      "recapWritten": 0,
+      "actionsWithStyle": 0,
+      "actionsWithSpeech": 0,
+      "actionsTotal": 1,
+      "prepHints": 1,
+      "prepRefreshes": 0,
+      "balanceHints": 0
+    }
+  },
+  "gmSessionId": "37714608-61e6-4f1d-a72a-725baeb5badd",
+  "gmBriefState": {
+    "key": "37714608-61e6-4f1d-a72a-725baeb5badd:4.56",
+    "version": "4.56",
+    "sinceFull": 1,
+    "requested": false
+  },
+  "stateSeq": 1796424087657,
+  "exploreMoves": [],
+  "patrolEvents": [],
+  "noiseEvents": [],
+  "doorEvents": [],
+  "exploreHalt": null,
+  "exploreChecks": null,
+  "recap": {
+    "title": "Önceki Bölümde",
+    "summary": "Bekleyiş.",
+    "audioUrl": null,
+    "turnNumber": 8,
+    "updatedAt": "2026-12-04T22:41:27.647Z"
+  },
+  "sessionClosed": {
+    "turn": 8,
+    "at": "2026-12-04T22:41:27.647Z"
+  }
+}
