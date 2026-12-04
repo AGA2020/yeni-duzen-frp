@@ -523,6 +523,20 @@ export function bindEvents() {
     updateComposerNudge();
     saveComposerDraft();
   });
+  $('soloQuickChips')?.addEventListener('click', (e) => {
+    if (app.role !== 'solo') return;
+    const chip = e.target.closest('.quick-chip[data-solo-fill]');
+    if (!chip || chip.disabled) return;
+    const input = $('actionInput');
+    if (!input || input.disabled) return;
+    const snippet = chip.dataset.soloFill || '';
+    if (!snippet) return;
+    const cur = input.value.trim();
+    input.value = snippet.startsWith('/') && cur && !cur.startsWith('/') ? `${cur} ${snippet}` : snippet;
+    input.focus();
+    updateComposerNudge();
+    saveComposerDraft();
+  });
   $('assistTargetSelect')?.addEventListener('change', (e) => {
     setAssistTarget(e.target.value);
     updateComposerNudge();

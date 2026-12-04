@@ -96,7 +96,7 @@ export function updateComposerNudge() {
     } else if (short) {
       hint.textContent = '💡 Nasıl ve neden yaptığını yaz, bir tarz seç ya da 💬 Replik ile karakterine söz söylet: GM çok daha iyi yazar.';
     } else if (app.role === 'solo') {
-      hint.textContent = '🧪 Tek Başına Önizleme: "Hazır" deyince yerel Dummy GM turu ilerletir (komutlar için /yardim yaz).';
+      hint.textContent = '🧪 Tek Başına Önizleme: Üstteki çiplere tıkla veya kendi hamleni yazıp "Hazır"a bas.';
     } else {
       hint.textContent = 'Herkes "Hazır" dediğinde tur otomatik olarak Antigravity GM\'e iletilir.';
     }
@@ -185,6 +185,11 @@ export function renderComposer() {
 
   $('actionInput').disabled = disabled || isReady;
   document.querySelectorAll('#styleChips .quick-chip').forEach((chip) => { chip.disabled = disabled || isReady; });
+  const soloBar = $('soloQuickChips');
+  if (soloBar) {
+    soloBar.classList.toggle('hidden', app.role !== 'solo');
+    soloBar.querySelectorAll('.quick-chip').forEach((chip) => { chip.disabled = disabled || isReady; });
+  }
   renderAssistSelect(disabled, isReady);
   if (!isReady && me && !me.draftAction && app.state.phase === 'playing' && $('actionInput').dataset.lastTurn !== String(app.state.turnNumber)) {
     // New turn (or a fresh page): restore this turn's saved draft if there is one, otherwise start clean

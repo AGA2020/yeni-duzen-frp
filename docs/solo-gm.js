@@ -531,6 +531,11 @@ export function soloStartCampaign(state, playerId) {
     portrait: 'assets/npc_marek.jpg',
     text: '"İleride barikat var. Dron caddeyi tarıyor — ne yapıyoruz?"'
   });
+  pushFeed(state, {
+    type: 'system',
+    speaker: 'ÖNİZLEME REHBERİ',
+    text: SOLO_HELP_TEXT
+  });
   return state;
 }
 
