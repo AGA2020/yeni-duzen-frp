@@ -4,7 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { baseState, GEAR, makePlayer, startBridge, waitFor } from '../helpers.mjs';
-import { chromium, expectTurn, failOnPageErrors, newPlayerPage, startSignaling, waitInbox } from './browser-helpers.mjs';
+import { chromium, expectTurn, failOnPageErrors, launchGathering, newPlayerPage, startSignaling, waitInbox } from './browser-helpers.mjs';
 
 const seat = (id, name, extra = {}) => makePlayer(id, name, { locked: true, temperament: 'stoic', willpower: 10, ...extra });
 
@@ -68,13 +68,13 @@ test('👥 5 kişilik masa: gelmeyen AFK, aynı anda iki zar, geç gelen döner,
   const pages = { host, ayse: seats[ayse.id], bora: seats[bora.id], cem: seats[cem.id] };
   failOnPageErrors(t, pages);
 
-  // Host kayıtlı kampanyayı açar; üç oyuncu katılır (Deniz gelmedi)
+  // Host kayıtlı kampanyayı açar → toplanma lobisi; üç oyuncu katılıp hazır der (Deniz gelmedi), Host oturumu başlatır
   await host.page.locator('#btnHostRoom').click();
   await host.page.locator('#btnHostContinueSession').click();
-  await expectTurn(host.page, 12);
   const code = await waitFor(() => host.page.evaluate(() => localStorage.getItem('yd_last_host_code')), { what: 'room code', timeout: 15_000 });
   await Promise.all(Object.values(seats).map((s) => joinWithCode(s, code)));
-  await Promise.all(Object.values(seats).map((s) => expectTurn(s.page, 12)));
+  await launchGathering([host, ...Object.values(seats)]);
+  await expectAllTurn(pages, 12, b);
 
   // Üç oyuncu aynı anda kilitler, Host da kilitler → Deniz eksik, tur gitmez
   await Promise.all([ayse, bora, cem].map(async (p) => {

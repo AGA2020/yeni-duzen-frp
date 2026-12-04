@@ -134,8 +134,20 @@ test('🚶 Krokide jetonu sürükle → keşifte jeton yürür, Host\'ta da yer 
   // Oyuncu kendi jetonunu tutup sağa sürükler
   const token = client.page.locator(`#tacticalMapSvg [data-tac-id="${clientPlayer.id}"]`).first();
   await token.waitFor({ state: 'visible' });
-  const box = await token.boundingBox();
-  const from = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  // Kroki ilk çizimden sonra birkaç yüz ms içinde yerine oturur; yavaş CI'da erken ölçülen yer boş zemine düşer
+  // (v4.53 koşusundaki kırmızı). Jetonun kutusu nabız animasyonuyla büyüyüp küçülür ama merkezi sabittir:
+  // merkez iki ölçümde aynı kalana ve o noktada gerçekten kendi jetonumuz olana dek bekle.
+  let lastCenter = null;
+  const from = await waitFor(async () => {
+    const box = await token.boundingBox();
+    if (!box) return null;
+    const center = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+    const settled = lastCenter && Math.hypot(center.x - lastCenter.x, center.y - lastCenter.y) < 1;
+    lastCenter = center;
+    if (!settled) return null;
+    const hit = await client.page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.closest('[data-tac-id]')?.dataset.tacId, [center.x, center.y]);
+    return hit === clientPlayer.id ? center : null;
+  }, { timeout: 10_000, interval: 250, what: 'token settled on the map' });
   await client.page.mouse.move(from.x, from.y);
   await client.page.mouse.down();
   for (let i = 1; i <= 8; i++) await client.page.mouse.move(from.x + i * 25, from.y - i * 4);
@@ -221,7 +233,7 @@ test('📺 Watch Party ve 📊 Operasyon Karnesi Host\'un tek tıkıyla oyuncunu
 test('▶ Kaldığın yerden devam: tur 12 kaydı Host\'ta seçimle açılır, oyuncu karakterine döner, tur ilerler', { timeout: 120_000 }, async (t) => {
   const fs = await import('node:fs');
   const { baseState, startBridge } = await import('../helpers.mjs');
-  const { chromium, failOnPageErrors, newPlayerPage, startSignaling } = await import('./browser-helpers.mjs');
+  const { chromium, failOnPageErrors, launchGathering, newPlayerPage, startSignaling } = await import('./browser-helpers.mjs');
   let state;
   let hostPlayer;
   let clientPlayer;
@@ -262,12 +274,15 @@ test('▶ Kaldığın yerden devam: tur 12 kaydı Host\'ta seçimle açılır, o
   await host.page.locator('#hostLaunchModal').waitFor({ state: 'visible' });
   assert.match(await host.page.locator('#hostLaunchSummary').textContent(), new RegExp(`Tur #${turn}`));
   await host.page.locator('#btnHostContinueSession').click();
-  await expectTurn(host.page, turn);
+  // v4.53: kayıtlı oturum önce toplanma lobisinde açılır; oyuncu bağlanıp hazır der, Host özet introyu başlatır
   const room = await waitFor(() => host.page.evaluate(() => localStorage.getItem('yd_last_host_code')), { what: 'room open', timeout: 15_000 });
-  await host.page.waitForFunction((code) => document.getElementById('btnHudRoomCopy').textContent.includes(code), room);
+  await host.page.locator('#lobbyGatheringBox').waitFor({ state: 'visible' });
+  assert.match(await host.page.locator('#lobbyGatheringTurnBadge').textContent(), new RegExp(`TUR #${turn}`));
   await client.page.locator('#inputRoomCode').fill(room);
   await client.page.locator('#btnJoinRoom').click();
-  await expectTurn(client.page, turn);
+  await launchGathering([host, client]);
+  await Promise.all([expectTurn(host.page, turn), expectTurn(client.page, turn)]);
+  await host.page.waitForFunction((code) => document.getElementById('btnHudRoomCopy').textContent.includes(code), room);
 
   // Kayıt aynen korunur: tur, oyuncunun HP/stresi, envanter
   const s = await b.state();
