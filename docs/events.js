@@ -18,6 +18,7 @@ import { renderAll, renderLobby, renderSavedProfilesModal, renderSquadAndSheet, 
 import { closeHostLaunchModal, hostStartFreshFromLaunchModal, leaveOrCloseRoom, sendToHost, startClientMode, startHostMode, startSoloPreview } from './session.js';
 import { buildDragMovePreviewSvg, buildRangeRulerSvg, closeStashModal, closeTeammateModal, dropInventoryItem, notifyMyTyping, openStashModal, openTeammateModal, putItemInStash, sendMapPing, takeItemFromStash, transferItemToTeammate } from './squad.js';
 import { isTacticalStage, previewMyCommittedMove } from './stage-layout.js';
+import { previewExploreMove } from './explore.js';
 import { app, audio, persistSavedProfiles } from './state.js';
 
 // ================= WIRE UP EVENTS =================
@@ -1263,8 +1264,12 @@ export function bindEvents() {
       tacDrag.lastLabel = targetLabel;
       // Çatışmada önizleme köprünün koyacağı yeri gösterir (menzil çemberi + siper kenarı)
       const committed = previewMyCommittedMove(pt);
-      const shown = committed ? { x: committed.x, y: committed.y } : pt;
-      const shownLabel = committed?.blockedBy && !targetLabel ? committed.blockedBy : targetLabel;
+      // v4.37 keşif: çatışma dışında da varış noktası + yoldaki tehlike uyarısı
+      const explore = committed ? null : previewExploreMove(pt);
+      const resolved = committed || explore;
+      const shown = resolved ? { x: resolved.x, y: resolved.y } : pt;
+      const risk = explore ? [...explore.zones, ...explore.watchers][0] : '';
+      const shownLabel = risk ? `⚠ ${risk}` : (resolved?.blockedBy && !targetLabel ? resolved.blockedBy : targetLabel);
       const g = svg.querySelector('.tac-drag-preview');
       if (g) g.innerHTML = buildDragMovePreviewSvg(tacDrag.fromPt, shown, shownLabel, isLarge || isTacticalStage(), committed ? committed.budgetM : null);
     });

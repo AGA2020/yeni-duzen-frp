@@ -8,7 +8,7 @@ import { VALID_STATS } from '../reply-check.mjs';
 import { appendStory, readStory, renderStoryHtml, renderStoryMarkdown } from '../story-book.mjs';
 import { audioCodecInfo } from '../tts.mjs';
 import { balanceHint, detectHabits, npcVoices, parseActionExtras, pickCallbacks, recapDraft, recordActions, recordMoment, recordRoll, sessionBeats, tempoHint, writingReport } from '../writing-aid.mjs';
-import { commitCombatMove } from './battle.mjs';
+import { applyExploreMove, commitCombatMove } from './battle.mjs';
 import { broadcastSSE, corsHeaders, isAuthorizedHost, isOriginAllowed, parseBody, sendJson, serveStaticFile, sseClients, sseEvent } from './http.mjs';
 import { COVER_LABEL, addItemToStash, addStress, applyItemUse, capCover, coverRollMod, ensureStash, mergeHostRoster, pushSystemFeed, queueBreakingRolls, resolveBreakingRoll, rollDie, sceneCoverMax, stressPenalty, tickClock, validCover } from './rules.mjs';
 import { createSnapshot, listSnapshots, loadSnapshot, resetCampaignToTurn0 } from './snapshots.mjs';
@@ -16,6 +16,9 @@ import { DOCS_DIR, MEDIA_DIR, PUBLIC_STATE_PATH, STORY_PATH, WHISPERS_PATH, appe
 import { publishStagedTurn, queueInboxPacket } from './turns.mjs';
 import crypto from 'node:crypto';
 import http from 'node:http';
+
+// v4.37: per-player throttle for live exploration moves
+const exploreLastAt = new Map();
 
 export const server = http.createServer(async (req, res) => {
   res._req = req;
@@ -369,6 +372,30 @@ export const server = http.createServer(async (req, res) => {
       appendLog({ kind: 'drop_item', playerId, itemId: item.id, itemName: item.name });
       broadcastSSE('state_update', { state, whispersByPlayer: readJsonSafe(WHISPERS_PATH, {}) });
       return sendJson(res, 200, { ok: true, state, itemName: item.name });
+    } catch (err) {
+      return sendJson(res, 400, { ok: false, error: err.message });
+    }
+  }
+
+  // v4.37: Exploration — out of combat a player walks their token freely; applied at once (bridge-authoritative)
+  if (req.method === 'POST' && pathname === '/api/explore-move') {
+    if (!requireHostAuth()) return;
+    try {
+      const body = await parseBody(req);
+      const playerId = typeof body?.playerId === 'string' ? body.playerId : '';
+      const nowMs = Date.now();
+      if (!playerId) return sendJson(res, 400, { ok: false, error: 'Geçersiz hareket isteği.' });
+      if (nowMs - (exploreLastAt.get(playerId) || 0) < 250) {
+        return sendJson(res, 429, { ok: false, error: 'Biraz yavaş: hareketler arasında kısa bir an bekle.' });
+      }
+      exploreLastAt.set(playerId, nowMs);
+      const state = readJsonSafe(PUBLIC_STATE_PATH, {});
+      const result = applyExploreMove(state, playerId, { x: body.x, y: body.y, label: body.label });
+      if (!result.ok) return sendJson(res, 409, { ok: false, error: result.error, state });
+      if (!result.move) return sendJson(res, 200, { ok: true, move: null, state });
+      writeJsonAtomic(PUBLIC_STATE_PATH, state);
+      broadcastSSE('state_update', { state, whispersByPlayer: readJsonSafe(WHISPERS_PATH, {}) });
+      return sendJson(res, 200, { ok: true, move: result.move, state });
     } catch (err) {
       return sendJson(res, 400, { ok: false, error: err.message });
     }

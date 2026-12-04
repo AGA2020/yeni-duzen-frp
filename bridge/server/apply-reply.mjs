@@ -330,6 +330,8 @@ export function applyOutboxReply(reply, fileName, state) {
     p.moveIntent = null;
     p.assistTarget = null;
   }
+  // v4.37: this turn's exploration walks were handed to the GM; start the next turn fresh
+  state.exploreMoves = [];
 
   // Clocks & Shared Team Stash (HQ / Vehicle Chest)
   applyClockPatch(state, reply.clockPatch);

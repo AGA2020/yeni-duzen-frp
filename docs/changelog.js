@@ -3,6 +3,16 @@
 // Yeni sürüm çıkarırken: buraya kayıt ekle + index.html içindeki ?v= değerlerini güncelle.
 export const CHANGELOG = [
   {
+    version: '4.37',
+    date: '2026-12-04',
+    title: 'Keşif Modu: Krokide Serbest Gezme',
+    items: [
+      '🚶 Çatışma yokken krokide kendi jetonunu sürükleyip istediğin yere yürüyebilirsin. Jetonun hemen oraya geçer ve bütün masa seni canlı görür. Menzil sınırı yok; bir siperin ya da binanın içine bırakırsan dibine oturursun.',
+      '⚠️ Bir tehlike alanına (ör. dron tarama ışığı) ya da bir düşmanın görüş konisine girecek ya da içinden geçecek olursan, sürüklerken uyarı görürsün. Yine de gidebilirsin; GM o turda fark edilip edilmediğini anlatır ya da gizlilik zarı ister.',
+      '🔒 "Hazır" dedikten sonra jetonun kilitlenir; yürümek için Hazır düğmesini geri al. GM hareket eden bir araçta, ara sahnede ya da esaret gibi anlarda serbest gezmeyi kapatabilir; o sırada eski hareket oku çalışır. Çatışmada hareket, 4.36 sürümündeki menzil halkasıyla sürer.'
+    ]
+  },
+  {
     version: '4.36',
     date: '2026-12-04',
     title: 'Çatışmada Kroki Ana Sahnede & BG3 Tarzı Hareket',

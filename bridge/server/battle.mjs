@@ -1,6 +1,6 @@
 // Anlık saha krokisi (tacticalMapPatch) & çatışma inisiyatifi
 // (bridge/gm-bridge.mjs'ten bölündü; giriş noktası ve zamanlayıcılar gm-bridge.mjs'te)
-import { autoPlayerSpot, cleanMoveIntent, cleanTokenInspect, isLegacyStats, moveBudgetM, playerTacticalPos, resolveCommittedMove, statModOf, statModifier } from '../../docs/items.js';
+import { EXPLORE_MAX_M, autoPlayerSpot, cleanMoveIntent, cleanTokenInspect, exploreBlockReason, isLegacyStats, moveBudgetM, playerTacticalPos, resolveCommittedMove, statModOf, statModifier, tacticalHazardsAt } from '../../docs/items.js';
 import { rollDie } from './rules.mjs';
 
 export function defaultOpeningTacticalMap() {
@@ -95,6 +95,8 @@ export function applyTacticalMapPatch(state, patch) {
         scaleLabel: state.tacticalMap.scaleLabel || '1 kare ≈ 5m',
         environment: state.tacticalMap.environment || 'street',
         backdropUrl: state.tacticalMap.backdropUrl || undefined,
+        ...(state.tacticalMap.explore === false ? { explore: false } : {}),
+        ...(state.tacticalMap.exploreNote ? { exploreNote: state.tacticalMap.exploreNote } : {}),
         props: Array.isArray(state.tacticalMap.props) ? state.tacticalMap.props.map((p) => ({ ...p })) : [],
         zones: Array.isArray(state.tacticalMap.zones) ? state.tacticalMap.zones.map((z) => ({ ...z })) : [],
         tokens: Array.isArray(state.tacticalMap.tokens) ? state.tacticalMap.tokens.map((t) => ({ ...t })) : []
@@ -112,6 +114,14 @@ export function applyTacticalMapPatch(state, patch) {
   if (typeof patch.title === 'string' && patch.title.trim()) base.title = patch.title.trim().slice(0, 96);
   if (typeof patch.scaleLabel === 'string' && patch.scaleLabel.trim()) base.scaleLabel = patch.scaleLabel.trim().slice(0, 32);
   if (typeof patch.environment === 'string' && patch.environment.trim()) base.environment = patch.environment.trim().slice(0, 24);
+  // v4.37: GM serbest gezmeyi kapatabilir (hareketli araç, ara sahne, esaret): explore: false + exploreNote
+  if (patch.explore === false) {
+    base.explore = false;
+    if (typeof patch.exploreNote === 'string' && patch.exploreNote.trim()) base.exploreNote = patch.exploreNote.trim().slice(0, 120);
+  } else if (patch.explore === true) {
+    delete base.explore;
+    delete base.exploreNote;
+  }
   if (patch.backdropUrl === null || patch.backdropUrl === '') {
     delete base.backdropUrl;
   } else if (typeof patch.backdropUrl === 'string' && patch.backdropUrl.trim()) {
@@ -290,6 +300,68 @@ export function commitCombatMove(state, playerId, rawIntent) {
   if (res.coverNear) move.coverNear = res.coverNear;
   if (res.label) move.label = res.label;
   return move;
+}
+
+// ================= EXPLORATION MOVE (v4.37 — çatışma dışında serbest gezme) =================
+/**
+ * Çatışma dışında oyuncuyu krokide hemen yürütür. Siper/engel içine bırakılan nokta dibine iner.
+ * Bu turdaki hareketler `state.exploreMoves` içinde oyuncu başına birleşir (ilk `from`, son `to`,
+ * toplam mesafe, yolda/varışta girilen tehlike alanları ve görüş konileri); GM bunları tur paketinde görür.
+ * Sonuç `{ ok, move }` ya da `{ ok: false, error }`.
+ */
+export function applyExploreMove(state, playerId, rawTarget) {
+  const block = exploreBlockReason(state, playerId);
+  if (block) return { ok: false, error: block.reason };
+  const tm = state.tacticalMap;
+  const player = state.players[playerId];
+  const target = cleanMoveIntent(rawTarget);
+  if (!target) return { ok: false, error: 'Geçersiz hedef nokta.' };
+  const from = playerTacticalPos(tm, playerId, Object.values(state.players || {}));
+  if (!from) return { ok: false, error: 'Krokide konumun bulunamadı.' };
+  const res = resolveCommittedMove({ from, to: target, budgetM: EXPLORE_MAX_M, props: tm.props });
+  if (!res) return { ok: false, error: 'Geçersiz hedef nokta.' };
+  if (res.distanceM < 0.5) return { ok: true, move: null };
+  freezeAutoPlacedPlayers(state);
+  const tok = tm.tokens.find((t) => t.id === playerId);
+  if (!tok) return { ok: false, error: 'Krokide konumun bulunamadı.' };
+  tok.x = res.x;
+  tok.y = res.y;
+  // Varış noktası ve yolun ortası: koşarak tarama ışığının içinden geçmek de sayılır
+  const mid = { x: (from.x + res.x) / 2, y: (from.y + res.y) / 2 };
+  const atEnd = tacticalHazardsAt(tm, res);
+  const onWay = tacticalHazardsAt(tm, mid);
+  const zones = [...new Set([...atEnd.zones, ...onWay.zones])];
+  const watchers = [...new Set([...atEnd.watchers, ...onWay.watchers])];
+  const turn = state.turnNumber || 0;
+  if (!Array.isArray(state.exploreMoves)) state.exploreMoves = [];
+  let entry = state.exploreMoves.find((m) => m.playerId === playerId && m.turn === turn);
+  if (!entry) {
+    entry = {
+      playerId,
+      name: String(player.name || playerId).slice(0, 48),
+      turn,
+      from: { x: Math.round(from.x * 10) / 10, y: Math.round(from.y * 10) / 10 },
+      to: null,
+      distanceM: 0,
+      steps: 0
+    };
+    state.exploreMoves.push(entry);
+    if (state.exploreMoves.length > 12) state.exploreMoves.splice(0, state.exploreMoves.length - 12);
+  }
+  entry.to = { x: res.x, y: res.y };
+  entry.distanceM = Math.round((entry.distanceM + res.distanceM) * 10) / 10;
+  entry.steps += 1;
+  if (res.blockedBy) entry.endsAt = res.blockedBy;
+  else if (target.label) entry.endsAt = target.label;
+  else delete entry.endsAt;
+  if (res.coverNear) entry.coverNear = res.coverNear;
+  else delete entry.coverNear;
+  if (zones.length) entry.zones = [...new Set([...(entry.zones || []), ...zones])];
+  if (watchers.length) entry.watchers = [...new Set([...(entry.watchers || []), ...watchers])];
+  return {
+    ok: true,
+    move: { x: res.x, y: res.y, distanceM: res.distanceM, blockedBy: res.blockedBy || null, zones, watchers }
+  };
 }
 
 // ================= COMBAT INITIATIVE ENGINE =================

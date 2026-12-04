@@ -31,6 +31,8 @@ export function buildInboxPacket(state, { eventType, actions = [], resolvedRolls
     clocks: state.clocks || [],
     combat: state.combat || null,
     tacticalMap: state.tacticalMap || null,
+    // v4.37: çatışma dışında bu tur krokide yürüyenler (konumlar tacticalMap'te zaten güncel)
+    ...(Array.isArray(state.exploreMoves) && state.exploreMoves.length ? { exploreMoves: state.exploreMoves } : {}),
     coverAvailable: sceneCoverMax(state),
     squadEffects: state.squadEffects || [],
     ...(state.stash ? {

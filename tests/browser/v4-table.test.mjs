@@ -113,7 +113,7 @@ test('🚐 Ortak kasa: oyuncu eşya koyar ve alır, Host aynı kasayı görür; 
   assert.notEqual(refused.json?.ok, true, 'köprü kilitli kasadan eşya vermez');
 });
 
-test('🎯 Krokide jetonu sürükle → hareket oku Host\'ta da çizilir; 📦 Bırak; ⏳ son kalan oyuncu uyarısı', { timeout: 120_000 }, async (t) => {
+test('🚶 Krokide jetonu sürükle → keşifte jeton yürür, Host\'ta da yer değiştirir; 📦 Bırak; ⏳ son kalan oyuncu uyarısı', { timeout: 120_000 }, async (t) => {
   const hostPlayer = lockedPlayer('p_hostc', 'Kroki Host');
   const clientPlayer = lockedPlayer('p_clientc', 'Kroki Oyuncu', { inventory: [GEAR.makarov(), GEAR.fakeId()] });
   const { b, host, client } = await startTwoPlayerGame(t, {
@@ -141,10 +141,17 @@ test('🎯 Krokide jetonu sürükle → hareket oku Host\'ta da çizilir; 📦 B
   for (let i = 1; i <= 8; i++) await client.page.mouse.move(from.x + i * 25, from.y - i * 4);
   assert.ok(await client.page.locator('#tacticalMapSvg .tac-drag-preview *').count() > 0, 'sürüklerken önizleme oku çizilir');
   await client.page.mouse.up();
-  const intent = await waitFor(async () => (await b.state()).players[clientPlayer.id].moveIntent, { what: 'move intent at the bridge' });
-  assert.ok(intent.x > 25, `ok sağa gider (${JSON.stringify(intent)})`);
-  // Host'un krokisinde takım arkadaşının (mavi) oku görünür
-  await host.page.waitForFunction(() => /arrowAlly/.test(document.getElementById('tacticalMapSvg').innerHTML));
+  // v4.37 keşif: çatışma yokken sürüklemek ok bırakmaz, jetonu gerçekten yürütür (köprü uygular)
+  const moved = await waitFor(async () => {
+    const tok = (await b.state()).tacticalMap?.tokens?.find((x) => x.id === clientPlayer.id);
+    return tok && tok.x > 25 ? tok : null;
+  }, { what: 'explore move at the bridge' });
+  assert.ok(moved.x > 25, `jeton sağa yürür (${JSON.stringify(moved)})`);
+  // Host'un krokisinde takım arkadaşının jetonu yeni yerinde
+  await host.page.waitForFunction(([id, x]) => {
+    const el = document.querySelector(`#tacticalMapSvg g[data-tac-id="${id}"]`);
+    return Boolean(el) && Math.abs(Number(el.dataset.tacX) - x) < 0.6;
+  }, [clientPlayer.id, moved.x]);
 
   // Eşya bırakma: onay sonrası köprü eşyayı envanterden çıkarır
   await client.page.locator('[data-drop-item="makarov"]').click();
@@ -161,7 +168,9 @@ test('🎯 Krokide jetonu sürükle → hareket oku Host\'ta da çizilir; 📦 B
   await readyBtn.click();
   const packet = await waitInbox(b, 'player_turn');
   const act = packet.actions.find((a) => a.playerId === clientPlayer.id);
-  assert.ok(act.moveIntent && act.moveIntent.x === intent.x, 'hareket oku GM paketine gider');
+  assert.equal(act.moveIntent, undefined, 'keşifte hareket oku yok');
+  const walk = (packet.exploreMoves || []).find((m) => m.playerId === clientPlayer.id);
+  assert.ok(walk && walk.to.x === moved.x, `keşif hareketi GM paketine gider (${JSON.stringify(packet.exploreMoves)})`);
 });
 
 test('📺 Watch Party ve 📊 Operasyon Karnesi Host\'un tek tıkıyla oyuncunun ekranında da açılır', { timeout: 120_000 }, async (t) => {

@@ -7,6 +7,15 @@
 // (Oyuncuya dönük yama notları docs/changelog.js'te ayrıca durur.)
 export const PROTOCOL_CHANGES = [
   {
+    version: '4.37',
+    changes: [
+      'Keşif modu: çatışma dışında oyuncular Oyuncu Turu sırasında jetonlarını krokide serbestçe yürütür, köprü konumu hemen uygular. Pakette exploreMoves ({ name, from, to, distanceM, endsAt?, coverNear?, zones?, watchers? }) gelir; tacticalMap güncel konumları gösterir. Olmuş say, tekrar taşıma.',
+      'zones (tehlike alanı) ya da watchers (oyuncuyu görüş konisinde tutan düşman) doluysa o turda fark edilmeyi anlat ya da gizlilik zarı iste.',
+      'Yürümenin anlamsız olduğu yerde tacticalMapPatch.explore: false (+ exploreNote) ile kapat, explore: true ile aç; kapalıyken eskisi gibi moveIntent gelir ve tokenMoves ile taşırsın.'
+    ],
+    files: ['GM_PROTOCOL.md', 'protokol/HARITA_MEDYA.md']
+  },
+  {
     version: '4.36',
     changes: [
       'Çatışmada taahhütlü hareket: combat.active iken oyuncunun hareket okunu köprü menzile (9 m + ÇEV, 7–12 m) ve siperlere göre doğrulayıp jetonu tur gönderilirken taşır. Pakette actions[].move ({ committed, from, to, distanceM, budgetM, clamped, blockedBy?, coverNear?, label? }) gelir.',

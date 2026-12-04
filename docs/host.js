@@ -9,6 +9,7 @@ import { renderWhispers, syncMyWhispers } from './panels.js';
 import { hostClaimPromotion, hostResolveRoll } from './promotion.js';
 import { hostPolishBio } from './reader.js';
 import { renderAll, renderSquadAndSheet } from './render.js';
+import { hostExploreMove } from './explore.js';
 import { applyIncomingState, sendToHost } from './session.js';
 import { applyMapPing, hostDropItem, hostSetTyping, hostStashPut, hostStashTake, hostTransferItem } from './squad.js';
 import { APP_VERSION_QS, app, audio, saveHostPlayerSecrets } from './state.js';
@@ -719,6 +720,14 @@ export function handleClientMessage(conn, msg) {
     hostPersistPlayers();
     broadcastStateToPeers();
     renderAll();
+  } else if (msg.type === 'explore_move') {
+    // v4.37 keşif: çatışma dışında serbest yürüme; köprü doğrular, yeni durum herkese gider
+    if (!p) return;
+    hostExploreMove(playerId, { x: msg.x, y: msg.y, label: String(msg.label || '').slice(0, 48) }).then((r) => {
+      if (r.ok) return;
+      safeSend(conn, { type: 'host_notice', text: `🚶 ${r.error}` });
+      if (!r.stateApplied) sendStateToPeer(conn, playerId);
+    });
   } else if (msg.type === 'roll_request') {
     hostResolveRoll(playerId, String(msg.rollId || ''), { pushWillpower: Boolean(msg.pushWillpower) }).then(({ state, ...outcome }) => {
       safeSend(conn, { type: 'roll_outcome', rollId: msg.rollId, ...outcome });

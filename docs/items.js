@@ -690,6 +690,52 @@ export function resolveCommittedMove({ from, to, budgetM, props = [] } = {}) {
   return out;
 }
 
+// ================= EXPLORATION (v4.37 — çatışma dışında serbest gezme) =================
+// Çatışma yokken oyuncu jetonunu krokide serbestçe yürütür; köprü konumu hemen uygular.
+// Menzil sınırı yok (yürüyerek gider), yalnız siper/engel kutusunun içine bırakılan nokta dibine iner.
+export const EXPLORE_MAX_M = 999;
+export const ENEMY_CONE_HALF_DEG = 25;
+
+/** Bir noktadaki tehlikeler: tehlike alanları (`zones[].kind === 'danger'`) ve noktayı gören düşman konileri. */
+export function tacticalHazardsAt(tm, pt, tokens = null) {
+  const out = { zones: [], watchers: [] };
+  const x = Number(pt?.x);
+  const y = Number(pt?.y);
+  if (!tm || !Number.isFinite(x) || !Number.isFinite(y)) return out;
+  for (const z of Array.isArray(tm.zones) ? tm.zones : []) {
+    if (!z || z.kind !== 'danger') continue;
+    if (Math.hypot(x - Number(z.x), y - Number(z.y)) <= Number(z.r)) out.zones.push(String(z.label || z.id).slice(0, 48));
+  }
+  const list = Array.isArray(tokens) ? tokens : (Array.isArray(tm.tokens) ? tm.tokens : []);
+  for (const t of list) {
+    if (!t || t.side !== 'enemy' || t.alive === false) continue;
+    const len = Number(t.cone);
+    const facing = Number(t.facing);
+    if (!Number.isFinite(len) || !Number.isFinite(facing)) continue;
+    const dx = x - Number(t.x);
+    const dy = y - Number(t.y);
+    const dist = Math.hypot(dx, dy);
+    if (dist > len || dist < 0.01) continue;
+    const ang = (Math.atan2(dy, dx) * 180) / Math.PI;
+    const diff = Math.abs((((ang - facing) % 360) + 540) % 360 - 180);
+    if (diff <= ENEMY_CONE_HALF_DEG) out.watchers.push(String(t.label || t.id).slice(0, 40));
+  }
+  return out;
+}
+
+/** Keşif hareketi açık mı? null = açık; aksi hâlde oyuncuya gösterilecek sebep. `applies` false ise keşif kuralı hiç devrede değil. */
+export function exploreBlockReason(state, playerId) {
+  const tm = state?.tacticalMap;
+  if (!tm || typeof tm !== 'object' || state?.combat?.active) return { applies: false, reason: 'Keşif hareketi yalnız çatışma dışında, krokisi olan sahnede açık.' };
+  if (tm.explore === false) return { applies: false, reason: tm.exploreNote ? `Şu an serbest hareket kapalı: ${tm.exploreNote}` : 'GM bu sahnede serbest hareketi kapattı.' };
+  const p = state?.players?.[playerId];
+  if (state.phase !== 'playing') return { applies: true, reason: 'Krokide yalnız Oyuncu Turu sırasında yürüyebilirsin.' };
+  if (!p || p.alive === false || p.afk) return { applies: true, reason: 'Bu karakter şu an hareket edemez.' };
+  if (Number.isFinite(Number(p.hp)) && Number(p.hp) <= 0) return { applies: true, reason: 'Yerdeyken yürüyemezsin.' };
+  if (p.ready) return { applies: true, reason: 'Hamleni kilitledin; yürümek için önce "Hazır"ı kaldır.' };
+  return null;
+}
+
 /**
  * Validates a D&D-style Assist (Help / Destek Ver) target playerId.
  * Must be another living teammate (never self, never KIA).

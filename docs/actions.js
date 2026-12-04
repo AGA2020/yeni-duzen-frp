@@ -4,9 +4,10 @@ import { applyCharacterRules } from './character.js';
 import { composeActionText, selectedAssistTarget } from './composer.js';
 import { $, buildCharacterObject, showToast } from './dom.js';
 import { broadcastStateToPeers, checkAllPlayersReadyAndSubmit, hostApplyCharacter, hostDispatchPlayerWhisper, hostPersistPlayers } from './host.js';
-import { cleanAssistTarget, cleanMoveIntent } from './items.js';
+import { cleanAssistTarget, cleanMoveIntent, exploreBlockReason } from './items.js';
+import { exploreMyMove } from './explore.js';
 import { renderMap, renderMapModal } from './panels.js';
-import { previewMyCommittedMove } from './stage-layout.js';
+import { isCommittedMoveActive, previewMyCommittedMove } from './stage-layout.js';
 import { renderAll, renderSquadAndSheet } from './render.js';
 import { sendToHost } from './session.js';
 import { notifyMyTyping } from './squad.js';
@@ -134,6 +135,15 @@ export function setMyMoveIntent(rawIntent) {
   if (app.state?.phase !== 'playing') {
     showToast('Hareket oku yalnızca Oyuncu Turu sırasında belirlenebilir.');
     return false;
+  }
+  // v4.37 keşif: çatışma dışında ok değil gerçek yürüyüş (GM kapatmadıysa)
+  if (rawIntent && !isCommittedMoveActive()) {
+    const block = exploreBlockReason(app.state, app.myPlayerId);
+    if (block === null) return exploreMyMove(rawIntent);
+    if (block.applies) {
+      showToast(block.reason);
+      return false;
+    }
   }
   // Çatışmada köprünün uygulayacağı yeri birebir göster (menzil çemberi + siper kenarı)
   const committed = rawIntent ? previewMyCommittedMove(rawIntent) : null;
