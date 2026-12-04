@@ -1015,7 +1015,9 @@ function firstSolidAlong(props, origin, from, to) {
  * A* yol bulma. `{ points: [from, ..., varış], reached }`; hedefe yol yoksa ulaşılabilen en yakın noktaya gider.
  * Yol köşelerden kısaltılır (görüşü açık noktalar arası düz çizgi).
  */
-export function findRoute(props, from, to) {
+// 1 birimlik yürüme ızgarası: nesne + jeton payı dolu; uçların yakınında yalnız nesnenin kendisi
+// (duvar dibinde duran jeton sıkışmasın)
+function routeGrid(props, from, ends) {
   const boxes = solidBoxes(props, from);
   const W = GRID_X1 - GRID_X0;
   const H = GRID_Y1 - GRID_Y0;
@@ -1026,11 +1028,15 @@ export function findRoute(props, from, to) {
   for (let j = 0; j < H; j++) {
     for (let i = 0; i < W; i++) {
       const c = center(i, j);
-      // Uçların yakınında yalnız nesnenin kendisi engeldir (duvar dibinde duran jeton sıkışmasın)
-      const nearEnd = Math.hypot(c.x - from.x, c.y - from.y) < 2 || Math.hypot(c.x - to.x, c.y - to.y) < 2;
+      const nearEnd = ends.some((e) => Math.hypot(c.x - e.x, c.y - e.y) < 2);
       if (boxes.some((o) => insideRect(nearEnd ? o.r : o.m, c))) blocked[j * W + i] = 1;
     }
   }
+  return { W, H, ci, cj, center, blocked, boxes };
+}
+
+export function findRoute(props, from, to) {
+  const { W, H, ci, cj, center, blocked, boxes } = routeGrid(props, from, [from, to]);
   const si = ci(from.x);
   const sj = cj(from.y);
   const gi = ci(to.x);
@@ -1167,6 +1173,91 @@ export function movePoints(from, res, step = 3) {
   const pts = [];
   for (let k = 1; k < path.length; k++) pts.push(...pathPoints(path[k - 1], path[k], step));
   return pts;
+}
+
+// ================= v4.50: KROKİ DENETİMİ =================
+// GM krokiyi yanlışlıkla kapalı kutu çizerse ya da bir jetonu duvarın içine koyarsa oyuncular sıkışır.
+// Köprü kroki her değiştiğinde bunlara bakar (bridge/server/map-check.mjs), GM'e not düşer.
+
+/** Kapalı kapılar açıkmış gibi: from'dan yürüyerek varılabilen hücreler (8 yön, köşe kesmeden). */
+export function reachMap(props, from) {
+  const list = (Array.isArray(props) ? props : []).map((p) => (doorClosed(p) ? { ...p, open: true } : p));
+  const { W, H, ci, cj, center, blocked } = routeGrid(list, from, [from]);
+  const seen = new Uint8Array(W * H);
+  const start = cj(from.y) * W + ci(from.x);
+  seen[start] = 1;
+  const queue = [start];
+  let edge = false;
+  for (let q = 0; q < queue.length; q++) {
+    const n = queue[q];
+    const i = n % W;
+    const j = (n - i) / W;
+    if (i === 0 || j === 0 || i === W - 1 || j === H - 1) edge = true;
+    for (let dj = -1; dj <= 1; dj++) {
+      for (let di = -1; di <= 1; di++) {
+        const ni = i + di;
+        const nj = j + dj;
+        if ((!di && !dj) || ni < 0 || nj < 0 || ni >= W || nj >= H) continue;
+        const m = nj * W + ni;
+        if (seen[m] || blocked[m]) continue;
+        if (di && dj && (blocked[j * W + ni] || blocked[nj * W + i])) continue;
+        seen[m] = 1;
+        queue.push(m);
+      }
+    }
+  }
+  return {
+    size: queue.length,
+    edge,
+    /** pt'ye (ya da 2 birim yakınına) varılabiliyor mu */
+    has(pt) {
+      const x = Number(pt?.x);
+      const y = Number(pt?.y);
+      if (!Number.isFinite(x) || !Number.isFinite(y)) return false;
+      for (let j = cj(y - 2); j <= cj(y + 2); j++) {
+        for (let i = ci(x - 2); i <= ci(x + 2); i++) {
+          const c = center(i, j);
+          if (seen[j * W + i] && Math.hypot(c.x - x, c.y - y) <= 2.2) return true;
+        }
+      }
+      return false;
+    }
+  };
+}
+
+// Jetonun içinde duramayacağı nesneler: duvar ve tam siper. Bina sayılmaz (kulübedeki nöbetçi), kapı da.
+const isHardProp = (p) => isSolidProp(p) && !isDoor(p) && p.kind !== 'building';
+
+/** Jetonun içine gömüldüğü duvar / tam siper (yoksa null). */
+export function tokenStuckIn(props, pt) {
+  for (const p of Array.isArray(props) ? props : []) {
+    if (!isHardProp(p)) continue;
+    const r = propRect(p);
+    if (r && insideRect(r, pt)) return p;
+  }
+  return null;
+}
+
+/** pt'ye en yakın, hiçbir duvarın / tam siperin içinde (ve 1,2 birim dibinde) olmayan nokta. */
+export function freeSpotNear(props, pt) {
+  const rects = (Array.isArray(props) ? props : []).filter(isHardProp).map(propRect).filter(Boolean)
+    .map((r) => ({ x0: r.x0 - 1.2, y0: r.y0 - 1.2, x1: r.x1 + 1.2, y1: r.y1 + 1.2 }));
+  const free = (q) => q.x >= 4 && q.x <= 96 && q.y >= 5 && q.y <= 61 && !rects.some((r) => insideRect(r, q));
+  // Önce gömüldüğü nesnenin en yakın kenarından dik çıkış (kolonun içindeki jeton kolonun dibine)
+  const r1 = (v) => Math.round(v * 10) / 10;
+  const exits = rects.filter((r) => insideRect(r, pt)).flatMap((r) => [
+    { x: r1(r.x0 - 0.1), y: pt.y }, { x: r1(r.x1 + 0.1), y: pt.y }, { x: pt.x, y: r1(r.y0 - 0.1) }, { x: pt.x, y: r1(r.y1 + 0.1) }
+  ]).sort((a, b) => Math.hypot(a.x - pt.x, a.y - pt.y) - Math.hypot(b.x - pt.x, b.y - pt.y));
+  const direct = exits.find(free);
+  if (direct) return direct;
+  for (let rad = 0.5; rad <= 40; rad += 0.5) {
+    for (let k = 0; k < 24; k++) {
+      const a = (k / 24) * Math.PI * 2;
+      const q = { x: Math.round((pt.x + Math.cos(a) * rad) * 10) / 10, y: Math.round((pt.y + Math.sin(a) * rad) * 10) / 10 };
+      if (free(q)) return q;
+    }
+  }
+  return null;
 }
 
 // ================= v4.48: HAMLEDE ADI GEÇEN YER =================

@@ -2,7 +2,9 @@
 // arkalarında kısa süre silik bir iz kalır. Yalnız tarayıcıda çalışır; köprüye ve protokole dokunmaz.
 // Sise giren jeton son görüldüğü yerde solar, sisten çıkan yeni yerinde belirir: gizli rota ele verilmez.
 // Duvar/bina arkasına ya da çok uzağa sıçrayan jeton kaymaz, eski yerinde solup yenisinde belirir.
-import { sightBetween } from './items.js';
+// v4.50: düz çizgi duvardan geçiyorsa jeton köprünün kullandığı yol bulmayla etrafından dolaşarak kayar;
+// yol yoksa ya da çok uzunsa yine solup belirir.
+import { resolveCommittedMove, segmentWalkable, sightBetween } from './items.js';
 
 export const MOTION_SPEED_UPS = 55; // kroki birimi / saniye (10 birim ≈ 5 m)
 export const MOTION_MIN_MS = 260;
@@ -12,6 +14,19 @@ const FADE_MS = 450;
 const CONE_FADE_MS = 260;
 const TRAIL_MS = 1800;
 const EPS = 0.3;
+const ROUTE_MAX_UNITS = MOTION_JUMP_UNITS * 1.6; // dolanan yol bundan uzunsa kaydırılmaz
+
+const pathLength = (pts) => pts.slice(1).reduce((sum, q, k) => sum + Math.hypot(q.x - pts[k].x, q.y - pts[k].y), 0);
+
+/** Duvarın etrafından dolaşan kayma yolu ([from, …köşeler, to]); düz gidilebiliyorsa ya da yol yoksa null. */
+function detourOf(tm, from, to) {
+  const props = Array.isArray(tm?.props) ? tm.props : [];
+  if (!props.length || segmentWalkable(props, from, to)) return null;
+  const res = resolveCommittedMove({ from, to, budgetM: 9999, props });
+  if (!res || !Array.isArray(res.path) || Math.hypot(res.x - to.x, res.y - to.y) > 1) return null;
+  const pts = [from, ...res.path.slice(1, -1), to];
+  return pathLength(pts) <= ROUTE_MAX_UNITS ? pts : null;
+}
 
 /** Mesafeye göre kayma süresi: kısa adım hızlı, uzun yürüyüş en fazla ~1 sn. */
 export function slideDurationMs(dist) {
@@ -35,6 +50,12 @@ export function planTokenMotion(prev, next, tm) {
     }
     const dist = Math.hypot(to.x - from.x, to.y - from.y);
     if (dist < EPS) continue;
+    const path = dist <= MOTION_JUMP_UNITS ? detourOf(tm, from, to) : null;
+    if (path) {
+      const len = pathLength(path);
+      slides.push({ id, from, to, dist: len, path, ms: slideDurationMs(len) });
+      continue;
+    }
     if (dist > MOTION_JUMP_UNITS || sightBetween(tm, from, to)?.block === 'full') {
       fadeOut.push(id);
       fadeIn.push(id);
@@ -80,7 +101,24 @@ function posOf(g) {
 
 function slidePos(an, t) {
   const p = ease(clamp01((t - an.start) / an.ms));
-  return { x: an.from.x + (an.to.x - an.from.x) * p, y: an.from.y + (an.to.y - an.from.y) * p };
+  if (!an.path) return { x: an.from.x + (an.to.x - an.from.x) * p, y: an.from.y + (an.to.y - an.from.y) * p };
+  return pointAlong(an.path, p);
+}
+
+/** Kırık yolun p (0–1) oranındaki noktası (uzunluğa göre). */
+export function pointAlong(pts, p) {
+  let left = pathLength(pts) * clamp01(p);
+  for (let k = 1; k < pts.length; k++) {
+    const a = pts[k - 1];
+    const b = pts[k];
+    const seg = Math.hypot(b.x - a.x, b.y - a.y);
+    if (left <= seg || k === pts.length - 1) {
+      const f = seg ? Math.min(1, left / seg) : 1;
+      return { x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f };
+    }
+    left -= seg;
+  }
+  return { ...pts[pts.length - 1] };
 }
 
 function baseOpacity(g) {
@@ -111,13 +149,12 @@ function mountOverlays(svg, run) {
   }
 }
 
-function trailNode(svg, from, to) {
-  const line = svg.ownerDocument.createElementNS('http://www.w3.org/2000/svg', 'line');
+function trailNode(svg, pts) {
+  const line = svg.ownerDocument.createElementNS('http://www.w3.org/2000/svg', 'polyline');
   line.setAttribute('class', 'tac-move-trail');
-  line.setAttribute('x1', from.x.toFixed(1));
-  line.setAttribute('y1', from.y.toFixed(1));
-  line.setAttribute('x2', to.x.toFixed(1));
-  line.setAttribute('y2', to.y.toFixed(1));
+  line.setAttribute('points', pts.map((q) => `${q.x.toFixed(1)},${q.y.toFixed(1)}`).join(' '));
+  line.setAttribute('fill', 'none');
+  line.setAttribute('stroke-linejoin', 'round');
   line.setAttribute('stroke', '#e2e8f0');
   line.setAttribute('stroke-width', '0.55');
   line.setAttribute('stroke-linecap', 'round');
@@ -173,8 +210,8 @@ export function paintTacticalSvg(svg, html, tm, key) {
     sliding.add(s.id);
     const prevAn = run.anims.get(s.id);
     if (prevAn?.kind === 'slide' && near(prevAn.to, s.to)) continue; // aynı hedefe süren kayma: devam
-    run.anims.set(s.id, { kind: 'slide', from: s.from, to: s.to, start: t, ms: s.ms });
-    addOverlay(svg, run, trailNode(svg, s.from, s.to), t, s.ms + TRAIL_MS, 0.5);
+    run.anims.set(s.id, { kind: 'slide', from: s.from, to: s.to, path: s.path || null, start: t, ms: s.ms });
+    addOverlay(svg, run, trailNode(svg, s.path || [s.from, s.to]), t, s.ms + TRAIL_MS, 0.5);
   }
   const fadingIn = new Set(plan.fadeIn);
   for (const id of plan.fadeIn) run.anims.set(id, { kind: 'in', start: t, ms: FADE_MS });
@@ -230,7 +267,7 @@ function frame(svg, run) {
       o.node.remove();
       return false;
     }
-    if (o.node.tagName.toLowerCase() === 'line') {
+    if (o.node.tagName.toLowerCase() === 'polyline') {
       // İz: kayma sürerken sabit, sonra yavaşça söner
       const fade = clamp01((age - (o.ms - TRAIL_MS)) / TRAIL_MS);
       o.node.setAttribute('opacity', (o.from * (1 - fade)).toFixed(3));

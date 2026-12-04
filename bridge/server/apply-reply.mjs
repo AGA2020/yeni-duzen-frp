@@ -7,6 +7,7 @@ import { appendStory, storyRecordFromFeed } from '../story-book.mjs';
 import { getTtsConfig, synthesizeTurnAudio } from '../tts.mjs';
 import { bumpStat, recordMoment, recordTiming, reviewReply } from '../writing-aid.mjs';
 import { applySurpriseOrder, applyTacticalMapPatch, gmPlacedTokenIds, resolveSurprise, rollCombatInitiative, stealthOutcome } from './battle.mjs';
+import { checkTacticalMap } from './map-check.mjs';
 import { advancePatrols } from './patrol.mjs';
 import { refreshFog } from './fog.mjs';
 import { applyGmNoises } from './noise.mjs';
@@ -408,6 +409,10 @@ export function applyOutboxReply(reply, fileName, state) {
     }
     if (reply.tacticalMapPatch.replace || reply.tacticalMapPatch.clear) state.gmTriggers = [];
     syncInteractables(state);
+    // v4.50: duvara gömülü jeton çekilir; kapalı alan / ulaşılamayan çıkış GM'e not düşer
+    const mapCheck = checkTacticalMap(state.tacticalMap, reply.tacticalMapPatch);
+    for (const note of mapCheck.fixed) noteGm('bilgi', note);
+    for (const problem of mapCheck.problems) noteGm('uyarı', problem);
   }
   // v4.38: GM-defined zone / interaction triggers (secret: kept off the browser state)
   if (reply.triggersPatch && typeof reply.triggersPatch === 'object') {

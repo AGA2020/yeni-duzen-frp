@@ -91,7 +91,8 @@ test('tacticalMapPatch replace, artımlı tokenMoves, ekleme/kaldırma ve GM inb
     const kaanTok = st2.tacticalMap.tokens.find((t) => t.id === 'p_kaan');
     const eceTok = st2.tacticalMap.tokens.find((t) => t.id === 'p_ece');
     const cmdrTok = st2.tacticalMap.tokens.find((t) => t.id === 'alien_cmdr');
-    assert.equal(kaanTok.x, 49);
+    // v4.50: (49, 34) tam siper kolonun içinde kalıyordu; köprü jetonu kolonun dibine çeker
+    assert.ok(kaanTok.x < 48.5 && kaanTok.x > 46, `kolonun dibinde (${kaanTok.x})`);
     assert.equal(kaanTok.y, 34);
     assert.equal(eceTok.side, 'player');
     assert.equal(eceTok.x, 26);

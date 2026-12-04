@@ -3,6 +3,15 @@
 // Yeni sürüm çıkarırken: buraya kayıt ekle + index.html içindeki ?v= değerlerini güncelle.
 export const CHANGELOG = [
   {
+    version: '4.50',
+    date: '2026-12-04',
+    title: 'Köşeyi Dönen Jetonlar',
+    items: [
+      '↪️ Jetonlar artık duvarın içinden geçiyormuş gibi görünmüyor: biri duvarın öbür yanına yürüdüğünde jetonu köşeleri dönerek kayar, arkasındaki iz de izlediği yolu gösterir.',
+      '🧱 GM krokiyi yanlışlıkla kapalı kutu çizer ya da bir jetonu duvarın içine koyarsa oyun bunu fark eder: duvara gömülü jeton en yakın boş yere çekilir, sıkışmış ekip GM’e bildirilir.'
+    ]
+  },
+  {
     version: '4.49',
     date: '2026-12-04',
     title: 'Duvarlar Yol Keser',

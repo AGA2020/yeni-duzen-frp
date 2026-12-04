@@ -22,8 +22,10 @@ describe('v4.44 jeton hareketi planı', () => {
     assert.deepEqual(plan.fadeIn, ['ambush']);
   });
 
-  test('duvarın içinden geçecek ya da çok uzun sıçrama kaymaz: eski yerde solar, yenisinde belirir', () => {
-    const plan = planTokenMotion(at([['npc', 40, 30], ['run', 5, 5]]), at([['npc', 60, 30], ['run', 95, 60]]), { props: [WALL] });
+  test('çok uzun sıçrama ya da yolu olmayan duvar arkası kaymaz: eski yerde solar, yenisinde belirir', () => {
+    // v4.50: duvarın etrafından yol varsa dolaşarak kayar (v450_map_check); burada duvar kroki boyu, yol yok
+    const tall = { ...WALL, y: 33, h: 70 };
+    const plan = planTokenMotion(at([['npc', 40, 30], ['run', 5, 5]]), at([['npc', 60, 30], ['run', 95, 60]]), { props: [tall] });
     assert.deepEqual(plan.slides, []);
     assert.deepEqual(plan.fadeOut.sort(), ['npc', 'run']);
     assert.deepEqual(plan.fadeIn.sort(), ['npc', 'run']);

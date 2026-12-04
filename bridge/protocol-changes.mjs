@@ -7,6 +7,13 @@
 // (Oyuncuya dönük yama notları docs/changelog.js'te ayrıca durur.)
 export const PROTOCOL_CHANGES = [
   {
+    version: '4.50',
+    changes: [
+      'Kroki denetimi: GM kroki yamasından sonra köprü duvara / tam sipere gömülü jetonu en yakın boş yere çeker (bina içi serbest) ve GM notu düşer. Kroki kurulduğunda ya da props/tokens değiştiğinde kapalı alanda kalan oyuncuyu, hiçbir oyuncunun varamadığı çıkışı ve yolu olmayan devriye durağını GM notu olarak yazar (kapalı/kilitli kapılar açılabilir sayılır). Bilerek kurulmuş hücreyse notu yok say.'
+    ],
+    files: ['protokol/HARITA_MEDYA.md']
+  },
+  {
     version: '4.49',
     changes: [
       'Yürünemez engeller: wall, building, tam siper (cover: full / sight: full) ve kapalı kapı artık yürünemez. Köprü oyuncu ve nöbetçi jetonlarını etrafından en kısa yoldan dolaştırır; gidilemeyen yere bırakılan jeton ulaşabildiği en yakın noktada durur (blockedBy). Yarım siper, araç, yol, çıkış, alan geçilebilir.',
