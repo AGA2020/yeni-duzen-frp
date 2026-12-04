@@ -1,6 +1,6 @@
 // Anlık saha krokisi (tacticalMapPatch) & çatışma inisiyatifi
 // (bridge/gm-bridge.mjs'ten bölündü; giriş noktası ve zamanlayıcılar gm-bridge.mjs'te)
-import { cleanTokenInspect, isLegacyStats, statModOf, statModifier } from '../../docs/items.js';
+import { autoPlayerSpot, cleanMoveIntent, cleanTokenInspect, isLegacyStats, moveBudgetM, playerTacticalPos, resolveCommittedMove, statModOf, statModifier } from '../../docs/items.js';
 import { rollDie } from './rules.mjs';
 
 export function defaultOpeningTacticalMap() {
@@ -239,6 +239,57 @@ export function applyTacticalMapPatch(state, patch) {
   }
 
   state.tacticalMap = base;
+}
+
+// ================= COMMITTED MOVEMENT (v4.36 — BG3-style combat move) =================
+// Konumu olmayan canlı oyuncuları otomatik yerlerine sabitler: biri hareket edince kalanların
+// otomatik sırası kaymasın (ekranda kimse kendiliğinden zıplamasın).
+export function freezeAutoPlacedPlayers(state) {
+  const tm = state.tacticalMap;
+  if (!tm || typeof tm !== 'object') return;
+  if (!Array.isArray(tm.tokens)) tm.tokens = [];
+  const placed = new Set(tm.tokens.map((t) => t?.id));
+  const unplaced = Object.values(state.players || {}).filter((p) => p && p.alive !== false && !placed.has(p.id));
+  unplaced.forEach((p, idx) => {
+    const spot = autoPlayerSpot(tm.props, idx);
+    tm.tokens.push({ id: p.id, label: String(p.name || p.id).slice(0, 40), side: 'player', x: spot.x, y: spot.y });
+  });
+}
+
+/**
+ * Çatışmada oyuncunun hareket okunu taahhütlü harekete çevirir: menzile (moveBudgetM) kırpar,
+ * siper/engel kutusunun içine düşeni dibine iter ve jetonu HEMEN taşır. GM bunu olmuş bir olgu
+ * olarak alır (`actions[].move`); yalnız gerekçeyle `tacticalMapPatch.tokenMoves` ile geri alabilir.
+ * Çatışma yoksa, kroki yoksa veya oyuncu hareket edemiyorsa null döner (eski moveIntent davranışı).
+ */
+export function commitCombatMove(state, playerId, rawIntent) {
+  const tm = state?.tacticalMap;
+  const player = state?.players?.[playerId];
+  if (!state?.combat?.active || !tm || typeof tm !== 'object' || !player || player.afk) return null;
+  const intent = cleanMoveIntent(rawIntent);
+  const budgetM = moveBudgetM(player);
+  if (!intent || budgetM <= 0) return null;
+  const from = playerTacticalPos(tm, playerId, Object.values(state.players || {}));
+  if (!from) return null;
+  const res = resolveCommittedMove({ from, to: intent, budgetM, props: tm.props });
+  if (!res || res.distanceM < 0.5) return null;
+  freezeAutoPlacedPlayers(state);
+  const tok = tm.tokens.find((t) => t.id === playerId);
+  if (!tok) return null;
+  tok.x = res.x;
+  tok.y = res.y;
+  const move = {
+    committed: true,
+    from: { x: Math.round(from.x * 10) / 10, y: Math.round(from.y * 10) / 10 },
+    to: { x: res.x, y: res.y },
+    distanceM: res.distanceM,
+    budgetM: res.budgetM,
+    clamped: res.clamped
+  };
+  if (res.blockedBy) move.blockedBy = res.blockedBy;
+  if (res.coverNear) move.coverNear = res.coverNear;
+  if (res.label) move.label = res.label;
+  return move;
 }
 
 // ================= COMBAT INITIATIVE ENGINE =================

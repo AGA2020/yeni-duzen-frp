@@ -7,6 +7,15 @@
 // (Oyuncuya dönük yama notları docs/changelog.js'te ayrıca durur.)
 export const PROTOCOL_CHANGES = [
   {
+    version: '4.36',
+    changes: [
+      'Çatışmada taahhütlü hareket: combat.active iken oyuncunun hareket okunu köprü menzile (9 m + ÇEV, 7–12 m) ve siperlere göre doğrulayıp jetonu tur gönderilirken taşır. Pakette actions[].move ({ committed, from, to, distanceM, budgetM, clamped, blockedBy?, coverNear?, label? }) gelir.',
+      'Bu jetonu tokenMoves ile tekrar taşıma; yalnız anlatıda gerekçesi varsa (yolda vuruldu, önü kesildi) durduğu yere çek. Çatışma dışında moveIntent eskisi gibi: yol açıksa tokenMoves ile sen taşırsın.',
+      'Arayüz: çatışmada kroki oyuncuların ekranında ortaya geçer, sahne görseli küçük karta iner. GM için ek iş yok.'
+    ],
+    files: ['GM_PROTOCOL.md', 'protokol/HARITA_MEDYA.md']
+  },
+  {
     version: '4.35',
     changes: ['Yalnız köprü ve Host arayüzü: public_state her yazışta artan bir stateSeq damgası taşıyor; Host eski damgalı durumu yok sayıyor. GM bu alana dokunmaz; kural değişikliği yok.'],
     files: []

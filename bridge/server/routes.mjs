@@ -8,6 +8,7 @@ import { VALID_STATS } from '../reply-check.mjs';
 import { appendStory, readStory, renderStoryHtml, renderStoryMarkdown } from '../story-book.mjs';
 import { audioCodecInfo } from '../tts.mjs';
 import { balanceHint, detectHabits, npcVoices, parseActionExtras, pickCallbacks, recapDraft, recordActions, recordMoment, recordRoll, sessionBeats, tempoHint, writingReport } from '../writing-aid.mjs';
+import { commitCombatMove } from './battle.mjs';
 import { broadcastSSE, corsHeaders, isAuthorizedHost, isOriginAllowed, parseBody, sendJson, serveStaticFile, sseClients, sseEvent } from './http.mjs';
 import { COVER_LABEL, addItemToStash, addStress, applyItemUse, capCover, coverRollMod, ensureStash, mergeHostRoster, pushSystemFeed, queueBreakingRolls, resolveBreakingRoll, rollDie, sceneCoverMax, stressPenalty, tickClock, validCover } from './rules.mjs';
 import { createSnapshot, listSnapshots, loadSnapshot, resetCampaignToTurn0 } from './snapshots.mjs';
@@ -887,8 +888,18 @@ export const server = http.createServer(async (req, res) => {
           // Tell the GM (and the table) where this player is trying to move
           act.cover = validCover(actor?.cover) || 'open';
           act.coverIntent = intent;
-          if (moveIntent) act.moveIntent = moveIntent;
-          else delete act.moveIntent;
+          // v4.36: in combat the arrow is a committed move — validated & applied right now
+          const move = moveIntent && canAssist ? commitCombatMove(state, act.playerId, moveIntent) : null;
+          if (move) {
+            act.move = move;
+            act.moveIntent = { x: move.to.x, y: move.to.y, ...(moveIntent.label ? { label: moveIntent.label } : {}) };
+          } else if (moveIntent) {
+            delete act.move;
+            act.moveIntent = moveIntent;
+          } else {
+            delete act.move;
+            delete act.moveIntent;
+          }
           if (assistTarget && assistPlayer) {
             act.assistTarget = assistTarget;
             act.assistTargetName = assistPlayer.name || assistTarget;
@@ -908,7 +919,9 @@ export const server = http.createServer(async (req, res) => {
           if (extras.style) act.style = extras.style;
           if (extras.speech) act.speech = extras.speech;
           const intentNote = intent && intent !== act.cover ? `  [🛡️ Hedef: ${COVER_LABEL[intent]}]` : '';
-          const moveNote = moveIntent ? `  [🎯 Konum: ${moveIntent.label ? `${moveIntent.label} ` : ''}(${moveIntent.x}, ${moveIntent.y})]` : '';
+          const moveNote = move
+            ? `  [🏃 Hareket: ~${Math.round(move.distanceM)}m${move.blockedBy ? ` → ${move.blockedBy} dibi` : (move.label ? ` → ${move.label}` : '')}]`
+            : moveIntent ? `  [🎯 Konum: ${moveIntent.label ? `${moveIntent.label} ` : ''}(${moveIntent.x}, ${moveIntent.y})]` : '';
           const assistNote = assistTarget && assistPlayer ? `  [🤝 Destek: ${assistPlayer.name || assistTarget}]` : '';
           state.feed.push({
             id: `act_${Date.now()}_${crypto.randomBytes(2).toString('hex')}`,

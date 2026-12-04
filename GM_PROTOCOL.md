@@ -1,6 +1,6 @@
 # ANTIGRAVITY GM PROTOKOLÜ — ÇEKİRDEK (UZUN KAMPANYA & SIFIR SPOILER)
 
-**Protokol sürümü: 4.35** — Her tur paketinin `protocolVersion` alanı bu sayıyla eşleşmeli.
+**Protokol sürümü: 4.36** — Her tur paketinin `protocolVersion` alanı bu sayıyla eşleşmeli.
 - **Yeni bir sohbette:** Bu çekirdek dosyayı baştan sona oku, ardından aşağıdaki kampanya dosyalarını ve `protokol/KAMPANYA.md` dosyasını oku. Diğer ekleri (`protokol/*.md`) yalnızca **Ekler Dizini**'ndeki durumlar oluşunca oku.
 - **Aynı sohbette sürüm değişirse:** Her şeyi baştan okuma. Paketteki `protocolChanges` alanı neyin değiştiğini ve **hangi dosyaları** yeniden okuman gerektiğini söyler; yalnızca onları oku.
 
@@ -99,7 +99,7 @@ Köprü zarları atar ve stres, siper, zırh, avantaj, mermi ile sayaçları **k
 
 ## Sık Kullanılan Diğer Alanlar
 - **Görsel:** Kendin üretip turu bekletme. `mediaRequests: [{ kind: scene|battlemap|portrait(npcId)|image, prompt: "<oyuncuların göreceği, somut, sırsız tarif>" }]` (en fazla 3). Ayrıntı: `protokol/AJANLAR.md`.
-- **Saha krokisi & Hareket Oku:** `tacticalMapPatch` (`replace`, `props`, `zones`, `tokens`, `tokenMoves`). Oyuncu krokide hareket oku bıraktıysa `actions[].moveIntent` (`{ x, y, label? }`) gelir; yol açıksa `tokenMoves` ile tam o noktaya taşı, yol tehlikeliyse zar iste. Ayrıntı: `protokol/HARITA_MEDYA.md`.
+- **Saha krokisi & Hareket Oku:** `tacticalMapPatch` (`replace`, `props`, `zones`, `tokens`, `tokenMoves`). Oyuncu krokide hareket oku bıraktıysa `actions[].moveIntent` (`{ x, y, label? }`) gelir; çatışma dışında yol açıksa `tokenMoves` ile tam o noktaya taşı, yol tehlikeliyse zar iste. **Çatışmada (`combat.active`) hareket taahhütlüdür:** köprü menzili (9 m + ÇEV) ve siperleri doğrulayıp jetonu tur gönderilirken taşır, sana `actions[].move` (`from`, `to`, `distanceM`, `budgetM`, `clamped`, `blockedBy?`, `coverNear?`) gelir. Jetonu tekrar taşıma; yalnız anlatıda gerekçesi varsa (yolda vuruldu, önü kesildi) `tokenMoves` ile durduğu yere çek. Ayrıntı: `protokol/HARITA_MEDYA.md`.
 - **Oyuncu hamlesi:** `actions[].style` (dikkatli|hızlı|sessiz|gösterişli|kurnaz) sonucun tartısını etkiler. `actions[].speech` oyuncunun repliğidir; anlatıda aynen yaşat, `npc` bloğuna koyma. Ayrıntı: `protokol/YAZIM.md`.
 - **Anı / Yemin & NPC Güven:** Anı kullandıysan üst düzeye `"usedCallbacks": ["<id>"]` yaz. Büyük bir yemin veya vicdan kararı yaşanırsa `"memoryAdd": [{ "text": "...", "kind": "vow|bond", "playerIds": [...] }]` ile otomatik kaydet.
 - **NPC dosyası / sır & güven açmak:** `codexAdd.npcs[].factsAdd` + dönüm noktalarında `trust` (`-2..+2`) / `trustDelta` (`+1`/`-1`). Ayrıntı: `protokol/KAMPANYA.md`.

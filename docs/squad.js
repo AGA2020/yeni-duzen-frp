@@ -535,7 +535,7 @@ export function buildRangeRulerSvg(fromPt, toPt, targetLabel = '', large = false
   `;
 }
 
-export function buildDragMovePreviewSvg(fromPt, toPt, targetLabel = '', large = false) {
+export function buildDragMovePreviewSvg(fromPt, toPt, targetLabel = '', large = false, budgetM = null) {
   if (!fromPt || !toPt) return '';
   const x1 = Number(fromPt.x);
   const y1 = Number(fromPt.y);
@@ -555,7 +555,8 @@ export function buildDragMovePreviewSvg(fromPt, toPt, targetLabel = '', large = 
   const col = '#f59e0b';
   const fs = large ? 2.15 : 2.55;
   const shortLbl = targetLabel ? String(targetLabel).trim().slice(0, 14) : '';
-  const txt = shortLbl ? `🎯 ~${distM}m → ${shortLbl}` : `🎯 ~${distM}m`;
+  const distTxt = Number(budgetM) > 0 ? `🏃 ~${distM}/${budgetM}m` : `🎯 ~${distM}m`;
+  const txt = shortLbl ? `${distTxt} → ${shortLbl}` : distTxt;
   const pillW = Math.min(42, Math.max(12, txt.length * (fs * 0.56) + 3.0));
   const pillH = fs + 1.4;
   const mx = Math.max(pillW / 2 + 1.2, Math.min(100 - pillW / 2 - 1.2, (x1 + x2) / 2));

@@ -1,0 +1,93 @@
+// Çatışmada kroki ana sahnede (v4.36): düzen değişimi, sahne küçük kartı ve taahhütlü hareket önizlemesi
+// (panels.js'ten bölündü; ortak durum: state.js › app, kurallar: items.js)
+import { $ } from './dom.js';
+import { moveBudgetM, playerTacticalPos, resolveCommittedMove } from './items.js';
+import { resolveMediaUrl } from './p2p-media.js';
+import { app } from './state.js';
+
+/** v4.36: Çatışmada krokideki hareket oku taahhütlü harekettir (menzil + engel, köprü uygular). */
+export function isCommittedMoveActive() {
+  return Boolean(app.state?.combat?.active && app.state?.tacticalMap && app.state?.phase === 'playing');
+}
+
+/** Çatışmada hareket okunu köprünün uygulayacağı yere çözer (menzil çemberi + siper kenarı); çatışma yoksa null. */
+export function previewMyCommittedMove(rawTarget) {
+  const tm = app.state?.tacticalMap;
+  const me = app.state?.players?.[app.myPlayerId];
+  if (!isCommittedMoveActive() || !me) return null;
+  const from = playerTacticalPos(tm, app.myPlayerId, Object.values(app.state?.players || {}));
+  if (!from) return null;
+  return resolveCommittedMove({ from, to: rawTarget, budgetM: moveBudgetM(me), props: tm.props });
+}
+
+// ================= v4.36: KROKİ ANA SAHNEDE (çatışmada otomatik) =================
+/** Kroki ortada mı? Çatışmada kendiliğinden; oyuncu ⤢ ile her an değiştirebilir (çatışma açılıp kapanınca otomatiğe döner). */
+export function isTacticalStage() {
+  const tm = app.state?.tacticalMap || null;
+  if (!tm || !app.state || app.state.phase === 'lobby') return false;
+  const inCombat = Boolean(app.state.combat?.active);
+  if (app.stageLayoutCombat !== inCombat) {
+    app.stageLayoutCombat = inCombat;
+    app.stageLayoutPref = null;
+  }
+  if (app.stageLayoutPref === 'map') return true;
+  if (app.stageLayoutPref === 'scene') return false;
+  return inCombat;
+}
+
+export function syncStageLayout() {
+  const grid = document.querySelector('.hud-grid');
+  const center = document.querySelector('.hud-col-center');
+  const right = document.querySelector('.hud-col-right');
+  const panel = $('pinnedTacticalPanel');
+  const thumb = $('sceneThumbCard');
+  if (!grid || !center || !right || !panel) return false;
+  const onStage = isTacticalStage();
+  grid.classList.toggle('tactical-stage', onStage);
+  if (onStage && panel.parentElement !== center) {
+    center.insertBefore(panel, $('stageCard'));
+  } else if (!onStage && panel.parentElement !== right) {
+    right.insertBefore(panel, thumb ? thumb.nextSibling : right.firstElementChild);
+  }
+  const layoutBtn = $('btnToggleStageLayout');
+  if (layoutBtn) {
+    layoutBtn.classList.toggle('hidden', !app.state?.tacticalMap);
+    layoutBtn.textContent = onStage ? '🖼️' : '⤢';
+    layoutBtn.title = onStage ? 'Sahne görselini ortaya geri al (kroki sağ panele döner)' : 'Krokiyi ana ekrana al (sahne görseli sağ panele geçer)';
+    layoutBtn.setAttribute('aria-pressed', onStage ? 'true' : 'false');
+  }
+  if (thumb) {
+    thumb.classList.toggle('hidden', !onStage);
+    if (onStage) {
+      const sc = app.state?.scene || {};
+      const resolved = resolveMediaUrl(sc.mediaUrl || 'assets/scene_opening_convoy.jpg');
+      const isVideo = sc.mediaType === 'video' || /\.(mp4|webm)(\?|$)/i.test(resolved);
+      const img = $('sceneThumbImg');
+      const vid = $('sceneThumbVideo');
+      img?.classList.toggle('hidden', isVideo);
+      vid?.classList.toggle('hidden', !isVideo);
+      if (isVideo && vid && vid.dataset.src !== resolved) {
+        vid.dataset.src = resolved;
+        vid.src = resolved;
+        vid.play?.()?.catch?.(() => {});
+      } else if (!isVideo && img && img.dataset.src !== resolved) {
+        img.dataset.src = resolved;
+        img.src = resolved;
+      }
+      if (!isVideo && vid && vid.dataset.src) {
+        try { vid.pause(); } catch { /* ignore */ }
+        vid.removeAttribute('src');
+        delete vid.dataset.src;
+      }
+      if ($('sceneThumbTitle')) $('sceneThumbTitle').textContent = sc.title || 'Sahne';
+    } else {
+      const vid = $('sceneThumbVideo');
+      if (vid?.dataset.src) {
+        try { vid.pause(); } catch { /* ignore */ }
+        vid.removeAttribute('src');
+        delete vid.dataset.src;
+      }
+    }
+  }
+  return onStage;
+}

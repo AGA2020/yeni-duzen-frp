@@ -155,6 +155,8 @@ export const app = {
   mapMode: 'local', // bottom Harita tab: 'local' | 'world'
   modalMapMode: 'tactical', // map modal: 'tactical' | 'local' | 'world'
   tacticalCollapsed: null, // null = auto (open when tacticalMap exists), boolean = manual
+  stageLayoutPref: null, // v4.36: null = auto (kroki ortada yalnız çatışmada) | 'map' | 'scene'
+  stageLayoutCombat: null, // last seen combat.active; flipping it resets stageLayoutPref to auto
   selectedWorldSector: 'sector_04',
   rollingNow: false,
   rollingRollId: null,

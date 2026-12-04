@@ -17,6 +17,7 @@ import { closeLogModal, closeNpcModal, getStoryEntries, jumpVnLatest, openLogMod
 import { renderAll, renderLobby, renderSavedProfilesModal, renderSquadAndSheet, showGameScreen, showLobbyScreen } from './render.js';
 import { closeHostLaunchModal, hostStartFreshFromLaunchModal, leaveOrCloseRoom, sendToHost, startClientMode, startHostMode, startSoloPreview } from './session.js';
 import { buildDragMovePreviewSvg, buildRangeRulerSvg, closeStashModal, closeTeammateModal, dropInventoryItem, notifyMyTyping, openStashModal, openTeammateModal, putItemInStash, sendMapPing, takeItemFromStash, transferItemToTeammate } from './squad.js';
+import { isTacticalStage, previewMyCommittedMove } from './stage-layout.js';
 import { app, audio, persistSavedProfiles } from './state.js';
 
 // ================= WIRE UP EVENTS =================
@@ -1084,6 +1085,11 @@ export function bindEvents() {
 
   // Map click, pinned tactical controls, modal expand & local/world subtab toggle
   $('btnExpandTactical')?.addEventListener('click', () => openMapModal('tactical'));
+  $('btnToggleStageLayout')?.addEventListener('click', () => {
+    app.stageLayoutPref = isTacticalStage() ? 'scene' : 'map';
+    renderTacticalMap();
+  });
+  $('sceneThumbCard')?.addEventListener('click', () => $('btnExpandMedia')?.click());
   $('btnToggleTactical')?.addEventListener('click', () => {
     const tm = app.state?.tacticalMap || null;
     const currentlyCollapsed = app.tacticalCollapsed !== null ? app.tacticalCollapsed : !tm;
@@ -1205,7 +1211,7 @@ export function bindEvents() {
         clearHover();
         return;
       }
-      g.innerHTML = buildRangeRulerSvg(myPt, { x: tx, y: ty }, el.dataset.tacLabel || '', isLarge);
+      g.innerHTML = buildRangeRulerSvg(myPt, { x: tx, y: ty }, el.dataset.tacLabel || '', isLarge || isTacticalStage());
     });
 
     svg.addEventListener('pointerleave', () => {
@@ -1255,8 +1261,12 @@ export function bindEvents() {
       }
       tacDrag.lastPt = pt;
       tacDrag.lastLabel = targetLabel;
+      // Çatışmada önizleme köprünün koyacağı yeri gösterir (menzil çemberi + siper kenarı)
+      const committed = previewMyCommittedMove(pt);
+      const shown = committed ? { x: committed.x, y: committed.y } : pt;
+      const shownLabel = committed?.blockedBy && !targetLabel ? committed.blockedBy : targetLabel;
       const g = svg.querySelector('.tac-drag-preview');
-      if (g) g.innerHTML = buildDragMovePreviewSvg(tacDrag.fromPt, pt, targetLabel, isLarge);
+      if (g) g.innerHTML = buildDragMovePreviewSvg(tacDrag.fromPt, shown, shownLabel, isLarge || isTacticalStage(), committed ? committed.budgetM : null);
     });
 
     const finishDrag = (e) => {

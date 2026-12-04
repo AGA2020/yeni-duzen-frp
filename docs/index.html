@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=4.35" />
+  <link rel="stylesheet" href="style.css?v=4.36" />
   <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 </head>
 <body>
@@ -47,7 +47,7 @@
       <div style="display:flex; justify-content:space-between; align-items:center; margin-top:14px; gap:8px;">
         <button id="btnSoloPreview" class="btn-ghost btn-sm">🧪 Tek Başına Önizleme / Karakter Testi</button>
         <button id="btnVersion" type="button" class="version-btn" title="Yama notlarını aç" aria-haspopup="dialog">
-          <span id="versionLabel">v4.35</span> · Yama Notları<span id="versionNewDot" class="version-new hidden">YENİ</span>
+          <span id="versionLabel">v4.36</span> · Yama Notları<span id="versionNewDot" class="version-new hidden">YENİ</span>
         </button>
       </div>
 
@@ -435,6 +435,12 @@
 
       <!-- RIGHT: Pinned Live Tactical Battlemap + Whispers / Sector Map / Codex -->
       <aside class="hud-col hud-col-right">
+        <!-- v4.36: Kroki ortadayken (çatışma) sahne görseli burada küçük kart olarak durur -->
+        <button type="button" id="sceneThumbCard" class="panel scene-thumb-card hidden" title="Sahne görseli — büyütmek için tıkla">
+          <img id="sceneThumbImg" class="scene-thumb-media" alt="Sahne görseli" />
+          <video id="sceneThumbVideo" class="scene-thumb-media hidden" muted loop autoplay playsinline></video>
+          <span class="scene-thumb-cap"><span id="sceneThumbTitle">Sahne</span><span class="mono">🔍</span></span>
+        </button>
         <div id="pinnedTacticalPanel" class="panel pinned-tactical-panel">
           <div class="pinned-tactical-head">
             <div class="pinned-tactical-title-wrap">
@@ -446,6 +452,7 @@
             <div class="pinned-tactical-btns">
               <button type="button" id="btnToggleMoveMode" class="btn-ghost btn-xs btn-move-toggle hidden" title="Krokide hareket oku bırak (veya Shift+Tıkla)">🎯</button>
               <button type="button" id="btnClearMoveIntent" class="btn-ghost btn-xs hidden" title="Hareket okunu iptal et">✕</button>
+              <button type="button" id="btnToggleStageLayout" class="btn-ghost btn-xs hidden" title="Krokiyi ana ekrana al (sahne görseli sağ panele geçer)" aria-pressed="false">⤢</button>
               <button type="button" id="btnExpandTactical" class="btn-ghost btn-xs" title="Anlık Saha Krokisini tam ekran aç">🔍</button>
               <button type="button" id="btnToggleTactical" class="btn-ghost btn-xs" title="Krokiyi daralt / genişlet" aria-expanded="true">▾</button>
             </div>
@@ -928,32 +935,33 @@
   <script type="importmap">
   {
     "imports": {
-      "./actions.js": "./actions.js?v=4.35",
-      "./audio.js": "./audio.js?v=4.35",
-      "./boot.js": "./boot.js?v=4.35",
-      "./changelog.js": "./changelog.js?v=4.35",
-      "./character.js": "./character.js?v=4.35",
-      "./composer.js": "./composer.js?v=4.35",
-      "./diagnostics.js": "./diagnostics.js?v=4.35",
-      "./dom.js": "./dom.js?v=4.35",
-      "./events.js": "./events.js?v=4.35",
-      "./game-data.js": "./game-data.js?v=4.35",
-      "./host-tools.js": "./host-tools.js?v=4.35",
-      "./host.js": "./host.js?v=4.35",
-      "./intro.js": "./intro.js?v=4.35",
-      "./items.js": "./items.js?v=4.35",
-      "./p2p-media.js": "./p2p-media.js?v=4.35",
-      "./panels.js": "./panels.js?v=4.35",
-      "./promotion.js": "./promotion.js?v=4.35",
-      "./reader.js": "./reader.js?v=4.35",
-      "./render.js": "./render.js?v=4.35",
-      "./session.js": "./session.js?v=4.35",
-      "./squad.js": "./squad.js?v=4.35",
-      "./state.js": "./state.js?v=4.35",
-      "./sync.js": "./sync.js?v=4.35"
+      "./actions.js": "./actions.js?v=4.36",
+      "./audio.js": "./audio.js?v=4.36",
+      "./boot.js": "./boot.js?v=4.36",
+      "./changelog.js": "./changelog.js?v=4.36",
+      "./character.js": "./character.js?v=4.36",
+      "./composer.js": "./composer.js?v=4.36",
+      "./diagnostics.js": "./diagnostics.js?v=4.36",
+      "./dom.js": "./dom.js?v=4.36",
+      "./events.js": "./events.js?v=4.36",
+      "./game-data.js": "./game-data.js?v=4.36",
+      "./host-tools.js": "./host-tools.js?v=4.36",
+      "./host.js": "./host.js?v=4.36",
+      "./intro.js": "./intro.js?v=4.36",
+      "./items.js": "./items.js?v=4.36",
+      "./p2p-media.js": "./p2p-media.js?v=4.36",
+      "./panels.js": "./panels.js?v=4.36",
+      "./promotion.js": "./promotion.js?v=4.36",
+      "./reader.js": "./reader.js?v=4.36",
+      "./render.js": "./render.js?v=4.36",
+      "./session.js": "./session.js?v=4.36",
+      "./squad.js": "./squad.js?v=4.36",
+      "./stage-layout.js": "./stage-layout.js?v=4.36",
+      "./state.js": "./state.js?v=4.36",
+      "./sync.js": "./sync.js?v=4.36"
     }
   }
   </script>
-  <script type="module" src="app.js?v=4.35"></script>
+  <script type="module" src="app.js?v=4.36"></script>
 </body>
 </html>

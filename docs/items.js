@@ -566,6 +566,130 @@ export function cleanMoveIntent(raw) {
   return out;
 }
 
+// ================= COMMITTED MOVEMENT (v4.36 — BG3-style combat move) =================
+// Krokide 10 birim ≈ 5 m. Çatışmada oyuncunun hareket oku "taahhütlü" harekettir:
+// köprü tur gönderilirken menzili ve engelleri bu fonksiyonlarla doğrular, jetonu taşır;
+// tarayıcı aynı fonksiyonla önizler (oyuncu köprünün koyacağı yeri birebir görür).
+export const TACTICAL_M_PER_UNIT = 0.5;
+export const MOVE_BASE_M = 9;
+export const BLOCKING_PROP_KINDS = ['cover', 'obstacle', 'building', 'wall'];
+
+/** Metre cinsinden tur başına hareket bütçesi: 9 m + ÇEV değiştiricisi (−2..+3); yerdeki/ölü karakter 0. */
+export function moveBudgetM(player) {
+  if (!player || player.alive === false) return 0;
+  if (Number.isFinite(Number(player.hp)) && Number(player.hp) <= 0) return 0;
+  const agi = Math.max(-2, Math.min(3, statModOf(player, 'agi')));
+  return MOVE_BASE_M + agi;
+}
+
+/** GM'in henüz konumlamadığı oyuncunun otomatik yeri (ana aracın içinde/yanında 2×3 küme). */
+export function autoPlayerSpot(props, idx) {
+  const vehicle = (Array.isArray(props) ? props : []).find((pr) => pr && pr.kind === 'vehicle');
+  const anchorX = vehicle ? Number(vehicle.x ?? 21) : 20;
+  const anchorY = vehicle ? Number(vehicle.y ?? 52.5) : 48;
+  const offsets = vehicle
+    ? [[-6.8, -2.5], [-6.8, 2.5], [-1.6, -2.5], [-1.6, 2.5], [3.3, -2.8], [3.3, 2.8]]
+    : [[-6.5, -2.5], [-6.5, 2.5], [0, -2.5], [0, 2.5], [6.5, -2.5], [6.5, 2.5]];
+  const [ox, oy] = offsets[Math.max(0, idx) % offsets.length];
+  return {
+    x: Math.max(5, Math.min(95, anchorX + ox)),
+    y: Math.max(6, Math.min(60, anchorY + oy)),
+    vehicleLabel: vehicle?.label || null
+  };
+}
+
+/**
+ * Oyuncunun krokideki güncel konumu: GM jetonu varsa o, yoksa tarayıcının da kullandığı otomatik yer.
+ * `players` durumdaki sırayla verilmeli (otomatik yer, konumsuz canlı oyuncular arasındaki sıraya göre).
+ */
+export function playerTacticalPos(tm, playerId, players = []) {
+  if (!tm || !playerId) return null;
+  const tokens = Array.isArray(tm.tokens) ? tm.tokens : [];
+  const tok = tokens.find((t) => t && t.id === playerId);
+  if (tok && Number.isFinite(Number(tok.x)) && Number.isFinite(Number(tok.y))) {
+    return { x: Number(tok.x), y: Number(tok.y) };
+  }
+  const placed = new Set(tokens.map((t) => t?.id));
+  const unplaced = (Array.isArray(players) ? players : []).filter((p) => p && p.alive !== false && !placed.has(p.id));
+  const idx = unplaced.findIndex((p) => p.id === playerId);
+  if (idx < 0) return null;
+  const spot = autoPlayerSpot(tm.props, idx);
+  return { x: spot.x, y: spot.y };
+}
+
+function insideProp(pt, p, margin = 0) {
+  const w = Number(p.w) / 2 + margin;
+  const h = Number(p.h) / 2 + margin;
+  return Math.abs(pt.x - Number(p.x)) < w && Math.abs(pt.y - Number(p.y)) < h;
+}
+
+/**
+ * Taahhütlü hareketi çözer: hedefi bütçe çemberine kırpar, siper/engel kutusunun içine düşen
+ * noktayı en yakın kenarın hemen dışına (siperin dibine) iter. Sonuç `{ x, y, distanceM, budgetM,
+ * clamped, blockedBy?, coverNear?, label? }`; geçersiz girişte null.
+ */
+export function resolveCommittedMove({ from, to, budgetM, props = [] } = {}) {
+  const fx = Number(from?.x);
+  const fy = Number(from?.y);
+  const target = cleanMoveIntent(to);
+  if (!Number.isFinite(fx) || !Number.isFinite(fy) || !target) return null;
+  const budget = Math.max(0, Number(budgetM) || 0);
+  const maxU = budget / TACTICAL_M_PER_UNIT;
+  const clampToBudget = (pt) => {
+    const d = Math.hypot(pt.x - fx, pt.y - fy);
+    if (d <= maxU + 1e-6) return { pt, cut: false };
+    const k = d > 0 ? maxU / d : 0;
+    return { pt: { x: fx + (pt.x - fx) * k, y: fy + (pt.y - fy) * k }, cut: true };
+  };
+  let { pt, cut: clamped } = clampToBudget({ x: target.x, y: target.y });
+  let blockedBy = null;
+  let blockedCover = null;
+  const blocking = (Array.isArray(props) ? props : []).filter((p) => p && BLOCKING_PROP_KINDS.includes(p.kind)
+    && [p.x, p.y, p.w, p.h].every((v) => Number.isFinite(Number(v))));
+  for (let pass = 0; pass < 2; pass++) {
+    const hit = blocking.find((p) => insideProp(pt, p));
+    if (!hit) break;
+    if (!blockedBy) {
+      blockedBy = String(hit.label || hit.id || '').slice(0, 48) || null;
+      if (['half', 'full'].includes(hit.cover)) blockedCover = hit.cover;
+    }
+    const cx = Number(hit.x);
+    const cy = Number(hit.y);
+    const hw = Number(hit.w) / 2 + 1.2;
+    const hh = Number(hit.h) / 2 + 1.2;
+    const cands = [
+      { x: cx - hw, y: pt.y },
+      { x: cx + hw, y: pt.y },
+      { x: pt.x, y: cy - hh },
+      { x: pt.x, y: cy + hh }
+    ].filter((c) => c.x >= 4 && c.x <= 96 && c.y >= 5 && c.y <= 61);
+    if (!cands.length) break;
+    // Önce bütçeye sığan kenarlar, sonra hedefe en yakın olan (oyuncunun gösterdiği yer)
+    cands.sort((a, b) => {
+      const ia = Math.hypot(a.x - fx, a.y - fy) <= maxU + 1e-6 ? 0 : 1;
+      const ib = Math.hypot(b.x - fx, b.y - fy) <= maxU + 1e-6 ? 0 : 1;
+      if (ia !== ib) return ia - ib;
+      return Math.hypot(a.x - pt.x, a.y - pt.y) - Math.hypot(b.x - pt.x, b.y - pt.y);
+    });
+    const r = clampToBudget(cands[0]);
+    pt = r.pt;
+    if (r.cut) clamped = true;
+  }
+  const x = Math.round(Math.max(4, Math.min(96, pt.x)) * 10) / 10;
+  const y = Math.round(Math.max(5, Math.min(61, pt.y)) * 10) / 10;
+  const out = {
+    x,
+    y,
+    distanceM: Math.round(Math.hypot(x - fx, y - fy) * TACTICAL_M_PER_UNIT * 10) / 10,
+    budgetM: budget,
+    clamped
+  };
+  if (blockedBy) out.blockedBy = blockedBy;
+  if (blockedCover) out.coverNear = blockedCover;
+  if (target.label) out.label = target.label;
+  return out;
+}
+
 /**
  * Validates a D&D-style Assist (Help / Destek Ver) target playerId.
  * Must be another living teammate (never self, never KIA).

@@ -3,6 +3,16 @@
 // Yeni sürüm çıkarırken: buraya kayıt ekle + index.html içindeki ?v= değerlerini güncelle.
 export const CHANGELOG = [
   {
+    version: '4.36',
+    date: '2026-12-04',
+    title: 'Çatışmada Kroki Ana Sahnede & BG3 Tarzı Hareket',
+    items: [
+      '🗺️ Çatışma başlayınca Anlık Saha Krokisi ekranın ortasına geçiyor; sahne görseli sağ üstte küçük bir karta iniyor (tıklayınca büyür), anlatı kutusu krokinin altında kalıyor. Çatışma bitince düzen kendiliğinden geri dönüyor. Kroki başlığındaki ⤢ / 🖼️ düğmesiyle istediğin an elle değiştirebilirsin.',
+      '🏃 Çatışmada hareket artık gerçek: kendi jetonunu sürüklediğinde etrafında hareket menzili halkası görünür (tur başına 9 m + Çeviklik, 7–12 m). Menzil dışına bırakırsan sınırına, bir siperin ya da engelin içine bırakırsan dibine oturur; sürüklerken "~7/12m" göstergesi nereye varacağını söyler.',
+      '✅ Tur gönderilince köprü hareketini doğrulayıp jetonunu hemen oraya taşır; GM bunu olmuş bir olgu olarak alır ve yalnız anlatıda bir sebebi varsa (yolda vuruldun, önün kesildi) seni durduğun yere çeker. Minibüse binmek, yol, çıkış ve duman alanları hareketi engellemez. Çatışma dışında hareket oku eskisi gibi çalışır.'
+    ]
+  },
+  {
     version: '4.35',
     date: '2026-12-03',
     title: 'Kalabalık Masada Tur Kayması Düzeltmesi',

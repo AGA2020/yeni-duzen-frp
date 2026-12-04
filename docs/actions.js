@@ -6,6 +6,7 @@ import { $, buildCharacterObject, showToast } from './dom.js';
 import { broadcastStateToPeers, checkAllPlayersReadyAndSubmit, hostApplyCharacter, hostDispatchPlayerWhisper, hostPersistPlayers } from './host.js';
 import { cleanAssistTarget, cleanMoveIntent } from './items.js';
 import { renderMap, renderMapModal } from './panels.js';
+import { previewMyCommittedMove } from './stage-layout.js';
 import { renderAll, renderSquadAndSheet } from './render.js';
 import { sendToHost } from './session.js';
 import { notifyMyTyping } from './squad.js';
@@ -134,7 +135,9 @@ export function setMyMoveIntent(rawIntent) {
     showToast('Hareket oku yalnızca Oyuncu Turu sırasında belirlenebilir.');
     return false;
   }
-  const clean = cleanMoveIntent(rawIntent);
+  // Çatışmada köprünün uygulayacağı yeri birebir göster (menzil çemberi + siper kenarı)
+  const committed = rawIntent ? previewMyCommittedMove(rawIntent) : null;
+  const clean = cleanMoveIntent(committed ? { x: committed.x, y: committed.y, label: rawIntent?.label } : rawIntent);
   me.moveIntent = clean;
   app.moveIntentMode = false;
 
@@ -147,7 +150,10 @@ export function setMyMoveIntent(rawIntent) {
   renderMap();
   renderMapModal();
   renderSquadAndSheet();
-  if (clean) {
+  if (clean && committed) {
+    const why = committed.blockedBy ? ` · ${committed.blockedBy} dibine` : (committed.clamped ? ' · menzilin sınırına' : '');
+    showToast(`🏃 Hareket: ~${Math.round(committed.distanceM)}/${committed.budgetM}m${why}. Tur gidince jetonun oraya geçer.`);
+  } else if (clean) {
     showToast(`🎯 Hareket oku: ${clean.label ? `${clean.label} ` : ''}(${clean.x}, ${clean.y})`);
   } else {
     showToast('Hareket oku temizlendi.');

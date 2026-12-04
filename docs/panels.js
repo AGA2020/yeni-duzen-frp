@@ -3,8 +3,9 @@
 import { $, escapeHtml, showToast } from './dom.js';
 import { KNOWN_TACTICAL_PORTRAITS as SHARED_TACTICAL_PORTRAITS, portraitForArchetype, resolveKnownTacticalPortrait } from './game-data.js';
 import { defaultOfflineState } from './host.js';
-import { buildTacticalInspectData, cleanMoveIntent, npcTrustInfo } from './items.js';
+import { TACTICAL_M_PER_UNIT, autoPlayerSpot, buildTacticalInspectData, cleanMoveIntent, moveBudgetM, npcTrustInfo } from './items.js';
 import { resolveMediaUrl } from './p2p-media.js';
+import { isCommittedMoveActive, syncStageLayout } from './stage-layout.js';
 import { app, audio } from './state.js';
 
 function whisperKey(w) {
@@ -440,38 +441,31 @@ export function resolveTacticalActors(tm) {
   }
 
   // Auto-place living players that the GM hasn't positioned yet inside/over the primary vehicle (compact 2x3 cluster)
+  // (aynı yerleşim köprüde de kullanılır: items.js › autoPlayerSpot / playerTacticalPos)
   const unplaced = players.filter((p) => p.alive !== false && !placedPlayerIds.has(p.id));
-  if (unplaced.length > 0) {
-    const vehicle = (tm?.props || []).find((pr) => pr.kind === 'vehicle');
-    const anchorX = vehicle ? Number(vehicle.x ?? 21) : 20;
-    const anchorY = vehicle ? Number(vehicle.y ?? 52.5) : 48;
-    const offsets = vehicle
-      ? [[-6.8, -2.5], [-6.8, 2.5], [-1.6, -2.5], [-1.6, 2.5], [3.3, -2.8], [3.3, 2.8]]
-      : [[-6.5, -2.5], [-6.5, 2.5], [0, -2.5], [0, 2.5], [6.5, -2.5], [6.5, 2.5]];
-    unplaced.forEach((pl, idx) => {
-      const [ox, oy] = offsets[idx % offsets.length];
-      actors.push({
-        id: pl.id,
-        label: pl.name || pl.id,
-        side: 'player',
-        isMe: pl.id === app.myPlayerId,
-        alive: true,
-        hp: pl.hp,
-        maxHp: pl.maxHp,
-        cover: pl.cover || 'open',
-        x: Math.max(5, Math.min(95, anchorX + ox)),
-        y: Math.max(6, Math.min(60, anchorY + oy)),
-        portrait: resolveMediaUrl(pl.portrait || portraitForArchetype(pl.archetypeId)),
-        note: vehicle ? `${vehicle.label} içinde/yanında (otomatik konum).` : 'Ekip formasyonunda.'
-      });
+  unplaced.forEach((pl, idx) => {
+    const spot = autoPlayerSpot(tm?.props, idx);
+    actors.push({
+      id: pl.id,
+      label: pl.name || pl.id,
+      side: 'player',
+      isMe: pl.id === app.myPlayerId,
+      alive: true,
+      hp: pl.hp,
+      maxHp: pl.maxHp,
+      cover: pl.cover || 'open',
+      x: spot.x,
+      y: spot.y,
+      portrait: resolveMediaUrl(pl.portrait || portraitForArchetype(pl.archetypeId)),
+      note: spot.vehicleLabel ? `${spot.vehicleLabel} içinde/yanında (otomatik konum).` : 'Ekip formasyonunda.'
     });
-  }
+  });
 
   return actors;
 }
 
-export function buildTacticalMapSvgContent(tm, selectedId, large = false) {
-  const clipPrefix = large ? 'tacm' : 'tacs';
+export function buildTacticalMapSvgContent(tm, selectedId, large = false, idPrefix = null) {
+  const clipPrefix = idPrefix || (large ? 'tacm' : 'tacs');
   const hasBackdrop = Boolean(tm && typeof tm.backdropUrl === 'string' && tm.backdropUrl.trim());
   const gridOpacityMain = hasBackdrop ? '0.16' : '0.13';
   const gridOpacitySub = hasBackdrop ? '0.07' : '0.06';
@@ -845,6 +839,15 @@ export function buildTacticalMapSvgContent(tm, selectedId, large = false) {
     `;
   }).join('');
 
+  // v4.36 BG3-style move range: in combat my token shows how far I can commit to move this turn
+  const myMeta = actorMeta.find(({ a }) => a.isMe && a.alive !== false);
+  const myBudgetM = isCommittedMoveActive() ? moveBudgetM(app.state?.players?.[app.myPlayerId]) : 0;
+  const moveRangeSvg = myMeta && myBudgetM > 0
+    ? `<g class="move-range-ring" pointer-events="none">
+        <circle cx="${myMeta.cx.toFixed(1)}" cy="${myMeta.cy.toFixed(1)}" r="${(myBudgetM / TACTICAL_M_PER_UNIT).toFixed(1)}" fill="rgba(245,158,11,0.06)" stroke="#f59e0b" stroke-opacity="0.55" stroke-width="0.4" stroke-dasharray="1.4 1" />
+      </g>`
+    : '';
+
   // XCOM-style live dashed movement intent arrows (me = amber, teammates = cyan)
   const moveArrowsSvg = actorMeta
     .filter(({ a }) => a.side === 'player' && a.alive !== false)
@@ -891,7 +894,7 @@ export function buildTacticalMapSvgContent(tm, selectedId, large = false) {
       `;
     }).join('');
 
-  return `<defs>${sharedDefs}</defs>${bgSvg}${propsSvg}${zonesSvg}${conesSvg}${moveArrowsSvg}${tokensSvg}<g class="tac-hover-ruler" pointer-events="none"></g><g class="tac-drag-preview" pointer-events="none"></g>`;
+  return `<defs>${sharedDefs}</defs>${bgSvg}${propsSvg}${zonesSvg}${conesSvg}${moveRangeSvg}${moveArrowsSvg}${tokensSvg}<g class="tac-hover-ruler" pointer-events="none"></g><g class="tac-drag-preview" pointer-events="none"></g>`;
 }
 
 export function formatTacticalDetailHtml(tm, selectedId) {
@@ -1194,7 +1197,8 @@ export function syncMoveIntentControls() {
 
 export function renderTacticalMap() {
   const tm = app.state?.tacticalMap || null;
-  const collapsed = app.tacticalCollapsed !== null ? app.tacticalCollapsed : !tm;
+  const onStage = syncStageLayout();
+  const collapsed = onStage ? false : (app.tacticalCollapsed !== null ? app.tacticalCollapsed : !tm);
   $('pinnedTacticalPanel')?.classList.toggle('is-collapsed', collapsed);
   $('pinnedTacticalBody')?.classList.toggle('hidden', collapsed);
   const toggleBtn = $('btnToggleTactical');
@@ -1223,7 +1227,9 @@ export function renderTacticalMap() {
     if (defaultPick) app.selectedTacticalItem = defaultPick.id;
   }
   if ($('tacticalMapSvg')) {
-    $('tacticalMapSvg').innerHTML = buildTacticalMapSvgContent(tm, app.selectedTacticalItem, false);
+    $('tacticalMapSvg').innerHTML = onStage
+      ? buildTacticalMapSvgContent(tm, app.selectedTacticalItem, true, 'tacp')
+      : buildTacticalMapSvgContent(tm, app.selectedTacticalItem, false);
   }
   if ($('tacticalItemInfo')) {
     $('tacticalItemInfo').innerHTML = formatTacticalDetailHtml(tm, app.selectedTacticalItem);

@@ -4746,3 +4746,91 @@ input:focus, textarea:focus, select:focus {
   padding-top: 12px;
   border-top: 1px solid rgba(148, 163, 184, 0.16);
 }
+
+/* ================= v4.36: KROKİ ANA SAHNEDE (çatışma) + SAHNE KÜÇÜK KARTI ================= */
+.hud-grid.tactical-stage .hud-col-center > .pinned-tactical-panel {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  border-color: rgba(245, 158, 11, 0.42);
+}
+.hud-grid.tactical-stage .hud-col-center > .pinned-tactical-panel .pinned-tactical-body {
+  flex: 1;
+  min-height: 0;
+}
+.hud-grid.tactical-stage .hud-col-center .pinned-battlemap-wrap {
+  flex: 1;
+  min-height: 0;
+  max-height: none;
+  margin-bottom: 0;
+}
+.hud-grid.tactical-stage .hud-col-center .pinned-battlemap-wrap .map-svg {
+  max-height: 100%;
+  height: 100%;
+  width: 100%;
+}
+.hud-grid.tactical-stage .hud-col-center .pinned-tactical-title { font-size: 0.78rem; }
+.hud-grid.tactical-stage .hud-col-center .pinned-tactical-info { max-height: 74px; }
+/* Sahne kartı ortada yalnız anlatı şeridi olarak kalır; görsel sağdaki küçük karta geçer */
+.hud-grid.tactical-stage .stage-card.vn-stage {
+  flex: 0 0 auto;
+  min-height: 0;
+}
+.hud-grid.tactical-stage .stage-card.vn-stage .stage-media,
+.hud-grid.tactical-stage .stage-card.vn-stage .vn-vignette {
+  display: none;
+}
+.hud-grid.tactical-stage .stage-card.vn-stage .stage-overlay-top { padding: 6px 12px 0; }
+.hud-grid.tactical-stage .stage-card.vn-stage .stage-title { font-size: 0.92rem; }
+.hud-grid.tactical-stage .stage-card.vn-stage .stage-sub { display: none; }
+.hud-grid.tactical-stage .vn-dialogue-box {
+  margin: 6px 10px 8px;
+  max-height: none;
+}
+.hud-grid.tactical-stage .vn-text { max-height: 84px; }
+#btnToggleStageLayout[aria-pressed='true'] {
+  border-color: rgba(245, 158, 11, 0.6);
+  color: #fde68a;
+}
+
+.scene-thumb-card {
+  position: relative;
+  flex: 0 0 auto;
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  max-height: 24vh;
+  padding: 0;
+  overflow: hidden;
+  cursor: zoom-in;
+  border-color: rgba(148, 163, 184, 0.3);
+  background: #04070b;
+  text-align: left;
+}
+.scene-thumb-card:hover { border-color: rgba(245, 158, 11, 0.55); }
+.scene-thumb-media {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.scene-thumb-cap {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 14px 9px 5px;
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: #f1f5f9;
+  background: linear-gradient(to top, rgba(5, 9, 14, 0.92), rgba(5, 9, 14, 0));
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
