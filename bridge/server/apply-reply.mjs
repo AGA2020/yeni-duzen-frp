@@ -1,8 +1,9 @@
 // GM cevabını oyun durumuna uygulama
 // (bridge/gm-bridge.mjs'ten bölündü; giriş noktası ve zamanlayıcılar gm-bridge.mjs'te)
 import { enemyDamageOf, trackCombatPressure } from './combat-pressure.mjs';
+import { trackFailureCost } from './failure-cost.mjs';
 import { WORLD_MAP_FRAME } from '../../docs/world-map.js';
-import { ROLL_TAGS, STAT_LABELS, WILLPOWER_MAX, armorOf, bleedOutTurnsOf, cleanTokenInspect, ensurePlayerSessionStats, maxStressOf, normalizeNpcTrust, npcMoodInfo, npcTrustInfo, willpowerOf, willpowerTierInfo } from '../../docs/items.js';
+import { DIFFICULTY_TIERS, ROLL_TAGS, STAT_LABELS, WILLPOWER_MAX, armorOf, bleedOutTurnsOf, cleanTokenInspect, difficultyTierOf, ensurePlayerSessionStats, maxStressOf, normalizeNpcTrust, npcMoodInfo, npcTrustInfo, tierForDc, willpowerOf, willpowerTierInfo } from '../../docs/items.js';
 import { normalizeMediaRequests, writeJobs } from '../media-jobs.mjs';
 import { VALID_STATS, secretNpcFields } from '../reply-check.mjs';
 import { appendStory, storyRecordFromFeed } from '../story-book.mjs';
@@ -29,6 +30,8 @@ export function applyOutboxReply(reply, fileName, state) {
   const whispersMap = readJsonSafe(WHISPERS_PATH, {});
   const now = new Date().toISOString();
   const prevSceneTitle = state.scene?.title;
+  // v4.58: bu cevabın yanıtladığı zarlar (aşağıda yeni zarlarla değişmeden önce)
+  const answeredRolls = (state.pendingRolls || []).filter((r) => r?.resolved && r.result);
 
   const planKeys = ['plan', 'gmPlan', 'writingPlan', 'draft', 'checklist'].filter((k) => Object.hasOwn(reply, k));
   if (reply.needBrief === true) {
@@ -281,9 +284,20 @@ export function applyOutboxReply(reply, fileName, state) {
       if (!VALID_STATS.includes(r.stat)) {
         noteGm('uyarı', `${label}: stat "${r.stat}" geçersiz (${VALID_STATS.join(', ')}); stat bonusu 0 sayılacak.`);
       }
-      if (!r.contested && !(Number(r.dc) > 0)) {
-        noteGm('uyarı', `${label}: "dc" (zorluk) yazılmadı; 13 varsayıldı.`);
+      // v4.58: zorluk kademesi; DC yoksa kademeden dolar, ikisi çelişirse GM'in DC'si kalır ve not düşülür
+      const tierKey = r.contested ? null : difficultyTierOf(r.tier);
+      if (!r.contested && r.tier != null && !tierKey) {
+        noteGm('uyarı', `${label}: tier "${r.tier}" tanınmadı (kolay, orta, zor, ölümcül); DC'ye göre kademe seçildi.`);
       }
+      let rollDc = r.contested ? 0 : Number(r.dc) > 0 ? Number(r.dc) : tierKey ? DIFFICULTY_TIERS[tierKey].dc : 13;
+      if (!r.contested && !(Number(r.dc) > 0) && !tierKey) {
+        noteGm('uyarı', `${label}: "dc" (zorluk) yazılmadı; 13 varsayıldı. Ya DC ya da tier (kolay, orta, zor, ölümcül) yaz.`);
+      }
+      if (tierKey && Number(r.dc) > 0 && tierForDc(rollDc) !== tierKey) {
+        const t = DIFFICULTY_TIERS[tierKey];
+        noteGm('uyarı', `${label}: tier "${t.label}" ama DC ${rollDc} (${t.label} = DC ${t.min}–${t.max}). DC ${rollDc} kullanıldı; kademeyi ya da DC'yi tutarlı yaz.`);
+      }
+      rollDc = Math.max(0, Math.min(30, Math.round(rollDc)));
       let tags = Array.isArray(r.tags) ? r.tags.filter((t) => typeof t === 'string').slice(0, 6) : [];
       const badTags = tags.filter((t) => !ROLL_TAGS[t]);
       if (badTags.length) {
@@ -316,7 +330,8 @@ export function applyOutboxReply(reply, fileName, state) {
         playerName: r.playerName || target.name || r.playerId,
         stat: rollStat,
         statLabel: r.statLabel || STAT_LABELS[rollStat] || String(rollStat || 'STAT').toUpperCase(),
-        dc: r.contested ? 0 : Number(r.dc || 13),
+        dc: rollDc,
+        tier: r.contested ? null : tierForDc(rollDc),
         contested: Boolean(r.contested),
         reason: r.reason || 'Kritik kontrol',
         clockOnFail: typeof r.clockOnFail === 'string' ? r.clockOnFail : null,
@@ -789,6 +804,12 @@ export function applyOutboxReply(reply, fileName, state) {
     const pressure = trackCombatPressure({ before: combatBefore, after: state.combat, reply, livingPlayers });
     if (state.combat && pressure.carry) state.combat.pressure = pressure.carry;
     for (const note of pressure.notes) noteGm('uyarı', note);
+  }
+  // v4.58: başarısız zarlar bir bedel getiriyor mu
+  {
+    const fc = trackFailureCost({ memory: state.failureCost, answeredRolls, reply, turn: state.turnNumber || 0 });
+    if (fc.memory?.recent) state.failureCost = fc.memory;
+    if (fc.note) noteGm('uyarı', fc.note);
   }
 
   // v4.41: a new player turn begins outside combat; patrols take their next step (GM-placed tokens stay put)

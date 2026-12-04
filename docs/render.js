@@ -5,10 +5,10 @@ import { renderComposer } from './composer.js';
 import { $, computeStats, escapeHtml, showToast } from './dom.js';
 import { ARCHETYPES, ARCH_BIO_HINTS, GENERATIONS, MAX_FREE_POINTS, PORTRAIT_PRESETS, STATS_META, TEMPERAMENTS, portraitForArchetype } from './game-data.js';
 import { broadcastStateToPeers } from './host.js';
-import { ARCHETYPE_PASSIVES, ARCHETYPE_PROFICIENCIES, PERKS_BY_ID, PUSH_ROLL_BONUS, PUSH_WILLPOWER_COST, ROLL_TAGS, STAT_MAX_LOBBY, STAT_MIN_LOBBY, WEAPON_PROFICIENCIES, WILLPOWER_MAX, archetypePassiveOf, archetypeRollEffects, assignLoadoutSlots, bleedOutTurnsOf, canPushRoll, describeRule, assistBonusFor, formatMod, giveTargetOptions, hasPerk, isProficientWithWeapon, isUsable, itemRule, maxStressOf, playerHudAtmosphere, rollAdvantage, statModOf, statModifier, statScoreOf, weaponTierOf, willpowerOf, willpowerTierInfo } from './items.js';
+import { ARCHETYPE_PASSIVES, ARCHETYPE_PROFICIENCIES, LATE_PUSH_STRESS, OUTCOME_LABELS, PERKS_BY_ID, PUSH_ROLL_BONUS, PUSH_WILLPOWER_COST, ROLL_TAGS, STAT_MAX_LOBBY, STAT_MIN_LOBBY, WEAPON_PROFICIENCIES, WILLPOWER_MAX, archetypePassiveOf, archetypeRollEffects, assignLoadoutSlots, bleedOutTurnsOf, canPushRoll, describeRule, assistBonusFor, formatMod, giveTargetOptions, hasPerk, isProficientWithWeapon, isUsable, itemRule, maxStressOf, playerHudAtmosphere, rollAdvantage, statModOf, statModifier, statScoreOf, weaponTierOf, willpowerOf, willpowerTierInfo } from './items.js';
 import { resolveMediaUrl } from './p2p-media.js';
 import { renderCodex, renderMap, renderWhispers } from './panels.js';
-import { hostResolveRoll } from './promotion.js';
+import { hostDecideRoll, hostResolveRoll } from './promotion.js';
 import { renderFeed } from './reader.js';
 import { applyIncomingState, requestStateSync, sendToHost } from './session.js';
 import { soloAfterRoll } from './solo-gm.js';
@@ -771,7 +771,9 @@ export function renderClocks() {
 
 export function renderRollBanner() {
   if (app.rollingNow) return; // keep the live dice animation on screen until it lands
-  const pending = (app.state.pendingRolls || []).filter((r) => !r.resolved);
+  // v4.58: kıl payı kararı bekleyen zar da bekleyen sayılır
+  const pending = (app.state.pendingRolls || []).filter((r) => !r.resolved || r.awaitingDecision);
+  if (app.decidingRollId && !pending.some((r) => r.id === app.decidingRollId && r.awaitingDecision)) app.decidingRollId = null;
   const banner = $('rollBanner');
   if (pending.length === 0) {
     banner.classList.add('hidden');
@@ -782,7 +784,30 @@ export function renderRollBanner() {
   const myRoll = pending.find((r) => r.playerId === app.myPlayerId);
   const me = app.state.players?.[app.myPlayerId];
 
-  if (myRoll) {
+  if (myRoll?.awaitingDecision && myRoll.result) {
+    const r = myRoll.result;
+    const wp = willpowerOf(me);
+    const busy = app.decidingRollId ? 'disabled' : '';
+    banner.classList.remove('breaking');
+    banner.innerHTML = `
+      <div class="roll-banner-main">
+        <div id="liveDiceBox" class="dice-box">${escapeHtml(String(r.natural))}</div>
+        <div class="roll-banner-info">
+          <div class="roll-banner-top">
+            <span class="mono" style="font-size:0.7rem; color:var(--amber); font-weight:700;">🎯 ${OUTCOME_LABELS.near_miss} · ${escapeHtml(String(r.total))} / ZORLUK ${escapeHtml(String(r.dc))}</span>
+            <span class="roll-banner-reason">${escapeHtml(myRoll.reason)}</span>
+          </div>
+          <div class="mono roll-banner-meta">Son anda kendini zorlarsan zar başarıya döner ama bedeli var. Bırakırsan hedefe ulaşamazsın, bedeli hafif olur.</div>
+        </div>
+      </div>
+      <div class="roll-banner-actions">
+        <button id="btnLetGo" class="btn-ghost btn-sm" ${busy} title="Yumuşak ıskalama: başarısız, ama bedeli hafif">🍃 Bırak</button>
+        <button id="btnLatePush" class="btn-amber btn-sm" ${busy} title="İrade ${wp}/${WILLPOWER_MAX} → ${wp - PUSH_WILLPOWER_COST}/${WILLPOWER_MAX}, +${LATE_PUSH_STRESS} stres">🔥 Son Anda Zorla (−${PUSH_WILLPOWER_COST} İrd, +${LATE_PUSH_STRESS} stres → ${escapeHtml(String(r.total + PUSH_ROLL_BONUS))})</button>
+      </div>
+    `;
+    $('btnLatePush').onclick = () => requestRollDecision(myRoll, true);
+    $('btnLetGo').onclick = () => requestRollDecision(myRoll, false);
+  } else if (myRoll) {
     const isBreaking = myRoll.kind === 'breaking';
     const statBonus = statModOf(me, myRoll.stat);
     const perkBonus = (!isBreaking && (myRoll.stat === 'ctrl' || myRoll.stat === 'wil') && hasPerk(me, 'iron_nerves')) ? 1 : 0;
@@ -860,12 +885,14 @@ export function renderRollBanner() {
     $('btnRollNow').onclick = () => requestDiceRoll(myRoll, app.pushRollId === myRoll.id);
   } else {
     banner.classList.remove('breaking');
-    const names = pending.map((r) => `${r.playerName} (${r.statLabel})`).join(', ');
+    const names = pending.map((r) => `${r.playerName} (${r.awaitingDecision ? 'kıl payı kararı' : r.statLabel})`).join(', ');
     // The host can roll for someone who stepped away — the bridge still rolls, so it stays fair
     const hostButtons = app.role === 'host'
-      ? `<div class="roll-for-others">${pending.map((r) => `
+      ? `<div class="roll-for-others">${pending.map((r) => (r.awaitingDecision ? `
+          <button type="button" class="btn-ghost btn-sm" data-let-go-for="${escapeHtml(r.id)}" data-roll-player="${escapeHtml(r.playerId)}" title="Oyuncu karar vermiyorsa kıl payı ıskalamayı onun yerine kabul et">🍃 ${escapeHtml(r.playerName)} yerine bırak</button>
+        ` : `
           <button type="button" class="btn-ghost btn-sm" data-roll-for="${escapeHtml(r.id)}" data-roll-player="${escapeHtml(r.playerId)}" title="Oyuncu masada değilse zarını köprü onun yerine atar">🎲 ${escapeHtml(r.playerName)} yerine at</button>
-        `).join('')}</div>`
+        `)).join('')}</div>`
       : '';
     banner.innerHTML = `
       <div class="mono" style="font-size:0.82rem; color:var(--amber);">
@@ -875,6 +902,17 @@ export function renderRollBanner() {
     `;
     banner.querySelectorAll('[data-roll-for]').forEach((btn) => {
       btn.onclick = () => hostRollFor(btn.dataset.rollPlayer, btn.dataset.rollFor, btn);
+    });
+    banner.querySelectorAll('[data-let-go-for]').forEach((btn) => {
+      btn.onclick = async () => {
+        btn.disabled = true;
+        const { state, ...outcome } = await hostDecideRoll(btn.dataset.rollPlayer, btn.dataset.letGoFor, false);
+        if (!outcome.ok) { showToast(outcome.error || 'Karar gönderilemedi.'); btn.disabled = false; }
+        if (state) {
+          applyIncomingState(state, app.whispersByPlayer);
+          broadcastStateToPeers();
+        }
+      };
     });
   }
 }
@@ -906,7 +944,7 @@ export function requestDiceRoll(rollReq, pushWillpower = false) {
   startDiceSpin();
 
   if (app.role === 'host') {
-    hostResolveRoll(app.myPlayerId, rollReq.id, { pushWillpower: Boolean(pushWillpower) }).then(({ state, ...outcome }) => {
+    hostResolveRoll(app.myPlayerId, rollReq.id, { pushWillpower: Boolean(pushWillpower), offerLatePush: true }).then(({ state, ...outcome }) => {
       finishDiceSpin(outcome);
       if (state) {
         applyIncomingState(state, app.whispersByPlayer);
@@ -914,7 +952,7 @@ export function requestDiceRoll(rollReq, pushWillpower = false) {
       }
     });
   } else if (app.role === 'client' && app.hostConn?.open) {
-    sendToHost({ type: 'roll_request', rollId: rollReq.id, pushWillpower: Boolean(pushWillpower) });
+    sendToHost({ type: 'roll_request', rollId: rollReq.id, pushWillpower: Boolean(pushWillpower), offerLatePush: true });
   } else if (app.role === 'solo') {
     // Offline preview only: nothing is at stake, roll locally
     const me = app.state.players?.[app.myPlayerId];
@@ -945,6 +983,32 @@ export function requestDiceRoll(rollReq, pushWillpower = false) {
     }, 500);
   } else {
     finishDiceSpin({ ok: false, error: 'Host bağlantısı yok — zar atılamadı.' });
+  }
+}
+
+// v4.58: kıl payı ıskalanan zarda oyuncunun kararı. Host köprüye iletir; yeni durum gelince şerit kapanır.
+export function requestRollDecision(roll, push) {
+  if (app.decidingRollId) return;
+  app.decidingRollId = roll.id;
+  renderRollBanner();
+  const done = (outcome) => {
+    app.decidingRollId = null;
+    if (outcome && !outcome.ok) showToast(outcome.error || 'Karar gönderilemedi.');
+    renderRollBanner();
+  };
+  if (app.role === 'host') {
+    hostDecideRoll(app.myPlayerId, roll.id, push === true).then(({ state, ...outcome }) => {
+      if (state) {
+        applyIncomingState(state, app.whispersByPlayer);
+        broadcastStateToPeers();
+      }
+      done(outcome);
+    });
+  } else if (app.role === 'client' && app.hostConn?.open) {
+    sendToHost({ type: 'roll_decision', rollId: roll.id, push: push === true });
+    setTimeout(() => { if (app.decidingRollId === roll.id) done(); }, 8000);
+  } else {
+    done({ ok: false, error: 'Host bağlantısı yok — karar gönderilemedi.' });
   }
 }
 
@@ -999,7 +1063,7 @@ export function finishDiceSpin(outcome) {
       ? `💥 ${math} → ${r.breakEffect}`
       : r.contested
         ? `🎲 ${math}`
-        : `🎲 ${math} (Zorluk ${r.dc}) → ${r.success ? 'BAŞARILI' : 'BAŞARISIZ'}`);
+        : `🎲 ${math} (Zorluk ${r.dc}) → ${OUTCOME_LABELS[r.outcome] || (r.success ? 'BAŞARILI' : 'BAŞARISIZ')}${outcome.awaitingDecision ? ' · Zorla ya da Bırak' : ''}`);
   }
   setTimeout(() => {
     app.rollingNow = false;

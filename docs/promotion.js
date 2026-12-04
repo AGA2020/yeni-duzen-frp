@@ -155,7 +155,7 @@ export async function submitPromotionClaim() {
 }
 
 // Asks the bridge to roll the d20 for a pending roll. The bridge is the only place dice are rolled.
-export async function hostResolveRoll(playerId, rollId, { pushWillpower = false } = {}) {
+export async function hostResolveRoll(playerId, rollId, { pushWillpower = false, offerLatePush = false } = {}) {
   const roll = (app.state.pendingRolls || []).find((r) => r.id === rollId);
   if (!roll || roll.resolved || roll.playerId !== playerId) {
     return { ok: false, error: 'Bu zar sana ait değil ya da zaten atıldı.' };
@@ -167,17 +167,38 @@ export async function hostResolveRoll(playerId, rollId, { pushWillpower = false 
     const res = await bridgeFetch('/api/turn', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ eventType: 'roll_request', rollId, playerId, pushWillpower: Boolean(pushWillpower), players: app.state.players })
+      body: JSON.stringify({ eventType: 'roll_request', rollId, playerId, pushWillpower: Boolean(pushWillpower), offerLatePush: Boolean(offerLatePush), players: app.state.players })
     });
     const data = await res.json();
     if (!res.ok || !data.ok || !data.roll) {
       return { ok: false, error: data.error || 'Zar köprüde reddedildi.', state: data.state };
     }
-    return { ok: true, roll: data.roll, state: data.state };
+    return { ok: true, roll: data.roll, ...(data.awaitingDecision ? { awaitingDecision: true } : {}), state: data.state };
   } catch (err) {
     return { ok: false, error: 'GM köprüsüne ulaşılamadı: ' + err.message };
   } finally {
     app.rollsInFlight.delete(rollId);
+  }
+}
+
+// v4.58: kıl payı ıskalanan zarda oyuncunun kararı (son anda Zorla ya da Bırak) köprüye gider
+export async function hostDecideRoll(playerId, rollId, push) {
+  const roll = (app.state.pendingRolls || []).find((r) => r.id === rollId);
+  if (!roll?.awaitingDecision || roll.playerId !== playerId) {
+    return { ok: false, error: 'Bu zarda bekleyen bir kıl payı kararı yok.' };
+  }
+  if (!app.bridgeAvailable) return { ok: false, error: 'Yerel GM köprüsü algılanmadı (Host).' };
+  try {
+    const res = await bridgeFetch('/api/turn', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ eventType: 'roll_decision', rollId, playerId, push: push === true, players: app.state.players })
+    });
+    const data = await res.json();
+    if (!res.ok || !data.ok) return { ok: false, error: data.error || 'Karar köprüde reddedildi.', state: data.state };
+    return { ok: true, roll: data.roll, state: data.state };
+  } catch (err) {
+    return { ok: false, error: 'GM köprüsüne ulaşılamadı: ' + err.message };
   }
 }
 

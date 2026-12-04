@@ -7,6 +7,16 @@
 // (Oyuncuya dönük yama notları docs/changelog.js'te ayrıca durur.)
 export const PROTOCOL_CHANGES = [
   {
+    version: '4.58',
+    changes: [
+      'pendingRolls[].tier: kolay (DC 8–11), orta (12–14), zor (15–17), ölümcül (18–20). DC yazmazsan köprü kademenin ortasını koyar; çelişirse DC kalır ve not gelir. Paketteki her zarda tier var.',
+      'resolvedRolls[].result.outcome: critical | strong (DC+5: ekstra kazanç) | success | near_miss (1–2 eksik) | fail | critical_fail. near_miss zarda oyuncu karar verir: latePush: true (2 irade + 1 stres, zar başarıya döndü; bedeli anlat) ya da softFail: true (başarısız ama bedel hafif).',
+      'Denge uyarısı: hedef başarı %60–75; eşikler %80 (easy) ve %45 (hard); yeni level "narrow" (DC’ler 3 puanlık banda sıkışmış).',
+      'Her ıskalama bir şey götürür: son 6 başarısız zardan en az 4’ü görünür bedel getirmediyse köprü gmNotes ile uyarır (hasar, stres, irade, mermi, eşya, tehlike sayacı, takviye, savunma zarı sayılır).'
+    ],
+    files: ['GM_PROTOCOL.md', 'protokol/MEKANIK.md', 'protokol/YAZIM.md']
+  },
+  {
     version: '4.57',
     changes: [
       'Düşmanlara isabet başına hasar: combatPatch.enemies[].damage. Yazmazsan köprü türüne göre doldurur (tabanca/dron 3, tüfek/Asayiş 4, çifte/komando/ağır 5, Gözetmen/plazma/keskin 6); paketteki combat.enemies[].damage değerini isabette hpDelta olarak kullan.',

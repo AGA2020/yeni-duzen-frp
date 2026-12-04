@@ -4,6 +4,17 @@
 import { CHANGELOG_ARCHIVE } from './changelog-archive.js';
 export const CHANGELOG = [
   {
+    version: '4.58',
+    date: '2026-12-05',
+    title: 'Kıl Payı',
+    items: [
+      '🎯 Zarı 1–2 farkla ıskalarsan "Kıl Payı" şeridi açılıyor: 🔥 Son Anda Zorla (2 irade + 1 stres, zar başarıya döner) ya da 🍃 Bırak (başarısız ama bedeli hafif). Host, karar vermeyen oyuncu yerine bırakabilir.',
+      '💥 Zorluğu 5 ve üstü farkla geçen zar "GÜÇLÜ BAŞARI" sayılıyor ve GM’e ekstra kazanç vermesi söyleniyor.',
+      '🎚️ Zorluklar artık dört kademede: Kolay (8–11), Orta (12–14), Zor (15–17), Ölümcül (18–20). Her iş aynı zorlukta hissettirmesin diye GM’e uyarı gidiyor; hedef başarı %60–75.',
+      '🩸 Her ıskalamanın bir bedeli olmalı: başarısız zarların çoğu hiçbir şey götürmeden geçerse GM uyarılıyor.'
+    ]
+  },
+  {
     version: '4.57',
     date: '2026-12-05',
     title: 'Çatışma Diş Gösteriyor',

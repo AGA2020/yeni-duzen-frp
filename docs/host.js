@@ -7,7 +7,7 @@ import { cleanMoveIntent } from './items.js';
 import { buildGatheringPayload, buildTurnActions, canClaimCharacter, cleanCoverIntent, cleanMapPing, cleanPendingUse, isResumedCampaign, readyUpdate, verifyHello } from './host-rules.js';
 import { ensureAndBroadcastDynamicMedia, handleMediaRequest, hostMaybeCompleteAudioCue, safeSend, sendActiveVisualMediaToPeer } from './p2p-media.js';
 import { renderWhispers, syncMyWhispers } from './panels.js';
-import { hostClaimPromotion, hostResolveRoll } from './promotion.js';
+import { hostClaimPromotion, hostDecideRoll, hostResolveRoll } from './promotion.js';
 import { hostPolishBio } from './reader.js';
 import { renderAll, renderSquadAndSheet } from './render.js';
 import { hostExploreMove, hostInteract, hostThrow } from './explore.js';
@@ -791,8 +791,17 @@ export function handleClientMessage(conn, msg) {
       if (!r.ok) safeSend(conn, { type: 'host_notice', text: `🪨 ${r.error}` });
     });
   } else if (msg.type === 'roll_request') {
-    hostResolveRoll(playerId, String(msg.rollId || ''), { pushWillpower: Boolean(msg.pushWillpower) }).then(({ state, ...outcome }) => {
+    hostResolveRoll(playerId, String(msg.rollId || ''), { pushWillpower: Boolean(msg.pushWillpower), offerLatePush: msg.offerLatePush === true }).then(({ state, ...outcome }) => {
       safeSend(conn, { type: 'roll_outcome', rollId: msg.rollId, ...outcome });
+      if (state) {
+        applyIncomingState(state, app.whispersByPlayer);
+        broadcastStateToPeers();
+      }
+    });
+  } else if (msg.type === 'roll_decision') {
+    // v4.58 kıl payı: son anda Zorla ya da Bırak
+    hostDecideRoll(playerId, String(msg.rollId || ''), msg.push === true).then(({ state, ...outcome }) => {
+      if (!outcome.ok) safeSend(conn, { type: 'host_notice', text: `🎲 ${outcome.error}` });
       if (state) {
         applyIncomingState(state, app.whispersByPlayer);
         broadcastStateToPeers();

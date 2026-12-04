@@ -1,7 +1,7 @@
 // HTTP uçları (/api/*) ve statik sunum
 // (bridge/gm-bridge.mjs'ten bölündü; giriş noktası ve zamanlayıcılar gm-bridge.mjs'te)
 import { DIAGNOSTIC_OPERATIONS } from '../../docs/diagnostics.js';
-import { PERKS_BY_ID, PUSH_ROLL_BONUS, PUSH_WILLPOWER_COST, STAT_KEYS, STAT_LABELS, STAT_MAX, archetypeRollEffects, canFitInLoadout, canPushRoll, cleanAssistTarget, cleanMoveIntent, ensurePlayerSessionStats, hasPerk, isLegacyStats, rollAdvantage, statModOf, statModifier, willpowerOf, willpowerTierInfo, willpowerTierShift, assistBonusFor, isTenseScene, ASSIST_STRESS_COST } from '../../docs/items.js';
+import { PERKS_BY_ID, PUSH_ROLL_BONUS, PUSH_WILLPOWER_COST, STAT_KEYS, STAT_LABELS, STAT_MAX, archetypeRollEffects, canFitInLoadout, canPushRoll, cleanAssistTarget, cleanMoveIntent, ensurePlayerSessionStats, hasPerk, isLegacyStats, rollAdvantage, statModOf, statModifier, willpowerOf, willpowerTierInfo, willpowerTierShift, assistBonusFor, isTenseScene, ASSIST_STRESS_COST, LATE_PUSH_STRESS, OUTCOME_LABELS, canLatePush, rollOutcomeTier } from '../../docs/items.js';
 import { polishCharacterBio } from '../bio-polish.mjs';
 import { retryReportPublishInBackground } from '../session-report.mjs';
 import { VALID_STATS } from '../reply-check.mjs';
@@ -797,6 +797,7 @@ export const server = http.createServer(async (req, res) => {
           : targetRoll.contested
             ? true
             : natural === 20 ? true : natural === 1 ? false : total >= targetRoll.dc;
+        const outcome = rollOutcomeTier({ kind: targetRoll.kind, contested: targetRoll.contested, outOfAmmo, natural, total, dc: targetRoll.dc, success });
         rolled = {
           id: targetRoll.id,
           kind: targetRoll.kind || 'gm',
@@ -830,10 +831,44 @@ export const server = http.createServer(async (req, res) => {
           outOfAmmo,
           total,
           success,
+          ...(outcome ? { outcome } : {}),
           rolledAt: now
         };
         targetRoll.resolved = true;
         targetRoll.result = rolled;
+        // v4.58: kıl payı ıskalamada kendi zarını atan oyuncuya karar sunulur: son anda Zorla ya da Bırak.
+        // Host'un başkası yerine attığı zarda (offerLatePush yok) karar beklenmez.
+        if (body.offerLatePush === true && canLatePush(targetRoll, player)) targetRoll.awaitingDecision = true;
+        body.eventType = 'roll_result';
+      }
+
+      // v4.58: kıl payı kararı. Zorla: 2 irade + 1 stres, +2 ile zar başarıya döner. Bırak: yumuşak ıskalama.
+      let decided = null;
+      if (body.eventType === 'roll_decision') {
+        const targetRoll = (state.pendingRolls || []).find((pr) => pr.id === body.rollId);
+        if (!targetRoll?.awaitingDecision || !targetRoll.result || targetRoll.playerId !== body.playerId) {
+          return sendJson(res, 409, { ok: false, error: 'Bu zarda bekleyen bir kıl payı kararı yok.', state });
+        }
+        const player = state.players?.[targetRoll.playerId];
+        const r = targetRoll.result;
+        targetRoll.awaitingDecision = false;
+        if (body.push === true && canLatePush(targetRoll, player)) {
+          r.willpowerBefore = willpowerOf(player);
+          player.willpower = Math.max(0, r.willpowerBefore - PUSH_WILLPOWER_COST);
+          r.willpowerAfter = player.willpower;
+          addStress(player, LATE_PUSH_STRESS);
+          r.pushWillpower = true;
+          r.latePush = true;
+          r.pushBonus = PUSH_ROLL_BONUS;
+          r.total += PUSH_ROLL_BONUS;
+          r.success = r.total >= r.dc;
+          r.outcome = rollOutcomeTier(r);
+          decided = 'push';
+        } else {
+          r.softFail = true;
+          decided = 'let_go';
+        }
+        rolled = r;
         body.eventType = 'roll_result';
       }
 
@@ -841,7 +876,8 @@ export const server = http.createServer(async (req, res) => {
         const r = rolled;
         const isContested = r.contested;
         const isBreaking = r.kind === 'breaking';
-        const badge = r.natural === 20 ? 'KRİTİK BAŞARI!' : r.natural === 1 ? 'KRİTİK HATA!' : r.success ? 'BAŞARILI' : 'BAŞARISIZ';
+        const badge = r.natural === 20 ? 'KRİTİK BAŞARI!' : r.natural === 1 ? 'KRİTİK HATA!'
+          : r.outcome === 'strong' ? 'GÜÇLÜ BAŞARI!' : r.outcome === 'near_miss' ? `${OUTCOME_LABELS.near_miss} ISKALADI` : r.success ? 'BAŞARILI' : 'BAŞARISIZ';
         const diceText = r.advantageMode
           ? `2d20${r.advantageMode === 'advantage' ? '↑' : '↓'}(${r.dice.join(', ')}→${r.natural})`
           : `d20(${r.natural})`;
@@ -863,15 +899,27 @@ export const server = http.createServer(async (req, res) => {
             ? `⚖️ İKNA ÇEKİŞMESİ: ${math}${advNote}${passiveNote} — "${r.reason}"`
             : `${isBreaking ? '💥' : '🎲'} ${math} (Zorluk ${r.dc}) → ${badge}${advNote}${pushNote}${passiveNote} — "${r.reason}"${ammoNote}`;
 
+        const decisionLine = decided === 'push'
+          ? `🔥 Son anda kendini zorladı: ${r.total - r.pushBonus} → ${r.total} (Zorluk ${r.dc}) → ${r.success ? 'BAŞARILI' : 'BAŞARISIZ'} [İrade ${r.willpowerBefore}→${r.willpowerAfter} · +${LATE_PUSH_STRESS} stres] — "${r.reason}"`
+          : decided === 'let_go'
+            ? `🍃 Bıraktı: kıl payı ıskalama (${r.total} / Zorluk ${r.dc}). Hedefe ulaşamadı ama bedeli hafif. — "${r.reason}"`
+            : null;
         state.feed.push({
           id: `roll_${Date.now()}_${crypto.randomBytes(2).toString('hex')}`,
           turn: state.turnNumber || 0,
           timestamp: now,
           type: 'roll',
-          speaker: `${r.playerName} · ${isBreaking ? 'KIRILMA' : isContested ? 'İKNA' : 'ZAR'} (${r.statLabel})`,
+          speaker: `${r.playerName} · ${isBreaking ? 'KIRILMA' : isContested ? 'İKNA' : decided ? 'KIL PAYI' : 'ZAR'} (${r.statLabel})`,
           portrait: state.players?.[r.playerId]?.portrait || null,
-          text: rollLine
+          text: decisionLine || rollLine
         });
+
+        // v4.58: karar bekleyen zarın sonuçları (sayaç, siper, istatistik) karar verilince uygulanır
+        if ((state.pendingRolls || []).find((pr) => pr.id === r.id)?.awaitingDecision) {
+          writeJsonAtomic(PUBLIC_STATE_PATH, state);
+          broadcastSSE('state_update', { state, whispersByPlayer: readJsonSafe(WHISPERS_PATH, {}) });
+          return sendJson(res, 200, { ok: true, awaitingDecision: true, waitingMoreRolls: true, roll: rolled, state });
+        }
 
         // Consequences: Breaking outcome, critical-failure stress, roll-linked clocks
         const roller = state.players?.[r.playerId];
@@ -946,7 +994,7 @@ export const server = http.createServer(async (req, res) => {
           queueBreakingRolls(state);
         }
 
-        const allResolved = (state.pendingRolls || []).every((pr) => pr.resolved);
+        const allResolved = (state.pendingRolls || []).every((pr) => pr.resolved && !pr.awaitingDecision);
         if (!allResolved) {
           writeJsonAtomic(PUBLIC_STATE_PATH, state);
           broadcastSSE('state_update', { state, whispersByPlayer: readJsonSafe(WHISPERS_PATH, {}) });

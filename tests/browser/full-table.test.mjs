@@ -104,8 +104,9 @@ test('👥 5 kişilik masa: gelmeyen AFK, aynı anda iki zar, geç gelen döner,
     turnNumber: 13, tts: false,
     feedEntries: [{ type: 'narration', speaker: 'SAHNE', text: 'Tur 13: projektör döner.' }],
     pendingRolls: [
-      { id: 'r_ayse', playerId: ayse.id, stat: 'agi', dc: 10, reason: 'Kaçış' },
-      { id: 'r_bora', playerId: bora.id, stat: 'agi', dc: 10, reason: 'Siper' }
+      // v4.58: DC düşük; kıl payı ıskalama karar düğmesi açıp eşzamanlılık testini bekletmesin
+      { id: 'r_ayse', playerId: ayse.id, stat: 'agi', dc: 6, reason: 'Kaçış' },
+      { id: 'r_bora', playerId: bora.id, stat: 'agi', dc: 6, reason: 'Siper' }
     ]
   });
   await expectAllTurn(pages, 13, b);

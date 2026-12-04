@@ -18,7 +18,7 @@
     | 1–4 | SARSILMIŞ | Mizacınla veya çıkarınla çelişen ağır eylemde zor `ctrl` zarı iste; başarısızlıkta donma, geri adım veya ters tepki oynat |
     | 0 | ÇÖKÜŞ | Kontrol anlık kırılır; GM istemsiz dürtü tepkisini oynatır, ardından İrade `3`'e toparlanır |
   - GM `playerPatches[id].willpowerDelta` (ör. `-2`) veya mutlak `willpower` ile değiştirir. Dinlenme, zafer veya güven anlarında `+1/+2` toparlayabilir.
-  - **Kendini Zorla (`pushWillpower` — Köprü Otomatik Uygular):** Oyuncu normal bir zarı atarken (kırılma zarı ve ikna çekişmesi hariç) kendi isteğiyle `2 İrade` harcayarak o zara `+2` bonus alabilir. Köprü İrade'yi düşürür, bonusu ekler ve `resolvedRolls[].pushWillpower: true` olarak bildirir; oyuncu kendini zorlayarak bir kademe indiyse sonuçta `resolvedRolls[].willpowerTierShift` (`to`, `cue`) gelir: bunun psikolojik/fiziksel yükünü **o cevabın anlatısında** göster (titreyen eller, çatallanan ses, dolan gözler, ağlama, öfke patlaması). Sayı düşüp karakter aynı kalırsa oyuncu farkı anlamaz.
+  - **Kendini Zorla (`pushWillpower` — Köprü Otomatik Uygular):** Oyuncu normal bir zarı atarken (kırılma zarı ve ikna çekişmesi hariç) kendi isteğiyle `2 İrade` harcayarak o zara `+2` bonus alabilir. Zarı 1–2 farkla ıskalarsa (kıl payı) **zardan sonra da** zorlayabilir: `2 İrade + 1 stres` öder, zar `+2` ile başarıya döner ve sonuçta `latePush: true` gelir. Köprü İrade'yi düşürür, bonusu ekler ve `resolvedRolls[].pushWillpower: true` olarak bildirir; oyuncu kendini zorlayarak bir kademe indiyse sonuçta `resolvedRolls[].willpowerTierShift` (`to`, `cue`) gelir: bunun psikolojik/fiziksel yükünü **o cevabın anlatısında** göster (titreyen eller, çatallanan ses, dolan gözler, ağlama, öfke patlaması). Sayı düşüp karakter aynı kalırsa oyuncu farkı anlamaz.
 
 ## Sınıf Pasifleri & Yeni Zar Etiketleri (Köprü Otomatik Uygular)
 - Her sınıfın 1 imza pasifi vardır (`rosterSnapshot[].classPassive`) ve köprü zar çözümlerken bunları **kendisi** uygular — GM yalnızca doğru `tags` (ve savunma zarında `defense: true`) eklemelidir:
@@ -90,6 +90,23 @@ Eşya kuralları `docs/items.js` dosyasında tanımlı; köprü ve oyuncu arayü
   - `rosterSnapshot[].loadout.weapons` içinde her silahın `tier` ve `proficient` bilgisi görünür.
 - **Yeni eşya verirken** kendi kuralını ekleyebilirsin: `inventoryAdd: [{ "id": "adrenalin", "name": "Adrenalin İğnesi", "type": "med", "uses": 1, "rules": { "use": { "stress": -3 }, "target": "any" } }]`. `rules` şeması `docs/items.js` dosyasının başındaki açıklamada yer alıyor.
 - **Masadan kalkan oyuncu:** Host, bekleyen bir zarı o oyuncunun yerine atabilir. Zarı yine köprü attığı için sonuç adil kalır.
+
+## Zorluk Kademeleri & Sonuç (Köprü İzler)
+- **Kademe (`pendingRolls[].tier`):** Her zara `dc` ya da `tier` yaz. Kademe DC'nin anlamıdır; aynı sahnede bile işin riskine göre değişir:
+  | Kademe | DC | Ne zaman | Örnek |
+  |---|---|---|---|
+  | `kolay` | 8–11 | Baskı var ama iş tanıdık | Sakin bir kapıyı maymuncukla açmak, yaralıyı siper arkasına sürüklemek |
+  | `orta` | 12–14 | Gerçek risk, olağan beceri | Devriye geçerken gölgede durmak, Asayiş subayına sahte kart göstermek |
+  | `zor` | 15–17 | Tehlikeli, uzmanlık ister | Ateş altında koşarak sipere geçmek, alarm sayacı dolarken terminali kırmak |
+  | `ölümcül` | 18–20 | Neredeyse imkânsız, bedeli ağır | Gözetmenin görüş alanında sızmak, çöken köprüden atlamak |
+  Bariz ya da sakin işte **zar isteme**. DC yazmazsan köprü kademenin ortasını koyar; ikisi çelişirse DC'n kalır ve not gelir. Pakette her zar `tier` ile gelir.
+- **Denge (`writingAid.balance`):** Hedef başarı %60–75. Köprü son 12 zarda en az 8 zar varsa şu durumlarda uyarır: başarı %80 ve üstü (`easy`), %45 ve altı (`hard`), tüm DC'ler 12 ve altı (`flat_low_dc`), DC'ler 3 puanlık banda sıkışmış (`narrow`: iki yöne aç, kolayı da ölümcülü de kullan).
+- **Kademeli sonuç (`resolvedRolls[].result.outcome`):**
+  - `critical` (doğal 20) ve `strong` (DC'yi 5+ geçti): istediğini alır **ve** ekstra bir kazanç: zaman, bilgi, avantaj, düşman sendeler, sessiz kalır.
+  - `success`: istediğini alır.
+  - `near_miss` (1–2 eksik): oyuncuya karar sunulur. **Son anda Zorla** (`latePush: true`): 2 irade + 1 stres öder, zar başarıya döner; bedeli anlatıda göster (titreme, nefes nefese kalma). **Bırak** (`softFail: true`): hedefe ulaşamaz ama bedel hafif (gecikme, küçük ses, sıyrık). Host oyuncu yerine bırakabilir.
+  - `fail` (3+ eksik): hedefe ulaşamaz ve tam bedeli öder. `critical_fail` (doğal 1): işler kötüleşir, köprü +1 stres verir.
+- **Her ıskalamanın bir bedeli olur.** Başarısızlık hikâyeyi ilerletir ama bir şey götürür: hasar (`hpDelta`), stres, irade, mermi ya da eşya, tehlike sayacı (`clockPatch.tick` ya da zarda `clockOnFail`), takviye (`enemiesAdd`), savunma zarı. Köprü son 6 başarısız zardan en az 4'ü görünür bir bedel getirmediyse `gmNotes` ile uyarır. Yalnız anlatıda kalan bedel ("kapı kilitli kaldı") sayılmaz; masaya yansıt.
 
 ## Sayaçlar (Clocks)
 Baskıyı ve uzun hedefleri görünür kılmak için sahnenin altında dilimli sayaçlar kullan.
