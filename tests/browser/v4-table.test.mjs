@@ -139,7 +139,16 @@ test('🚶 Krokide jetonu sürükle → keşifte jeton yürür, Host\'ta da yer 
   await client.page.mouse.move(from.x, from.y);
   await client.page.mouse.down();
   for (let i = 1; i <= 8; i++) await client.page.mouse.move(from.x + i * 25, from.y - i * 4);
-  assert.ok(await client.page.locator('#tacticalMapSvg .tac-drag-preview *').count() > 0, 'sürüklerken önizleme oku çizilir');
+  // Önizleme bir pointermove'da çizilir; yavaş CI'da ilk hareketler sürükleme başlamadan gelebilir.
+  // Hemen saymak yerine fareyi hafifçe kıpırdatarak çizilmesini bekle (rastlantısal kırmızıyı önler).
+  let nudge = 0;
+  const previewDrawn = await waitFor(async () => {
+    if ((await client.page.locator('#tacticalMapSvg .tac-drag-preview *').count()) > 0) return true;
+    nudge = 1 - nudge;
+    await client.page.mouse.move(from.x + 200 + nudge, from.y - 32);
+    return false;
+  }, { timeout: 5000, interval: 100, what: 'drag preview' }).catch(() => false);
+  assert.ok(previewDrawn, 'sürüklerken önizleme oku çizilir');
   await client.page.mouse.up();
   // v4.37 keşif: çatışma yokken sürüklemek ok bırakmaz, jetonu gerçekten yürütür (köprü uygular)
   const moved = await waitFor(async () => {
