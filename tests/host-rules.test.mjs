@@ -4,8 +4,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  COVER_RANK, DRAFT_ACTION_MAX, VALID_COVERS, buildTurnActions, cleanCoverIntent, cleanMapPing,
-  cleanPendingUse, readyUpdate, sceneCoverMax, verifyHello
+  COVER_RANK, DRAFT_ACTION_MAX, VALID_COVERS, buildGatheringPayload, buildTurnActions,
+  canClaimCharacter, cleanCoverIntent, cleanMapPing, cleanPendingUse, findExistingHostPlayer,
+  gatheringLaunchSummary, isResumedCampaign, readyUpdate, sceneCoverMax, verifyHello
 } from '../docs/host-rules.js';
 import * as bridgeRules from '../bridge/server/rules.mjs';
 
@@ -177,4 +178,74 @@ test('harita işareti: gönderen bağlantının oyuncusudur; alanlar sınırlı'
   assert.equal(cleanMapPing({ mode: 'tactical', targetId: 'door1' }, 'p_a', p).label, 'door1');
   assert.equal(cleanMapPing({ mode: 'world' }, 'p_a', p), null, 'hedefsiz');
   assert.equal(cleanMapPing({ targetId: 'door1' }, 'p_a', null), null, 'kayıtsız oyuncu');
+});
+
+test('oturum devamı: Tur 1+ veya lobi dışı evre devam eden oturum sayılır', () => {
+  assert.equal(isResumedCampaign(null), false);
+  assert.equal(isResumedCampaign({ turnNumber: 0, phase: 'lobby' }), false);
+  assert.equal(isResumedCampaign({ turnNumber: 1, phase: 'lobby' }), true);
+  assert.equal(isResumedCampaign({ turnNumber: 0, phase: 'playing' }), true);
+  assert.equal(isResumedCampaign({ turnNumber: 12, phase: 'playing' }), true);
+});
+
+test('Host karakter devralma: farklı kökenle giren Host eski kilitli karakterini bulur', () => {
+  assert.equal(findExistingHostPlayer(null), null);
+  assert.equal(findExistingHostPlayer({ p_a: player('p_a') }), null);
+  const players = {
+    p_ghost: player('p_ghost', { isHost: true, locked: false }),
+    p_real: player('p_real', { isHost: true, locked: true }),
+    p_b: player('p_b', { isHost: false, locked: true })
+  };
+  assert.equal(findExistingHostPlayer(players).id, 'p_real');
+  assert.equal(findExistingHostPlayer({ p_ghost: players.p_ghost }).id, 'p_ghost');
+});
+
+test('toplanma lobisi: yalnız gerçekten bağlı olanlar çevrimiçi ve hazır sayılır', () => {
+  const players = {
+    p_host: player('p_host', { isHost: true, name: 'Rüzgar' }),
+    p_b: player('p_b', { name: 'Berkay' }),
+    p_c: player('p_c', { name: 'Atakan' }),
+    p_dead: player('p_dead', { name: 'Ölü', alive: false })
+  };
+  const payload = buildGatheringPayload(true, new Set(['p_host', 'p_b', 'p_c', 'p_dead']), players, {
+    hostPlayerId: 'p_host',
+    onlinePeerPlayerIds: ['p_b', 'p_dead', 'p_unknown']
+  });
+  assert.equal(payload.active, true);
+  assert.deepEqual(payload.onlineIds.sort(), ['p_b', 'p_dead', 'p_host']);
+  assert.deepEqual(payload.readyIds.sort(), ['p_b', 'p_host'], 'çevrimdışı p_c ve ölü p_dead hazır sayılmaz');
+});
+
+test('karakter devralma: yalnız çevrimdışı, Host olmayan mevcut karakter devralınabilir', () => {
+  const players = {
+    p_host: player('p_host', { isHost: true }),
+    p_b: player('p_b', { isHost: false }),
+    p_c: player('p_c', { isHost: false })
+  };
+  const onlineIds = new Set(['p_host', 'p_b']);
+  assert.equal(canClaimCharacter('p_c', { players, onlineIds, hostPlayerId: 'p_host' }), null);
+  assert.match(canClaimCharacter('p_host', { players, onlineIds, hostPlayerId: 'p_host' }), /Host/);
+  assert.match(canClaimCharacter('p_b', { players, onlineIds, hostPlayerId: 'p_host' }), /çevrimiçi/);
+  assert.match(canClaimCharacter('p_nope', { players, onlineIds, hostPlayerId: 'p_host' }), /bulunamadı/);
+  assert.match(canClaimCharacter('', { players, onlineIds, hostPlayerId: 'p_host' }), /Geçersiz/);
+});
+
+test('toplanma başlatma özeti: bağlanmayan ve hazır demeyen oyuncuları doğru ayırır', () => {
+  const players = {
+    p_host: player('p_host', { name: 'Rüzgar' }),
+    p_b: player('p_b', { name: 'Berkay' }),
+    p_c: player('p_c', { name: 'Atakan' }),
+    p_dead: player('p_dead', { name: 'Ölü', alive: false })
+  };
+  const sum = gatheringLaunchSummary(players, {
+    onlineIds: ['p_host', 'p_b'],
+    readyIds: ['p_host']
+  });
+  assert.deepEqual(sum, {
+    total: 3,
+    onlineCount: 2,
+    readyCount: 1,
+    missingNames: ['Atakan'],
+    unreadyNames: ['Berkay']
+  });
 });

@@ -7,6 +7,11 @@
 // (Oyuncuya dönük yama notları docs/changelog.js'te ayrıca durur.)
 export const PROTOCOL_CHANGES = [
   {
+    version: '4.53',
+    changes: ['Yalnız arayüz (devam eden oturumda toplanma lobisi, canlı bağlı/hazır durumu, karakter devralma ve intro ile başlatma); protokolde değişiklik yok.'],
+    files: []
+  },
+  {
     version: '4.52',
     changes: ['Yalnız oyuncu arayüzü ve test ölçümü (oyuncu mesaj kararları ayrı modülde); protokolde değişiklik yok.'],
     files: []

@@ -660,6 +660,47 @@ input:focus, textarea:focus, select:focus {
   background: rgba(34, 197, 94, 0.08);
 }
 
+.roster-card.online {
+  border-color: rgba(56, 189, 248, 0.45);
+  background: rgba(56, 189, 248, 0.07);
+}
+
+.roster-card.offline {
+  opacity: 0.62;
+  border-style: dashed;
+}
+
+.roster-card-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.gathering-summary {
+  margin: 0 0 12px;
+  font-size: 0.82rem;
+  color: var(--text-dim);
+  line-height: 1.5;
+}
+
+.gathering-summary strong {
+  color: var(--amber);
+  display: block;
+  margin-bottom: 4px;
+}
+
+.gathering-claim-notice {
+  margin: 0 0 12px;
+  padding: 9px 11px;
+  border-radius: 8px;
+  background: rgba(245, 158, 11, 0.12);
+  border: 1px solid rgba(245, 158, 11, 0.4);
+  font-size: 0.8rem;
+  color: var(--text);
+  line-height: 1.45;
+}
+
 .badge {
   display: inline-flex;
   align-items: center;

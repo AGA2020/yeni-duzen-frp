@@ -4,9 +4,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  CLIENT_FIRST_JOIN_TRIES, CLIENT_RETRY_DELAYS, HOST_SILENCE_MS, addMediaChunk, audioCueDecision, cleanTypingIds,
-  freshOneShots, hostSilent, isValidMediaChunk, nextVnIndex, pingNeedsResync, planStateSync, retryPlan,
-  rollSpinResolution, shouldNotifyTurn, turnSubmissionStillPending
+  CLIENT_FIRST_JOIN_TRIES, CLIENT_RETRY_DELAYS, HOST_SILENCE_MS, addMediaChunk, audioCueDecision,
+  cleanGatheringPayload, cleanTypingIds, freshOneShots, hostSilent, isValidMediaChunk, nextVnIndex,
+  pingNeedsResync, planStateSync, retryPlan, rollSpinResolution, shouldNotifyTurn,
+  turnSubmissionStillPending
 } from '../docs/client-rules.js';
 import { buildStateSyncMessage } from '../docs/sync.js';
 
@@ -202,4 +203,12 @@ test('Host sessizliği: eşik aşılınca bağlantı ölü sayılır', () => {
   assert.equal(hostSilent(100_000, 100_000 - HOST_SILENCE_MS), false);
   assert.equal(hostSilent(100_000, 100_000 - HOST_SILENCE_MS - 1), true);
   assert.equal(hostSilent(HOST_SILENCE_MS + 1, undefined), true, 'hiç mesaj gelmediyse');
+});
+
+test('toplanma durumu temizleme: yalnız çevrimiçi metin kimlikler hazır kalır', () => {
+  assert.deepEqual(
+    cleanGatheringPayload({ active: 1, onlineIds: ['p_a', 42, '', 'p_b'], readyIds: ['p_a', 'p_offline', null] }),
+    { active: true, onlineIds: ['p_a', 'p_b'], readyIds: ['p_a'] }
+  );
+  assert.deepEqual(cleanGatheringPayload(null), { active: false, onlineIds: [], readyIds: [] });
 });

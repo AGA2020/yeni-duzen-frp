@@ -80,7 +80,9 @@ export const app = {
   profilePortraitDraft: null, // in-game profile edit modal portrait selection
   playerToPeer: new Map(), // playerId -> peerId (host only)
   peerToPlayer: new Map(), // peerId -> verified playerId (host only)
+  peerSecrets: new Map(), // peerId -> client secret (host only, for character reclaim)
   playerSecrets: new Map(), // playerId -> secret (host only, persisted locally)
+  gathering: { active: false, onlineIds: new Set(), readyIds: new Set() }, // resumed-session staging lobby
   rollsInFlight: new Set(), // rollIds currently being resolved (host only)
   turnSubmission: null,
   stateRev: 0, // monotonic revision counter for host state_sync & ping auto-resync

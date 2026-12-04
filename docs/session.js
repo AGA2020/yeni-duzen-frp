@@ -4,7 +4,8 @@ import { validateAlloc } from './character.js';
 import { $, buildCharacterObject, escapeHtml, generateRoomCode, showToast } from './dom.js';
 import { PEER_PREFIX, formatCharacterName, splitCharacterName } from './game-data.js';
 import { closeSessionSummaryModal, openSessionSummaryModal, renderRecapModal } from './host-tools.js';
-import { bridgeFetch, bumpHostStateRev, defaultOfflineState, handleClientMessage, hostPersistPlayers, readHostToken, recordHostDiagnostic } from './host.js';
+import { bridgeFetch, bumpHostStateRev, defaultOfflineState, handleClientMessage, hostGatheringPayload, hostPersistPlayers, readHostToken, recordHostDiagnostic, syncHostGatheringState } from './host.js';
+import { findExistingHostPlayer, isResumedCampaign } from './host-rules.js';
 import { closeIntroSequence, openIntroSequence, openRecapVideoSequence } from './intro.js';
 import { hostMaybeCompleteAudioCue, isAudioMediaKey, isAudioPlayable, resolveMediaUrl, safeSend, tryAutoPlayLatestNarration } from './p2p-media.js';
 import { clearWhisperAlert, renderCodex, renderWhispers, syncMyWhispers } from './panels.js';
@@ -16,7 +17,7 @@ import { applyMapPing, closeStashModal, closeTeammateModal, hostSetTyping } from
 import { app, audio, loadHostPlayerSecrets } from './state.js';
 import { isStaleState, pendingReadyAction } from './sync.js';
 import {
-  CLIENT_FIRST_JOIN_TRIES, addMediaChunk, audioCueDecision, cleanTypingIds, freshOneShots, hostSilent, isValidMediaChunk, nextVnIndex,
+  CLIENT_FIRST_JOIN_TRIES, addMediaChunk, audioCueDecision, cleanGatheringPayload, cleanTypingIds, freshOneShots, hostSilent, isValidMediaChunk, nextVnIndex,
   pingNeedsResync, planStateSync, retryPlan, rollSpinResolution, shouldNotifyTurn, turnSubmissionStillPending
 } from './client-rules.js';
 
@@ -185,13 +186,29 @@ export async function startHostMode(opts = {}) {
     app.state = defaultOfflineState();
   }
 
-  // Ensure Host's own character slot exists if previously saved
+  // Ensure Host's own character slot exists — on a resumed session, reclaim the existing host character
+  // instead of spawning a duplicate ghost slot when opening from a different origin/browser.
+  const resumed = isResumedCampaign(app.state);
   if (app.state.players?.[app.myPlayerId]) {
     hydrateDraftFromPlayer(app.state.players[app.myPlayerId]);
   } else {
-    app.state.players[app.myPlayerId] = buildCharacterObject();
-    await hostPersistPlayers();
+    const existingHost = resumed ? findExistingHostPlayer(app.state.players) : null;
+    if (existingHost) {
+      app.myPlayerId = existingHost.id;
+      try { localStorage.setItem('yd_player_id', existingHost.id); } catch { /* ignore */ }
+      hydrateDraftFromPlayer(existingHost);
+    } else {
+      app.state.players[app.myPlayerId] = buildCharacterObject();
+      await hostPersistPlayers();
+    }
   }
+  const wantGathering = resumed && opts.gathering !== false;
+  app.gathering = {
+    active: wantGathering,
+    onlineIds: new Set(app.state.players?.[app.myPlayerId] ? [app.myPlayerId] : []),
+    readyIds: new Set()
+  };
+  saveNetSession({ role: 'host', gathering: wantGathering });
   connectHostSSE();
 
   if (typeof window.Peer === 'undefined') {
@@ -260,6 +277,7 @@ export function hostStartPeer(code) {
       app.clientConns.set(conn.peer, conn);
       recordHostDiagnostic('p2p_open');
       bumpHostStateRev();
+      safeSend(conn, { type: 'gathering_sync', ...hostGatheringPayload() });
       safeSend(conn, { type: 'state_sync', rev: app.stateRev, state: app.state });
     });
     conn.on('data', (msg) => handleClientMessage(conn, msg));
@@ -270,8 +288,12 @@ export function hostStartPeer(code) {
       }
       const pid = app.peerToPlayer.get(conn.peer);
       app.peerToPlayer.delete(conn.peer);
+      app.peerSecrets.delete(conn.peer);
       if (pid && app.playerToPeer.get(pid) === conn.peer) app.playerToPeer.delete(pid);
-      if (pid) hostSetTyping(pid, false);
+      if (pid) {
+        hostSetTyping(pid, false);
+        app.gathering?.readyIds?.delete(pid);
+      }
       app.peerMediaState.delete(conn.peer);
       app.peerMediaReady.delete(conn.peer);
       app.peerPrefs.delete(conn.peer);
@@ -281,6 +303,8 @@ export function hostStartPeer(code) {
         app.clientMediaConns.delete(conn.peer);
         try { mediaConn.close(); } catch { /* ignore */ }
       }
+      syncHostGatheringState();
+      if (app.state) renderAll();
     };
     conn.on('close', cleanupCtrl);
     conn.on('error', cleanupCtrl);
@@ -322,6 +346,37 @@ export function hostStartPeer(code) {
     $('entryStatus').textContent = `Ağ uyarısı (${err.type}) — yerel host aktif.`;
     hostInRoomUI();
   });
+}
+
+export function hostLaunchResumedSession({ withIntro = true } = {}) {
+  if (app.role !== 'host' || !app.state) return;
+  const introMode = (app.state.turnNumber || 0) <= 1 ? 'intro_ch1' : 'recap_ch2';
+  app.gathering.active = false;
+  app.gathering.readyIds.clear();
+  saveNetSession({ role: 'host', gathering: false });
+  syncHostGatheringState();
+  let sentCount = 0;
+  for (const conn of app.clientConns.values()) {
+    if (conn?.open && safeSend(conn, { type: 'session_launch', withIntro: Boolean(withIntro), introMode, startedAt: Date.now() })) {
+      sentCount += 1;
+    }
+  }
+  showGameScreen();
+  renderAll();
+  if (withIntro) {
+    const startLocal = () => {
+      if (introMode === 'intro_ch1') openIntroSequence(false);
+      else openRecapVideoSequence({ autoTriggered: false });
+    };
+    if (sentCount > 0) {
+      showToast(`🎬 Oturum başladı — ${sentCount + 1} ekranda özet intro eşzamanlı oynuyor!`);
+      setTimeout(startLocal, 140);
+    } else {
+      startLocal();
+    }
+  } else {
+    showToast('▶ Oturuma devam ediliyor.');
+  }
 }
 
 export function hostSwitchToFreshCode() {
@@ -603,6 +658,29 @@ export function handleHostMessage(msg) {
     if (msg.ping.byId !== app.myPlayerId) applyMapPing(msg.ping);
   } else if (msg.type === 'host_notice' && msg.text) {
     showToast(String(msg.text));
+  } else if (msg.type === 'gathering_sync') {
+    const g = cleanGatheringPayload(msg);
+    app.gathering = { active: g.active, onlineIds: new Set(g.onlineIds), readyIds: new Set(g.readyIds) };
+    if (g.active && $('gameScreen') && !$('gameScreen').classList.contains('hidden')) {
+      showLobbyScreen();
+    }
+    if (app.state) renderAll();
+  } else if (msg.type === 'identity_assigned' && typeof msg.playerId === 'string' && msg.playerId) {
+    app.myPlayerId = msg.playerId;
+    try { localStorage.setItem('yd_player_id', msg.playerId); } catch { /* ignore */ }
+    const claimed = app.state?.players?.[msg.playerId];
+    if (claimed) hydrateDraftFromPlayer(claimed);
+    showToast(`🎭 ${claimed?.name || 'Karakterin'} devralındı! Şimdi "Oturuma Hazırım" diyebilirsin.`);
+    if (app.state) renderAll();
+  } else if (msg.type === 'session_launch') {
+    app.gathering = { active: false, onlineIds: app.gathering?.onlineIds || new Set(), readyIds: new Set() };
+    $('recapModal')?.classList.add('hidden');
+    showGameScreen();
+    if (app.state) renderAll();
+    if (msg.withIntro) {
+      if (msg.introMode === 'intro_ch1') openIntroSequence(false);
+      else openRecapVideoSequence({ autoTriggered: false });
+    }
   } else if (msg.type === 'watch_party_video') {
     $('recapModal')?.classList.add('hidden');
     showToast('📺 Host "Önceki Bölümde…" özet videosunu tüm masada başlattı!');
@@ -718,6 +796,8 @@ export function exitToEntryScreen(statusMessage = '') {
   app.lateAudioCue = null;
   app.playerToPeer.clear();
   app.peerToPlayer.clear();
+  app.peerSecrets.clear();
+  app.gathering = { active: false, onlineIds: new Set(), readyIds: new Set() };
   app.requestedMedia.clear();
   app.incomingChunks.clear();
   app.pendingPlayAudio = null;
@@ -871,7 +951,7 @@ export function applyIncomingState(newState, whispersMap) {
   }
 
   // Auto-transition between lobby and game when campaign starts or resets
-  if (newState.phase !== 'lobby' && !$('lobbyScreen').classList.contains('hidden')) {
+  if (newState.phase !== 'lobby' && !app.gathering?.active && !$('lobbyScreen').classList.contains('hidden')) {
     showGameScreen();
     if ((newState.turnNumber || 0) <= 1 && !sessionStorage.getItem('yd_intro_played')) {
       openIntroSequence(true);

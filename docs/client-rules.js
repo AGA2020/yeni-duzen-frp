@@ -157,3 +157,16 @@ export function retryPlan(attempt, everConnected) {
 export function hostSilent(now, lastHostMsgAt) {
   return now - (lastHostMsgAt || 0) > HOST_SILENCE_MS;
 }
+
+/** Host'tan gelen 'gathering_sync' mesajını temizler: aktiflik, bağlılar ve hazırlar. */
+export function cleanGatheringPayload(msg) {
+  const onlyStrings = (arr) => (Array.isArray(arr) ? arr.filter((x) => typeof x === 'string' && x) : []);
+  const onlineIds = onlyStrings(msg?.onlineIds);
+  const onlineSet = new Set(onlineIds);
+  const readyIds = onlyStrings(msg?.readyIds).filter((id) => onlineSet.has(id));
+  return {
+    active: Boolean(msg?.active),
+    onlineIds,
+    readyIds
+  };
+}

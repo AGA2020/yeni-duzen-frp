@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=4.52" />
+  <link rel="stylesheet" href="style.css?v=4.53" />
   <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 </head>
 <body>
@@ -47,7 +47,7 @@
       <div style="display:flex; justify-content:space-between; align-items:center; margin-top:14px; gap:8px;">
         <button id="btnSoloPreview" class="btn-ghost btn-sm">🧪 Tek Başına Önizleme / Karakter Testi</button>
         <button id="btnVersion" type="button" class="version-btn" title="Yama notlarını aç" aria-haspopup="dialog">
-          <span id="versionLabel">v4.52</span> · Yama Notları<span id="versionNewDot" class="version-new hidden">YENİ</span>
+          <span id="versionLabel">v4.53</span> · Yama Notları<span id="versionNewDot" class="version-new hidden">YENİ</span>
         </button>
       </div>
 
@@ -196,7 +196,7 @@
           <div id="lobbyRosterList"></div>
         </div>
 
-        <div class="panel">
+        <div id="lobbyNewCampaignBox" class="panel">
           <div class="panel-title"><span>📜 AÇILIŞ ÖZETİ</span></div>
           <p style="margin:0 0 10px; font-size:0.84rem; color:var(--text-dim); line-height:1.5;">
             Yağmurlu bir akşamüstü, paslı bir bakım minibüsünün kasasında <strong>Sektör 04 Direniş HQ'suna</strong> götürülüyorsunuz. Dışarıda <strong>Chairman Henrik Solberg</strong>'in propaganda ekranları parlıyor ve 3. Bulvar'da asayiş ekipleriyle siviller arasında gerginlik tırmanıyor.
@@ -212,6 +212,31 @@
           </button>
           <div id="waitingHostNote" class="mono" style="font-size:0.76rem; color:var(--text-dim); text-align:center;">
             Host operasyonu başlattığında oyun ekranı otomatik açılacak.
+          </div>
+        </div>
+
+        <div id="lobbyGatheringBox" class="panel hidden">
+          <div class="panel-title">
+            <span id="lobbyGatheringTitle">📡 OTURUM TOPLANMA LOBİSİ</span>
+            <span id="lobbyGatheringTurnBadge" class="badge amber">TUR #0</span>
+          </div>
+          <div id="lobbyGatheringSummary" class="gathering-summary"></div>
+          <div id="lobbyClaimNotice" class="gathering-claim-notice hidden">
+            👆 Yeni tarayıcıdan bağlandın — yukarıdaki <strong>BAĞLI EKİP</strong> listesinden kendi karakterinin yanındaki <strong>🎭 Bu Benim</strong> butonuna tıkla.
+          </div>
+          <button id="btnGatheringReady" type="button" class="btn-primary" style="width:100%; padding:11px; margin-bottom:10px;">
+            ✋ OTURUMA HAZIRIM
+          </button>
+          <div id="lobbyGatheringHostActions" class="hidden" style="display:flex; flex-direction:column; gap:8px;">
+            <button id="btnLaunchWithIntro" type="button" class="btn-amber" style="width:100%; padding:11px;">
+              🎬 ÖZET İNTROYU BAŞLAT &amp; OYUNA DEVAM ET
+            </button>
+            <button id="btnLaunchDirect" type="button" class="btn-ghost btn-sm" style="width:100%;">
+              ▶ İntrosuz Direkt Oyuna Geç
+            </button>
+          </div>
+          <div id="lobbyGatheringWaitNote" class="mono hidden" style="font-size:0.76rem; color:var(--text-dim); text-align:center; margin-top:4px;">
+            Herkes hazır dediğinde Host özet introyu başlatacak ve oyun tüm masada açılacak.
           </div>
         </div>
 
@@ -955,40 +980,41 @@
   <script type="importmap">
   {
     "imports": {
-      "./actions.js": "./actions.js?v=4.52",
-      "./audio.js": "./audio.js?v=4.52",
-      "./boot.js": "./boot.js?v=4.52",
-      "./changelog.js": "./changelog.js?v=4.52",
-      "./character.js": "./character.js?v=4.52",
-      "./client-rules.js": "./client-rules.js?v=4.52",
-      "./composer.js": "./composer.js?v=4.52",
-      "./diagnostics.js": "./diagnostics.js?v=4.52",
-      "./dom.js": "./dom.js?v=4.52",
-      "./events.js": "./events.js?v=4.52",
-      "./explore.js": "./explore.js?v=4.52",
-      "./token-motion.js": "./token-motion.js?v=4.52",
-      "./tactical-svg.js": "./tactical-svg.js?v=4.52",
-      "./walk-hint.js": "./walk-hint.js?v=4.52",
-      "./game-data.js": "./game-data.js?v=4.52",
-      "./host-tools.js": "./host-tools.js?v=4.52",
-      "./host-rules.js": "./host-rules.js?v=4.52",
-      "./host.js": "./host.js?v=4.52",
-      "./intro.js": "./intro.js?v=4.52",
-      "./items.js": "./items.js?v=4.52",
-      "./p2p-media.js": "./p2p-media.js?v=4.52",
-      "./panels.js": "./panels.js?v=4.52",
-      "./promotion.js": "./promotion.js?v=4.52",
-      "./reader.js": "./reader.js?v=4.52",
-      "./render.js": "./render.js?v=4.52",
-      "./session.js": "./session.js?v=4.52",
-      "./solo-gm.js": "./solo-gm.js?v=4.52",
-      "./squad.js": "./squad.js?v=4.52",
-      "./stage-layout.js": "./stage-layout.js?v=4.52",
-      "./state.js": "./state.js?v=4.52",
-      "./sync.js": "./sync.js?v=4.52"
+      "./actions.js": "./actions.js?v=4.53",
+      "./audio.js": "./audio.js?v=4.53",
+      "./boot.js": "./boot.js?v=4.53",
+      "./changelog-archive.js": "./changelog-archive.js?v=4.53",
+      "./changelog.js": "./changelog.js?v=4.53",
+      "./character.js": "./character.js?v=4.53",
+      "./client-rules.js": "./client-rules.js?v=4.53",
+      "./composer.js": "./composer.js?v=4.53",
+      "./diagnostics.js": "./diagnostics.js?v=4.53",
+      "./dom.js": "./dom.js?v=4.53",
+      "./events.js": "./events.js?v=4.53",
+      "./explore.js": "./explore.js?v=4.53",
+      "./token-motion.js": "./token-motion.js?v=4.53",
+      "./tactical-svg.js": "./tactical-svg.js?v=4.53",
+      "./walk-hint.js": "./walk-hint.js?v=4.53",
+      "./game-data.js": "./game-data.js?v=4.53",
+      "./host-tools.js": "./host-tools.js?v=4.53",
+      "./host-rules.js": "./host-rules.js?v=4.53",
+      "./host.js": "./host.js?v=4.53",
+      "./intro.js": "./intro.js?v=4.53",
+      "./items.js": "./items.js?v=4.53",
+      "./p2p-media.js": "./p2p-media.js?v=4.53",
+      "./panels.js": "./panels.js?v=4.53",
+      "./promotion.js": "./promotion.js?v=4.53",
+      "./reader.js": "./reader.js?v=4.53",
+      "./render.js": "./render.js?v=4.53",
+      "./session.js": "./session.js?v=4.53",
+      "./solo-gm.js": "./solo-gm.js?v=4.53",
+      "./squad.js": "./squad.js?v=4.53",
+      "./stage-layout.js": "./stage-layout.js?v=4.53",
+      "./state.js": "./state.js?v=4.53",
+      "./sync.js": "./sync.js?v=4.53"
     }
   }
   </script>
-  <script type="module" src="app.js?v=4.52"></script>
+  <script type="module" src="app.js?v=4.53"></script>
 </body>
 </html>

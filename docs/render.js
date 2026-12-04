@@ -19,7 +19,7 @@ import { app, audio } from './state.js';
 export function enterRoomUI() {
   $('entryScreen').classList.add('hidden');
   try { $('entryBgVideo')?.pause(); } catch { /* ignore */ }
-  if (app.state && app.state.phase !== 'lobby') {
+  if (app.state && app.state.phase !== 'lobby' && !app.gathering?.active) {
     showGameScreen();
   } else {
     showLobbyScreen();
@@ -59,8 +59,9 @@ export function renderAll() {
 }
 
 export function renderLobby() {
+  const isGathering = Boolean(app.gathering?.active && app.state?.phase !== 'lobby');
   $('lobbyRoomBadge').textContent = `ODA: ${app.roomCode}`;
-  $('btnEnterGameView').classList.toggle('hidden', app.state.phase === 'lobby' && app.role !== 'solo');
+  $('btnEnterGameView').classList.toggle('hidden', isGathering || (app.state.phase === 'lobby' && app.role !== 'solo'));
   if ($('btnLeaveRoomLobby')) {
     $('btnLeaveRoomLobby').textContent = app.role === 'host' ? '🚪 Odayı Kapat' : app.role === 'client' ? '🚪 Odadan Ayrıl' : '🚪 Çık';
   }
@@ -216,31 +217,105 @@ export function renderLobby() {
 
   // Connected roster
   const players = Object.values(app.state.players || {});
-  const lockedCount = players.filter((p) => p.locked).length;
-  $('lobbyCountBadge').textContent = `${lockedCount}/${players.length} KİLİTLİ`;
-  $('lobbyRosterList').innerHTML = players.length === 0
-    ? '<div class="mono" style="font-size:0.78rem; color:var(--text-dim);">Henüz bağlı oyuncu yok.</div>'
-    : players.map((p) => {
-      const pUrl = resolveMediaUrl(p.portrait || portraitForArchetype(p.archetypeId));
-      return `
-      <div class="roster-card ${p.locked ? 'locked' : ''}">
-        <div style="display:flex; align-items:center; gap:10px; min-width:0;">
-          <img class="avatar-sm" src="${escapeHtml(pUrl)}" alt="" />
-          <div style="min-width:0;">
-            <div style="font-weight:700; font-size:0.88rem;">
-              ${escapeHtml(p.name)} ${p.id === app.myPlayerId ? '<span class="badge cyan">SEN</span>' : ''}
-            </div>
-            <div style="font-size:0.74rem; color:var(--text-dim);">
-              ${escapeHtml(p.archetype)} · ${escapeHtml(p.generation)} (${p.age}) · HP ${p.maxHp}${p.temperament ? ` · ${escapeHtml(p.temperament)}` : ''}
+  const onlineSet = app.gathering?.onlineIds || new Set();
+  const readySet = app.gathering?.readyIds || new Set();
+  if (isGathering) {
+    const living = players.filter((p) => p.alive !== false);
+    const onlineCount = living.filter((p) => onlineSet.has(p.id)).length;
+    const readyCount = living.filter((p) => readySet.has(p.id)).length;
+    const needsClaim = app.role === 'client' && !app.state.players?.[app.myPlayerId];
+    $('lobbyCountBadge').textContent = `${onlineCount}/${living.length} BAĞLI · ${readyCount}/${living.length} HAZIR`;
+    $('lobbyRosterList').innerHTML = players.length === 0
+      ? '<div class="mono" style="font-size:0.78rem; color:var(--text-dim);">Kayıtlı oyuncu yok.</div>'
+      : players.map((p) => {
+        const pUrl = resolveMediaUrl(p.portrait || portraitForArchetype(p.archetypeId));
+        const isDead = p.alive === false;
+        const isOnline = onlineSet.has(p.id);
+        const isReady = isOnline && readySet.has(p.id);
+        const cardCls = isDead ? 'offline' : (isReady ? 'locked' : (isOnline ? 'online' : 'offline'));
+        const badgeHtml = isDead
+          ? '<span class="badge red">💀 KIA</span>'
+          : (isReady
+            ? '<span class="badge green">HAZIR ✓</span>'
+            : (isOnline
+              ? '<span class="badge cyan">BAĞLANDI</span>'
+              : '<span class="badge">⏳ BAĞLANMADI</span>'));
+        const claimHtml = (needsClaim && !isOnline && !p.isHost && !isDead)
+          ? `<button type="button" class="btn-amber btn-xs" data-claim-char="${escapeHtml(p.id)}" title="Bu kayıtlı karakteri kendi tarayıcına devral">🎭 Bu Benim</button>`
+          : '';
+        return `
+        <div class="roster-card ${cardCls}">
+          <div style="display:flex; align-items:center; gap:10px; min-width:0;">
+            <img class="avatar-sm" src="${escapeHtml(pUrl)}" alt="" />
+            <div style="min-width:0;">
+              <div style="font-weight:700; font-size:0.88rem;">
+                ${escapeHtml(p.name)} ${p.id === app.myPlayerId ? '<span class="badge cyan">SEN</span>' : ''}
+              </div>
+              <div style="font-size:0.74rem; color:var(--text-dim);">
+                ${escapeHtml(p.archetype)} · ${escapeHtml(p.generation)} (${p.age}) · HP ${p.hp ?? p.maxHp}/${p.maxHp}${p.temperament ? ` · ${escapeHtml(p.temperament)}` : ''}
+              </div>
             </div>
           </div>
+          <div class="roster-card-actions">${claimHtml}${badgeHtml}</div>
         </div>
-        <span class="badge ${p.locked ? 'green' : 'amber'}">${p.locked ? 'HAZIR ✓' : 'SEÇİYOR...'}</span>
-      </div>
-    `;
-    }).join('');
+      `;
+      }).join('');
+  } else {
+    const lockedCount = players.filter((p) => p.locked).length;
+    $('lobbyCountBadge').textContent = `${lockedCount}/${players.length} KİLİTLİ`;
+    $('lobbyRosterList').innerHTML = players.length === 0
+      ? '<div class="mono" style="font-size:0.78rem; color:var(--text-dim);">Henüz bağlı oyuncu yok.</div>'
+      : players.map((p) => {
+        const pUrl = resolveMediaUrl(p.portrait || portraitForArchetype(p.archetypeId));
+        return `
+        <div class="roster-card ${p.locked ? 'locked' : ''}">
+          <div style="display:flex; align-items:center; gap:10px; min-width:0;">
+            <img class="avatar-sm" src="${escapeHtml(pUrl)}" alt="" />
+            <div style="min-width:0;">
+              <div style="font-weight:700; font-size:0.88rem;">
+                ${escapeHtml(p.name)} ${p.id === app.myPlayerId ? '<span class="badge cyan">SEN</span>' : ''}
+              </div>
+              <div style="font-size:0.74rem; color:var(--text-dim);">
+                ${escapeHtml(p.archetype)} · ${escapeHtml(p.generation)} (${p.age}) · HP ${p.maxHp}${p.temperament ? ` · ${escapeHtml(p.temperament)}` : ''}
+              </div>
+            </div>
+          </div>
+          <span class="badge ${p.locked ? 'green' : 'amber'}">${p.locked ? 'HAZIR ✓' : 'SEÇİYOR...'}</span>
+        </div>
+      `;
+      }).join('');
+  }
 
-  // Host launch button
+  // Right-side launch panel: new campaign vs resumed session gathering lobby
+  $('lobbyNewCampaignBox')?.classList.toggle('hidden', isGathering);
+  $('lobbyGatheringBox')?.classList.toggle('hidden', !isGathering);
+  if (isGathering) {
+    const turnNum = app.state.turnNumber || 0;
+    if ($('lobbyGatheringTurnBadge')) $('lobbyGatheringTurnBadge').textContent = `TUR #${turnNum}`;
+    const sumEl = $('lobbyGatheringSummary');
+    if (sumEl) {
+      const scTitle = app.state.scene?.title || 'Devam Eden Oturum';
+      const recapShort = (app.state.recap?.summary || app.state.scene?.summary || '').trim();
+      const preview = recapShort.length > 220 ? `${recapShort.slice(0, 217)}…` : recapShort;
+      sumEl.innerHTML = `<strong>📍 ${escapeHtml(scTitle)}</strong>${preview ? `<span>${escapeHtml(preview)}</span>` : ''}`;
+    }
+    const needsClaim = app.role === 'client' && !meNow;
+    $('lobbyClaimNotice')?.classList.toggle('hidden', !needsClaim);
+    const readyBtn = $('btnGatheringReady');
+    const canToggleReady = Boolean(meNow && meNow.alive !== false);
+    if (readyBtn) {
+      readyBtn.classList.toggle('hidden', !canToggleReady);
+      const amReady = readySet.has(app.myPlayerId);
+      readyBtn.textContent = amReady ? '✅ OTURUMA HAZIRSIN (Geri Al)' : '✋ OTURUMA HAZIRIM';
+      readyBtn.classList.toggle('btn-primary', !amReady);
+      readyBtn.classList.toggle('btn-ghost', amReady);
+    }
+    const isHost = app.role === 'host';
+    $('lobbyGatheringHostActions')?.classList.toggle('hidden', !isHost);
+    $('lobbyGatheringWaitNote')?.classList.toggle('hidden', isHost);
+  }
+
+  // Host launch button (Tur 0)
   const canStart = app.role === 'host' || app.role === 'solo';
   $('btnStartCampaign').classList.toggle('hidden', !canStart);
   $('waitingHostNote').classList.toggle('hidden', canStart);

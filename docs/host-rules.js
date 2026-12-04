@@ -109,3 +109,75 @@ export function cleanMapPing(msg, playerId, player, { now = Date.now(), rand = M
     byName: player.name || playerId
   };
 }
+
+/** Devam eden (Tur 1+ veya lobi dışı) bir oturum mu? */
+export function isResumedCampaign(state) {
+  return Boolean(state && ((state.turnNumber || 0) > 0 || (state.phase && state.phase !== 'lobby')));
+}
+
+/**
+ * Kayıtlı oturuma farklı tarayıcı/köken ile giren Host'un kendi karakterini bulup devralmasını sağlar
+ * (aksi hâlde aynı Host için ikinci bir hayalet karakter oluşur).
+ */
+export function findExistingHostPlayer(players) {
+  const list = Object.values(players || {}).filter((p) => p && p.isHost);
+  if (!list.length) return null;
+  return list.find((p) => p.locked) || list[0];
+}
+
+/**
+ * Oturum öncesi toplanma lobisi (gathering) anlık görüntüsü:
+ * yalnız gerçekten bağlı olan oyuncular çevrimiçi sayılır; kopan oyuncu hazır listesinden düşer.
+ */
+export function buildGatheringPayload(active, readyIds, players, { hostPlayerId = null, onlinePeerPlayerIds = [] } = {}) {
+  const map = players && typeof players === 'object' ? players : {};
+  const online = new Set();
+  if (hostPlayerId && map[hostPlayerId]) online.add(hostPlayerId);
+  for (const id of onlinePeerPlayerIds || []) {
+    if (typeof id === 'string' && map[id]) online.add(id);
+  }
+  const ready = [];
+  for (const id of readyIds || []) {
+    if (typeof id === 'string' && online.has(id) && map[id]?.alive !== false) ready.push(id);
+  }
+  return {
+    active: Boolean(active),
+    onlineIds: [...online],
+    readyIds: ready
+  };
+}
+
+/**
+ * Yeni tarayıcıdan bağlanan bir oyuncunun çevrimdışı bir kayıtlı karakteri devralması uygun mu?
+ * Host karakteri ve şu an bağlı bir oyuncunun karakteri devralınamaz. Hata metni veya null döner.
+ */
+export function canClaimCharacter(targetId, { players, onlineIds, hostPlayerId = null } = {}) {
+  if (typeof targetId !== 'string' || !targetId) return 'Geçersiz karakter seçimi.';
+  const target = players?.[targetId];
+  if (!target) return 'Bu karakter kayıtta bulunamadı.';
+  if (targetId === hostPlayerId || target.isHost) return 'Host karakteri devralınamaz.';
+  const online = onlineIds instanceof Set ? onlineIds : new Set(onlineIds || []);
+  if (online.has(targetId)) return 'Bu karakter şu an başka bir oyuncuda çevrimiçi.';
+  return null;
+}
+
+/** Host oturumu başlatmadan önce yaşayan ekip için gerçek bağlı/hazır özetini çıkarır. */
+export function gatheringLaunchSummary(players, gathering) {
+  const living = Object.values(players || {}).filter((p) => p && p.alive !== false);
+  const online = gathering?.onlineIds instanceof Set ? gathering.onlineIds : new Set(gathering?.onlineIds || []);
+  const ready = gathering?.readyIds instanceof Set ? gathering.readyIds : new Set(gathering?.readyIds || []);
+  const missingNames = [];
+  const unreadyNames = [];
+  let onlineCount = 0;
+  let readyCount = 0;
+  for (const p of living) {
+    if (online.has(p.id)) {
+      onlineCount += 1;
+      if (ready.has(p.id)) readyCount += 1;
+      else unreadyNames.push(p.name || p.id);
+    } else {
+      missingNames.push(p.name || p.id);
+    }
+  }
+  return { total: living.length, onlineCount, readyCount, missingNames, unreadyNames };
+}

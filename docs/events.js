@@ -7,7 +7,8 @@ import { composeActionText, insertSpeechIntoAction, saveComposerDraft, selectedA
 import { $, computeStats, escapeHtml, showToast } from './dom.js';
 import { ARCHETYPES, GENERATIONS, MAX_FREE_POINTS, PORTRAIT_PRESETS, STATS_META, TEMPERAMENTS, deleteSavedProfile, draftFromSavedProfile, formatCharacterName, portraitForArchetype, recommendedAllocFor, splitCharacterName, upsertSavedProfile } from './game-data.js';
 import { closeRecapModal, closeSavesModal, closeSessionSummaryModal, copySessionSummaryDiscord, createCampaignSave, downloadStoryBook, endSession, exportCampaignLogMarkdown, exportHostDiagnostics, hostBroadcastSessionSummary, loadCampaignSave, openRecapModal, openSavesModal, openSessionSummaryModal, refreshWritingReport, renderRecapModal, resetCampaign, togglePlayerAfk } from './host-tools.js';
-import { hostSubmitTurnToBridge, queueItemUse } from './host.js';
+import { hostSubmitTurnToBridge, queueItemUse, syncHostGatheringState } from './host.js';
+import { gatheringLaunchSummary } from './host-rules.js';
 import { closeIntroSequence, hostStartWatchPartyVideo, jumpIntroNextChapter, openIntroSequence, openRecapVideoSequence, syncIntroOverlays } from './intro.js';
 import { STAT_MAX_LOBBY, STAT_MIN_LOBBY, cleanAssistTarget, cleanMoveIntent } from './items.js';
 import { isAudioPlayable, requestMediaFromHost, resolveMediaUrl } from './p2p-media.js';
@@ -16,7 +17,7 @@ import { resolveTacticalActors } from './tactical-svg.js';
 import { closePromotionModal, openPromotionModal, renderPromotionModal, submitPromotionClaim } from './promotion.js';
 import { closeLogModal, closeNpcModal, getStoryEntries, jumpVnLatest, openLogModal, openNpcModal, renderFeed, renderSpeakingBanner, renderVnDialogue, requestBioPolish, stepVn, syncVnToNarrationProgress } from './reader.js';
 import { renderAll, renderLobby, renderSavedProfilesModal, renderSquadAndSheet, showGameScreen, showLobbyScreen } from './render.js';
-import { closeHostLaunchModal, hostStartFreshFromLaunchModal, leaveOrCloseRoom, sendToHost, startClientMode, startHostMode, startSoloPreview } from './session.js';
+import { closeHostLaunchModal, hostLaunchResumedSession, hostStartFreshFromLaunchModal, leaveOrCloseRoom, sendToHost, startClientMode, startHostMode, startSoloPreview } from './session.js';
 import { soloStartCampaign } from './solo-gm.js';
 import { buildDragMovePreviewSvg, buildRangeRulerSvg, closeStashModal, closeTeammateModal, dropInventoryItem, notifyMyTyping, openStashModal, openTeammateModal, putItemInStash, sendMapPing, takeItemFromStash, transferItemToTeammate } from './squad.js';
 import { isTacticalStage, previewMyCommittedMove } from './stage-layout.js';
@@ -464,6 +465,41 @@ export function bindEvents() {
     if (!btn || btn.disabled) return;
     randomizeCharPart(btn.dataset.randPart);
   });
+
+  $('lobbyRosterList')?.addEventListener('click', (e) => {
+    const claimBtn = e.target.closest('[data-claim-char]');
+    if (!claimBtn || app.role !== 'client') return;
+    sendToHost({ type: 'claim_character', targetPlayerId: claimBtn.dataset.claimChar });
+  });
+
+  $('btnGatheringReady')?.addEventListener('click', () => {
+    if (!app.gathering?.active) return;
+    const isReady = app.gathering.readyIds.has(app.myPlayerId);
+    if (app.role === 'host') {
+      if (isReady) app.gathering.readyIds.delete(app.myPlayerId);
+      else app.gathering.readyIds.add(app.myPlayerId);
+      syncHostGatheringState();
+      renderLobby();
+    } else if (app.role === 'client') {
+      sendToHost({ type: 'gathering_ready', ready: !isReady });
+    }
+  });
+
+  const confirmAndLaunchResumed = (withIntro) => {
+    if (app.role !== 'host' || !app.state) return;
+    const sum = gatheringLaunchSummary(app.state.players, app.gathering);
+    const notes = [];
+    if (sum.missingNames.length > 0) notes.push(`⏳ Henüz bağlanmayan (${sum.missingNames.length}): ${sum.missingNames.join(', ')}`);
+    if (sum.unreadyNames.length > 0) notes.push(`⌛ Bağlı ama hazır demeyen (${sum.unreadyNames.length}): ${sum.unreadyNames.join(', ')}`);
+    const actionLabel = withIntro ? 'özet introyu başlatıp oyuna devam etmek' : 'introsuz direkt oyuna geçmek';
+    const msg = notes.length > 0
+      ? `${notes.join('\n')}\n\nYine de ${actionLabel} istediğine emin misin?`
+      : `Tüm ekip bağlı ve hazır (${sum.readyCount}/${sum.total}). ${withIntro ? 'Özet introyu tüm masada başlatıp oyuna devam etmek' : 'Direkt oyuna devam etmek'} istiyor musun?`;
+    if (!window.confirm(msg)) return;
+    hostLaunchResumedSession({ withIntro });
+  };
+  $('btnLaunchWithIntro')?.addEventListener('click', () => confirmAndLaunchResumed(true));
+  $('btnLaunchDirect')?.addEventListener('click', () => confirmAndLaunchResumed(false));
 
   $('btnStartCampaign').addEventListener('click', () => {
     const allPlayers = Object.values(app.state?.players || {});

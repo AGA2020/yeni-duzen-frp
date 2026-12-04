@@ -4,7 +4,7 @@ import { applyCharacterRules } from './character.js';
 import { DIAGNOSTIC_LIMIT, DIAGNOSTIC_OPERATIONS, diagnosticHistory, normalizeDiagnosticEvent } from './diagnostics.js';
 import { $, showToast } from './dom.js';
 import { cleanMoveIntent } from './items.js';
-import { buildTurnActions, cleanCoverIntent, cleanMapPing, cleanPendingUse, readyUpdate, verifyHello } from './host-rules.js';
+import { buildGatheringPayload, buildTurnActions, canClaimCharacter, cleanCoverIntent, cleanMapPing, cleanPendingUse, isResumedCampaign, readyUpdate, verifyHello } from './host-rules.js';
 import { ensureAndBroadcastDynamicMedia, handleMediaRequest, hostMaybeCompleteAudioCue, safeSend, sendActiveVisualMediaToPeer } from './p2p-media.js';
 import { renderWhispers, syncMyWhispers } from './panels.js';
 import { hostClaimPromotion, hostResolveRoll } from './promotion.js';
@@ -306,8 +306,33 @@ export function bumpHostStateRev() {
   return true;
 }
 
+export function hostGatheringPayload() {
+  return buildGatheringPayload(
+    Boolean(app.gathering?.active),
+    app.gathering?.readyIds,
+    app.state?.players,
+    { hostPlayerId: app.myPlayerId, onlinePeerPlayerIds: app.peerToPlayer.values() }
+  );
+}
+
+export function syncHostGatheringState() {
+  if (app.role !== 'host') return null;
+  const payload = hostGatheringPayload();
+  app.gathering = {
+    active: payload.active,
+    onlineIds: new Set(payload.onlineIds),
+    readyIds: new Set(payload.readyIds)
+  };
+  const msg = { type: 'gathering_sync', ...payload };
+  for (const conn of app.clientConns.values()) {
+    if (conn.open) safeSend(conn, msg);
+  }
+  return payload;
+}
+
 export function sendStateToPeer(conn, playerId = null) {
   if (!conn || !conn.open || !app.state) return;
+  safeSend(conn, { type: 'gathering_sync', ...hostGatheringPayload() });
   safeSend(conn, { type: 'state_sync', rev: app.stateRev, state: app.state });
   const pid = playerId || app.peerToPlayer.get(conn.peer);
   if (pid) {
@@ -549,13 +574,15 @@ export function handleClientMessage(conn, msg) {
       return;
     }
     const playerId = msg.playerId;
+    app.peerSecrets.set(conn.peer, msg.secret);
     app.peerPrefs.set(conn.peer, { ttsEnabled: msg.ttsEnabled !== false, feedPatch: msg.caps?.feedPatch === 1 });
-    // Only seed a character for a brand-new slot; returning players keep the host's record
-    if (msg.character && !app.state.players[playerId]) {
+    // Only seed a character for a brand-new slot in Tur 0 lobby; resumed sessions let players reclaim their saved character
+    if (msg.character && !app.state.players[playerId] && !isResumedCampaign(app.state)) {
       const result = hostApplyCharacter(playerId, msg.character);
       if (!result.ok) safeSend(conn, { type: 'host_notice', text: `Karakter reddedildi: ${result.error}` });
     }
     bumpHostStateRev();
+    syncHostGatheringState();
     // Send fresh state + ONLY this player's whispers immediately; NEVER dump old WAVs on refresh!
     sendStateToPeer(conn, playerId);
     // Queue only active scene/portrait visuals over the paced media pump
@@ -575,6 +602,44 @@ export function handleClientMessage(conn, msg) {
   const playerId = app.peerToPlayer.get(conn.peer);
   if (!playerId) return;
   const p = app.state.players?.[playerId];
+
+  if (msg.type === 'gathering_ready') {
+    if (!app.gathering?.active || !p || p.alive === false) return;
+    if (msg.ready) app.gathering.readyIds.add(playerId);
+    else app.gathering.readyIds.delete(playerId);
+    syncHostGatheringState();
+    renderAll();
+    return;
+  }
+
+  if (msg.type === 'claim_character') {
+    const targetId = String(msg.targetPlayerId || '');
+    const payload = hostGatheringPayload();
+    const err = canClaimCharacter(targetId, {
+      players: app.state?.players,
+      onlineIds: payload.onlineIds,
+      hostPlayerId: app.myPlayerId
+    });
+    if (err) {
+      safeSend(conn, { type: 'host_notice', text: `🎭 ${err}` });
+      return;
+    }
+    if (app.playerToPeer.get(playerId) === conn.peer) app.playerToPeer.delete(playerId);
+    app.gathering?.readyIds?.delete(playerId);
+    const peerSecret = app.peerSecrets.get(conn.peer);
+    if (peerSecret) {
+      app.playerSecrets.set(targetId, peerSecret);
+      saveHostPlayerSecrets();
+    }
+    app.playerToPeer.set(targetId, conn.peer);
+    app.peerToPlayer.set(conn.peer, targetId);
+    safeSend(conn, { type: 'identity_assigned', playerId: targetId });
+    syncHostGatheringState();
+    sendStateToPeer(conn, targetId);
+    sendActiveVisualMediaToPeer(conn.peer);
+    renderAll();
+    return;
+  }
 
   if (msg.type === 'client_prefs') {
     app.peerPrefs.set(conn.peer, { ...app.peerPrefs.get(conn.peer), ttsEnabled: msg.ttsEnabled !== false });
