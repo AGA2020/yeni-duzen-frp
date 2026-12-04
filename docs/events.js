@@ -972,11 +972,13 @@ export function bindEvents() {
       closeNpcModal();
       const url = resolveMediaUrl(vidBtn.dataset.playVideo);
       $('lightboxImg').classList.add('hidden');
-      $('lightboxVideo').classList.remove('hidden');
-      $('lightboxVideo').src = url;
-      $('lightboxVideo').muted = false;
+      const lv = $('lightboxVideo');
+      lv.classList.remove('hidden');
+      lv.controls = true;
+      lv.src = url;
+      lv.muted = false;
       audio.applyVideoVolumes();
-      $('lightboxVideo').play().catch(() => {});
+      lv.play().catch(() => {});
       $('lightbox').classList.remove('hidden');
     }
   });
@@ -1024,10 +1026,12 @@ export function bindEvents() {
     if (!btn) return;
     const url = resolveMediaUrl(btn.dataset.playVideo);
     $('lightboxImg').classList.add('hidden');
-    $('lightboxVideo').classList.remove('hidden');
-    $('lightboxVideo').src = url;
-    $('lightboxVideo').muted = false;
-    $('lightboxVideo').play().catch(() => {});
+    const lv = $('lightboxVideo');
+    lv.classList.remove('hidden');
+    lv.controls = true;
+    lv.src = url;
+    lv.muted = false;
+    lv.play().catch(() => {});
     $('lightbox').classList.remove('hidden');
   });
 
@@ -1623,6 +1627,10 @@ export function bindEvents() {
       if ($('rulesModal') && !$('rulesModal').classList.contains('hidden')) $('rulesModal').classList.add('hidden');
       if ($('savedProfilesModal') && !$('savedProfilesModal').classList.contains('hidden')) closeSavedProfilesModal();
       if ($('hostLaunchModal') && !$('hostLaunchModal').classList.contains('hidden')) closeHostLaunchModal();
+      if ($('lightbox') && !$('lightbox').classList.contains('hidden')) {
+        $('lightbox').classList.add('hidden');
+        $('lightboxVideo')?.pause();
+      }
     }
   });
 
@@ -1643,12 +1651,27 @@ export function bindEvents() {
     const resolved = resolveMediaUrl(sc.mediaUrl || 'assets/scene_opening_convoy.jpg');
     const isVideo = sc.mediaType === 'video' || /\.(mp4|webm)(\?|$)/i.test(resolved);
     $('lightboxImg').classList.toggle('hidden', isVideo);
-    $('lightboxVideo').classList.toggle('hidden', !isVideo);
-    if (isVideo) $('lightboxVideo').src = resolved;
-    else $('lightboxImg').src = resolved;
+    const lv = $('lightboxVideo');
+    lv.classList.toggle('hidden', !isVideo);
+    if (isVideo) {
+      const stageVid = $('stageVideo');
+      lv.controls = false;
+      lv.muted = stageVid ? stageVid.muted : true;
+      if (lv.getAttribute('src') !== resolved) lv.src = resolved;
+      const syncTime = stageVid?.currentTime || 0;
+      const playFromStage = () => {
+        if (syncTime > 0 && Number.isFinite(lv.duration) && syncTime < lv.duration) lv.currentTime = syncTime;
+        lv.play().catch(() => {});
+      };
+      if (lv.readyState >= 1) playFromStage();
+      else lv.addEventListener('loadedmetadata', playFromStage, { once: true });
+    } else {
+      $('lightboxImg').src = resolved;
+    }
     $('lightbox').classList.remove('hidden');
   });
-  $('lightbox').addEventListener('click', () => {
+  $('lightbox').addEventListener('click', (e) => {
+    if ($('lightboxVideo')?.controls && e.target === $('lightboxVideo')) return;
     $('lightbox').classList.add('hidden');
     $('lightboxVideo').pause();
   });

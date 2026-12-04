@@ -1852,16 +1852,18 @@ input:focus, textarea:focus, select:focus {
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 24px;
+  padding: 16px;
   cursor: zoom-out;
 }
 
 .lightbox img, .lightbox video {
-  max-width: 94vw;
-  max-height: 88vh;
+  width: 92vw;
+  height: 90vh;
+  max-width: 96vw;
+  max-height: 92vh;
+  object-fit: contain;
   border-radius: 12px;
-  border: 1px solid var(--border-bright);
-  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.8);
+  filter: drop-shadow(0 20px 60px rgba(0, 0, 0, 0.85));
 }
 
 /* Toast */
