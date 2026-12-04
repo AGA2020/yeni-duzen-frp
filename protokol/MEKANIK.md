@@ -77,7 +77,7 @@ Eşya kuralları `docs/items.js` dosyasında tanımlı; köprü ve oyuncu arayü
   - `lockpick` (kilit): Maymuncuk, Bypass Kiti
   - `hack`, `repair` (tamir): Bypass Kiti
   - `stealth` (gizlilik), `escape` (kaçış): o tur kullanılan Sinyal Bozucu / Duman
-- **Destek Ver (Yardım Et / Assist — Köprü Otomatik Uygular):** Bir oyuncu hamle kutusundaki `🤝 Destek` seçicisiyle hayattaki bir takım arkadaşına destek olmayı seçebilir (`actions[].assistTarget` / `assistTargetName`). Köprü destek alan oyuncuya bu tur boyunca **otomatik Avantaj (`2d20↑`)** verir (kırılma zarı ve ikna çekişmesi hariç; avantaj/dezavantaj iptali geçerlidir). GM ayrıca `"advantage": true` yazmak zorunda değildir; yalnızca iki karakterin eşgüdümlü hamlesini anlatıya yedirir.
+- **Destek Ver (Yardım Et / Assist — Köprü Otomatik Uygular):** Bir oyuncu hamle kutusundaki `🤝 Destek` seçicisiyle hayattaki bir takım arkadaşına destek olmayı seçebilir (`actions[].assistTarget` / `assistTargetName`). Köprü destek alan oyuncunun bu turdaki **ilk zarına +2** ekler (her ek destekçi +1, en çok +3; kırılma zarı ve ikna çekişmesi hariç). Destek artık Avantaj değildir; avantajı yalnız eşya ve durum verir. **Gergin sahnede** (çatışma sürüyor ya da dolmamış bir tehlike sayacı var) destek veren oyuncu dikkatini böldüğü için **+1 stres** öder; köprü bunu zar çözülürken uygular ve akışa `DESTEK BEDELİ` yazar. GM destek için ayrıca bonus ya da `"advantage": true` yazmaz; yalnızca iki karakterin eşgüdümlü hamlesini anlatıya yedirir.
 - **Ortak Araç / HQ Kasası (`stashPatch`):** Ekibin HQ cephaneliğinde veya Marek'in minibüsünde ortak bıraktığı/paylaştığı teçhizat deposudur (`state.stash` ve inbox paketindeki `stash` özeti).
   - Şema: `"stashPatch": { "label": "İstasyon 9 Cephaneliği", "accessible": true, "add": [{ "id": "smoke", "name": "Duman Bombası", "type": "tool", "uses": 2 }], "remove": ["eski_esya"] }`.
   - **Erişim Kuralı (Sihirli Sandık Yasağı):** Ekip HQ'da, güvenli evde veya aracın yanındayken `accessible: true` tut — oyuncular 5 slotluk teçhizatlarını görev rotasına göre `🚐 Kasaya` / `📤 Al` ile değiştirebilir (köprü 5 slot sınırını korur; çok kullanımlı sarf eşyalarından tek seferde 1 adet alınır). Ekip yaya olarak düşman bölgesine/tünele girdiğinde **`accessible: false`** yap; kasa yalnız görüntülenir, sahadan eşya çekilemez.
@@ -144,10 +144,24 @@ Baskıyı ve uzun hedefleri görünür kılmak için sahnenin altında dilimli s
     - Paketteki `combat.surprise` bu raundu gösterir. GM 1. raundu çözünce köprü sürprizi kaldırır, sıra normale döner.
   - Düşman düşünce `enemiesRemove: ["pk_1"]`, yeni düşman girince `enemiesAdd: [...]`, çatışma bitince `"combatPatch": { "active": false }` yaz.
 
+## Düşman Saldırısı, Hasar & Çatışma Ölçeği (Köprü İzler)
+- **Hasar değeri:** Her düşmana `damage` (isabet başına can kaybı, siper ve yelekten önce) yazabilirsin: `{ "id": "pk_1", "name": "Asayiş Çavuşu", "ctrl": 14, "hp": 10, "damage": 4 }`. Yazmazsan köprü türüne göre doldurur ve paketteki `combat.enemies[].damage` alanında gösterir:
+  | Düşman | Hasar |
+  |---|---|
+  | Tabanca, bıçak, çete, muhbir, dron | 3 |
+  | Tüfek, Asayiş, devriye, nöbetçi, asker | 4 |
+  | Çifte/pompalı, komando, şok birliği, ağır, mech | 5 |
+  | Gözetmen, uzaylı, plazma, keskin nişancı | 6 |
+  | Patlama, el bombası, çökme | 6–8 (tek seferlik, `hpDelta` ile) |
+  Tanınmayan düşman 4 alır. İsabette bu değeri değiştirmeden `hpDelta` olarak yaz; siper ve yelek indirimini köprü yapar.
+- **Her çatışma turunda düşman saldırır:** Ayaktaki her düşman, çözdüğün her çatışma turunda birini hedef alır (gafil avlandığı sürpriz raundu hariç). Hedeften `"defense": true` savunma zarı iste ya da isabeti doğrudan `hpDelta` ile yaz. Savunma zarı başarısızsa düşmanın hasarını uygula. Ateşi açıkta duran, siperden çıkan ya da ona en çok zarar veren oyuncuya yoğunlaştır; düşmanlar aptal değildir.
+- **Masaya göre ölçek:** Çatışma en az `ceil(oyuncu/2)` düşman ve oyuncu başına 6 toplam düşman canıyla açılır (5 oyuncu → en az 3 düşman, 30 can). Az düşmanla başlayacaksan ikinci dalgayı `enemiesAdd` ile getir (takviye, keskin nişancı, dron).
+- **Köprü notları (`gmNotes`):** Çatışma zayıf kurulursa, bir çatışma turu düşman saldırısı olmadan kapanırsa ya da çatışma ekibe hiç hasar vermeden biterse köprü sonraki pakete uyarı yazar. Bu notlar ekibin canını yarıya indirebilecek bir baskı içindir: savaş bir bedelle kazanılsın.
+
 ## Ekip Kasası & Destek
 (çekirdekten taşındı)
 
-- **Eşya kullanımı, Ekip Kasası & Destek (Yardım Et):** Eşya kullanımları tur gönderilirken uygulanır (`actions[].itemUse`); sonuçlarını tekrar ekleme. HQ, güvenli ev veya Marek'in minibüsünde ortak teçhizat kasasını `stashPatch: { label, accessible: true|false, add: [...], remove: [...] }` ile yönet (sahaya çıkınca `accessible: false` yap ki sihirli ışınlanan sandık olmasın). Bir oyuncu canlı takım arkadaşına destek seçtiyse (`actions[].assistTarget`), köprü o arkadaşın zarlarına otomatik **Avantaj (`2d20↑`)** ekler.
+- **Eşya kullanımı, Ekip Kasası & Destek (Yardım Et):** Eşya kullanımları tur gönderilirken uygulanır (`actions[].itemUse`); sonuçlarını tekrar ekleme. HQ, güvenli ev veya Marek'in minibüsünde ortak teçhizat kasasını `stashPatch: { label, accessible: true|false, add: [...], remove: [...] }` ile yönet (sahaya çıkınca `accessible: false` yap ki sihirli ışınlanan sandık olmasın). Bir oyuncu canlı takım arkadaşına destek seçtiyse (`actions[].assistTarget`), köprü o arkadaşın bu turdaki ilk zarına otomatik **+2** ekler (her ek destekçi +1, en çok +3); gergin sahnede destek veren +1 stres öder.
 
 ## Adil Oyun: Zarlar ve Karakterler Köprüde/Host'ta Belirlenir
 (çekirdekten taşındı)

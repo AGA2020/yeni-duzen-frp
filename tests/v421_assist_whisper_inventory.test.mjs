@@ -2,7 +2,7 @@ import test, { describe } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { cleanAssistTarget, detectMentionedUsableItem, assignLoadoutSlots, rollAdvantage } from '../docs/items.js';
+import { cleanAssistTarget, detectMentionedUsableItem, assignLoadoutSlots, rollAdvantage, assistBonusFor } from '../docs/items.js';
 import { draftForTurn } from '../docs/sync.js';
 import { startBridge, baseState, makePlayer, GEAR } from './helpers.mjs';
 
@@ -25,21 +25,19 @@ describe('v4.21 Destek Ver (Assist), Eşya Bırakma & Akıllı Eşya İpucu', ()
       { kind: 'assist', targetPlayerId: 'p_ayse', byPlayerId: 'p_ali', by: 'Ali', source: 'Destek (Ali)', turn: 3 }
     ];
 
-    const ayseRoll = rollAdvantage({ stat: 'int', dc: 14 }, players.p_ayse, squadEffects);
-    assert.equal(ayseRoll.mode, 'advantage');
+    // v4.57: destek avantaj değil, +2 bonus
+    assert.equal(rollAdvantage({ stat: 'int', dc: 14 }, players.p_ayse, squadEffects).mode, null, 'destek artık avantaj vermez');
+    const ayseRoll = assistBonusFor({ id: 'r1', stat: 'int', dc: 14 }, players.p_ayse, squadEffects);
+    assert.equal(ayseRoll.bonus, 2);
     assert.ok(ayseRoll.sources.includes('Destek (Ali)'));
 
-    const aliRoll = rollAdvantage({ stat: 'int', dc: 14 }, players.p_ali, squadEffects);
-    assert.equal(aliRoll.mode, null, 'destek yalnız hedef oyuncuya işler');
+    assert.equal(assistBonusFor({ stat: 'int', dc: 14 }, players.p_ali, squadEffects).bonus, 0, 'destek yalnız hedef oyuncuya işler');
+    assert.equal(assistBonusFor({ stat: 'cha', contested: true }, players.p_ayse, squadEffects).bonus, 0, 'ikna çekişmesinde destek işlemez');
+    assert.equal(assistBonusFor({ kind: 'breaking', stat: 'ctrl', dc: 12 }, players.p_ayse, squadEffects).bonus, 0, 'kırılma zarında destek işlemez');
 
-    const contested = rollAdvantage({ stat: 'cha', contested: true }, players.p_ayse, squadEffects);
-    assert.equal(contested.mode, null, 'ikna çekişmesinde destek avantajı işlemez');
-
-    const breaking = rollAdvantage({ kind: 'breaking', stat: 'ctrl', dc: 12 }, players.p_ayse, squadEffects);
-    assert.equal(breaking.mode, null, 'kırılma zarında destek avantajı işlemez');
-
-    const cancelled = rollAdvantage({ stat: 'int', dc: 14, disadvantage: true }, players.p_ayse, squadEffects);
+    const cancelled = rollAdvantage({ stat: 'int', dc: 14, advantage: true, disadvantage: true }, players.p_ayse, squadEffects);
     assert.equal(cancelled.mode, null, 'avantaj + dezavantaj birbirini götürür');
+    assert.equal(rollAdvantage({ stat: 'int', dc: 14, disadvantage: true }, players.p_ayse, squadEffects).mode, 'disadvantage', 'destek dezavantajı silmez; +2 ayrıca eklenir');
   });
 
   test('detectMentionedUsableItem Türkçe sarf eşyalarını yakalar, boş/kullanılamaz veya yanlış eşleşmeleri eler', () => {
@@ -100,7 +98,7 @@ describe('v4.21 Destek Ver (Assist), Eşya Bırakma & Akıllı Eşya İpucu', ()
       assert.equal(turnRes.status, 200);
       assert.equal(turnRes.json.ok, true);
       assert.ok(turnRes.json.state.squadEffects.some((e) => e.kind === 'assist' && e.targetPlayerId === 'p_ayse'));
-      assert.ok(turnRes.json.state.feed.some((e) => e.type === 'system' && e.text.includes('Ayşe') && e.text.includes('Avantaj')));
+      assert.ok(turnRes.json.state.feed.some((e) => e.type === 'system' && e.text.includes('Ayşe') && e.text.includes('+2')));
 
       const inbox = b.latestInbox();
       const aliAct = inbox.actions.find((a) => a.playerId === 'p_ali');
@@ -119,11 +117,9 @@ describe('v4.21 Destek Ver (Assist), Eşya Bırakma & Akıllı Eşya İpucu', ()
 
       const rollRes = await b.roll('r_assist_1', 'p_ayse');
       assert.equal(rollRes.status, 200);
-      assert.equal(rollRes.json.roll.advantageMode, 'advantage');
-      assert.deepEqual(rollRes.json.roll.dice, [4, 18]);
-      assert.equal(rollRes.json.roll.natural, 18, '2d20↑ yüksek zarı tutmalı');
-      assert.equal(rollRes.json.roll.success, true);
-      assert.ok(rollRes.json.roll.advantageSources.some((s) => s.includes('Destek (Ali)')));
+      assert.equal(rollRes.json.roll.advantageMode, null, 'v4.57: destek avantaj değil');
+      assert.equal(rollRes.json.roll.assistBonus, 2);
+      assert.ok(rollRes.json.roll.assistSources.some((s) => s.includes('Destek (Ali)')));
     } finally {
       await b.stop();
     }

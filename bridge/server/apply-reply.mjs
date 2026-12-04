@@ -1,5 +1,6 @@
 // GM cevabını oyun durumuna uygulama
 // (bridge/gm-bridge.mjs'ten bölündü; giriş noktası ve zamanlayıcılar gm-bridge.mjs'te)
+import { enemyDamageOf, trackCombatPressure } from './combat-pressure.mjs';
 import { WORLD_MAP_FRAME } from '../../docs/world-map.js';
 import { ROLL_TAGS, STAT_LABELS, WILLPOWER_MAX, armorOf, bleedOutTurnsOf, cleanTokenInspect, ensurePlayerSessionStats, maxStressOf, normalizeNpcTrust, npcMoodInfo, npcTrustInfo, willpowerOf, willpowerTierInfo } from '../../docs/items.js';
 import { normalizeMediaRequests, writeJobs } from '../media-jobs.mjs';
@@ -652,6 +653,8 @@ export function applyOutboxReply(reply, fileName, state) {
     }
   }
 
+  // v4.57: çatışma baskısı için cevaptan önceki çatışma
+  const combatBefore = state.combat ? { ...state.combat } : null;
   // Combat Initiative tracker (bridge-rolled 1d20 + AGI with automatic tiebreakers)
   const cp = reply.combatPatch && typeof reply.combatPatch === 'object' ? reply.combatPatch : null;
   if (cp && cp.active === false) {
@@ -676,7 +679,8 @@ export function applyOutboxReply(reply, fileName, state) {
           name: String(e.name || prev?.name || eid).slice(0, 48),
           ...(e.ctrl !== undefined ? { ctrl: Number(e.ctrl) || 0 } : (prev?.ctrl !== undefined ? { ctrl: prev.ctrl } : {})),
           agi: e.agi !== undefined ? (Number(e.agi) || 0) : (prev?.agi || 0),
-          alive: e.alive !== undefined ? e.alive !== false : (prev?.alive !== false)
+          alive: e.alive !== undefined ? e.alive !== false : (prev?.alive !== false),
+          damage: enemyDamageOf(e, prev) // v4.57: isabet başına hasar (GM yazmazsa türüne göre)
         };
         if (Number.isFinite(Number(e.hp))) out.hp = Math.max(0, Math.round(Number(e.hp)));
         else if (prev?.hp !== undefined) out.hp = prev.hp;
@@ -777,6 +781,14 @@ export function applyOutboxReply(reply, fileName, state) {
         }
       }
     }
+  }
+
+  // v4.57: düşmanlar her turda saldırıyor mu, çatışma masaya göre güçlü mü, ekip bedel ödedi mi
+  {
+    const livingPlayers = Object.values(state.players || {}).filter((p) => p && p.alive !== false).length;
+    const pressure = trackCombatPressure({ before: combatBefore, after: state.combat, reply, livingPlayers });
+    if (state.combat && pressure.carry) state.combat.pressure = pressure.carry;
+    for (const note of pressure.notes) noteGm('uyarı', note);
   }
 
   // v4.41: a new player turn begins outside combat; patrols take their next step (GM-placed tokens stay put)

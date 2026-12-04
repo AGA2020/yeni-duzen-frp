@@ -4,6 +4,17 @@
 import { CHANGELOG_ARCHIVE } from './changelog-archive.js';
 export const CHANGELOG = [
   {
+    version: '4.57',
+    date: '2026-12-05',
+    title: 'Çatışma Diş Gösteriyor',
+    items: [
+      '⚔️ Düşmanların artık isabet başına hasar değeri var: tabanca ve dron 3, tüfek ve Asayiş 4, çifte, komando ve ağır birlikler 5, Gözetmen, plazma ve keskin nişancı 6. Siper ve yelek bu hasarı yine düşürüyor.',
+      '🎯 Ayaktaki her düşman her çatışma turunda birini hedef alıyor; açıkta kalan oyuncu ateşi üstüne çeker. Savunma zarını ıskalayan can kaybeder.',
+      '👥 Çatışmalar masadaki oyuncu sayısına göre kuruluyor: kalabalık ekip daha çok ya da daha güçlü düşmanla karşılaşır, ikinci dalga gelebilir.',
+      '🤝 Destek artık Avantaj vermiyor: desteklenen arkadaşın bu turdaki ilk zarına +2 ekliyor (her ek destekçi +1, en çok +3). Çatışmada ya da tehlike sayacı dolarken destek veren dikkatini böldüğü için +1 stres alıyor. Zar şeridinde 🤝 rozeti desteği gösteriyor.'
+    ]
+  },
+  {
     version: '4.56',
     date: '2026-12-05',
     title: 'Kaybolmayan Kayıt',

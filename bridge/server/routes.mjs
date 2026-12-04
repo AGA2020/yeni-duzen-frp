@@ -1,7 +1,7 @@
 // HTTP uçları (/api/*) ve statik sunum
 // (bridge/gm-bridge.mjs'ten bölündü; giriş noktası ve zamanlayıcılar gm-bridge.mjs'te)
 import { DIAGNOSTIC_OPERATIONS } from '../../docs/diagnostics.js';
-import { PERKS_BY_ID, PUSH_ROLL_BONUS, PUSH_WILLPOWER_COST, STAT_KEYS, STAT_LABELS, STAT_MAX, archetypeRollEffects, canFitInLoadout, canPushRoll, cleanAssistTarget, cleanMoveIntent, ensurePlayerSessionStats, hasPerk, isLegacyStats, rollAdvantage, statModOf, statModifier, willpowerOf, willpowerTierInfo, willpowerTierShift } from '../../docs/items.js';
+import { PERKS_BY_ID, PUSH_ROLL_BONUS, PUSH_WILLPOWER_COST, STAT_KEYS, STAT_LABELS, STAT_MAX, archetypeRollEffects, canFitInLoadout, canPushRoll, cleanAssistTarget, cleanMoveIntent, ensurePlayerSessionStats, hasPerk, isLegacyStats, rollAdvantage, statModOf, statModifier, willpowerOf, willpowerTierInfo, willpowerTierShift, assistBonusFor, isTenseScene, ASSIST_STRESS_COST } from '../../docs/items.js';
 import { polishCharacterBio } from '../bio-polish.mjs';
 import { retryReportPublishInBackground } from '../session-report.mjs';
 import { VALID_STATS } from '../reply-check.mjs';
@@ -765,6 +765,21 @@ export const server = http.createServer(async (req, res) => {
 
         // Advantage: 2d20 keep high / disadvantage: keep low
         const adv = rollAdvantage(targetRoll, player, state.squadEffects);
+        // v4.57: destek +2 (ek destekçi +1, en fazla +3), yalnız bu ilk zara; gergin sahnede destekçi +1 stres
+        const assist = outOfAmmo ? { bonus: 0, sources: [], effects: [] } : assistBonusFor(targetRoll, player, state.squadEffects);
+        const assistStress = [];
+        if (assist.effects.length) {
+          const tense = isTenseScene(state);
+          for (const eff of assist.effects) {
+            if (eff.usedRollId) continue;
+            eff.usedRollId = targetRoll.id;
+            const helper = state.players?.[eff.byPlayerId];
+            if (tense && helper && helper.alive !== false) {
+              addStress(helper, ASSIST_STRESS_COST);
+              assistStress.push(helper.name || eff.by || eff.byPlayerId);
+            }
+          }
+        }
         let natural = null;
         let dice = [];
         if (!outOfAmmo) {
@@ -776,7 +791,7 @@ export const server = http.createServer(async (req, res) => {
             dice = [natural];
           }
         }
-        const total = outOfAmmo ? null : natural + bonus + pushBonus + penalty + coverMod;
+        const total = outOfAmmo ? null : natural + bonus + pushBonus + assist.bonus + penalty + coverMod;
         const success = outOfAmmo
           ? false
           : targetRoll.contested
@@ -799,6 +814,9 @@ export const server = http.createServer(async (req, res) => {
           passiveSources: passFx.bonusSources,
           pushWillpower,
           pushBonus,
+          assistBonus: assist.bonus,
+          assistSources: assist.sources,
+          ...(assistStress.length ? { assistStress } : {}),
           willpowerBefore,
           willpowerAfter,
           stressIgnoredByPassive,
@@ -827,7 +845,7 @@ export const server = http.createServer(async (req, res) => {
         const diceText = r.advantageMode
           ? `2d20${r.advantageMode === 'advantage' ? '↑' : '↓'}(${r.dice.join(', ')}→${r.natural})`
           : `d20(${r.natural})`;
-        const pushMath = r.pushBonus ? ` +${r.pushBonus} irade` : '';
+        const pushMath = (r.pushBonus ? ` +${r.pushBonus} irade` : '') + (r.assistBonus ? ` +${r.assistBonus} destek` : '');
         const math = `${diceText} ${r.bonus >= 0 ? '+' : ''}${r.bonus}${pushMath}${r.stressPenalty ? ` ${r.stressPenalty} stres` : ''}${r.coverMod ? ` ${r.coverMod > 0 ? '+' : ''}${r.coverMod} siper` : ''} = ${r.total}`;
         const advNote = r.advantageMode && r.advantageSources?.length
           ? ` [${r.advantageMode === 'advantage' ? 'Avantaj' : 'Dezavantaj'}: ${r.advantageSources.join(', ')}]`
@@ -865,6 +883,9 @@ export const server = http.createServer(async (req, res) => {
           if (r.success) rStats.successes += 1;
           if (r.natural === 20) rStats.nat20 += 1;
           if (r.natural === 1) rStats.nat1 += 1;
+        }
+        if (r.assistStress?.length) {
+          pushSystemFeed(state, 'DESTEK BEDELİ', `😰 ${r.assistStress.join(', ')} ${r.playerName} için açıkta kalıp dikkatini böldü (+1 stres).`);
         }
         // v4.55: kademe değişince oyuncular görsün, GM pakette anlatı ipucunu alsın
         const wpShift = r.pushWillpower ? willpowerTierShift(r.willpowerBefore, r.willpowerAfter) : null;
@@ -1046,7 +1067,7 @@ export const server = http.createServer(async (req, res) => {
           if (assistTarget && assistPlayer) {
             const aStats = ensurePlayerSessionStats(state, act.playerId);
             if (aStats) aStats.assists += 1;
-            pushSystemFeed(state, 'DESTEK (YARDIM ET)', `🤝 ${actor.name} → ${assistPlayer.name} kişisine destek oluyor (bu tur zarına Avantaj 2d20↑).`);
+            pushSystemFeed(state, 'DESTEK (YARDIM ET)', `🤝 ${actor.name} → ${assistPlayer.name} kişisine destek oluyor (bu tur ilk zarına +2${isTenseScene(state) ? '; gergin sahnede destek veren +1 stres öder' : ''}).`);
           }
           // Queued item use resolves now, so the GM narrates with the result already applied
           if (actor?.pendingUse) {

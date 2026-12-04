@@ -7,6 +7,16 @@
 // (Oyuncuya dönük yama notları docs/changelog.js'te ayrıca durur.)
 export const PROTOCOL_CHANGES = [
   {
+    version: '4.57',
+    changes: [
+      'Düşmanlara isabet başına hasar: combatPatch.enemies[].damage. Yazmazsan köprü türüne göre doldurur (tabanca/dron 3, tüfek/Asayiş 4, çifte/komando/ağır 5, Gözetmen/plazma/keskin 6); paketteki combat.enemies[].damage değerini isabette hpDelta olarak kullan.',
+      'Ayaktaki her düşman her çatışma turunda birini hedef alır: defense: true zarı iste, başarısızsa hasarını uygula. Ateşi açıktaki oyuncuya yoğunlaştır.',
+      'Çatışma ölçeği: en az ceil(oyuncu/2) düşman ve oyuncu başına 6 toplam can; azsa enemiesAdd ile takviye. Köprü zayıf çatışmayı, saldırısız turu ve hasarsız biten çatışmayı gmNotes ile bildirir.',
+      'Destek artık Avantaj değil: desteklenen oyuncunun o turdaki ilk zarına +2 (her ek destekçi +1, en çok +3). Gergin sahnede (çatışma ya da dolmamış tehlike sayacı) destek veren +1 stres öder; köprü uygular, resolvedRolls[].assistBonus / assistStress olarak gelir.'
+    ],
+    files: ['GM_PROTOCOL.md', 'protokol/MEKANIK.md']
+  },
+  {
     version: '4.56',
     changes: ['Yalnız köprü içi düzeltmeler (kilitli dosyaya yazımda yeniden deneme, konuşmacı adında ı/i eşleşmesi); protokolde değişiklik yok.'],
     files: []

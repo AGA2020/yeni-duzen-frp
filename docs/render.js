@@ -5,7 +5,7 @@ import { renderComposer } from './composer.js';
 import { $, computeStats, escapeHtml, showToast } from './dom.js';
 import { ARCHETYPES, ARCH_BIO_HINTS, GENERATIONS, MAX_FREE_POINTS, PORTRAIT_PRESETS, STATS_META, TEMPERAMENTS, portraitForArchetype } from './game-data.js';
 import { broadcastStateToPeers } from './host.js';
-import { ARCHETYPE_PASSIVES, ARCHETYPE_PROFICIENCIES, PERKS_BY_ID, PUSH_ROLL_BONUS, PUSH_WILLPOWER_COST, ROLL_TAGS, STAT_MAX_LOBBY, STAT_MIN_LOBBY, WEAPON_PROFICIENCIES, WILLPOWER_MAX, archetypePassiveOf, archetypeRollEffects, assignLoadoutSlots, bleedOutTurnsOf, canPushRoll, describeRule, formatMod, giveTargetOptions, hasPerk, isProficientWithWeapon, isUsable, itemRule, maxStressOf, playerHudAtmosphere, rollAdvantage, statModOf, statModifier, statScoreOf, weaponTierOf, willpowerOf, willpowerTierInfo } from './items.js';
+import { ARCHETYPE_PASSIVES, ARCHETYPE_PROFICIENCIES, PERKS_BY_ID, PUSH_ROLL_BONUS, PUSH_WILLPOWER_COST, ROLL_TAGS, STAT_MAX_LOBBY, STAT_MIN_LOBBY, WEAPON_PROFICIENCIES, WILLPOWER_MAX, archetypePassiveOf, archetypeRollEffects, assignLoadoutSlots, bleedOutTurnsOf, canPushRoll, describeRule, assistBonusFor, formatMod, giveTargetOptions, hasPerk, isProficientWithWeapon, isUsable, itemRule, maxStressOf, playerHudAtmosphere, rollAdvantage, statModOf, statModifier, statScoreOf, weaponTierOf, willpowerOf, willpowerTierInfo } from './items.js';
 import { resolveMediaUrl } from './p2p-media.js';
 import { renderCodex, renderMap, renderWhispers } from './panels.js';
 import { hostResolveRoll } from './promotion.js';
@@ -791,7 +791,8 @@ export function renderRollBanner() {
     const stressIgnored = Boolean(passFx.ignoreStress && rawPenalty !== 0);
     const penalty = passFx.ignoreStress ? 0 : rawPenalty;
     const coverMod = coverRollMod(me?.cover, myRoll, me);
-    const bonus = statBonus + perkBonus + passFx.bonus + penalty + coverMod;
+    const assist = assistBonusFor(myRoll, me, app.state.squadEffects); // v4.57: destek +2
+    const bonus = statBonus + perkBonus + passFx.bonus + penalty + coverMod + assist.bonus;
     const sign = (n) => (n >= 0 ? '+' : '') + n;
     const adv = rollAdvantage(myRoll, me, app.state.squadEffects);
     const tagNames = (myRoll.tags || []).map((t) => ROLL_TAGS[t] || t);
@@ -813,6 +814,7 @@ export function renderRollBanner() {
       passFx.bonus ? `<span style="color:#fde68a;">✦ ${escapeHtml(passFx.bonusSources.join(', '))}</span>` : '',
       stressIgnored ? `<span style="color:#86efac;">🩺 ${escapeHtml(passFx.passive?.name || 'Sıhhiye')} (Stres Yoksayıldı)</span>` : (penalty ? `<span style="color:#fca5a5;">Stres ${penalty}</span>` : ''),
       coverMod ? `<span style="color:${coverMod > 0 ? '#86efac' : '#fca5a5'};">${COVER_LABEL[me?.cover] || ''} ${sign(coverMod)}</span>` : '',
+      assist.bonus ? `<span style="color:#86efac;">🤝 ${escapeHtml(assist.sources.join(', '))} +${assist.bonus}</span>` : '',
       adv.mode ? `<span style="color:${adv.mode === 'advantage' ? '#86efac' : '#fca5a5'};">${adv.mode === 'advantage' ? '🎯 Avantaj' : '⛔ Dezavantaj'} (${escapeHtml(adv.sources.join(', '))})</span>` : (tagNames.length ? `Etiket: ${escapeHtml(tagNames.join(', '))}` : ''),
       weapon && typeof weapon.ammo === 'number' ? `<span style="color:${empty ? '#fca5a5' : 'var(--text-dim)'};">🔫 ${escapeHtml(weapon.name)} ${weapon.ammo}${empty ? ' (BOŞ)' : `→${weapon.ammo - cost}`}</span>` : '',
       linked ? `⏱️ ${myRoll.clockOnFail ? 'Hata' : 'Başarı'}→${escapeHtml(linked.label)} +${myRoll.clockTicks || 1}` : '',
@@ -918,6 +920,7 @@ export function requestDiceRoll(rollReq, pushWillpower = false) {
     const me = app.state.players?.[app.myPlayerId];
     const d20 = () => 1 + Math.floor(Math.random() * 20);
     const adv = rollAdvantage(rollReq, me, app.state.squadEffects);
+    const assist = assistBonusFor(rollReq, me, app.state.squadEffects);
     const dice = adv.mode ? [d20(), d20()] : [d20()];
     const natural = adv.mode === 'advantage' ? Math.max(...dice) : Math.min(...dice);
     const passFx = archetypeRollEffects(rollReq, me);
@@ -926,7 +929,7 @@ export function requestDiceRoll(rollReq, pushWillpower = false) {
     const bonus = statModOf(me, rollReq.stat) + passFx.bonus + (pushed ? PUSH_ROLL_BONUS : 0);
     const penalty = (rollReq.kind === 'breaking' || passFx.ignoreStress) ? 0 : stressPenalty(me?.stress, rollReq.stat, me);
     const coverMod = coverRollMod(me?.cover, rollReq, me);
-    const total = natural + bonus + penalty + coverMod;
+    const total = natural + bonus + assist.bonus + penalty + coverMod;
     const success = rollReq.contested ? true : natural === 20 ? true : natural === 1 ? false : total >= rollReq.dc;
     const result = { natural, dice, advantageMode: adv.mode, bonus, stressPenalty: penalty, coverMod, total, success, contested: rollReq.contested, dc: rollReq.dc };
     const target = app.state.pendingRolls.find((r) => r.id === rollReq.id);
