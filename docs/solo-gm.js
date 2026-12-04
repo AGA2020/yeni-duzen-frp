@@ -1,5 +1,6 @@
-// Tek Başına Önizleme (role === 'solo') için tarayıcı-içi Dummy GM & Dummy Takım Üyeleri:
-// Köprüye veya gerçek kampanya dosyalarına dokunmadan yerel durumu ilerletir.
+// Tek Başına Önizleme (role === 'solo') için reaktif Dummy GM & Dummy Takım Üyeleri:
+// Doğal Türkçe hamlelere sahne/NPC/devriye/zar/çatışma tepkisi verir; /yardim komutlarını da destekler.
+// Köprüye veya gerçek kampanya dosyalarına hiç dokunmaz.
 import {
   ALL_STAT_KEYS, INTERACT_REACH_M,
   STAT_LABELS, TACTICAL_M_PER_UNIT, WILLPOWER_MAX, armorOf, autoPlayerSpot,
@@ -9,6 +10,7 @@ import {
 
 export const SOLO_HELP_TEXT = [
   '🤖 [Tek Başına Önizleme — Dummy GM Komutları]',
+  '• Normal hamle yaz (ör. "arabayı yaklaştır", "gizlice süzül", "ateş et", "nöbetçiyle konuş", "etrafı incele") → GM sahneyi, NPC\'leri ve devriyeyi ilerletir.',
   '• /ekip [0-4]       — Dummy takım üyesi sayısını değiştirir (varsayılan 2, toplam 5 için /ekip 4)',
   '• /zar [stat] [dc]  — Örn: /zar agi 14 veya /zar guc 12 (zar açar)',
   '• /catisma          — Çatışma & inisiyatif sırasını başlatır',
@@ -150,6 +152,12 @@ const SOLO_BOT_POOL = [
   }
 ];
 
+const DRONE_PATROL = [
+  { x: 61.5, y: 49, facing: 195 },
+  { x: 54, y: 36, facing: 215 },
+  { x: 66, y: 35, facing: 165 }
+];
+
 function makeBotPlayer(tpl) {
   const maxHp = 10 + statModifier(tpl.stats.end) + (tpl.hpBonus || 0);
   return {
@@ -198,6 +206,24 @@ function pushFeed(state, entry) {
   if (state.feed.length > 90) state.feed = state.feed.slice(-90);
 }
 
+function ensureClock(state, id, label, kind, segments = 4, filled = 0) {
+  if (!Array.isArray(state.clocks)) state.clocks = [];
+  let c = state.clocks.find((x) => x && x.id === id);
+  if (!c) {
+    c = { id, label, kind, segments, filled };
+    state.clocks.push(c);
+  }
+  return c;
+}
+
+function tickSoloClock(state, id, delta = 1) {
+  if (!Array.isArray(state.clocks)) return null;
+  const c = state.clocks.find((x) => x && x.id === id);
+  if (!c) return null;
+  c.filled = Math.max(0, Math.min(c.segments || 4, (c.filled || 0) + delta));
+  return c;
+}
+
 function ensurePlayerToken(state, playerId) {
   const tm = state?.tacticalMap;
   const player = state?.players?.[playerId];
@@ -222,7 +248,6 @@ function ensurePlayerToken(state, playerId) {
 
 /**
  * Tek Başına Önizleme ekibine `count` (0–4) kadar Dummy takım üyesi yerleştirir.
- * Kampanya başlamışsa (`phase !== 'lobby'`) kroki jetonlarını da senkronlar.
  */
 export function soloEnsureTeammates(state, myPlayerId, count = 2) {
   if (!state) return state;
@@ -276,10 +301,11 @@ function buildSoloEnemies(state) {
       agi: 1,
       hp: Number.isFinite(Number(t.hp)) ? Number(t.hp) : 10,
       maxHp: Number.isFinite(Number(t.maxHp)) ? Number(t.maxHp) : 10,
-      cover: t.cover || 'open'
+      cover: t.cover || 'open',
+      alive: true
     }));
   }
-  return [{ id: 'solo_guard', name: 'Test Asayiş Nöbetçisi', agi: 1, hp: 10, maxHp: 10, cover: 'half' }];
+  return [{ id: 'solo_guard', name: 'Test Asayiş Nöbetçisi', agi: 1, hp: 10, maxHp: 10, cover: 'half', alive: true }];
 }
 
 function rollSoloInitiative(state, enemies) {
@@ -300,6 +326,171 @@ function rollSoloInitiative(state, enemies) {
   return order;
 }
 
+function advanceSoloPatrols(state) {
+  const tm = state?.tacticalMap;
+  if (!tm || !Array.isArray(tm.tokens) || state.combat?.active) return;
+  for (const t of tm.tokens) {
+    if (!t || t.side !== 'enemy' || t.alive === false || !Array.isArray(t.patrol) || !t.patrol.length) continue;
+    const idx = (Number(t.patrolNext) || 0) % t.patrol.length;
+    const stop = t.patrol[idx];
+    t.x = stop.x;
+    t.y = stop.y;
+    if (Number.isFinite(Number(stop.facing))) t.facing = Number(stop.facing);
+    t.patrolNext = (idx + 1) % t.patrol.length;
+    if (t.id === 'pk_drone') {
+      const zone = (tm.zones || []).find((z) => z?.id === 'drone_scan');
+      if (zone) {
+        zone.x = clamp(stop.x - 6, 8, 92);
+        zone.y = clamp(stop.y, 8, 58);
+      }
+    }
+  }
+}
+
+function advanceConvoyCloser(state, stepX = 11) {
+  const tm = state?.tacticalMap;
+  if (!tm) return false;
+  const van = (tm.props || []).find((p) => p?.id === 'van');
+  if (!van || Number(van.x) >= 44) return false;
+  const dx = Math.min(stepX, 44 - Number(van.x));
+  van.x = clamp(Number(van.x) + dx, 10, 88);
+  for (const tok of tm.tokens || []) {
+    if (!tok) continue;
+    if (tok.id === 'marek' || tok.side === 'player' || state.players?.[tok.id]) {
+      tok.x = clamp(Number(tok.x) + dx, 6, 62);
+    }
+  }
+  return true;
+}
+
+function applyNaturalAction(state, playerId, rawText, me, notes) {
+  const low = rawText.toLocaleLowerCase('tr-TR');
+  const queueRoll = (stat, dc, reason, soloMeta) => {
+    if (!Array.isArray(state.pendingRolls)) state.pendingRolls = [];
+    state.pendingRolls.push({
+      id: uid('sroll'),
+      playerId,
+      playerName: me?.name || playerId,
+      stat,
+      statLabel: STAT_LABELS[stat] || stat.toUpperCase(),
+      dc,
+      contested: false,
+      reason,
+      tags: [],
+      resolved: false,
+      result: null,
+      soloMeta
+    });
+  };
+
+  // 1) Saldırı / Çatışma niyeti
+  if (/(?:ateş|ates|vur|saldır|saldir|sık|sik|nişan|nisan|tüfek|tufek|tabanca|kasatura|bıçak|bicak|bomba)/i.test(low)) {
+    const started = !state.combat?.active;
+    if (started) {
+      const enemies = buildSoloEnemies(state);
+      state.combat = { active: true, round: 1, rerollEachRound: true, enemies, order: rollSoloInitiative(state, enemies) };
+      if (state.scene) state.scene.title = '3. Bulvar — Çatışma Başladı!';
+    }
+    const target = (state.combat?.enemies || []).find((e) => e && e.alive !== false) || null;
+    const isMelee = /kasatura|bıçak|bicak|yumruk|yakın/i.test(low);
+    const stat = isMelee ? 'str' : 'agi';
+    queueRoll(stat, 12, target ? `${target.name} hedefine saldırı` : 'Saldırı', { kind: 'attack', targetId: target?.id });
+    return {
+      narration: started
+        ? `Silah sesleri yağmuru yarıyor! Barikatın ardındaki ${target?.name || 'Asayiş devriyesi'} siper alıp karşılık vermeye hazırlanıyor.`
+        : `${me?.firstName || 'Ekip'} ateşe karşılık veriyor; hedefteki ${target?.name || 'düşman'} siper değiştirmeye çalışıyor.`,
+      npc: { speaker: 'ASAYİŞ DEVRİYESİ', text: '"Ateş açtılar! Birimler 3. Bulvara destek gönderin!"' }
+    };
+  }
+
+  // 2) Araç / Yaklaşma / İlerleme
+  if (/(?:araba|minibüs|minibus|kamyonet|yaklaş|yaklas|sür|sur|ilerle|geç|gec|koş|kos|yürü|yuru|git)/i.test(low)) {
+    const moved = advanceConvoyCloser(state, 12);
+    const prog = tickSoloClock(state, 'pass_checkpoint', 1);
+    if (moved && state.scene) {
+      state.scene.title = '3. Bulvar — Barikat Hattına Yaklaşma';
+      state.scene.subtitle = 'Sektör 04 · Projektör Menzili · Yarım Siper';
+    }
+    if (prog && prog.filled >= prog.segments) {
+      if (state.scene) state.scene.title = 'Kuzey Viyadüğü — Kontrol Noktası Aşıldı!';
+      return {
+        narration: 'Minibüs projektörlerin arasından sıyrılıp barikatın yan boşluğundan Kuzey Viyadüğüne doğru hızlanıyor!',
+        npc: { speaker: 'Marek', portrait: 'assets/npc_marek.jpg', text: '"Güzel, geçtik! Şimdi nefes alın, viyadükten sonra HQ girişine ineceğiz."' }
+      };
+    }
+    return {
+      narration: moved
+        ? 'Marek vitesi ikiye atıp minibüsü ıslak asfaltta barikata doğru kaydırıyor. Tarama dronu hemen önünüzde kırmızı ışığını gezdiriyor.'
+        : 'Barikatın dibindesiniz; beton blokların ardındaki nöbetçi el fenerini aracın camına tutuyor.',
+      npc: { speaker: 'Marek', portrait: 'assets/npc_marek.jpg', text: '"Elleri görünür yerde tutun, kırk metre kaldı. Sürüp geçelim mi yoksa biriniz oyalasın mı?"' }
+    };
+  }
+
+  // 3) Gizlilik / Ara sokak / Süzülme
+  if (/(?:gizlen|saklan|süzül|suzul|sessiz|çaktırmadan|caktirmadan|sürün|surun|ara sokak|kaç|kac)/i.test(low)) {
+    if (me) me.cover = 'half';
+    const tok = ensurePlayerToken(state, playerId);
+    if (tok) {
+      tok.x = clamp(Number(tok.x) + 4, 8, 90);
+      tok.y = clamp(Number(tok.y) - 6, 8, 58);
+    }
+    queueRoll('agi', 12, 'Gölgelerden sessizce süzülme', { kind: 'stealth' });
+    return {
+      narration: 'Yağmurun ve devrik otobüsün gölgesini kullanarak yan hatta kayıyorsun. Dronun tarama konisi tam üzerinden geçmek üzere.'
+    };
+  }
+
+  // 4) Konuşma / İkna / Blöf / Kimlik
+  if (/(?:konuş|konus|ikna|blöf|blof|sor|seslen|bağır|bagir|pazarlık|pazarlik|kimlik|belge|selam)/i.test(low)) {
+    queueRoll('cha', 12, 'Asayiş devriyesini oyalama / ikna', { kind: 'social' });
+    return {
+      narration: 'Barikatın önündeki piyade tüfeğini hafifçe indirip şüphecilikle yaklaşıyor.',
+      npc: { speaker: 'ASAYİŞ DEVRİYESİ', text: '"Sokağa çıkma kısıtlamasına on dakika kaldı. Kimlikler ve taşıma izni?"' }
+    };
+  }
+
+  // 5) İnceleme / Hack / Dinleme
+  if (/(?:incele|bak|tara|ara|dinle|hack|terminal|kablo|frekans|gözetle|gozetle)/i.test(low)) {
+    queueRoll('int', 12, 'Çevreyi / tarama frekansını inceleme', { kind: 'intel' });
+    return {
+      narration: 'Yağmur altında projektörlerin kör noktalarını ve dronun dönüş ritmini dikkatle ölçüyorsun.'
+    };
+  }
+
+  // 6) Genel eylem — sahne yine de canlı tepki verir
+  const turn = state.turnNumber || 1;
+  if (notes.length) {
+    return { narration: `Tur #${turn} işlendi.` };
+  }
+  const reactions = [
+    {
+      narration: 'Şiddetli yağmur aracın tavanını dövüyor. Tarama dronu caddenin ortasında yön değiştirirken barikatın arkasındaki nöbetçi telsizine bir şeyler mırıldanıyor.',
+      npc: { speaker: 'Marek', portrait: 'assets/npc_marek.jpg', text: '"Zaman daralıyor, devriye devir teslimi başlamadan bir hamle yapalım."' }
+    },
+    {
+      narration: 'Dev ekrandaki Chairman Solberg yayını cızırtıyla kesilip geri geliyor. Sokaktaki kalabalık barikatın önüne doğru sıkışırken görüş hattında kısa bir boşluk açılıyor.'
+    }
+  ];
+  return reactions[turn % reactions.length];
+}
+
+function runSoloEnemyCombatTurn(state, me) {
+  if (!state.combat?.active || !me || me.alive === false) return null;
+  const living = (state.combat.enemies || []).filter((e) => e && e.alive !== false);
+  if (!living.length) return null;
+  const shooter = living[0];
+  const nat = d20();
+  if (nat < 10) {
+    return `🔫 ${shooter.name} ateş açtı ama mermiler siperin üstünden geçti.`;
+  }
+  const soak = (SOLO_COVER_SOAK[me.cover || 'open'] || 0) + armorOf(me);
+  const net = Math.max(0, 3 - soak);
+  me.hp = Math.max(0, (me.hp ?? 10) - net);
+  return net > 0
+    ? `💥 ${shooter.name} ateşi isabet etti (${soak} emildi) → −${net} HP (${me.hp}/${me.maxHp}).`
+    : `🛡️ ${shooter.name} ateş etti ama ${me.cover === 'full' ? 'tam siper' : 'siper + zırh'} hasarı sıfırladı!`;
+}
+
 /**
  * Tek kişilik önizlemede kampanyayı Tur #1 olarak başlatır.
  */
@@ -307,6 +498,19 @@ export function soloStartCampaign(state, playerId) {
   if (!state) return state;
   state.turnNumber = Math.max(1, Number(state.turnNumber) || 0);
   state.phase = 'playing';
+  if (state.scene) {
+    state.scene.title = '3. Bulvar Kontrol Noktası — Yaklaşma';
+    state.scene.subtitle = 'Sektör 04 · Asayiş Barikatı · Yağmurlu Gece';
+  }
+  if (state.tacticalMap) {
+    const drone = (state.tacticalMap.tokens || []).find((t) => t?.id === 'pk_drone');
+    if (drone && !Array.isArray(drone.patrol)) {
+      drone.patrol = DRONE_PATROL.map((s) => ({ ...s }));
+      drone.patrolNext = 1;
+    }
+  }
+  ensureClock(state, 'pass_checkpoint', 'Kontrol Noktasını Geç', 'progress', 4, 0);
+  ensureClock(state, 'checkpoint_alert', 'Asayiş Şüphesi', 'danger', 4, 0);
   ensurePlayerToken(state, playerId);
   for (const p of Object.values(state.players || {})) {
     if (!p) continue;
@@ -315,11 +519,17 @@ export function soloStartCampaign(state, playerId) {
     if (p.id !== playerId) ensurePlayerToken(state, p.id);
   }
   const mates = Object.values(state.players || {}).filter((p) => p && p.id !== playerId && p.alive !== false);
-  const mateNote = mates.length ? ` Ekip arkadaşların (${mates.map((m) => m.firstName || m.name).join(', ')}) hazır.` : '';
+  const mateNote = mates.length ? ` Ekip (${mates.map((m) => m.firstName || m.name).join(', ')}) araçta hazır.` : '';
   pushFeed(state, {
     type: 'narration',
     speaker: 'DUMMY GM (ÖNİZLEME)',
-    text: `🤖 [Tek Kişilik Önizleme] Oyun başladı.${mateNote} Haritada yürüyebilir, eşya verebilir, kapıları ve taş atmayı deneyebilir, hamle yazıp turu ilerletebilirsin. Test komutları için /yardim yaz.`
+    text: `Minibüs ıslak asfaltta ilerliyor.${mateNote} İleride 3. Bulvar barikatı ve tarama dronu var — hamleni yaz ("arabayı yaklaştır", "gizlice süzül", "ateş et", "konuş"...) ya da komutlar için /yardim yaz.`
+  });
+  pushFeed(state, {
+    type: 'npc',
+    speaker: 'Marek',
+    portrait: 'assets/npc_marek.jpg',
+    text: '"İleride barikat var. Dron caddeyi tarıyor — ne yapıyoruz?"'
   });
   return state;
 }
@@ -396,15 +606,18 @@ export function soloSubmitTurn(state, playerId, { text = '', coverIntent = null,
 
   let whispered = false;
   let combatJustChanged = false;
+  let usedSlashCommand = false;
   const notes = [];
 
   if (rawText) {
     if (/(?:^|\s)\/(?:yardim|yardım|help)\b/i.test(rawText)) {
+      usedSlashCommand = true;
       pushFeed(state, { type: 'system', speaker: 'DUMMY GM YARDIM', text: SOLO_HELP_TEXT });
     }
 
     const squadMatch = rawText.match(/(?:^|\s)\/(?:ekip|squad)(?:\s+(\d+))?/i);
     if (squadMatch) {
+      usedSlashCommand = true;
       const want = Math.max(0, Math.min(SOLO_BOT_POOL.length, Number(squadMatch[1] ?? 2)));
       soloEnsureTeammates(state, playerId, want);
       notes.push(`👥 Önizleme ekibi güncellendi: ${want} dummy üye (toplam ${Object.keys(state.players || {}).length} kişi).`);
@@ -412,6 +625,7 @@ export function soloSubmitTurn(state, playerId, { text = '', coverIntent = null,
 
     const rollMatch = rawText.match(/(?:^|\s)\/(?:zar|roll)(?:\s+([a-zçğıöşü]+))?(?:\s+(\d+))?/i);
     if (rollMatch && me) {
+      usedSlashCommand = true;
       const stat = parseStatToken(rollMatch[1]);
       const dc = Math.max(5, Math.min(30, Number(rollMatch[2]) || 13));
       const rollObj = {
@@ -433,6 +647,7 @@ export function soloSubmitTurn(state, playerId, { text = '', coverIntent = null,
     }
 
     if (/(?:^|\s)\/(?:catisma|çatışma|combat)\b/i.test(rawText)) {
+      usedSlashCommand = true;
       const enemies = buildSoloEnemies(state);
       state.combat = { active: true, round: 1, rerollEachRound: true, enemies, order: rollSoloInitiative(state, enemies) };
       combatJustChanged = true;
@@ -440,6 +655,7 @@ export function soloSubmitTurn(state, playerId, { text = '', coverIntent = null,
     }
 
     if (/(?:^|\s)\/(?:bitir-catisma|bitir-çatışma|baris|barış|endcombat)\b/i.test(rawText)) {
+      usedSlashCommand = true;
       state.combat = null;
       combatJustChanged = true;
       notes.push('🏁 Çatışma sonlandırıldı.');
@@ -447,6 +663,7 @@ export function soloSubmitTurn(state, playerId, { text = '', coverIntent = null,
 
     const dmgMatch = rawText.match(/(?:^|\s)\/(?:hasar|damage)(?:\s+(\d+))?/i);
     if (dmgMatch && me) {
+      usedSlashCommand = true;
       const raw = Math.max(1, Math.min(20, Number(dmgMatch[1]) || 3));
       const soak = (SOLO_COVER_SOAK[me.cover || 'open'] || 0) + armorOf(me);
       const net = Math.max(0, raw - soak);
@@ -456,18 +673,21 @@ export function soloSubmitTurn(state, playerId, { text = '', coverIntent = null,
 
     const stressMatch = rawText.match(/(?:^|\s)\/(?:stres|stress)(?:\s+(\d+))?/i);
     if (stressMatch && me) {
+      usedSlashCommand = true;
       const amt = Math.max(1, Math.min(10, Number(stressMatch[1]) || 2));
       me.stress = Math.min(maxStressOf(me), (me.stress || 0) + amt);
       notes.push(`😰 +${amt} Stres (${me.stress}/${maxStressOf(me)}).`);
     }
 
     if (/(?:^|\s)\/(?:iyiles|iyileş|heal)\b/i.test(rawText) && me) {
+      usedSlashCommand = true;
       me.hp = Math.min(me.maxHp || 12, (me.hp ?? 0) + 5);
       me.stress = Math.max(0, (me.stress || 0) - 3);
       notes.push(`🩹 İyileşme uygulandı (HP ${me.hp}/${me.maxHp}, Stres ${me.stress}).`);
     }
 
     if (/(?:^|\s)\/(?:kapi|kapı|door)\b/i.test(rawText) && state.tacticalMap) {
+      usedSlashCommand = true;
       if (!Array.isArray(state.tacticalMap.props)) state.tacticalMap.props = [];
       const pos = playerTacticalPos(state.tacticalMap, playerId, Object.values(state.players || {}));
       const x = clamp((pos?.x ?? 30) + 4.5, 8, 92);
@@ -489,6 +709,7 @@ export function soloSubmitTurn(state, playerId, { text = '', coverIntent = null,
 
     const stealthMatch = rawText.match(/(?:^|\s)\/(?:gizlilik|stealth)(?:\s+(kapat|off|ac|aç|on))?/i);
     if (stealthMatch && state.tacticalMap) {
+      usedSlashCommand = true;
       const arg = (stealthMatch[1] || '').toLocaleLowerCase('tr-TR');
       state.tacticalMap.stealth = !(arg === 'kapat' || arg === 'off');
       notes.push(state.tacticalMap.stealth ? '🤫 Gizlilik modu açıldı.' : '🤫 Gizlilik modu kapatıldı.');
@@ -496,6 +717,7 @@ export function soloSubmitTurn(state, playerId, { text = '', coverIntent = null,
 
     const fogMatch = rawText.match(/(?:^|\s)\/(?:sis|fog)(?:\s+(kapat|off|ac|aç|on))?/i);
     if (fogMatch && state.tacticalMap) {
+      usedSlashCommand = true;
       const arg = (fogMatch[1] || '').toLocaleLowerCase('tr-TR');
       state.tacticalMap.fog = !(arg === 'kapat' || arg === 'off');
       notes.push(state.tacticalMap.fog ? '🌫️ Savaş sisi açıldı.' : '🌫️ Savaş sisi kapatıldı.');
@@ -503,6 +725,7 @@ export function soloSubmitTurn(state, playerId, { text = '', coverIntent = null,
 
     const whisperMatch = rawText.match(/(?:^|\s)\/(?:fisilti|fısıltı|whisper)(?:\s+(?!\/)((?:(?!\s+\/[a-zçğıöşü])[^\n])+))?/i);
     if (whisperMatch && whispersByPlayer) {
+      usedSlashCommand = true;
       const wText = (whisperMatch[1] || 'Telsizden sana özel bir test fısıltısı geldi.').trim().slice(0, 400);
       if (!Array.isArray(whispersByPlayer[playerId])) whispersByPlayer[playerId] = [];
       whispersByPlayer[playerId].push({
@@ -517,6 +740,7 @@ export function soloSubmitTurn(state, playerId, { text = '', coverIntent = null,
     }
 
     if (/(?:^|\s)\/(?:sayac|sayaç|clock)\b/i.test(rawText)) {
+      usedSlashCommand = true;
       if (!Array.isArray(state.clocks)) state.clocks = [];
       const open = state.clocks.find((c) => c.filled < c.segments);
       if (open) {
@@ -549,17 +773,42 @@ export function soloSubmitTurn(state, playerId, { text = '', coverIntent = null,
     }
   }
 
+  // Devriyeleri ilerlet (çatışma yoksa)
+  advanceSoloPatrols(state);
+
+  // Doğal hamlelere GM tepkisi üret (sadece slash komutu yazılmadıysa veya ek bağlam varsa)
+  let reaction = null;
+  if (!usedSlashCommand) {
+    reaction = applyNaturalAction(state, playerId, rawText, me, notes);
+  }
+
   if (state.combat?.active && !combatJustChanged) {
     state.combat.round = (state.combat.round || 1) + 1;
     state.combat.order = rollSoloInitiative(state, state.combat.enemies || []);
+    const hasPendingNow = (state.pendingRolls || []).some((r) => !r.resolved);
+    if (!hasPendingNow) {
+      const enemyLine = runSoloEnemyCombatTurn(state, me);
+      if (enemyLine) notes.push(enemyLine);
+    }
   }
 
-  const line = rawText ? `"${rawText.slice(0, 120)}"` : 'Tur ilerletildi.';
+  const narrText = reaction?.narration
+    ? [reaction.narration, ...notes].join('\n')
+    : [`🤖 [Tur #${nextTurn}] ${rawText ? `"${rawText.slice(0, 120)}"` : 'Tur ilerletildi.'}`, ...notes].join('\n');
+
   pushFeed(state, {
     type: 'narration',
     speaker: 'DUMMY GM (ÖNİZLEME)',
-    text: [`🤖 [Tur #${nextTurn}] ${line}`, ...notes].join('\n')
+    text: narrText
   });
+  if (reaction?.npc) {
+    pushFeed(state, {
+      type: 'npc',
+      speaker: reaction.npc.speaker,
+      portrait: reaction.npc.portrait || null,
+      text: reaction.npc.text
+    });
+  }
 
   const hasPending = (state.pendingRolls || []).some((r) => !r.resolved);
   state.phase = hasPending ? 'awaiting_roll' : 'playing';
@@ -567,19 +816,81 @@ export function soloSubmitTurn(state, playerId, { text = '', coverIntent = null,
 }
 
 /**
- * Tek kişilik önizlemede yerel zar atışı tamamlanınca sonucu akışa işler ve turu playing'e döndürür.
+ * Tek kişilik önizlemede yerel zar atışı tamamlanınca sonucu akışa ve oyun durumuna işler.
  */
 export function soloAfterRoll(state, rollId) {
   if (!state) return state;
   const rolls = Array.isArray(state.pendingRolls) ? state.pendingRolls : [];
   const target = rolls.find((r) => r && r.id === rollId) || rolls.find((r) => r?.resolved);
+  const me = target?.playerId ? state.players?.[target.playerId] : null;
   if (target?.result) {
     const res = target.result;
-    const verdict = res.natural === 20 ? 'KRİTİK BAŞARI 🌟' : res.natural === 1 ? 'KRİTİK HATA 💀' : res.success ? 'BAŞARILI ✓' : 'BAŞARISIZ ✗';
+    const ok = Boolean(res.success);
+    const meta = target.soloMeta || {};
+    const extras = [];
+
+    if (meta.kind === 'attack' && state.combat?.active) {
+      const enemy = (state.combat.enemies || []).find((e) => e && e.id === meta.targetId && e.alive !== false)
+        || (state.combat.enemies || []).find((e) => e && e.alive !== false);
+      if (ok && enemy) {
+        const dmg = res.natural === 20 ? 8 : 5;
+        enemy.hp = Math.max(0, (enemy.hp ?? 10) - dmg);
+        if (enemy.hp <= 0) {
+          enemy.alive = false;
+          const tok = (state.tacticalMap?.tokens || []).find((t) => t?.id === enemy.id);
+          if (tok) tok.alive = false;
+          extras.push(`💥 ${enemy.name} −${dmg} HP alarak devre dışı kaldı!`);
+        } else {
+          extras.push(`🎯 ${enemy.name} −${dmg} HP aldı (kalan ${enemy.hp}/${enemy.maxHp || 10}).`);
+        }
+        const remaining = (state.combat.enemies || []).filter((e) => e && e.alive !== false);
+        if (remaining.length === 0) {
+          state.combat = null;
+          tickSoloClock(state, 'pass_checkpoint', 2);
+          if (state.scene) state.scene.title = '3. Bulvar — Tehdit Temizlendi!';
+          extras.push('🏁 Tüm düşmanlar saf dışı — çatışma bitti!');
+        }
+      } else if (!ok) {
+        const enemyLine = runSoloEnemyCombatTurn(state, me);
+        if (enemyLine) extras.push(enemyLine);
+      }
+    } else if (meta.kind === 'stealth') {
+      if (ok) {
+        tickSoloClock(state, 'pass_checkpoint', 1);
+        extras.push('🤫 Gölgede kalarak ilerledin; kimse fark etmedi.');
+      } else {
+        const alert = tickSoloClock(state, 'checkpoint_alert', 1);
+        if (me) me.stress = Math.min(maxStressOf(me), (me.stress || 0) + 1);
+        extras.push('🚨 Tarama ışığı üstünden geçti! +1 Stres ve Asayiş Şüphesi arttı.');
+        if (alert && alert.filled >= alert.segments && !state.combat?.active) {
+          const enemies = buildSoloEnemies(state);
+          state.combat = { active: true, round: 1, rerollEachRound: true, enemies, order: rollSoloInitiative(state, enemies) };
+          extras.push('⚔️ Şüphe doldu — çatışma başladı!');
+        }
+      }
+    } else if (meta.kind === 'social') {
+      if (ok) {
+        tickSoloClock(state, 'pass_checkpoint', 1);
+        extras.push('🗣️ Nöbetçi ikna olup yolu kısmen açtı.');
+      } else {
+        tickSoloClock(state, 'checkpoint_alert', 1);
+        extras.push('⚠️ Nöbetçi ikna olmadı, telsizine uzandı (+1 Asayiş Şüphesi).');
+      }
+    } else if (meta.kind === 'intel') {
+      if (ok) {
+        tickSoloClock(state, 'pass_checkpoint', 1);
+        extras.push('🔍 Dronun 4 saniyelik kör noktasını tespit ettin!');
+      } else {
+        if (me) me.stress = Math.min(maxStressOf(me), (me.stress || 0) + 1);
+        extras.push('📡 Yağmur ve parazit yüzünden net veri alamadın (+1 Stres).');
+      }
+    }
+
+    const verdict = res.natural === 20 ? 'KRİTİK BAŞARI 🌟' : res.natural === 1 ? 'KRİTİK HATA 💀' : ok ? 'BAŞARILI ✓' : 'BAŞARISIZ ✗';
     pushFeed(state, {
       type: 'narration',
       speaker: 'DUMMY GM (ÖNİZLEME)',
-      text: `🤖 Zar sonucu (${target.reason || target.statLabel || target.stat}): ${res.natural} → toplam ${res.total}${target.dc ? ` / DC ${target.dc}` : ''} — ${verdict}`
+      text: [`🎲 Zar (${target.reason || target.statLabel || target.stat}): ${res.natural} → toplam ${res.total}${target.dc ? ` / DC ${target.dc}` : ''} — ${verdict}`, ...extras].join('\n')
     });
   }
   state.pendingRolls = rolls.filter((r) => r && !r.resolved);

@@ -26,25 +26,62 @@ function makeSoloState(botCount = 2) {
   s.stash = { label: 'Minibüs Bagajı', accessible: true, items: [] };
   s.tacticalMap = {
     title: 'Test Kroki',
-    props: [{ id: 'door_1', label: 'Depo Kapısı', kind: 'door', x: 24, y: 30, w: 2, h: 6 }],
-    zones: [],
-    tokens: [{ id: 'pk_1', label: 'Nöbetçi', side: 'enemy', x: 60, y: 30 }]
+    props: [
+      { id: 'van', label: 'Direniş Minibüsü', kind: 'vehicle', cover: 'half', x: 21, y: 52.5, w: 17.5, h: 8.2 },
+      { id: 'door_1', label: 'Depo Kapısı', kind: 'door', x: 24, y: 30, w: 2, h: 6 }
+    ],
+    zones: [{ id: 'drone_scan', label: 'Dron Tarama', kind: 'danger', x: 52, y: 49, r: 10 }],
+    tokens: [
+      { id: 'marek', label: 'Marek', side: 'npc', x: 27.5, y: 52.5 },
+      { id: 'pk_drone', label: 'Tarama Dronu', side: 'enemy', x: 61.5, y: 49 },
+      { id: 'pk_1', label: 'Nöbetçi', side: 'enemy', x: 60, y: 30 }
+    ]
   };
   soloEnsureTeammates(s, 'p_solo', botCount);
   return s;
 }
 
 describe('Tek Başına Önizleme Dummy GM (docs/solo-gm.js)', () => {
-  test('kampanyayı 2 dummy takım üyesiyle Tur #1 olarak başlatır ve jetonları yerleştirir', () => {
+  test('kampanyayı 2 dummy takım üyesiyle Tur #1 olarak başlatır, sayaçları ve Marek diyaloğunu açar', () => {
     const s = makeSoloState(2);
     assert.equal(Object.keys(s.players).length, 3);
     soloStartCampaign(s, 'p_solo');
     assert.equal(s.turnNumber, 1);
     assert.equal(s.phase, 'playing');
+    assert.equal(s.clocks.length, 2);
     assert.ok(s.tacticalMap.tokens.some((t) => t.id === 'p_solo'));
     assert.ok(s.tacticalMap.tokens.some((t) => t.id === 'solo_bot_elif'));
     assert.ok(s.tacticalMap.tokens.some((t) => t.id === 'solo_bot_cem'));
-    assert.ok(s.feed.some((f) => /Tek Kişilik Önizleme/.test(f.text)));
+    assert.ok(s.feed.some((f) => f.type === 'npc' && f.speaker === 'Marek'));
+  });
+
+  test('doğal hamleler ("arabayı yaklaştır", "ateş ediyorum") sahneyi, krokiyi, devriyeyi ve çatışmayı ilerletir', () => {
+    const s = makeSoloState(2);
+    soloStartCampaign(s, 'p_solo');
+    const vanBefore = s.tacticalMap.props.find((p) => p.id === 'van').x;
+    const droneBefore = s.tacticalMap.tokens.find((t) => t.id === 'pk_drone').x;
+
+    soloSubmitTurn(s, 'p_solo', { text: 'arabayı yaklaştır' });
+    const vanAfter = s.tacticalMap.props.find((p) => p.id === 'van').x;
+    const droneAfter = s.tacticalMap.tokens.find((t) => t.id === 'pk_drone').x;
+    assert.ok(vanAfter > vanBefore, 'minibüs haritada ileri gitmeli');
+    assert.notEqual(droneAfter, droneBefore, 'devriye dronu hareket etmeli');
+    assert.equal(s.clocks.find((c) => c.id === 'pass_checkpoint').filled, 1);
+    assert.match(s.scene.title, /Barikat/);
+
+    // Saldırı hamlesi çatışma başlatır ve saldırı zarı açar
+    soloSubmitTurn(s, 'p_solo', { text: 'Nöbetçiye ateş ediyorum!' });
+    assert.equal(s.combat?.active, true);
+    assert.equal(s.phase, 'awaiting_roll');
+    const atkRoll = s.pendingRolls[0];
+    assert.equal(atkRoll.soloMeta?.kind, 'attack');
+    const targetEnemy = s.combat.enemies.find((e) => e.id === atkRoll.soloMeta.targetId);
+    const hpBefore = targetEnemy.hp;
+    atkRoll.resolved = true;
+    atkRoll.result = { natural: 17, total: 19, success: true };
+    soloAfterRoll(s, atkRoll.id);
+    assert.equal(s.phase, 'playing');
+    assert.ok(targetEnemy.hp < hpBefore, 'başarılı saldırı zarı düşman HP düşürmeli');
   });
 
   test('/ekip 4 ile 5 kişilik masa kurulur, botlar hamle ve yaralıya destek üretir', () => {
@@ -89,7 +126,8 @@ describe('Tek Başına Önizleme Dummy GM (docs/solo-gm.js)', () => {
     assert.equal(s.tacticalMap.fog, true);
     assert.ok(s.tacticalMap.props.some((p) => p.kind === 'door' && p.locked));
     assert.equal(whispersByPlayer.p_solo[0].text, 'Gizli test');
-    assert.equal(s.clocks.length, 1);
+    assert.equal(s.clocks.length, 2);
+    assert.equal(s.clocks[0].filled, 1);
 
     soloSubmitTurn(s, 'p_solo', { text: '/bitir-catisma /iyiles' });
     assert.equal(s.combat, null);
@@ -122,15 +160,16 @@ describe('Tek Başına Önizleme Dummy GM (docs/solo-gm.js)', () => {
     tok.x = 22;
     tok.y = 30;
 
+    const door = s.tacticalMap.props.find((p) => p.id === 'door_1');
     const openRes = soloInteract(s, 'p_solo', 'door_1');
     assert.equal(openRes.ok, true);
     assert.equal(openRes.action, 'open');
-    assert.equal(s.tacticalMap.props[0].open, true);
+    assert.equal(door.open, true);
 
     const closeRes = soloInteract(s, 'p_solo', 'door_1');
     assert.equal(closeRes.ok, true);
     assert.equal(closeRes.action, 'close');
-    assert.equal(Boolean(s.tacticalMap.props[0].open), false);
+    assert.equal(Boolean(door.open), false);
 
     const throwRes = soloThrow(s, 'p_solo', { x: 26, y: 30 }, 12);
     assert.equal(throwRes.ok, true);
