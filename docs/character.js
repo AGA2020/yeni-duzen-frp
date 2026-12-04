@@ -4,9 +4,9 @@ import { computeStats } from './dom.js';
 import { ARCHETYPES, GENERATIONS, MAX_FREE_POINTS, PORTRAIT_PRESETS, STATS_META, formatCharacterName, portraitForArchetype } from './game-data.js';
 import { STAT_MAX_LOBBY, STAT_MIN_LOBBY, WILLPOWER_MAX, hasPerk, isLegacyStats, maxStressOf, statModifier } from './items.js';
 import { app } from './state.js';
+import { VALID_COVERS } from './host-rules.js';
 
 // ================= CHARACTER RULES (HOST-AUTHORITATIVE) =================
-export const VALID_COVERS = ['open', 'half', 'full'];
 
 // Display copy of the bridge's stress rules (the bridge applies them to real rolls)
 export function stressPenalty(stress, stat, player = null) {
@@ -20,19 +20,12 @@ export function stressPenalty(stress, stat, player = null) {
 }
 
 // Display copy of the bridge's cover rules
-export const COVER_RANK = { open: 0, half: 1, full: 2 };
 export const COVER_LABEL = { open: 'Açıkta', half: 'Yarım siper', full: 'Tam siper' };
 export const COVER_EFFECT = {
   open: 'Siper yok.',
   half: 'Gelen hasar −1 · savunma zarları +2.',
   full: 'Gelen hasar −2 · savunma zarları +4 · ateşli silah atışları −2.'
 };
-
-export function sceneCoverMax(state) {
-  const c = state?.scene?.coverAvailable;
-  if (c === 'none') return 'open';
-  return VALID_COVERS.includes(c) ? c : 'half';
-}
 
 export function coverRollMod(cover, roll, player = null) {
   if (roll.kind === 'breaking' || roll.contested) return 0;

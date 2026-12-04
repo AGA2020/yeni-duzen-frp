@@ -1,9 +1,10 @@
 // Köprü / Host / oyuncu ağ mesajları
 // (docs/app.js'ten bölündü; ortak durum: state.js › app, DOM yardımcıları: dom.js)
-import { COVER_RANK, VALID_COVERS, applyCharacterRules, sceneCoverMax } from './character.js';
+import { applyCharacterRules } from './character.js';
 import { DIAGNOSTIC_LIMIT, DIAGNOSTIC_OPERATIONS, diagnosticHistory, normalizeDiagnosticEvent } from './diagnostics.js';
 import { $, showToast } from './dom.js';
-import { cleanAssistTarget, cleanMoveIntent, isUsable, itemRule } from './items.js';
+import { cleanMoveIntent } from './items.js';
+import { buildTurnActions, cleanCoverIntent, cleanMapPing, cleanPendingUse, readyUpdate, verifyHello } from './host-rules.js';
 import { ensureAndBroadcastDynamicMedia, handleMediaRequest, hostMaybeCompleteAudioCue, safeSend, sendActiveVisualMediaToPeer } from './p2p-media.js';
 import { renderWhispers, syncMyWhispers } from './panels.js';
 import { hostClaimPromotion, hostResolveRoll } from './promotion.js';
@@ -492,38 +493,16 @@ export async function hostSubmitTurnToBridge(payload) {
 export function checkAllPlayersReadyAndSubmit() {
   if (app.role !== 'host' || !app.state) return;
   if (app.state.phase !== 'playing') return;
-  const alivePlayers = Object.values(app.state.players || {}).filter((p) => p.alive !== false);
-  const activePlayers = alivePlayers.filter((p) => !p.afk);
-  if (activePlayers.length === 0) return;
-  const allReady = activePlayers.every((p) => p.ready);
-  if (allReady) {
-    const actions = alivePlayers.map((p) => ({
-      playerId: p.id,
-      playerName: p.name,
-      cover: p.cover,
-      coverIntent: p.afk ? null : (p.coverIntent ?? null),
-      ...(p.afk || !cleanMoveIntent(p.moveIntent) ? {} : { moveIntent: cleanMoveIntent(p.moveIntent) }),
-      ...(p.afk || !cleanAssistTarget(p.assistTarget, p.id, app.state.players) ? {} : { assistTarget: cleanAssistTarget(p.assistTarget, p.id, app.state.players) }),
-      text: p.afk
-        ? '(AFK — geçici olarak pasif, grubu takip ediyor)'
-        : (p.draftAction || '(Pozisyonunu koruyor / bekliyor)')
-    }));
-    hostSubmitTurnToBridge({ eventType: 'player_turn', actions });
-  }
+  const actions = buildTurnActions(app.state.players);
+  if (actions) hostSubmitTurnToBridge({ eventType: 'player_turn', actions });
 }
 
 // Verifies a 'hello' handshake and binds this connection to exactly one playerId.
 export function hostBindConnection(conn, msg) {
-  const playerId = typeof msg.playerId === 'string' ? msg.playerId : '';
-  const secret = typeof msg.secret === 'string' ? msg.secret : '';
-  if (!/^p_[a-z0-9]{4,16}$/.test(playerId) || secret.length < 16) {
-    return 'Geçersiz oyuncu kimliği.';
-  }
-  if (playerId === app.myPlayerId) return 'Bu kimlik Host oyuncusuna ait.';
-  const known = app.playerSecrets.get(playerId);
-  if (known && known !== secret) {
-    return 'Bu oyuncu kimliği başka bir cihaza kayıtlı. Kendi tarayıcından bağlan.';
-  }
+  const known = typeof msg?.playerId === 'string' ? app.playerSecrets.get(msg.playerId) : null;
+  const err = verifyHello(msg, { hostPlayerId: app.myPlayerId, knownSecret: known });
+  if (err) return err;
+  const { playerId, secret } = msg;
   if (!known) {
     app.playerSecrets.set(playerId, secret);
     saveHostPlayerSecrets();
@@ -650,11 +629,7 @@ export function handleClientMessage(conn, msg) {
     });
   } else if (msg.type === 'player_ready') {
     if (!p || p.alive === false) return;
-    p.ready = Boolean(msg.ready);
-    p.draftAction = String(msg.draftAction || '').slice(0, 1200);
-    if ('coverIntent' in msg) p.coverIntent = cleanCoverIntent(p, msg.coverIntent);
-    if ('moveIntent' in msg) p.moveIntent = cleanMoveIntent(msg.moveIntent);
-    if ('assistTarget' in msg) p.assistTarget = cleanAssistTarget(msg.assistTarget, playerId, app.state.players);
+    Object.assign(p, readyUpdate(p, msg, app.state));
     if (p.ready) hostSetTyping(playerId, false);
     hostPersistPlayers();
     broadcastStateToPeers();
@@ -664,19 +639,8 @@ export function handleClientMessage(conn, msg) {
     if (!p || p.alive === false || p.ready) return;
     hostSetTyping(playerId, Boolean(msg.typing));
   } else if (msg.type === 'map_ping') {
-    if (!p) return;
-    const mode = ['tactical', 'local', 'world'].includes(msg.mode) ? msg.mode : 'local';
-    const targetId = String(msg.targetId || '').slice(0, 64);
-    const label = String(msg.label || targetId).slice(0, 80);
-    if (!targetId) return;
-    const ping = {
-      id: `mp_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-      mode,
-      targetId,
-      label,
-      byId: playerId,
-      byName: p.name || playerId
-    };
+    const ping = cleanMapPing(msg, playerId, p);
+    if (!ping) return;
     applyMapPing(ping);
     for (const [peerId, otherConn] of app.clientConns.entries()) {
       if (peerId !== conn.peer && otherConn.open) {
@@ -723,14 +687,14 @@ export function handleClientMessage(conn, msg) {
     });
   } else if (msg.type === 'item_use') {
     if (!p) return;
-    p.pendingUse = cleanPendingUse(p, msg.itemId, msg.targetId);
+    p.pendingUse = cleanPendingUse(p, msg.itemId, msg.targetId, app.state.players);
     hostPersistPlayers();
     broadcastStateToPeers();
     renderAll();
   } else if (msg.type === 'cover_intent') {
     // Players only declare where they're TRYING to get; the bridge/GM decide where they end up
     if (!p || p.alive === false) return;
-    p.coverIntent = cleanCoverIntent(p, msg.coverIntent);
+    p.coverIntent = cleanCoverIntent(p, msg.coverIntent, app.state);
     hostPersistPlayers();
     broadcastStateToPeers();
     renderAll();
@@ -771,34 +735,10 @@ export function handleClientMessage(conn, msg) {
   }
 }
 
-// A cover intent must be a real cover level within what the scene offers; "stay where I am" is null
-export function cleanCoverIntent(player, intent) {
-  if (!VALID_COVERS.includes(intent)) return null;
-  if (COVER_RANK[intent] > COVER_RANK[sceneCoverMax(app.state)]) return null;
-  return intent === (player.cover || 'open') ? null : intent;
-}
-
-// One queued item use per turn; validated here, applied by the bridge when the turn is submitted
-export function cleanPendingUse(player, itemId, targetId) {
-  if (!player || !itemId) return null;
-  if (player.alive === false || (player.hp ?? 1) <= 0) return null;
-  const item = (player.inventory || []).find((i) => i.id === itemId);
-  if (!item || !isUsable(item)) return null;
-  const rule = itemRule(item);
-  const tid = targetId || player.id;
-  if (tid !== player.id) {
-    if (rule.target !== 'any') return null;
-    const target = app.state.players?.[tid];
-    if (!target || target.alive === false) return null;
-    if ((target.hp ?? 1) <= 0 && !rule.revive) return null;
-  }
-  return { itemId, targetId: tid };
-}
-
 export function queueItemUse(itemId, targetId) {
   const me = app.state.players?.[app.myPlayerId];
   if (!me) return;
-  const use = cleanPendingUse(me, itemId, targetId);
+  const use = cleanPendingUse(me, itemId, targetId, app.state.players);
   if (itemId && !use) {
     showToast('Bu eşya şu an bu hedefe kullanılamaz.');
     return;

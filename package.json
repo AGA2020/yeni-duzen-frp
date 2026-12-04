@@ -9,6 +9,7 @@
     "wait-turn": "node bridge/wait-for-turn.mjs",
     "test": "node --test \"tests/*.test.mjs\"",
     "test:browser": "node --test \"tests/browser/*.test.mjs\"",
+    "test:coverage": "node --test --experimental-test-coverage \"tests/*.test.mjs\"",
     "report": "node bridge/session-report.mjs --push"
   },
   "ydReportRepo": "https://github.com/AGA2020/yeni-duzen-oturumlar.git",

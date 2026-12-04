@@ -7,6 +7,11 @@
 // (Oyuncuya dönük yama notları docs/changelog.js'te ayrıca durur.)
 export const PROTOCOL_CHANGES = [
   {
+    version: '4.51',
+    changes: ['Yalnız arayüz ve geliştirici araçları (Host mesaj kuralları ayrı modülde, gönderim öncesi testler); protokolde değişiklik yok.'],
+    files: []
+  },
+  {
     version: '4.50',
     changes: [
       'Kroki denetimi: GM kroki yamasından sonra köprü duvara / tam sipere gömülü jetonu en yakın boş yere çeker (bina içi serbest) ve GM notu düşer. Kroki kurulduğunda ya da props/tokens değiştiğinde kapalı alanda kalan oyuncuyu, hiçbir oyuncunun varamadığı çıkışı ve yolu olmayan devriye durağını GM notu olarak yazar (kapalı/kilitli kapılar açılabilir sayılır). Bilerek kurulmuş hücreyse notu yok say.'

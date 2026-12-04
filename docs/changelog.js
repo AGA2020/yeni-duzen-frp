@@ -3,6 +3,15 @@
 // Yeni sürüm çıkarırken: buraya kayıt ekle + index.html içindeki ?v= değerlerini güncelle.
 export const CHANGELOG = [
   {
+    version: '4.51',
+    date: '2026-12-04',
+    title: 'Sağlam Masa',
+    items: [
+      '🛡️ Oyunda görünen bir değişiklik yok: Host’un oyunculardan gelen mesajları denetlediği kurallar (kimlik, siper, eşya, hareket niyeti, tur paketi) ayrı bir modüle taşındı ve artık her gönderimde testten geçiyor.',
+      '🧪 Geliştiriciler için: depoya göndermeden önce testler kendiliğinden çalışır; kırmızıysa gönderim durur.'
+    ]
+  },
+  {
     version: '4.50',
     date: '2026-12-04',
     title: 'Köşeyi Dönen Jetonlar',

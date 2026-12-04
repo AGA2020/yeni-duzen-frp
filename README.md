@@ -87,3 +87,15 @@ git config core.hooksPath .githooks
 ```
 
 Bundan sonra canlı kayıt ya da gizli bir dosya (`gm_secret`, `whispers.json`, `saves`, `logs`, `.env`) commit'e girmek üzereyse commit durur. CI aynı denetimi her gönderimde tekrarlar.
+
+Aynı ayar gönderim öncesi testleri de açar (`.githooks/pre-push`): `git push` önce `npm test`'i çalıştırır, kırmızıysa gönderim durur. Test edilen, gönderilen commit'tir; çalışma klasöründe başka bir ajanın yarım işi varsa commit `.git/yd-prepush` kopyasına alınıp orada denenir (ilk seferde kopya hazırlanır, sonra yalnız değişen dosyalar yazılır). Tarayıcı/P2P testleri yalnız CI'da koşar. Acil durumda: `$env:YD_SKIP_PUSH_TESTS = '1'; git push; Remove-Item Env:YD_SKIP_PUSH_TESTS`.
+
+### Test kapsamı
+
+Hangi kodun hiç test edilmediğini görmek için (ek paket gerekmez):
+
+```powershell
+npm run test:coverage
+```
+
+Köprü testleri sunucuyu ayrı süreçte çalıştırdığı için `bridge/server/*.mjs` dosyalarının oranı gerçekte olduğundan düşük görünür. Tarayıcı modüllerinden yalnız DOM'a dokunmayanlar (ör. `items.js`, `sync.js`, `host-rules.js`, `token-motion.js` planı) Node'da yüklenebilir; arayüz dosyasındaki bir kararı test etmek istiyorsan onu böyle saf bir modüle taşı.
