@@ -3,6 +3,15 @@
 // Yeni sürüm çıkarırken: buraya kayıt ekle + index.html içindeki ?v= değerlerini güncelle.
 export const CHANGELOG = [
   {
+    version: '4.39',
+    date: '2026-12-04',
+    title: 'Siper Görüşü Keser',
+    items: [
+      '🧱 Düşmanların görüş konisi artık duvarı, binayı ve tam siperi delip geçmiyor: koni engelin arkasında kesik çizilir. Engelin arkasında kalan gölgede saklanırsan görülmezsin, gizlilik zarı da atılmaz.',
+      '🚙 Araç, sandık ya da yarım siper arkasından görülürsen saklanmak kolaylaşır: gizlilik (Çeviklik) zarına +2 eklenir ve masadaki satırda hangi siperin arkasında olduğun yazar.'
+    ]
+  },
+  {
     version: '4.38',
     date: '2026-12-04',
     title: 'Tetikleyiciler, Etkileşim & Gizlilik Zarı',

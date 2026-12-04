@@ -4,7 +4,7 @@
 // tarayıcıya ASLA gitmez (http.mjs › BRIDGE_ONLY_FIELDS). Oyuncular yalnız etkileşilebilen nesneleri
 // (`tacticalMap.interactables`: hedef + fiil) ve tetiklenince masaya düşen metni görür.
 import {
-  INTERACT_REACH_M, STAT_KEYS, STAT_LABELS, TACTICAL_M_PER_UNIT, distanceToTacticalTarget,
+  HALF_COVER_STEALTH_BONUS, INTERACT_REACH_M, STAT_KEYS, STAT_LABELS, TACTICAL_M_PER_UNIT, distanceToTacticalTarget,
   exploreBlockReason, hazardSourcesAt, pathPoints, playerTacticalPos, statModOf
 } from '../../docs/items.js';
 import { pushSystemFeed, rollDie, stressPenalty } from './rules.mjs';
@@ -99,9 +99,9 @@ export function applyTriggersPatch(state, patch) {
 }
 
 /** Pasif kontrol (BG3 tarzı, oyuncu zar düğmesine basmaz): 1d20 + stat + stres cezası, doğal 20/1 kesin. */
-export function passiveCheck(player, stat, dc) {
+export function passiveCheck(player, stat, dc, bonus = 0) {
   const natural = rollDie(20);
-  const mod = statModOf(player, stat) + stressPenalty(player?.stress, stat, player);
+  const mod = statModOf(player, stat) + stressPenalty(player?.stress, stat, player) + bonus;
   const total = natural + mod;
   const success = natural === 20 || (natural !== 1 && total >= dc);
   return { stat, statLabel: STAT_LABELS[stat] || stat, dc, natural, mod, total, success };
@@ -181,9 +181,10 @@ export function runExploreChecks(state, playerId, from, to) {
         const key = `${h.kind}:${h.id}`;
         if (done.has(key) || h.src.detect === false) continue;
         done.add(key);
-        const c = passiveCheck(player, 'agi', detectDcOf(h));
-        out.checks.push({ source: h.label, ...c });
-        const what = h.kind === 'zone' ? `${h.label} alanına girdi` : `${h.label} görüş alanına girdi`;
+        const bonus = h.cover ? HALF_COVER_STEALTH_BONUS : 0;
+        const c = passiveCheck(player, 'agi', detectDcOf(h), bonus);
+        out.checks.push({ source: h.label, ...c, ...(h.cover ? { cover: h.cover, coverBonus: bonus } : {}) });
+        const what = h.kind === 'zone' ? `${h.label} alanına girdi` : `${h.label} görüş alanına girdi${h.cover ? ` (${h.cover} arkasında, yarım siper +${bonus})` : ''}`;
         pushSystemFeed(state, '🤫 GİZLİLİK', `${player.name || playerId} ${what}: ${formatCheck(c)}${c.success ? ' — fark edilmedi.' : ' — FARK EDİLDİ!'}`);
         if (!c.success) {
           out.stopAt = { x: Math.round(pts[i].x * 10) / 10, y: Math.round(pts[i].y * 10) / 10 };

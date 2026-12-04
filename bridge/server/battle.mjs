@@ -151,6 +151,7 @@ export function applyTacticalMapPatch(state, patch) {
         label: String(it.label || it.id).slice(0, 48),
         kind: String(it.kind || 'cover').slice(0, 20),
         cover: it.cover || undefined,
+        sight: ['full', 'half', 'none'].includes(it.sight) ? it.sight : undefined,
         x: clampCoord(it.x, 2, 98, 50),
         y: clampCoord(it.y, 4, 62, 33),
         w: clampCoord(it.w, 4, 96, 14),

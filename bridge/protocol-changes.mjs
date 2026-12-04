@@ -7,6 +7,14 @@
 // (Oyuncuya dönük yama notları docs/changelog.js'te ayrıca durur.)
 export const PROTOCOL_CHANGES = [
   {
+    version: '4.39',
+    changes: [
+      'Görüş hattı: düşman konisini building, wall ve cover: "full" nesneler keser; arkasındaki oyuncu görülmez (watchers/gizlilik zarı yok). cover: "half", vehicle, obstacle ve kind: "cover" yarım siperdir: gizlilik zarına +2, exploreMoves[].checks[].cover siperin adını verir.',
+      'Görüşü elle ayarlamak için props[].sight: "full" | "half" | "none" (ör. cam bölme none, yüksek çit full). Gizli düşmanı siper arkasına koyarken koninin kesildiğini hesaba kat.'
+    ],
+    files: ['protokol/HARITA_MEDYA.md']
+  },
+  {
     version: '4.38',
     changes: [
       'Tetikleyiciler: triggersPatch { add, remove, clear } ile keşifte köprünün anında işlettiği bölge (kind: zone, x/y/r) ve etkileşim (kind: interact, target, verb) olayları kurulur: reveal metni, pasif roll { stat, dc }, successText/failText, halt, gizli note. Tarayıcıya gitmez; pakette triggers ve triggerEvents olarak gelir.',

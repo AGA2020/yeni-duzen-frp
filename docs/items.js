@@ -723,9 +723,104 @@ export function hazardSourcesAt(tm, pt, tokens = null) {
     if (dist > len || dist < 0.01) continue;
     const ang = (Math.atan2(dy, dx) * 180) / Math.PI;
     const diff = Math.abs((((ang - facing) % 360) + 540) % 360 - 180);
-    if (diff <= ENEMY_CONE_HALF_DEG) out.push({ kind: 'watcher', id: String(t.id), label: String(t.label || t.id).slice(0, 40), src: t });
+    if (diff > ENEMY_CONE_HALF_DEG) continue;
+    const sight = sightBetween(tm, { x: Number(t.x), y: Number(t.y) }, { x, y });
+    if (sight?.block === 'full') continue;
+    const h = { kind: 'watcher', id: String(t.id), label: String(t.label || t.id).slice(0, 40), src: t };
+    if (sight) h.cover = sight.label;
+    out.push(h);
   }
   return out;
+}
+
+// ================= LINE OF SIGHT (v4.39 — siper görüşü keser) =================
+/** Yarım siper arkasından görülen oyuncunun gizlilik zarına eklenen bonus (savunmadaki yarım siper +2 ile aynı). */
+export const HALF_COVER_STEALTH_BONUS = 2;
+
+/** Nesnenin görüşe etkisi: 'full' (bina, duvar, tam siper), 'half' (yarım siper, araç, engel) ya da null. `sight` alanı GM'in elle ayarıdır. */
+export function sightBlockOf(prop) {
+  if (!prop) return null;
+  if (prop.sight === 'full' || prop.sight === 'half') return prop.sight;
+  if (prop.sight === 'none') return null;
+  if (prop.kind === 'building' || prop.kind === 'wall' || prop.cover === 'full') return 'full';
+  if (prop.cover === 'half' || ['cover', 'obstacle', 'vehicle'].includes(prop.kind)) return 'half';
+  return null;
+}
+
+function propRect(p) {
+  const cx = Number(p.x);
+  const cy = Number(p.y);
+  const hw = Number(p.w) / 2;
+  const hh = Number(p.h) / 2;
+  if (![cx, cy, hw, hh].every(Number.isFinite)) return null;
+  return { x0: cx - hw, y0: cy - hh, x1: cx + hw, y1: cy + hh };
+}
+
+const insideRect = (r, pt) => pt.x > r.x0 && pt.x < r.x1 && pt.y > r.y0 && pt.y < r.y1;
+
+/** a→b doğru parçasının kutuya ilk girdiği oran (0–1); değmiyorsa null (Liang–Barsky). */
+function segmentEntry(a, b, r) {
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  let t0 = 0;
+  let t1 = 1;
+  const edges = [[-dx, a.x - r.x0], [dx, r.x1 - a.x], [-dy, a.y - r.y0], [dy, r.y1 - a.y]];
+  for (const [p, q] of edges) {
+    if (p === 0) {
+      if (q < 0) return null;
+      continue;
+    }
+    const t = q / p;
+    if (p < 0) { if (t > t1) return null; if (t > t0) t0 = t; }
+    else { if (t < t0) return null; if (t < t1) t1 = t; }
+  }
+  return t0 <= t1 ? t0 : null;
+}
+
+/**
+ * İki nokta arasındaki görüş: null = açık, `{ block: 'full' | 'half', label }` = arada siper var.
+ * Uçlardan birini içine alan nesne sayılmaz (kulübedeki nöbetçi dışarıyı görür).
+ */
+export function sightBetween(tm, from, to) {
+  let half = null;
+  for (const p of Array.isArray(tm?.props) ? tm.props : []) {
+    const block = sightBlockOf(p);
+    if (!block) continue;
+    const r = propRect(p);
+    if (!r || insideRect(r, from) || insideRect(r, to) || segmentEntry(from, to, r) === null) continue;
+    const label = String(p.label || p.id).slice(0, 48);
+    if (block === 'full') return { block, label };
+    half = half || { block, label };
+  }
+  return half;
+}
+
+/**
+ * Engellerle kesilmiş görüş konisinin köşeleri (tam siper ışını keser). Hiçbir ışın kesilmiyorsa null:
+ * çizim düz yay olarak kalır.
+ */
+export function visionConeOutline(tm, cx, cy, facing, len, halfDeg = ENEMY_CONE_HALF_DEG) {
+  const origin = { x: cx, y: cy };
+  const rects = (Array.isArray(tm?.props) ? tm.props : [])
+    .filter((p) => sightBlockOf(p) === 'full')
+    .map(propRect)
+    .filter((r) => r && !insideRect(r, origin));
+  if (!rects.length) return null;
+  const steps = 24;
+  const pts = [];
+  let cut = false;
+  for (let i = 0; i <= steps; i++) {
+    const rad = ((facing - halfDeg + (2 * halfDeg * i) / steps) * Math.PI) / 180;
+    const end = { x: cx + Math.cos(rad) * len, y: cy + Math.sin(rad) * len };
+    let t = 1;
+    for (const r of rects) {
+      const e = segmentEntry(origin, end, r);
+      if (e !== null && e < t) t = e;
+    }
+    if (t < 1) cut = true;
+    pts.push({ x: cx + (end.x - cx) * t, y: cy + (end.y - cy) * t });
+  }
+  return cut ? pts : null;
 }
 
 /** Bir noktadaki tehlikeler, adlarıyla: tehlike alanları ve noktayı gören düşmanlar. */

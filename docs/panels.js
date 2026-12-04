@@ -3,7 +3,7 @@
 import { $, escapeHtml, showToast } from './dom.js';
 import { KNOWN_TACTICAL_PORTRAITS as SHARED_TACTICAL_PORTRAITS, portraitForArchetype, resolveKnownTacticalPortrait } from './game-data.js';
 import { defaultOfflineState } from './host.js';
-import { TACTICAL_M_PER_UNIT, autoPlayerSpot, buildTacticalInspectData, cleanMoveIntent, moveBudgetM, npcTrustInfo } from './items.js';
+import { TACTICAL_M_PER_UNIT, autoPlayerSpot, buildTacticalInspectData, cleanMoveIntent, moveBudgetM, npcTrustInfo, visionConeOutline } from './items.js';
 import { resolveMediaUrl } from './p2p-media.js';
 import { isCommittedMoveActive, syncStageLayout } from './stage-layout.js';
 import { buildInteractMarkersSvg, interactButtonHtml } from './explore.js';
@@ -776,6 +776,8 @@ export function buildTacticalMapSvgContent(tm, selectedId, large = false, idPref
       const y2 = cy + Math.sin(rad2) * len;
       const fill = a.side === 'enemy' ? 'rgba(239,68,68,0.18)' : 'rgba(56,189,248,0.14)';
       const stroke = a.side === 'enemy' ? 'rgba(248,113,113,0.45)' : 'rgba(125,211,252,0.35)';
+      const cut = visionConeOutline(tm, cx, cy, deg, len);
+      if (cut) return `<path d="M ${cx.toFixed(1)} ${cy.toFixed(1)} ${cut.map((p) => `L ${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join(' ')} Z" fill="${fill}" stroke="${stroke}" stroke-width="0.26" pointer-events="none" />`;
       return `<path d="M ${cx.toFixed(1)} ${cy.toFixed(1)} L ${x1.toFixed(1)} ${y1.toFixed(1)} A ${len.toFixed(1)} ${len.toFixed(1)} 0 0 1 ${x2.toFixed(1)} ${y2.toFixed(1)} Z" fill="${fill}" stroke="${stroke}" stroke-width="0.26" pointer-events="none" />`;
     }).join('');
 
