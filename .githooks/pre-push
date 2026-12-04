@@ -32,7 +32,9 @@ run_tests() { # $1: klasör, $2: commit
   done
   log=$(mktemp)
   start=$(date +%s)
-  if (cd "$dir" && node --test "tests/*.test.mjs") >"$log" 2>&1; then
+  # git kancaya GIT_DIR vb. verir (worktree'de mutlak yol). Testler geçici klasörlerde git çalıştırır
+  # (oturum raporu testi); bu değişkenler kalırsa o commit'ler gönderilen depoya düşer → testlerden önce sil.
+  if (cd "$dir" && unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR GIT_PREFIX GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES && node --test "tests/*.test.mjs") >"$log" 2>&1; then
     echo "✅ $(grep -E '^ℹ pass' "$log" | sed 's/^ℹ pass/geçti:/') ($(($(date +%s) - start)) sn)" >&2
     rm -f "$log"
     return 0
