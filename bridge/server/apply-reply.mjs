@@ -8,6 +8,7 @@ import { getTtsConfig, synthesizeTurnAudio } from '../tts.mjs';
 import { bumpStat, recordMoment, recordTiming, reviewReply } from '../writing-aid.mjs';
 import { applySurpriseOrder, applyTacticalMapPatch, gmPlacedTokenIds, resolveSurprise, rollCombatInitiative, stealthOutcome } from './battle.mjs';
 import { advancePatrols } from './patrol.mjs';
+import { refreshFog } from './fog.mjs';
 import { noteGm } from './gm-feedback.mjs';
 import { applyTriggersPatch, resetTurnTriggers, syncInteractables } from './triggers.mjs';
 import { broadcastSSE } from './http.mjs';
@@ -334,6 +335,8 @@ export function applyOutboxReply(reply, fileName, state) {
   }
   // v4.40: who was spotted while sneaking decides surprise if this reply starts combat
   const turnStealth = stealthOutcome(state);
+  // v4.42: remember where the team saw enemies during the turn before this reply moves anyone
+  refreshFog(state);
   // v4.37: this turn's exploration walks were handed to the GM; start the next turn fresh
   state.exploreMoves = [];
   state.patrolEvents = [];
@@ -749,6 +752,8 @@ export function applyOutboxReply(reply, fileName, state) {
 
   // v4.41: a new player turn begins outside combat; patrols take their next step (GM-placed tokens stay put)
   advancePatrols(state, gmPlacedTokenIds(reply.tacticalMapPatch));
+  // v4.42: fog of war remembers where the team last saw each enemy
+  refreshFog(state);
 
   // Session Recap ("Önceki Bölümde...") patch
   if (reply.recapPatch && typeof reply.recapPatch === 'object') {

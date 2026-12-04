@@ -855,6 +855,58 @@ export function tacticalHazardsAlong(tm, from, to, tokens = null) {
   return { zones: [...zones], watchers: [...watchers] };
 }
 
+// ================= FOG OF WAR (v4.42 — ekip yalnız gördüğünü görür) =================
+export const FOG_VISION_M = 15;
+
+/** Ekibin görüş menzili (birim): `tacticalMap.visionM` (4–50 m), yoksa 15 m. */
+export function fogVisionUnits(tm) {
+  const m = Number(tm?.visionM);
+  return (Number.isFinite(m) && m > 0 ? Math.max(4, Math.min(50, m)) : FOG_VISION_M) / TACTICAL_M_PER_UNIT;
+}
+
+/** Jeton sis kuralına tabi mi: sisli sahnede (`fog`) düşmanlar, her sahnede `hidden: true` olanlar. Çatışmada sis kalkar. */
+export function fogApplies(state, token) {
+  if (!token || state?.combat?.active || token.side === 'player') return false;
+  if (token.hidden === true) return true;
+  return Boolean(state?.tacticalMap?.fog) && token.side === 'enemy';
+}
+
+/** Ekibin gözleri: yaşayan oyuncular (krokideki ya da otomatik yerleştiği yer) ve dost jetonlar. */
+export function teamViewers(state) {
+  const tm = state?.tacticalMap;
+  if (!tm) return [];
+  const players = Object.values(state.players || {}).filter((p) => p && p.alive !== false);
+  const out = [];
+  for (const p of players) {
+    const pos = playerTacticalPos(tm, p.id, players);
+    if (pos) out.push(pos);
+  }
+  for (const t of Array.isArray(tm.tokens) ? tm.tokens : []) {
+    if (t?.side === 'ally' && t.alive !== false && !t.hidden) out.push({ x: Number(t.x), y: Number(t.y) });
+  }
+  return out;
+}
+
+/** Ekipten biri bu noktayı görüyor mu (menzil içinde ve araya tam siper girmiyor)? */
+export function seenByTeam(tm, pt, viewers, range = fogVisionUnits(tm)) {
+  return viewers.some((v) => Math.hypot(v.x - pt.x, v.y - pt.y) <= range && sightBetween(tm, v, pt)?.block !== 'full');
+}
+
+/** Şu an ekibin görmediği, sis kuralına tabi jetonların kimlikleri. */
+export function fogHiddenIds(state) {
+  const tm = state?.tacticalMap;
+  const out = new Set();
+  if (!tm || !Array.isArray(tm.tokens) || state?.combat?.active) return out;
+  const subject = tm.tokens.filter((t) => fogApplies(state, t));
+  if (!subject.length) return out;
+  const viewers = teamViewers(state);
+  const range = fogVisionUnits(tm);
+  for (const t of subject) {
+    if (!seenByTeam(tm, { x: Number(t.x), y: Number(t.y) }, viewers, range)) out.add(t.id);
+  }
+  return out;
+}
+
 // ================= TRIGGERS & INTERACTION (v4.38) =================
 export const INTERACT_REACH_M = 3;
 

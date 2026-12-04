@@ -2,6 +2,7 @@
 // (bridge/gm-bridge.mjs'ten bölündü; giriş noktası ve zamanlayıcılar gm-bridge.mjs'te)
 import { EXPLORE_MAX_M, TACTICAL_M_PER_UNIT, autoPlayerSpot, cleanMoveIntent, cleanTokenInspect, exploreBlockReason, isLegacyStats, moveBudgetM, playerTacticalPos, resolveCommittedMove, statModOf, statModifier, tacticalHazardsAlong } from '../../docs/items.js';
 import { rollDie } from './rules.mjs';
+import { refreshFog } from './fog.mjs';
 import { runExploreChecks } from './triggers.mjs';
 
 export function defaultOpeningTacticalMap() {
@@ -99,6 +100,9 @@ export function applyTacticalMapPatch(state, patch) {
         ...(state.tacticalMap.explore === false ? { explore: false } : {}),
         ...(state.tacticalMap.exploreNote ? { exploreNote: state.tacticalMap.exploreNote } : {}),
         ...(state.tacticalMap.stealth ? { stealth: true } : {}),
+        ...(state.tacticalMap.fog ? { fog: true } : {}),
+        ...(state.tacticalMap.visionM ? { visionM: state.tacticalMap.visionM } : {}),
+        ...(state.tacticalMap.fogSeen ? { fogSeen: { ...state.tacticalMap.fogSeen } } : {}),
         ...(Array.isArray(state.tacticalMap.interactables) ? { interactables: state.tacticalMap.interactables.map((i) => ({ ...i })) } : {}),
         props: Array.isArray(state.tacticalMap.props) ? state.tacticalMap.props.map((p) => ({ ...p })) : [],
         zones: Array.isArray(state.tacticalMap.zones) ? state.tacticalMap.zones.map((z) => ({ ...z })) : [],
@@ -128,6 +132,11 @@ export function applyTacticalMapPatch(state, patch) {
   // v4.38: gizlilik sahnesi — tehlike alanına/düşman görüşüne giren oyuncuya köprü pasif ÇEVİKLİK zarı atar
   if (patch.stealth === true) base.stealth = true;
   else if (patch.stealth === false) delete base.stealth;
+  // v4.42: savaş sisi — ekip yalnız görüş menzilindeki (visionM, 4–50 m) ve görüş hattındaki düşmanları görür
+  if (patch.fog === true) base.fog = true;
+  else if (patch.fog === false) delete base.fog;
+  if (patch.visionM === null) delete base.visionM;
+  else if (Number.isFinite(Number(patch.visionM)) && Number(patch.visionM) > 0) base.visionM = clampCoord(patch.visionM, 4, 50, 15);
   if (patch.backdropUrl === null || patch.backdropUrl === '') {
     delete base.backdropUrl;
   } else if (typeof patch.backdropUrl === 'string' && patch.backdropUrl.trim()) {
@@ -231,6 +240,9 @@ export function applyTacticalMapPatch(state, patch) {
           out.alert = undefined;
         }
         if (it.alert === false) out.alert = undefined;
+        // v4.42: hidden: true jeton her sahnede sis kuralına tabidir (pusucu, keskin nişancı); false kaldırır
+        if (it.hidden === true) out.hidden = true;
+        else if (it.hidden === false) out.hidden = undefined;
         return out;
       });
     }
@@ -352,6 +364,8 @@ export function applyExploreMove(state, playerId, rawTarget) {
   freezeAutoPlacedPlayers(state);
   const tok = tm.tokens.find((t) => t.id === playerId);
   if (!tok) return { ok: false, error: 'Krokide konumun bulunamadı.' };
+  // v4.42: yürümeden önce görülenleri de hatırla (görüşten çıkanın son yeri kalsın)
+  refreshFog(state);
   // v4.38: gizlilik zarı ve bölge tetikleyicileri yol boyunca; fark edilen oyuncu o noktada durur
   const run = runExploreChecks(state, playerId, from, res);
   const end = run.stopAt || { x: res.x, y: res.y };
@@ -395,6 +409,8 @@ export function applyExploreMove(state, playerId, rawTarget) {
   if (run.stopAt) entry.spotted = true;
   if (zones.length) entry.zones = [...new Set([...(entry.zones || []), ...zones])];
   if (watchers.length) entry.watchers = [...new Set([...(entry.watchers || []), ...watchers])];
+  // v4.42: yeni konumdan görülen düşmanların yeri sis hafızasına
+  refreshFog(state);
   return {
     ok: true,
     move: {

@@ -3,6 +3,16 @@
 // Yeni sürüm çıkarırken: buraya kayıt ekle + index.html içindeki ?v= değerlerini güncelle.
 export const CHANGELOG = [
   {
+    version: '4.42',
+    date: '2026-12-04',
+    title: 'Savaş Sisi',
+    items: [
+      '🌫️ Sisli sahnelerde (kroki başlığında 🌫️ Sis) yalnız ekipten birinin görüş menzilinde ve görüş hattında olan düşmanları görürsünüz; görüş ekipçe ortaktır. Menzil dışı karartılır.',
+      '❔ Görüşünüzden çıkan düşmanın yalnız son görüldüğü yer silik bir "?" olarak kalır; şu an nerede olduğunu bilemezsiniz. Önden birini göndermek, köşeden bakmak artık işe yarar.',
+      '⚔️ Çatışma başlayınca sis kalkar, bütün düşmanlar görünür.'
+    ]
+  },
+  {
     version: '4.41',
     date: '2026-12-04',
     title: 'Devriye Rotaları',

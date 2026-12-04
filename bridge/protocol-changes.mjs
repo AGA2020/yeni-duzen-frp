@@ -7,6 +7,14 @@
 // (Oyuncuya dönük yama notları docs/changelog.js'te ayrıca durur.)
 export const PROTOCOL_CHANGES = [
   {
+    version: '4.42',
+    changes: [
+      'Savaş sisi: tacticalMapPatch.fog: true (fog: false kapatır) + visionM (4–50 m, varsayılan 15). Oyunculara yalnız ekibin görüş menzilinde ve görüş hattında olan düşmanlar gider; görülmeyenin yalnız son görüldüğü yer. Çatışmada sis kalkar.',
+      'tokens[].hidden: true jetonu her sahnede sis kuralına tabi kılar (pusucu); hidden: false kaldırır. Pakette tam kroki ve tacticalMap.fogSeen (ekibin son gördüğü yerler) gelir; oyuncuların görmediğini anlatıda ele verme.'
+    ],
+    files: ['GM_PROTOCOL.md', 'protokol/HARITA_MEDYA.md']
+  },
+  {
     version: '4.41',
     changes: [
       'Devriye: tacticalMapPatch.tokens[].patrol: [{ x, y, facing? }] (en fazla 8, sıradaki duraklar). Köprü çatışma dışında her yeni oyuncu turunda jetonu sıradaki durağa yürütür; o cevapta x/y ya da tokenMoves ile konumladığın jeton o tur yürümez. patrol: null rotayı kaldırır.',

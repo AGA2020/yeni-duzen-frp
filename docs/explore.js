@@ -3,7 +3,7 @@
 // cevabı beklemeden jetonu oynatır, köprü reddederse durum geri gelir.
 import { escapeHtml, showToast } from './dom.js';
 import { bridgeFetch, broadcastStateToPeers } from './host.js';
-import { EXPLORE_MAX_M, INTERACT_REACH_M, TACTICAL_M_PER_UNIT, autoPlayerSpot, distanceToTacticalTarget, exploreBlockReason, playerTacticalPos, resolveCommittedMove, tacticalHazardsAlong } from './items.js';
+import { EXPLORE_MAX_M, INTERACT_REACH_M, TACTICAL_M_PER_UNIT, autoPlayerSpot, distanceToTacticalTarget, exploreBlockReason, fogVisionUnits, playerTacticalPos, resolveCommittedMove, tacticalHazardsAlong, teamViewers } from './items.js';
 import { renderMapModal, renderTacticalMap, resolveTacticalActors } from './panels.js';
 import { applyIncomingState, sendToHost } from './session.js';
 import { app } from './state.js';
@@ -224,4 +224,28 @@ export function buildPatrolSvg(tm, large = false) {
     }
     return parts.length ? `<g class="patrol-route" pointer-events="none">${parts.join('')}</g>` : '';
   }).join('');
+}
+
+// ================= v4.42: SAVAŞ SİSİ =================
+/**
+ * Sisli sahnede ekibin görüş menzili dışını karartır (köprü görülmeyen düşmanı zaten göndermez) ve
+ * görüşten çıkan düşmanların son görüldüğü yere silik "?" işareti koyar.
+ */
+export function buildFogSvg(tm, large = false) {
+  const f = (v) => Number(v).toFixed(1);
+  const parts = [];
+  if (tm?.fog && !app.state?.combat?.active) {
+    const r = fogVisionUnits(tm);
+    const holes = teamViewers(app.state).map((v) => `<circle cx="${f(v.x)}" cy="${f(v.y)}" r="${f(r)}" fill="black" />`).join('');
+    const id = `fogmask-${large ? 'l' : 's'}`;
+    parts.push(`<defs><mask id="${id}"><rect x="0" y="0" width="100" height="66" fill="white" />${holes}</mask></defs>`);
+    parts.push(`<rect x="0" y="0" width="100" height="66" fill="rgba(2,6,12,0.55)" mask="url(#${id})"><title>Sis: ekibin görüş menzili dışı (~${Math.round(r * TACTICAL_M_PER_UNIT)} m). Buradaki düşmanları göremezsiniz.</title></rect>`);
+  }
+  for (const g of Array.isArray(tm?.lastSeen) ? tm.lastSeen : []) {
+    if (!Number.isFinite(Number(g?.x)) || !Number.isFinite(Number(g?.y))) continue;
+    const rr = large ? 2.2 : 2.6;
+    const fs = large ? 1.5 : 1.8;
+    parts.push(`<g class="fog-ghost" opacity="0.6"><circle cx="${f(g.x)}" cy="${f(g.y)}" r="${rr}" fill="rgba(127,29,29,0.25)" stroke="#f87171" stroke-width="0.3" stroke-dasharray="0.7 0.6" /><text x="${f(g.x)}" y="${f(Number(g.y) + fs * 0.36)}" text-anchor="middle" fill="#fecaca" font-size="${(fs * 1.2).toFixed(2)}" font-weight="700">?</text><text x="${f(g.x)}" y="${f(Number(g.y) + rr + fs)}" text-anchor="middle" fill="#fca5a5" font-size="${fs.toFixed(2)}" font-family="JetBrains Mono, monospace">${escapeHtml(g.label || g.id)}</text><title>${escapeHtml(`${g.label || g.id}: son görüldüğü yer${g.turn ? ` (Tur ${g.turn})` : ''}. Şu an nerede olduğunu bilmiyorsunuz.`)}</title></g>`);
+  }
+  return parts.length ? `<g class="fog-layer" pointer-events="none">${parts.join('')}</g>` : '';
 }

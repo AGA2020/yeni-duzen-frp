@@ -52,6 +52,7 @@ export function syncStageLayout() {
   // v4.38: gizlilik sahnesi ve keşif durdurması göstergeleri
   const tm = app.state?.tacticalMap || null;
   $('tacticalStealthPill')?.classList.toggle('hidden', !(tm?.stealth && !app.state?.combat?.active));
+  $('tacticalFogPill')?.classList.toggle('hidden', !(tm?.fog && !app.state?.combat?.active));
   const haltPill = $('tacticalHaltPill');
   if (haltPill) {
     const halt = app.state?.exploreHalt;
