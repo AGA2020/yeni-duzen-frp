@@ -3,6 +3,16 @@
 // Yeni sürüm çıkarırken: buraya kayıt ekle + index.html içindeki ?v= değerlerini güncelle.
 export const CHANGELOG = [
   {
+    version: '4.44',
+    date: '2026-12-04',
+    title: 'Hareketli Jetonlar',
+    items: [
+      '🚶 Yeni tur gelince jetonlar artık yeni yerlerine ışınlanmıyor: krokide eski yerlerinden yürüyerek geçiyorlar ve arkalarında kısa süre silik bir iz kalıyor. Ekrana o an bakmasan da kimin nereden geldiğini görürsün.',
+      '🌫️ Sise giren düşman son görüldüğü yerde solar, sisten çıkan yeni yerinde belirir; animasyon gizli rotayı ele vermez. Duvarın arkasına ya da çok uzağa geçen jeton da kaymaz, solup yeni yerinde belirir.',
+      '♿ İşletim sisteminde hareket azaltma açıksa jetonlar eskisi gibi doğrudan yerine geçer.'
+    ]
+  },
+  {
     version: '4.43',
     date: '2026-12-04',
     title: 'Gürültü & Dikkat Dağıtma',

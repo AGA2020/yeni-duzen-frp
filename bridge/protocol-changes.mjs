@@ -7,6 +7,11 @@
 // (Oyuncuya dönük yama notları docs/changelog.js'te ayrıca durur.)
 export const PROTOCOL_CHANGES = [
   {
+    version: '4.44',
+    changes: ['Yalnız oyuncu arayüzü: krokide jetonlar yeni tura kayarak geçiyor (sisli jeton solar, duvar arkasına sıçrayan solup belirir). GM için kural değişikliği yok.'],
+    files: []
+  },
+  {
     version: '4.43',
     changes: [
       'Gürültü: cevaba noises: [{ x, y, rM? (m, varsayılan 10), label }] ekle; masaya "🔊 SES" düşer, halkadaki düşmanlar alert { noise: true } alıp sıradaki tur oraya yürür. Tetikleyicide noise / failNoise (m) sesi bölgenin ya da nesnenin yerinde çıkarır.',

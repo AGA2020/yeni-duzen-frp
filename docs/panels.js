@@ -7,6 +7,7 @@ import { TACTICAL_M_PER_UNIT, autoPlayerSpot, buildTacticalInspectData, cleanMov
 import { resolveMediaUrl } from './p2p-media.js';
 import { isCommittedMoveActive, syncStageLayout } from './stage-layout.js';
 import { buildFogSvg, buildInteractMarkersSvg, buildNoiseSvg, buildPatrolSvg, interactButtonHtml } from './explore.js';
+import { paintTacticalSvg, resetTokenMotion } from './token-motion.js';
 import { app, audio } from './state.js';
 
 function whisperKey(w) {
@@ -777,8 +778,8 @@ export function buildTacticalMapSvgContent(tm, selectedId, large = false, idPref
       const fill = a.side === 'enemy' ? 'rgba(239,68,68,0.18)' : 'rgba(56,189,248,0.14)';
       const stroke = a.side === 'enemy' ? 'rgba(248,113,113,0.45)' : 'rgba(125,211,252,0.35)';
       const cut = visionConeOutline(tm, cx, cy, deg, len);
-      if (cut) return `<path d="M ${cx.toFixed(1)} ${cy.toFixed(1)} ${cut.map((p) => `L ${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join(' ')} Z" fill="${fill}" stroke="${stroke}" stroke-width="0.26" pointer-events="none" />`;
-      return `<path d="M ${cx.toFixed(1)} ${cy.toFixed(1)} L ${x1.toFixed(1)} ${y1.toFixed(1)} A ${len.toFixed(1)} ${len.toFixed(1)} 0 0 1 ${x2.toFixed(1)} ${y2.toFixed(1)} Z" fill="${fill}" stroke="${stroke}" stroke-width="0.26" pointer-events="none" />`;
+      if (cut) return `<path d="M ${cx.toFixed(1)} ${cy.toFixed(1)} ${cut.map((p) => `L ${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join(' ')} Z" fill="${fill}" stroke="${stroke}" stroke-width="0.26" pointer-events="none" data-cone-of="${escapeHtml(a.id)}" />`;
+      return `<path d="M ${cx.toFixed(1)} ${cy.toFixed(1)} L ${x1.toFixed(1)} ${y1.toFixed(1)} A ${len.toFixed(1)} ${len.toFixed(1)} 0 0 1 ${x2.toFixed(1)} ${y2.toFixed(1)} Z" fill="${fill}" stroke="${stroke}" stroke-width="0.26" pointer-events="none" data-cone-of="${escapeHtml(a.id)}" />`;
     }).join('');
 
   const placedPills = [];
@@ -826,7 +827,7 @@ export function buildTacticalMapSvgContent(tm, selectedId, large = false, idPref
     const pingY = Math.max(1.5, cy - tokR - (fontSize + 2.6));
 
     return `
-      <g data-tac-id="${escapeHtml(a.id)}" data-tac-label="${escapeHtml(a.label || a.id)}" data-tac-x="${cx.toFixed(1)}" data-tac-y="${cy.toFixed(1)}" style="cursor:${a.isMe ? 'grab' : 'pointer'};" opacity="${a.alive === false ? '0.45' : '1'}">
+      <g class="tac-token" data-tac-id="${escapeHtml(a.id)}" data-tac-label="${escapeHtml(a.label || a.id)}" data-tac-x="${cx.toFixed(1)}" data-tac-y="${cy.toFixed(1)}" style="cursor:${a.isMe ? 'grab' : 'pointer'};" opacity="${a.alive === false ? '0.45' : '1'}">
         <title>${escapeHtml(a.label || a.id)}${a.note ? ` — ${escapeHtml(a.note)}` : ''}</title>
         <circle cx="${cx.toFixed(1)}" cy="${(cy + 0.45).toFixed(1)}" r="${(tokR + 0.3).toFixed(2)}" fill="rgba(0,0,0,0.52)" pointer-events="none" />
         ${a.isMe ? `<circle class="map-pulse-ring" cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${(tokR + 1.7).toFixed(1)}" fill="none" stroke="${col}" stroke-width="0.58" />` : ''}
@@ -1231,9 +1232,10 @@ export function renderTacticalMap() {
     if (defaultPick) app.selectedTacticalItem = defaultPick.id;
   }
   if ($('tacticalMapSvg')) {
-    $('tacticalMapSvg').innerHTML = onStage
+    const html = onStage
       ? buildTacticalMapSvgContent(tm, app.selectedTacticalItem, true, 'tacp')
       : buildTacticalMapSvgContent(tm, app.selectedTacticalItem, false);
+    paintTacticalSvg($('tacticalMapSvg'), html, tm, tm ? `${tm.title || ''}|${onStage ? 'stage' : 'pin'}` : null);
   }
   if ($('tacticalItemInfo')) {
     $('tacticalItemInfo').innerHTML = formatTacticalDetailHtml(tm, app.selectedTacticalItem);
@@ -1302,7 +1304,7 @@ export function renderMapModal() {
     const tm = app.state.tacticalMap || null;
     $('mapModalBackdropPending')?.classList.toggle('hidden', !(tm?.backdropPending && !tm?.backdropUrl));
     svg.setAttribute('viewBox', '0 0 100 66');
-    svg.innerHTML = buildTacticalMapSvgContent(tm, app.selectedTacticalItem, true);
+    paintTacticalSvg(svg, buildTacticalMapSvgContent(tm, app.selectedTacticalItem, true), tm, tm ? `${tm.title || ''}|modal` : null);
     if (subhead) {
       subhead.textContent = tm ? `${tm.title || 'Anlık Saha Krokisi'} · ${tm.scaleLabel || '1 kare ≈ 5m'}` : 'Anlık Saha Krokisi';
     }
@@ -1401,6 +1403,7 @@ export function openMapModal(preferredMode = null) {
   $('mapDot')?.classList.add('hidden');
   syncMapSubtabUI();
   $('mapModal')?.classList.remove('hidden');
+  resetTokenMotion($('mapModalSvg'));
   renderMapModal();
 }
 
