@@ -106,6 +106,9 @@ export function syncStageLayout() {
       if ($('sceneThumbTitle')) $('sceneThumbTitle').textContent = sc.title || 'Sahne';
     } else {
       const sv = $('stageVideo');
+      if (sv && !sv.classList.contains('hidden') && sv.paused) {
+        sv.play?.()?.catch?.(() => {});
+      }
       if (sv && $('btnStagePlayPause')) $('btnStagePlayPause').textContent = sv.paused ? '▶️' : '⏸️';
       const vid = $('sceneThumbVideo');
       if (vid?.dataset.src) {

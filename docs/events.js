@@ -1003,13 +1003,9 @@ export function bindEvents() {
     }
   });
 
-  $('stageVideo')?.addEventListener('ended', () => {
-    if ($('btnStagePlayPause')) $('btnStagePlayPause').textContent = '▶️';
-  });
   $('btnStagePlayPause').addEventListener('click', () => {
     const vid = $('stageVideo');
     if (vid.paused) {
-      if (vid.ended) vid.currentTime = 0;
       vid.play().catch(() => {});
       $('btnStagePlayPause').textContent = '⏸️';
     } else {
@@ -1660,13 +1656,13 @@ export function bindEvents() {
     if (isVideo) {
       const stageVid = $('stageVideo');
       const thumbVid = $('sceneThumbVideo');
-      const refVid = stageVid && !stageVid.paused && !stageVid.ended ? stageVid : thumbVid;
+      const refVid = stageVid && !stageVid.paused ? stageVid : thumbVid;
       lv.controls = false;
       lv.muted = stageVid ? stageVid.muted : true;
       if (lv.getAttribute('src') !== resolved) lv.src = resolved;
-      const syncTime = refVid && !refVid.ended ? (refVid.currentTime || 0) : 0;
+      const syncTime = refVid?.currentTime || 0;
       const playFromStage = () => {
-        lv.currentTime = (syncTime > 0 && Number.isFinite(lv.duration) && syncTime < lv.duration - 0.15) ? syncTime : 0;
+        if (syncTime > 0 && Number.isFinite(lv.duration) && syncTime < lv.duration) lv.currentTime = syncTime;
         lv.play().catch(() => {});
       };
       if (lv.readyState >= 1) playFromStage();
