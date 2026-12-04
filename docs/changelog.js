@@ -3,6 +3,16 @@
 // Yeni sürüm çıkarırken: buraya kayıt ekle + index.html içindeki ?v= değerlerini güncelle.
 export const CHANGELOG = [
   {
+    version: '4.48',
+    date: '2026-12-04',
+    title: 'Yazdığın Yere Yürü',
+    items: [
+      '📍 Hamlende krokideki bir yerin ya da birinin adı geçiyor ama jetonun uzaktaysa ("kapıyı dinliyorum" yazdın, kapı 12 m ötede), yazı kutusunun altında "🚶 Oraya yürü" çıkar: tek tıkla jetonun oraya gider. Çatışmada aynı düğme oraya hareket oku koyar.',
+      '👆 Jetonunu sürükleyerek yürütebildiğini bilmiyorsan krokide kendi jetonunun üstünde kısa bir ipucu görürsün; ilk yürüyüşünden sonra bir daha çıkmaz.',
+      '✍️ Hiç sürüklemesen de olur: yalnız yazdığında GM seni anlattığı yere krokide de taşır.'
+    ]
+  },
+  {
     version: '4.47',
     date: '2026-12-04',
     title: 'Kapılar',

@@ -7,6 +7,11 @@
 // (Oyuncuya dönük yama notları docs/changelog.js'te ayrıca durur.)
 export const PROTOCOL_CHANGES = [
   {
+    version: '4.48',
+    changes: ['Yalnız yazan oyuncu: oyuncuların çoğu jetonu sürüklemeyi bilmez. Hamlesinde bir yere gittiğini yazıp jetonunu yürütmediyse (exploreMoves boşsa) ve anlatında oraya varıyorsa jetonu tokenMoves ile sen taşı; kapalı kapı için önce open: true yaz; yol bir düşman görüşünden geçiyorsa riski sen tart. (Oyuncu arayüzünde de yazıda geçen yere tek tıkla yürüten bir ipucu var.)'],
+    files: ['GM_PROTOCOL.md', 'protokol/HARITA_MEDYA.md']
+  },
+  {
     version: '4.47',
     changes: [
       'Kapılar: props içinde kind: door ({ id, label, x, y, w, h } + open, locked, lockDc 5–30 (14), lockStat (agi), key, creaky). Kapalı kapı görüşü ve geçişi keser; açık kapı kesmez. Yazmadığın alan korunur.',

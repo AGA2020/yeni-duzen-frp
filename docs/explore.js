@@ -82,6 +82,7 @@ export function exploreMyMove(rawTarget) {
   const tm = app.state.tacticalMap;
   const prevTokens = JSON.parse(JSON.stringify(tm.tokens || []));
   applyExploreLocally(app.myPlayerId, res);
+  markWalkTipDone();
   app.moveIntentMode = false;
   renderTacticalMap();
   renderMapModal();
@@ -413,4 +414,39 @@ export function buildDoorSvg(pr, { isSel = false, isPinged = false, large = fals
   }
   const tip = `${label}: ${state}. Yanına git (en fazla ${INTERACT_REACH_M} m) ve ✋ ${doorVerb(pr)}.`;
   return `<g class="tac-door${pr.open ? ' is-open' : ''}" data-tac-id="${escapeHtml(pr.id)}" data-tac-label="${escapeHtml(label)}" style="cursor:pointer;"><title>${escapeHtml(tip)}</title>${parts.join('')}</g>`;
+}
+
+// ================= v4.48: İLK YÜRÜYÜŞ İPUCU =================
+// Oyuncu jetonunu bir kez yürütene kadar (bu tarayıcıda) kendi jetonunun üstünde kısa bir ipucu durur.
+const WALK_TIP_KEY = 'yd_walk_tip_done';
+function walkTipDone() {
+  try {
+    return localStorage.getItem(WALK_TIP_KEY) === '1';
+  } catch {
+    return true;
+  }
+}
+export function markWalkTipDone() {
+  try {
+    localStorage.setItem(WALK_TIP_KEY, '1');
+  } catch {
+    // depolama kapalı: ipucu bu oturumda kalır
+  }
+}
+
+export function buildWalkTipSvg(tm, large = false) {
+  if (!tm || walkTipDone() || exploreBlockReason(app.state, app.myPlayerId) !== null) return '';
+  const me = app.state?.players?.[app.myPlayerId];
+  if (!me || me.ready) return '';
+  const pos = playerTacticalPos(tm, app.myPlayerId, Object.values(app.state.players || {}));
+  if (!pos) return '';
+  const text = '👆 Sürükle: jetonun yürür';
+  const fs = large ? 1.8 : 2.2;
+  const w = text.length * fs * 0.64 + 4;
+  const h = fs + 1.8;
+  const x = Math.max(w / 2 + 1, Math.min(99 - w / 2, pos.x));
+  const above = pos.y - 8 - h;
+  const y = above >= 2 ? above : Math.min(64 - h, pos.y + 7);
+  const f = (v) => v.toFixed(1);
+  return `<g class="walk-tip" pointer-events="none"><rect x="${f(x - w / 2)}" y="${f(y)}" width="${f(w)}" height="${f(h)}" rx="1" fill="rgba(245,158,11,0.95)" stroke="#fde68a" stroke-width="0.3" /><text x="${f(x)}" y="${f(y + h - 0.65)}" text-anchor="middle" fill="#1c1917" font-size="${f(fs)}" font-weight="700" font-family="JetBrains Mono, monospace">${escapeHtml(text)}</text></g>`;
 }

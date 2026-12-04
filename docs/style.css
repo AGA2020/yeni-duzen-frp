@@ -4876,3 +4876,8 @@ input:focus, textarea:focus, select:focus {
   font-weight: 700;
 }
 .btn-interact:hover { background: rgba(6, 95, 70, 0.8); }
+
+/* v4.48: ilk yürüyüş ipucu — oyuncu jetonunu bir kez sürükleyene kadar hafifçe yanıp söner */
+.walk-tip { animation: walkTipPulse 1.8s ease-in-out infinite; }
+@keyframes walkTipPulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.55; } }
+@media (prefers-reduced-motion: reduce) { .walk-tip { animation: none; } }

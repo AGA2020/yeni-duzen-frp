@@ -557,6 +557,13 @@ export function bindEvents() {
       $('myInventoryList')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     }
   });
+  // v4.48: "Oraya yürü" — yazıda geçen yere jetonu yürüt (çatışmada hareket oku koyar)
+  $('composerWalkHint')?.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-walk-x]');
+    if (!btn) return;
+    setMyMoveIntent({ x: Number(btn.dataset.walkX), y: Number(btn.dataset.walkY), label: btn.dataset.walkLabel || '' });
+    updateComposerNudge();
+  });
   $('actionInput').addEventListener('blur', () => {
     notifyMyTyping(false);
   });

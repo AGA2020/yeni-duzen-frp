@@ -5,6 +5,7 @@ import { cleanAssistTarget, detectMentionedUsableItem, itemRule, lastUnreadyStat
 import { linkifyNpcNames } from './reader.js';
 import { app, audio } from './state.js';
 import { draftForTurn, draftStorageKey, draftText, insertSpeechMarker } from './sync.js';
+import { renderWalkHint } from './walk-hint.js';
 
 // ================= HAMLE KUTUSU: TARZ, DESTEK & REPLİK =================
 // Tarz ve replik düz metne işlenir (P2P protokolü değişmez); köprü bunları GM için ayrıştırır.
@@ -101,6 +102,9 @@ export function updateComposerNudge() {
       hint.textContent = 'Herkes "Hazır" dediğinde tur otomatik olarak Antigravity GM\'e iletilir.';
     }
   }
+
+  // v4.48: yazıda krokideki bir yer geçiyor ama jeton uzaktaysa tek tıkla yürüt
+  renderWalkHint(text);
 
   if (itemHint) {
     const me = app.state?.players?.[app.myPlayerId];

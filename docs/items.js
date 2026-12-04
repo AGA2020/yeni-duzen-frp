@@ -896,6 +896,66 @@ export function closedDoorsAlong(props, from, to) {
   return out.sort((a, b) => a.t - b.t);
 }
 
+// ================= v4.48: HAMLEDE ADI GEÇEN YER =================
+const trLower = (v) => String(v || '').toLocaleLowerCase('tr-TR');
+const trWords = (v) => trLower(v).split(/[^a-zçğıöşüâîû0-9]+/).filter(Boolean);
+
+/**
+ * Adın ana kelimesinin (Türkçede son kelime: "Depo Kapısı" → kapı) kökü. Ekler ve k→ğ yumuşaması
+ * için uzun kelimenin sonu kırpılır: "kapıyı", "kapıya", "sokağa" eşleşir.
+ */
+export function labelStem(label) {
+  const head = trWords(label).filter((w) => w.length >= 3).at(-1);
+  if (!head) return null;
+  return head.length <= 4 ? head : head.slice(0, Math.max(4, head.length - 2));
+}
+
+/** Hamle metninde adı geçen kroki nesneleri ve dost/NPC jetonları (düşman, yol ve kendin hariç). */
+export function mentionedTacticalTargets(tm, text, myId = null) {
+  const words = trWords(text);
+  if (!tm || !words.length) return [];
+  const cands = [
+    ...(Array.isArray(tm.props) ? tm.props : []).filter((p) => p && p.id && p.kind !== 'road').map((p) => ({ id: p.id, label: p.label || p.id, kind: 'prop' })),
+    ...(Array.isArray(tm.tokens) ? tm.tokens : []).filter((t) => t && t.id && t.side !== 'enemy' && t.id !== myId && t.alive !== false).map((t) => ({ id: t.id, label: t.label || t.id, kind: 'token' }))
+  ];
+  return cands.filter((c) => {
+    const stem = labelStem(c.label);
+    return Boolean(stem) && words.some((w) => w.startsWith(stem));
+  });
+}
+
+/** Hedefin oyuncuya bakan kenarında, `gap` birim dışarıda bir nokta (nesnenin dibi, kişinin yanı). */
+export function approachPoint(tm, targetId, from, gap = 2) {
+  const fx = Number(from?.x);
+  const fy = Number(from?.y);
+  if (!Number.isFinite(fx) || !Number.isFinite(fy)) return null;
+  const clampPt = (x, y) => ({ x: Math.round(Math.max(4, Math.min(96, x)) * 10) / 10, y: Math.round(Math.max(5, Math.min(61, y)) * 10) / 10 });
+  const prop = (Array.isArray(tm?.props) ? tm.props : []).find((p) => p && p.id === targetId);
+  if (prop) {
+    const r = propRect(prop);
+    if (!r) return null;
+    const qx = Math.max(r.x0, Math.min(r.x1, fx));
+    const qy = Math.max(r.y0, Math.min(r.y1, fy));
+    let dx = fx - qx;
+    let dy = fy - qy;
+    let len = Math.hypot(dx, dy);
+    if (len < 1e-6) {
+      dx = fx - Number(prop.x);
+      dy = fy - Number(prop.y);
+      len = Math.hypot(dx, dy) || 1;
+    }
+    return clampPt(qx + (dx / len) * gap, qy + (dy / len) * gap);
+  }
+  const tok = (Array.isArray(tm?.tokens) ? tm.tokens : []).find((t) => t && t.id === targetId);
+  if (tok) {
+    const tx = Number(tok.x);
+    const ty = Number(tok.y);
+    const len = Math.hypot(fx - tx, fy - ty) || 1;
+    return clampPt(tx + ((fx - tx) / len) * gap * 1.5, ty + ((fy - ty) / len) * gap * 1.5);
+  }
+  return null;
+}
+
 /** v4.45: şüpheli yere varan düşman bu kadar tur etrafa bakınır, kimseyi görmezse geri döner. */
 export const SEARCH_TURNS = 2;
 export const FOG_VISION_M = 15;

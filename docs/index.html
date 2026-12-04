@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=4.47" />
+  <link rel="stylesheet" href="style.css?v=4.48" />
   <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 </head>
 <body>
@@ -47,7 +47,7 @@
       <div style="display:flex; justify-content:space-between; align-items:center; margin-top:14px; gap:8px;">
         <button id="btnSoloPreview" class="btn-ghost btn-sm">🧪 Tek Başına Önizleme / Karakter Testi</button>
         <button id="btnVersion" type="button" class="version-btn" title="Yama notlarını aç" aria-haspopup="dialog">
-          <span id="versionLabel">v4.47</span> · Yama Notları<span id="versionNewDot" class="version-new hidden">YENİ</span>
+          <span id="versionLabel">v4.48</span> · Yama Notları<span id="versionNewDot" class="version-new hidden">YENİ</span>
         </button>
       </div>
 
@@ -432,13 +432,14 @@
               <button type="button" class="quick-chip speech-chip" data-solo-fill="/yardim" title="Tüm test komutlarını akışa yaz">❓ /yardim</button>
             </div>
             <div class="composer-row">
-              <textarea id="actionInput" placeholder="Ne yapıyorsun, nasıl ve neden? Replik için tırnak kullanabilirsin (ör: Minibüsün arkasından sürünüp &quot;Kimse kıpırdamasın!&quot; diye fısıldıyorum.)"></textarea>
+              <textarea id="actionInput" placeholder="Ne yapıyorsun, nasıl ve neden? Bir yere gideceksen krokide jetonunu sürükleyebilirsin. Replik için tırnak kullan (ör: Minibüsün arkasından sürünüp &quot;Kimse kıpırdamasın!&quot; diye fısıldıyorum.)"></textarea>
               <div style="display:flex; flex-direction:column; gap:5px;">
                 <button id="btnToggleReady" class="btn-primary" style="min-width:136px;">✓ Hazır / Kilitle</button>
                 <button id="btnForceSubmitTurn" class="btn-amber btn-sm hidden">📤 Turu Gönder</button>
               </div>
             </div>
             <div id="composerItemHint" class="composer-item-hint hidden" role="status"></div>
+            <div id="composerWalkHint" class="composer-item-hint hidden" role="status"></div>
             <div class="composer-foot">
               <span id="composerHint">Herkes "Hazır" dediğinde tur otomatik olarak Antigravity GM'e iletilir.</span>
               <span class="mono" style="font-size:0.68rem;">Ctrl+Enter = Hazır</span>
@@ -954,36 +955,37 @@
   <script type="importmap">
   {
     "imports": {
-      "./actions.js": "./actions.js?v=4.47",
-      "./audio.js": "./audio.js?v=4.47",
-      "./boot.js": "./boot.js?v=4.47",
-      "./changelog.js": "./changelog.js?v=4.47",
-      "./character.js": "./character.js?v=4.47",
-      "./composer.js": "./composer.js?v=4.47",
-      "./diagnostics.js": "./diagnostics.js?v=4.47",
-      "./dom.js": "./dom.js?v=4.47",
-      "./events.js": "./events.js?v=4.47",
-      "./explore.js": "./explore.js?v=4.47",
-      "./token-motion.js": "./token-motion.js?v=4.47",
-      "./game-data.js": "./game-data.js?v=4.47",
-      "./host-tools.js": "./host-tools.js?v=4.47",
-      "./host.js": "./host.js?v=4.47",
-      "./intro.js": "./intro.js?v=4.47",
-      "./items.js": "./items.js?v=4.47",
-      "./p2p-media.js": "./p2p-media.js?v=4.47",
-      "./panels.js": "./panels.js?v=4.47",
-      "./promotion.js": "./promotion.js?v=4.47",
-      "./reader.js": "./reader.js?v=4.47",
-      "./render.js": "./render.js?v=4.47",
-      "./session.js": "./session.js?v=4.47",
-      "./solo-gm.js": "./solo-gm.js?v=4.47",
-      "./squad.js": "./squad.js?v=4.47",
-      "./stage-layout.js": "./stage-layout.js?v=4.47",
-      "./state.js": "./state.js?v=4.47",
-      "./sync.js": "./sync.js?v=4.47"
+      "./actions.js": "./actions.js?v=4.48",
+      "./audio.js": "./audio.js?v=4.48",
+      "./boot.js": "./boot.js?v=4.48",
+      "./changelog.js": "./changelog.js?v=4.48",
+      "./character.js": "./character.js?v=4.48",
+      "./composer.js": "./composer.js?v=4.48",
+      "./diagnostics.js": "./diagnostics.js?v=4.48",
+      "./dom.js": "./dom.js?v=4.48",
+      "./events.js": "./events.js?v=4.48",
+      "./explore.js": "./explore.js?v=4.48",
+      "./token-motion.js": "./token-motion.js?v=4.48",
+      "./walk-hint.js": "./walk-hint.js?v=4.48",
+      "./game-data.js": "./game-data.js?v=4.48",
+      "./host-tools.js": "./host-tools.js?v=4.48",
+      "./host.js": "./host.js?v=4.48",
+      "./intro.js": "./intro.js?v=4.48",
+      "./items.js": "./items.js?v=4.48",
+      "./p2p-media.js": "./p2p-media.js?v=4.48",
+      "./panels.js": "./panels.js?v=4.48",
+      "./promotion.js": "./promotion.js?v=4.48",
+      "./reader.js": "./reader.js?v=4.48",
+      "./render.js": "./render.js?v=4.48",
+      "./session.js": "./session.js?v=4.48",
+      "./solo-gm.js": "./solo-gm.js?v=4.48",
+      "./squad.js": "./squad.js?v=4.48",
+      "./stage-layout.js": "./stage-layout.js?v=4.48",
+      "./state.js": "./state.js?v=4.48",
+      "./sync.js": "./sync.js?v=4.48"
     }
   }
   </script>
-  <script type="module" src="app.js?v=4.47"></script>
+  <script type="module" src="app.js?v=4.48"></script>
 </body>
 </html>
