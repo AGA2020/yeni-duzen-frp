@@ -138,6 +138,10 @@ Baskıyı ve uzun hedefleri görünür kılmak için sahnenin altında dilimli s
     ```
   - Köprü, her çatışma raundunun başında tüm yaşayan oyuncular (`ctrl` modu) ve aktif düşmanlar (`enemy.ctrl`, yoksa `enemy.agi` — 6+ değerler D&D moduna çevrilir) için otomatik **`1d20 + KONTROL modu`** atar. Aynı sonucu alan aktörler kendi aralarında otomatik tekrar zar (`tiebreaks`) atarak kesin sıraya dizilir; sonuç `state.combat.order` ve canlı `⚡ İNİSİYATİF` şeridine yansır.
   - Oyuncular hamlelerini eşzamanlı yazıp kilitler (tempo düşmez), ancak GM hem oyuncu hem düşman aksiyonlarını **inbox paketindeki `combat.order` sırasına göre (en yüksekten en düşüğe)** çözümler.
+  - **Sürpriz (keşiften çatışmaya geçiş):** Çatışmayı açarken `"surprise": "players"` (ekip pusu kurdu: düşmanlar gafil), `"enemies"` (ekip fark edildi ya da düşman pusu kurdu: ilk hamle düşmanda) ya da `"none"` yaz. Gizlilik sahnesinde (`tacticalMap.stealth`) yazmazsan köprü kendisi seçer: o tur kimse fark edilmediyse `players`, biri fark edildiyse `enemies`; seçtiğini `gmNotes`'ta söyler. `surprise` yalnız çatışmayı açan cevapta geçerlidir.
+    - `players`: 1. raunt sırasında önce ekip gelir, düşmanlar `surprised: true` (💤) olur. O rauntta **düşman aksiyonu çözme**: gafil avlanan düşman saldırmaz, kaçamaz, alarm veremez. Ekibin ilk saldırısı gafil hedefe avantajlıdır.
+    - `enemies`: 1. raunt sırasında önce düşmanlar gelir. Ekip yine hareket eder, ama düşmanın ilk hamlesini önce çöz.
+    - Paketteki `combat.surprise` bu raundu gösterir. GM 1. raundu çözünce köprü sürprizi kaldırır, sıra normale döner.
   - Düşman düşünce `enemiesRemove: ["pk_1"]`, yeni düşman girince `enemiesAdd: [...]`, çatışma bitince `"combatPatch": { "active": false }` yaz.
 
 ## Ekip Kasası & Destek

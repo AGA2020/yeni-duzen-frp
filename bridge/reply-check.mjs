@@ -154,6 +154,16 @@ export function checkReply(reply, state, packet = null) {
     }
   }
 
+  // v4.40 sürpriz: yalnız çatışma açılırken geçerli
+  const cpS = reply.combatPatch;
+  if (cpS && typeof cpS === 'object' && cpS.surprise !== undefined) {
+    if (!['players', 'enemies', 'none'].includes(cpS.surprise)) {
+      warnings.push(`combatPatch.surprise "${cpS.surprise}" geçersiz ("players" | "enemies" | "none"); yok sayılır.`);
+    } else if (state?.combat?.active || cpS.active !== true) {
+      warnings.push('combatPatch.surprise yalnız çatışmayı açan cevapta (active: true, çatışma yokken) geçerli; yok sayılır.');
+    }
+  }
+
   // v4.38 tetikleyiciler: köprü geçersizleri atlar; etkileşim hedefi krokide olmalı
   const tp = reply.triggersPatch;
   if (tp && typeof tp === 'object') {

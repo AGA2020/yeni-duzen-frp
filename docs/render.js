@@ -641,16 +641,24 @@ export function renderInitiative() {
   const order = combat?.active && Array.isArray(combat.order) ? combat.order : [];
   strip.classList.toggle('hidden', order.length === 0);
   if (!order.length) return;
+  const sp = combat.surprise;
+  const spReason = sp?.reason ? ` (${sp.reason})` : '';
+  const spBadge = sp?.side === 'players'
+    ? `<span class="init-surprise ambush" title="${escapeHtml(`Düşmanlar gafil avlandı${spReason}: bu rauntta yalnız ekip hareket eder.`)}">🗡️ PUSU</span>`
+    : sp?.side === 'enemies'
+      ? `<span class="init-surprise caught" title="${escapeHtml(`Düşman hazırlıklı${spReason}: bu rauntta önce düşmanlar hareket eder.`)}">⚠️ İLK HAMLE DÜŞMANDA</span>`
+      : '';
   strip.innerHTML = `
     <span class="init-label mono">⚡ İNİSİYATİF · R#${combat.round || 1}</span>
+    ${spBadge}
     <div class="init-pills">
       ${order.map((a, idx) => {
         const isMe = a.id === app.myPlayerId;
         const tbTip = a.tiebreaks?.length ? ` · Beraberlik bozma: ${a.tiebreaks.join(', ')}` : '';
-        const tip = `d20(${a.natural}) ${a.agi >= 0 ? '+' : ''}${a.agi} ÇEVİKLİK = ${a.total}${tbTip}`;
-        return `<span class="init-pill ${a.side === 'enemy' ? 'enemy' : 'ally'} ${isMe ? 'is-me' : ''}" title="${escapeHtml(tip)}">
+        const tip = `d20(${a.natural}) ${a.agi >= 0 ? '+' : ''}${a.agi} ÇEVİKLİK = ${a.total}${tbTip}${a.surprised ? ' · Gafil avlandı: bu raunt hareket etmez' : ''}`;
+        return `<span class="init-pill ${a.side === 'enemy' ? 'enemy' : 'ally'} ${isMe ? 'is-me' : ''} ${a.surprised ? 'surprised' : ''}" title="${escapeHtml(tip)}">
           <span class="init-rank">${idx + 1}</span>
-          <span class="init-name">${escapeHtml(a.name)}</span>
+          <span class="init-name">${a.surprised ? '💤 ' : ''}${escapeHtml(a.name)}</span>
           <span class="init-val mono">${a.total}${a.tiebreaks?.length ? '*' : ''}</span>
         </span>`;
       }).join('')}

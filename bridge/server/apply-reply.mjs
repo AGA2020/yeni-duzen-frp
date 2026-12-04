@@ -6,7 +6,7 @@ import { VALID_STATS, secretNpcFields } from '../reply-check.mjs';
 import { appendStory, storyRecordFromFeed } from '../story-book.mjs';
 import { getTtsConfig, synthesizeTurnAudio } from '../tts.mjs';
 import { bumpStat, recordMoment, recordTiming, reviewReply } from '../writing-aid.mjs';
-import { applyTacticalMapPatch, rollCombatInitiative } from './battle.mjs';
+import { applySurpriseOrder, applyTacticalMapPatch, resolveSurprise, rollCombatInitiative, stealthOutcome } from './battle.mjs';
 import { noteGm } from './gm-feedback.mjs';
 import { applyTriggersPatch, resetTurnTriggers, syncInteractables } from './triggers.mjs';
 import { broadcastSSE } from './http.mjs';
@@ -331,6 +331,8 @@ export function applyOutboxReply(reply, fileName, state) {
     p.moveIntent = null;
     p.assistTarget = null;
   }
+  // v4.40: who was spotted while sneaking decides surprise if this reply starts combat
+  const turnStealth = stealthOutcome(state);
   // v4.37: this turn's exploration walks were handed to the GM; start the next turn fresh
   state.exploreMoves = [];
   // v4.38: trigger events / stealth checks / halt were in the packet; spent one-shot triggers go
@@ -683,9 +685,15 @@ export function applyOutboxReply(reply, fileName, state) {
         || (rerollEachRound && state.phase === 'playing' && (!cp || cp.reroll !== false));
 
       const round = startingCombat ? 1 : (shouldRoll ? (state.combat?.round || 1) + 1 : (state.combat?.round || 1));
-      const order = shouldRoll
+      // v4.40: surprise shapes round 1 only; once the GM resolves that round the natural order returns
+      const prevCombat = state.combat;
+      const surprise = startingCombat ? resolveSurprise(cp, turnStealth) : null;
+      // An interim reply (roll results, not a new player turn) keeps round 1's surprise order
+      const keepSurprise = Boolean(!startingCombat && !shouldRoll && prevCombat?.surprise && state.phase !== 'playing');
+      const baseOrder = shouldRoll
         ? rollCombatInitiative(state, enemies)
-        : (state.combat?.order || rollCombatInitiative(state, enemies));
+        : (prevCombat?.baseOrder || prevCombat?.order || rollCombatInitiative(state, enemies));
+      const order = surprise ? applySurpriseOrder(baseOrder, surprise.side) : (keepSurprise ? prevCombat.order : baseOrder);
 
       state.combat = {
         active: true,
@@ -694,6 +702,13 @@ export function applyOutboxReply(reply, fileName, state) {
         enemies,
         order
       };
+      if (surprise) {
+        state.combat.surprise = { side: surprise.side, round, ...(surprise.reason ? { reason: surprise.reason } : {}) };
+        state.combat.baseOrder = baseOrder;
+      } else if (keepSurprise) {
+        state.combat.surprise = prevCombat.surprise;
+        state.combat.baseOrder = baseOrder;
+      }
 
       // Sync combat enemies onto tacticalMap tokens so newly hostile NPCs never stay green
       if (Array.isArray(state.tacticalMap?.tokens)) {
@@ -712,9 +727,20 @@ export function applyOutboxReply(reply, fileName, state) {
         const line = order.map((a, i) => {
           const tb = a.tiebreaks?.length ? ` [TB:${a.tiebreaks.join('/')}]` : '';
           const icon = a.side === 'enemy' ? '🔴' : '🟢';
-          return `${i + 1}. ${icon} ${a.name} (${a.total}${tb})`;
+          return `${i + 1}. ${icon} ${a.name} (${a.total}${tb})${a.surprised ? ' 💤' : ''}`;
         }).join(' → ');
         pushSystemFeed(state, `İNİSİYATİF · RAUNT #${round}`, `⚡ ${line}`);
+      }
+      if (surprise) {
+        const why = surprise.reason ? ` (${surprise.reason})` : '';
+        if (surprise.side === 'players') {
+          pushSystemFeed(state, '🗡️ PUSU', `Düşmanlar gafil avlandı${why}: bu rauntta yalnız ekip hareket eder, 💤 işaretli düşmanlar karşılık veremez.`);
+        } else {
+          pushSystemFeed(state, '⚠️ İLK HAMLE DÜŞMANDA', `Düşman hazırlıklı${why}: bu rauntta önce düşmanlar hareket eder, ekip ardından.`);
+        }
+        if (surprise.auto) {
+          noteGm('bilgi', `Çatışma gizlilik sahnesinde başladı; köprü sürprizi "${surprise.side}" saydı (${surprise.reason}). Bu raundu combat.surprise'a göre çöz. Farklı olmalıysa çatışmayı açarken combatPatch.surprise yaz ("players" | "enemies" | "none").`);
+        }
       }
     }
   }

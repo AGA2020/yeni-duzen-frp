@@ -1,6 +1,6 @@
 # ANTIGRAVITY GM PROTOKOLÜ — ÇEKİRDEK (UZUN KAMPANYA & SIFIR SPOILER)
 
-**Protokol sürümü: 4.39** — Her tur paketinin `protocolVersion` alanı bu sayıyla eşleşmeli.
+**Protokol sürümü: 4.40** — Her tur paketinin `protocolVersion` alanı bu sayıyla eşleşmeli.
 - **Yeni bir sohbette:** Bu çekirdek dosyayı baştan sona oku, ardından aşağıdaki kampanya dosyalarını ve `protokol/KAMPANYA.md` dosyasını oku. Diğer ekleri (`protokol/*.md`) yalnızca **Ekler Dizini**'ndeki durumlar oluşunca oku.
 - **Aynı sohbette sürüm değişirse:** Her şeyi baştan okuma. Paketteki `protocolChanges` alanı neyin değiştiğini ve **hangi dosyaları** yeniden okuman gerektiğini söyler; yalnızca onları oku.
 
@@ -95,7 +95,7 @@ Köprü zarları atar ve stres, siper, zırh, avantaj, mermi ile sayaçları **k
 - **Eşya, kasa, destek:** Eşya kullanımları tur gönderilirken uygulanır (`actions[].itemUse`); tekrar ekleme. Ortak kasa `stashPatch` (sahaya çıkınca `accessible: false`); `actions[].assistTarget` gelirse köprü desteklenen arkadaşa avantaj verir. Ayrıntı: `protokol/MEKANIK.md` › Ekip Kasası & Destek.
 - **Sayaç:** `clockPatch: { add: [{ id, label, kind: danger|progress, segments }], tick: { id: n }, set, remove }`. Dolunca köprü akışa yazar.
 - **İkna çekişmesi:** Ortak kararlarda ya da ekibi geri dönülmez tehlikeye atan çelişkili hamlelerde ilgili herkese `contested: true, stat: "cha", statLabel: "KARİZMA"`. Bireysel hamleler serbesttir.
-- **Çatışma:** `combatPatch: { active: true, enemies: [{ id, name, ctrl }] }`. Köprü `1d20 + KONTROL modu` ile inisiyatif atar; aksiyonları `combat.order` sırasıyla çöz. Bitince `{ active: false }`.
+- **Çatışma:** `combatPatch: { active: true, enemies: [{ id, name, ctrl }] }`. Köprü `1d20 + KONTROL modu` ile inisiyatif atar; aksiyonları `combat.order` sırasıyla çöz. Bitince `{ active: false }`. Sürpriz için açarken `surprise: "players" | "enemies" | "none"` yaz; gizlilik sahnesinde yazmazsan köprü kendisi seçer. Paketteki `combat.surprise` varken 1. raundu ona göre çöz (`protokol/MEKANIK.md`).
 
 ## Sık Kullanılan Diğer Alanlar
 - **Görsel:** Kendin üretip turu bekletme. `mediaRequests: [{ kind: scene|battlemap|portrait(npcId)|image, prompt: "<oyuncuların göreceği, somut, sırsız tarif>" }]` (en fazla 3). Ayrıntı: `protokol/AJANLAR.md`.

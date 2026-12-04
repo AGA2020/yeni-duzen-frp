@@ -382,7 +382,7 @@ export function applyExploreMove(state, playerId, rawTarget) {
     else delete entry.coverNear;
   }
   if (run.checks.length) {
-    entry.checks = [...(entry.checks || []), ...run.checks.map((c) => ({ source: c.source, stat: c.stat, dc: c.dc, natural: c.natural, total: c.total, success: c.success }))];
+    entry.checks = [...(entry.checks || []), ...run.checks.map((c) => ({ source: c.source, stat: c.stat, dc: c.dc, natural: c.natural, total: c.total, success: c.success, ...(c.cover ? { cover: c.cover } : {}) }))];
   }
   if (run.stopAt) entry.spotted = true;
   if (zones.length) entry.zones = [...new Set([...(entry.zones || []), ...zones])];
@@ -407,6 +407,37 @@ export function applyExploreMove(state, playerId, rawTarget) {
 // v4.0: Rolls 1d20 + KONTROL modifier (ctrl) for every living player (legacy v3.x players fall back to agi)
 // and active enemy (accepts ctrl or agi, either 0–20 score or -5..+5 modifier).
 // Actors who tie on the same total automatically re-roll among themselves until strictly ordered.
+// ================= SURPRISE (v4.40 — keşiften çatışmaya geçiş) =================
+export const SURPRISE_SIDES = ['players', 'enemies', 'none'];
+
+/** Turun gizlilik sonucu, GM cevabı uygulanmadan önce: gizlilik sahnesi miydi, kim fark edildi. */
+export function stealthOutcome(state) {
+  const moves = Array.isArray(state.exploreMoves) ? state.exploreMoves : [];
+  const spotted = [...new Set(moves.filter((m) => m?.spotted).map((m) => m.name || m.playerId))];
+  return { stealth: Boolean(state.tacticalMap?.stealth), spotted };
+}
+
+/**
+ * Çatışma başlarken sürpriz: GM `combatPatch.surprise` yazdıysa o; yazmadıysa gizlilik sahnesinde
+ * kimse fark edilmediyse ekip pusu kurmuştur ("players"), biri fark edildiyse ilk hamle düşmandadır ("enemies").
+ */
+export function resolveSurprise(cp, outcome) {
+  const given = SURPRISE_SIDES.includes(cp?.surprise) ? cp.surprise : null;
+  if (given === 'none') return null;
+  if (given) return { side: given, auto: false };
+  if (!outcome?.stealth) return null;
+  if (outcome.spotted.length) return { side: 'enemies', auto: true, reason: `${outcome.spotted.join(', ')} fark edildi` };
+  return { side: 'players', auto: true, reason: 'kimse fark edilmeden saldırdınız' };
+}
+
+/** 1. raunt sırası: sürprizi yapan taraf önce. Pusuya düşen düşmanlar `surprised` olur (o raunt hareket etmez). */
+export function applySurpriseOrder(order, side) {
+  const first = side === 'players' ? 'ally' : 'enemy';
+  const lead = order.filter((a) => a.side === first);
+  const rest = order.filter((a) => a.side !== first).map((a) => (side === 'players' ? { ...a, surprised: true } : a));
+  return [...lead, ...rest];
+}
+
 export function rollCombatInitiative(state, enemies = []) {
   const actors = [];
   for (const p of Object.values(state.players || {})) {

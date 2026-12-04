@@ -3,6 +3,15 @@
 // Yeni sürüm çıkarırken: buraya kayıt ekle + index.html içindeki ?v= değerlerini güncelle.
 export const CHANGELOG = [
   {
+    version: '4.40',
+    date: '2026-12-04',
+    title: 'Pusu & İlk Hamle',
+    items: [
+      '🗡️ Gizlilik sahnesinde kimse fark edilmeden saldırırsanız çatışma pusuyla açılır: ilk rauntta yalnız ekip hareket eder, gafil avlanan düşmanlar (💤) karşılık veremez.',
+      '⚠️ Biriniz fark edildiyse ilk hamle düşmandadır: ilk rauntta önce düşmanlar hareket eder, siz ardından. İnisiyatif şeridinde hangisinin geçerli olduğu yazar; ikinci rauntta sıra normale döner.'
+    ]
+  },
+  {
     version: '4.39',
     date: '2026-12-04',
     title: 'Siper Görüşü Keser',

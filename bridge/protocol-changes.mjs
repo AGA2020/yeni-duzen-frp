@@ -7,6 +7,14 @@
 // (Oyuncuya dönük yama notları docs/changelog.js'te ayrıca durur.)
 export const PROTOCOL_CHANGES = [
   {
+    version: '4.40',
+    changes: [
+      'Sürpriz: combatPatch açılırken surprise: "players" (ekip pusu kurdu, düşmanlar surprised: true ve 1. rauntta hareket etmez) | "enemies" (ilk hamle düşmanda, sırada önce düşmanlar) | "none". Gizlilik sahnesinde yazmazsan köprü seçer: o tur fark edilen varsa enemies, yoksa players; gmNotes söyler.',
+      'Paketteki combat.surprise { side, round, reason? } 1. raundu gösterir; o raundu ona göre çöz. Raunt çözülünce köprü sürprizi kaldırır, sıra normale döner. exploreMoves[].checks[].cover artık gerçekten gelir.'
+    ],
+    files: ['GM_PROTOCOL.md', 'protokol/MEKANIK.md', 'protokol/HARITA_MEDYA.md']
+  },
+  {
     version: '4.39',
     changes: [
       'Görüş hattı: düşman konisini building, wall ve cover: "full" nesneler keser; arkasındaki oyuncu görülmez (watchers/gizlilik zarı yok). cover: "half", vehicle, obstacle ve kind: "cover" yarım siperdir: gizlilik zarına +2, exploreMoves[].checks[].cover siperin adını verir.',
