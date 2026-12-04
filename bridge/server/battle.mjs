@@ -1,6 +1,6 @@
 // Anlık saha krokisi (tacticalMapPatch) & çatışma inisiyatifi
 // (bridge/gm-bridge.mjs'ten bölündü; giriş noktası ve zamanlayıcılar gm-bridge.mjs'te)
-import { EXPLORE_MAX_M, TACTICAL_M_PER_UNIT, autoPlayerSpot, cleanMoveIntent, cleanTokenInspect, exploreBlockReason, isLegacyStats, moveBudgetM, playerTacticalPos, resolveCommittedMove, statModOf, statModifier, tacticalHazardsAlong } from '../../docs/items.js';
+import { EXPLORE_MAX_M, STAT_KEYS, TACTICAL_M_PER_UNIT, autoPlayerSpot, cleanMoveIntent, cleanTokenInspect, exploreBlockReason, isLegacyStats, moveBudgetM, playerTacticalPos, resolveCommittedMove, statModOf, statModifier, tacticalHazardsAlong } from '../../docs/items.js';
 import { rollDie } from './rules.mjs';
 import { refreshFog } from './fog.mjs';
 import { runExploreChecks } from './triggers.mjs';
@@ -155,18 +155,24 @@ export function applyTacticalMapPatch(state, patch) {
 
   if (Array.isArray(patch.props)) {
     for (const p of patch.props) {
-      upsertById(base.props, p, (it) => ({
-        id: String(it.id).slice(0, 48),
-        label: String(it.label || it.id).slice(0, 48),
-        kind: String(it.kind || 'cover').slice(0, 20),
-        cover: it.cover || undefined,
-        sight: ['full', 'half', 'none'].includes(it.sight) ? it.sight : undefined,
-        x: clampCoord(it.x, 2, 98, 50),
-        y: clampCoord(it.y, 4, 62, 33),
-        w: clampCoord(it.w, 4, 96, 14),
-        h: clampCoord(it.h, 4, 58, 10),
-        desc: it.desc ? String(it.desc).slice(0, 220) : undefined
-      }));
+      upsertById(base.props, p, (it, prev) => {
+        const kind = String(it.kind || prev?.kind || 'cover').slice(0, 20);
+        const out = {
+          id: String(it.id).slice(0, 48),
+          label: String(it.label || it.id).slice(0, 48),
+          kind,
+          cover: it.cover || undefined,
+          sight: ['full', 'half', 'none'].includes(it.sight) ? it.sight : undefined,
+          x: clampCoord(it.x, 2, 98, 50),
+          y: clampCoord(it.y, 4, 62, 33),
+          // v4.46: kapı ince olabilir (duvardaki boşluk)
+          w: clampCoord(it.w, kind === 'door' ? 1 : 4, 96, kind === 'door' ? 2 : 14),
+          h: clampCoord(it.h, kind === 'door' ? 1 : 4, 58, kind === 'door' ? 8 : 10),
+          desc: it.desc ? String(it.desc).slice(0, 220) : undefined
+        };
+        if (kind === 'door') Object.assign(out, normalizeDoor(it, prev));
+        return out;
+      });
     }
   }
   if (Array.isArray(patch.propsRemove)) {
@@ -437,6 +443,25 @@ export function applyExploreMove(state, playerId, rawTarget) {
 // Actors who tie on the same total automatically re-roll among themselves until strictly ordered.
 // ================= PATROL ROUTES (v4.41) =================
 export const PATROL_MAX_STOPS = 8;
+
+/**
+ * v4.46 kapı alanları: open / locked (bool), lockDc (5–30), lockStat, key (anahtar eşyasının adı ya da id'si),
+ * creaky (açılınca ses). Yazılmayan alan önceki değerini korur (oyuncunun açtığı kapı GM yamasıyla kapanmaz).
+ */
+export function normalizeDoor(it, prev = null) {
+  const pick = (k, ok) => (ok(it[k]) ? it[k] : prev?.[k]);
+  const bool = (v) => typeof v === 'boolean';
+  const out = {
+    open: pick('open', bool) || undefined,
+    locked: pick('locked', bool) || undefined,
+    creaky: pick('creaky', bool) || undefined,
+    lockStat: pick('lockStat', (v) => STAT_KEYS.includes(v)),
+    key: typeof it.key === 'string' && it.key.trim() ? it.key.trim().slice(0, 48) : (it.key === null ? undefined : prev?.key)
+  };
+  const dc = Number(it.lockDc);
+  out.lockDc = Number.isFinite(dc) ? Math.max(5, Math.min(30, Math.round(dc))) : prev?.lockDc;
+  return out;
+}
 
 /** Devriye durakları: `[{ x, y, facing? }]` (en fazla 8). Geçersiz duraklar atlanır. */
 export function normalizePatrol(raw) {

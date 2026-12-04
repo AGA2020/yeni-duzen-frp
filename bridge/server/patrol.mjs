@@ -5,6 +5,7 @@
 // v4.45 arama ve vazgeçme: vardığı yerde SEARCH_TURNS tur etrafa bakınır (koni sağa sola döner); kimseyi
 // görmezse şüpheyi bırakır. Rotası varsa rotasına, yoksa ilk durduğu yere (`post`) yürüyüp eski yönüne döner.
 import { EXPLORE_MAX_M, SEARCH_TURNS, hazardSourcesAt, playerTacticalPos, resolveCommittedMove } from '../../docs/items.js';
+import { openDoorsOnPath } from './doors.mjs';
 import { stealthCheck } from './triggers.mjs';
 
 /** Şüphelenen düşmanın bir turda yürüdüğü en fazla mesafe (m) ve gördüğü yerden ne kadar önce durduğu (birim). */
@@ -17,6 +18,13 @@ const headingOf = (from, to) => ((Math.round((Math.atan2(to.y - from.y, to.x - f
 export { SEARCH_TURNS };
 const SEARCH_LOOK_DEG = [90, -90]; // önce sağına, sonra soluna bakar
 
+// v4.46: nöbetçi yolundaki kapalı kapıları açıp geçer (açılanlar olay kaydına `doors` olarak düşer)
+function guardMove(tm, t, from, to, budgetM) {
+  const opened = openDoorsOnPath(tm, from, to, budgetM);
+  if (opened.length) t._doors = [...(t._doors || []), ...opened];
+  return resolveCommittedMove({ from, to, budgetM, props: tm.props });
+}
+
 const turnTo = (deg) => ((Math.round(deg) % 360) + 360) % 360;
 
 function patrolStep(tm, t, from) {
@@ -25,7 +33,7 @@ function patrolStep(tm, t, from) {
   const i = (Number(t.patrolNext) || 0) % route.length;
   const stop = route[i];
   t.patrolNext = (i + 1) % route.length;
-  const res = resolveCommittedMove({ from, to: stop, budgetM: EXPLORE_MAX_M, props: tm.props });
+  const res = guardMove(tm, t, from, stop, EXPLORE_MAX_M);
   const to = res ? { x: res.x, y: res.y } : { x: stop.x, y: stop.y };
   const moved = Math.hypot(to.x - from.x, to.y - from.y) > 0.5;
   const facing = Number.isFinite(Number(stop.facing)) ? Number(stop.facing) : (moved ? headingOf(from, to) : Number(t.facing));
@@ -40,7 +48,7 @@ function postStep(tm, t, from) {
     return null;
   }
   const home = { x: Number(post.x), y: Number(post.y) };
-  const res = resolveCommittedMove({ from, to: home, budgetM: EXPLORE_MAX_M, props: tm.props });
+  const res = guardMove(tm, t, from, home, EXPLORE_MAX_M);
   const to = res ? { x: res.x, y: res.y } : home;
   const moved = Math.hypot(to.x - from.x, to.y - from.y) > 0.5;
   const atHome = Math.hypot(to.x - home.x, to.y - home.y) <= 0.5 || !moved;
@@ -69,7 +77,7 @@ function nextStep(tm, t) {
     if (dist > INVESTIGATE_STOP_SHORT + 0.5) {
       const k = (dist - INVESTIGATE_STOP_SHORT) / dist;
       const aim = { x: from.x + (target.x - from.x) * k, y: from.y + (target.y - from.y) * k };
-      const res = resolveCommittedMove({ from, to: aim, budgetM: INVESTIGATE_STEP_M, props: tm.props });
+      const res = guardMove(tm, t, from, aim, INVESTIGATE_STEP_M);
       const to = res ? { x: res.x, y: res.y } : from;
       // Yol kapalıysa (duvar) olduğu yerden aramaya başlar
       if (Math.hypot(to.x - from.x, to.y - from.y) > 0.5) return { kind: 'investigate', to, facing: toward };
@@ -106,7 +114,9 @@ export function advancePatrols(state, skip = new Set()) {
     t.x = step.to.x;
     t.y = step.to.y;
     if (Number.isFinite(step.facing)) t.facing = step.facing;
-    events.push({ id: t.id, label: t.label || t.id, kind: step.kind, from, to: { x: t.x, y: t.y }, ...(Number.isFinite(t.facing) ? { facing: t.facing } : {}) });
+    const doors = t._doors;
+    delete t._doors;
+    events.push({ id: t.id, label: t.label || t.id, kind: step.kind, from, to: { x: t.x, y: t.y }, ...(Number.isFinite(t.facing) ? { facing: t.facing } : {}), ...(doors ? { doors } : {}) });
   }
   // Yürüyen, dönen ya da etrafa bakınan (konisi dönen) her düşman için gizlilik zarı
   if (events.length && tm.stealth) checkPlayersAgainst(state, new Set(events.map((e) => e.id)), events);

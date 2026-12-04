@@ -342,6 +342,7 @@ export function applyOutboxReply(reply, fileName, state) {
   state.exploreMoves = [];
   state.patrolEvents = [];
   state.noiseEvents = [];
+  state.doorEvents = [];
   // v4.38: trigger events / stealth checks / halt were in the packet; spent one-shot triggers go
   resetTurnTriggers(state);
 

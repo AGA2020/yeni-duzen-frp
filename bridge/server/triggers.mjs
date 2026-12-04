@@ -7,6 +7,7 @@ import {
   HALF_COVER_STEALTH_BONUS, INTERACT_REACH_M, STAT_KEYS, STAT_LABELS, TACTICAL_M_PER_UNIT, distanceToTacticalTarget,
   exploreBlockReason, fogHiddenIds, hazardSourcesAt, pathPoints, playerTacticalPos, statModOf
 } from '../../docs/items.js';
+import { applyDoor, doorOf } from './doors.mjs';
 import { makeNoise, noiseRadiusM } from './noise.mjs';
 import { pushSystemFeed, rollDie, stressPenalty } from './rules.mjs';
 
@@ -252,6 +253,13 @@ export function applyInteract(state, playerId, targetId) {
   const target = String(targetId || '').slice(0, 48);
   const triggers = (Array.isArray(state.gmTriggers) ? state.gmTriggers : [])
     .filter((t) => t.kind === 'interact' && t.target === target && canFire(t, playerId));
+  // v4.46: kapı GM tetikleyicisi olmadan da açılır/kapanır; aynı kapıya kurulu tetikleyici de ardından işler
+  if (doorOf(state.tacticalMap, target)) {
+    const door = applyDoor(state, playerId, target);
+    if (!door.ok) return door;
+    const player = state.players[playerId];
+    return { ok: true, door, events: triggers.map((t) => fireTrigger(state, t, player, 'interact')) };
+  }
   if (!triggers.length) return { ok: false, error: 'Burada etkileşilecek bir şey yok.' };
   const tm = state.tacticalMap;
   const pos = playerTacticalPos(tm, playerId, Object.values(state.players || {}));

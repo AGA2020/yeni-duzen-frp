@@ -3,6 +3,16 @@
 // Yeni sürüm çıkarırken: buraya kayıt ekle + index.html içindeki ?v= değerlerini güncelle.
 export const CHANGELOG = [
   {
+    version: '4.47',
+    date: '2026-12-04',
+    title: 'Kapılar',
+    items: [
+      '🚪 Krokide artık gerçek kapılar var: kapalı kapı görüşü ve geçişi tamamen keser. Arkasına saklanın, nöbetçinin görüşünü kapatın. Açık kapıdan herkes görür ve geçer.',
+      '✋ Kapının yanına gidip seçin ve "Aç" ya da "Kapat" deyin; GM beklemenize gerek yok. Kilitliyse anahtarı taşıyan açar, taşımayan "Kilidi Kurcala" ile Çeviklik zarı atar (tur başına bir deneme). Kilit direnirse çıkan ses yakındaki nöbetçileri çeker; bazı kapılar da açılırken gıcırdar.',
+      '👣 Nöbetçiler yollarındaki kapıyı açıp geçer ve açık bırakır: az önce kapalı olan bir kapı açık duruyorsa biri oradan geçmiştir.'
+    ]
+  },
+  {
     version: '4.46',
     date: '2026-12-04',
     title: 'Tek Başına Önizleme: Dummy GM & Ekip',

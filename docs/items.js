@@ -675,6 +675,15 @@ export function resolveCommittedMove({ from, to, budgetM, props = [] } = {}) {
     pt = r.pt;
     if (r.cut) clamped = true;
   }
+  // v4.46: kapalı kapıdan geçilmez; yol kapıya değiyorsa önünde durur (önce açmak gerekir)
+  const door = closedDoorsAlong(props, { x: fx, y: fy }, pt)[0];
+  if (door) {
+    const len = Math.hypot(pt.x - fx, pt.y - fy);
+    const k = len > 0 ? Math.max(0, door.t - DOOR_STOP_SHORT / len) : 0;
+    pt = { x: fx + (pt.x - fx) * k, y: fy + (pt.y - fy) * k };
+    blockedBy = String(door.prop.label || door.prop.id || '').slice(0, 48) || blockedBy;
+    blockedCover = null;
+  }
   const x = Math.round(Math.max(4, Math.min(96, pt.x)) * 10) / 10;
   const y = Math.round(Math.max(5, Math.min(61, pt.y)) * 10) / 10;
   const out = {
@@ -740,6 +749,8 @@ export const HALF_COVER_STEALTH_BONUS = 2;
 /** Nesnenin görüşe etkisi: 'full' (bina, duvar, tam siper), 'half' (yarım siper, araç, engel) ya da null. `sight` alanı GM'in elle ayarıdır. */
 export function sightBlockOf(prop) {
   if (!prop) return null;
+  // v4.46: kapalı kapı görüşü tamamen keser, açık kapı hiç kesmez
+  if (prop.kind === 'door') return prop.open ? null : 'full';
   if (prop.sight === 'full' || prop.sight === 'half') return prop.sight;
   if (prop.sight === 'none') return null;
   if (prop.kind === 'building' || prop.kind === 'wall' || prop.cover === 'full') return 'full';
@@ -856,6 +867,35 @@ export function tacticalHazardsAlong(tm, from, to, tokens = null) {
 }
 
 // ================= FOG OF WAR (v4.42 — ekip yalnız gördüğünü görür) =================
+// ================= v4.46: KAPILAR =================
+/** Kilit kurcalama zorluğu (GM `lockDc` yazmadıysa), başarısız kurcalamanın ve gıcırtının sesi (m). */
+export const DOOR_LOCK_DC = 14;
+export const DOOR_FAIL_NOISE_M = 10;
+export const DOOR_CREAK_NOISE_M = 6;
+const DOOR_STOP_SHORT = 1.2;
+
+export const isDoor = (p) => Boolean(p) && p.kind === 'door';
+export const doorClosed = (p) => isDoor(p) && !p.open;
+
+/** Kapının şu anki fiili: Aç / Kapat / Kilidi Kurcala. */
+export function doorVerb(p) {
+  if (p?.open) return 'Kapat';
+  return p?.locked ? 'Kilidi Kurcala' : 'Aç';
+}
+
+/** from→to yolunun değdiği kapalı kapılar, yol sırasıyla (`t`: 0–1). İçinde durulan kapı sayılmaz. */
+export function closedDoorsAlong(props, from, to) {
+  const out = [];
+  for (const p of Array.isArray(props) ? props : []) {
+    if (!doorClosed(p)) continue;
+    const r = propRect(p);
+    if (!r || insideRect(r, from)) continue;
+    const t = segmentEntry(from, to, r);
+    if (t !== null) out.push({ prop: p, t });
+  }
+  return out.sort((a, b) => a.t - b.t);
+}
+
 /** v4.45: şüpheli yere varan düşman bu kadar tur etrafa bakınır, kimseyi görmezse geri döner. */
 export const SEARCH_TURNS = 2;
 export const FOG_VISION_M = 15;

@@ -421,7 +421,7 @@ export const server = http.createServer(async (req, res) => {
       writeJsonAtomic(PUBLIC_STATE_PATH, state);
       appendLog({ kind: 'interact', playerId, target: String(body.target || '').slice(0, 48) });
       broadcastSSE('state_update', { state, whispersByPlayer: readJsonSafe(WHISPERS_PATH, {}) });
-      return sendJson(res, 200, { ok: true, events: result.events, state });
+      return sendJson(res, 200, { ok: true, events: result.events, ...(result.door ? { door: result.door } : {}), state });
     } catch (err) {
       return sendJson(res, 400, { ok: false, error: err.message });
     }

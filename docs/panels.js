@@ -6,7 +6,7 @@ import { defaultOfflineState } from './host.js';
 import { TACTICAL_M_PER_UNIT, autoPlayerSpot, buildTacticalInspectData, cleanMoveIntent, moveBudgetM, npcTrustInfo, visionConeOutline } from './items.js';
 import { resolveMediaUrl } from './p2p-media.js';
 import { isCommittedMoveActive, syncStageLayout } from './stage-layout.js';
-import { buildFogSvg, buildInteractMarkersSvg, buildNoiseSvg, buildPatrolSvg, interactButtonHtml } from './explore.js';
+import { buildDoorSvg, buildFogSvg, buildInteractMarkersSvg, buildNoiseSvg, buildPatrolSvg, interactButtonHtml } from './explore.js';
 import { paintTacticalSvg, resetTokenMotion } from './token-motion.js';
 import { app, audio } from './state.js';
 
@@ -509,7 +509,7 @@ export function buildTacticalMapSvgContent(tm, selectedId, large = false, idPref
 
   const activePing = app.activeMapPing?.mode === 'tactical' ? app.activeMapPing : null;
   const props = Array.isArray(tm.props) ? [...tm.props] : [];
-  const kindOrder = { road: 0, building: 1, exit: 2, obstacle: 3, cover: 4, vehicle: 5 };
+  const kindOrder = { road: 0, building: 1, exit: 2, obstacle: 3, cover: 4, vehicle: 5, door: 6 };
   props.sort((a, b) => (kindOrder[a.kind] ?? 3) - (kindOrder[b.kind] ?? 3));
   const zones = Array.isArray(tm.zones) ? tm.zones : [];
   const actors = resolveTacticalActors(tm);
@@ -585,6 +585,7 @@ export function buildTacticalMapSvgContent(tm, selectedId, large = false, idPref
     const isSel = pr.id === selectedId;
     const isPinged = activePing?.targetId === pr.id;
     const labelTxt = String(pr.label || pr.id);
+    if (pr.kind === 'door') return buildDoorSvg(pr, { isSel, isPinged, large });
 
     // When an AI top-down backdrop is present:
     // - Movable vehicles STILL render as crisp top-down tactical SVG silhouettes so they move with the squad
@@ -960,7 +961,8 @@ export function formatTacticalDetailHtml(tm, selectedId) {
       cover: { text: '🧱 SİPER', cls: '' },
       exit: { text: '🚪 ÇIKIŞ / KAÇIŞ', cls: 'green' },
       road: { text: '🛣️ YOL', cls: '' },
-      obstacle: { text: '🚧 ENGEL', cls: 'amber' }
+      obstacle: { text: '🚧 ENGEL', cls: 'amber' },
+      door: item.open ? { text: '🚪 AÇIK KAPI', cls: 'green' } : item.locked ? { text: '🔒 KİLİTLİ KAPI', cls: 'amber' } : { text: '🚪 KAPALI KAPI', cls: '' }
     };
     const kl = kindLabels[item.kind] || { text: 'NESNE', cls: '' };
     badges.push(`<span class="badge ${kl.cls}">${kl.text}</span>`);

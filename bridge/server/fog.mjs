@@ -30,6 +30,16 @@ export function fogView(state) {
   if (Array.isArray(state?.noiseEvents) && state.noiseEvents.some((e) => e?.heard)) {
     state = { ...state, noiseEvents: state.noiseEvents.map(({ heard, ...e }) => e) };
   }
+  // v4.46: kilidin zorluğu, zar türü ve anahtarın adı oyunculara gitmez (kilitli olduğu görünür)
+  const doorSecret = (p) => p?.kind === 'door' && (p.lockDc !== undefined || p.key !== undefined || p.lockStat !== undefined);
+  if (Array.isArray(state?.tacticalMap?.props) && state.tacticalMap.props.some(doorSecret)) {
+    const props = state.tacticalMap.props.map((p) => {
+      if (!doorSecret(p)) return p;
+      const { lockDc, key, lockStat, ...rest } = p;
+      return rest;
+    });
+    state = { ...state, tacticalMap: { ...state.tacticalMap, props } };
+  }
   const tm = state?.tacticalMap;
   if (!tm || typeof tm !== 'object' || !Array.isArray(tm.tokens)) return state;
   const hidden = fogHiddenIds(state);

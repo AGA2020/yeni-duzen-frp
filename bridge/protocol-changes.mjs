@@ -7,6 +7,14 @@
 // (Oyuncuya dönük yama notları docs/changelog.js'te ayrıca durur.)
 export const PROTOCOL_CHANGES = [
   {
+    version: '4.47',
+    changes: [
+      'Kapılar: props içinde kind: door ({ id, label, x, y, w, h } + open, locked, lockDc 5–30 (14), lockStat (agi), key, creaky). Kapalı kapı görüşü ve geçişi keser; açık kapı kesmez. Yazmadığın alan korunur.',
+      'Oyuncular yanındaki kapıyı ✋ ile kendileri açar/kapatır; kilitliyse anahtar (key) ya da pasif kurcalama zarı (başarısızsa 10 m ses). Nöbetçiler yolundaki kapıyı açıp açık bırakır (patrolEvents[].doors). Pakette doorEvents gelir; lockDc/lockStat/key oyunculara gitmez.'
+    ],
+    files: ['GM_PROTOCOL.md', 'protokol/HARITA_MEDYA.md']
+  },
+  {
     version: '4.46',
     changes: ['Protokolde kural değişikliği yok: yalnızca Tek Başına Önizleme (tarayıcı içi Dummy GM ve dummy takım üyeleri).'],
     files: []

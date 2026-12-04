@@ -3,7 +3,7 @@
 // cevabı beklemeden jetonu oynatır, köprü reddederse durum geri gelir.
 import { escapeHtml, showToast } from './dom.js';
 import { bridgeFetch, broadcastStateToPeers } from './host.js';
-import { EXPLORE_MAX_M, INTERACT_REACH_M, SEARCH_TURNS, TACTICAL_M_PER_UNIT, autoPlayerSpot, distanceToTacticalTarget, exploreBlockReason, fogVisionUnits, playerTacticalPos, resolveCommittedMove, tacticalHazardsAlong, teamViewers } from './items.js';
+import { EXPLORE_MAX_M, INTERACT_REACH_M, SEARCH_TURNS, TACTICAL_M_PER_UNIT, autoPlayerSpot, distanceToTacticalTarget, doorVerb, exploreBlockReason, isDoor, fogVisionUnits, playerTacticalPos, resolveCommittedMove, tacticalHazardsAlong, teamViewers } from './items.js';
 import { renderMapModal, renderTacticalMap, resolveTacticalActors } from './panels.js';
 import { renderFeed } from './reader.js';
 import { applyIncomingState, sendToHost } from './session.js';
@@ -116,6 +116,9 @@ export function exploreMyMove(rawTarget) {
 
 // ================= v4.38: ETKİLEŞİM (GM'in kurduğu nesneler) =================
 function interactableOf(tm, targetId) {
+  // v4.46: kapılar GM tetikleyicisi olmadan da açılıp kapanır
+  const door = (Array.isArray(tm?.props) ? tm.props : []).find((p) => isDoor(p) && p.id === targetId);
+  if (door) return { target: targetId, verb: doorVerb(door) };
   return (Array.isArray(tm?.interactables) ? tm.interactables : []).find((i) => i && i.target === targetId) || null;
 }
 
@@ -369,4 +372,45 @@ export function tryThrowFromClick(e, svg) {
   const local = p.matrixTransform(ctm.inverse());
   throwAt({ x: local.x, y: local.y });
   return true;
+}
+
+// ================= v4.46: KAPILAR =================
+/** Krokide kapı: kapalı dolu, açık kesik çizgili (kanat yana açılmış), kilitli 🔒. İnce kapı için geniş tıklama alanı. */
+export function buildDoorSvg(pr, { isSel = false, isPinged = false, large = false } = {}) {
+  const f = (v) => Number(v).toFixed(1);
+  const cx = Number(pr.x ?? 50);
+  const cy = Number(pr.y ?? 33);
+  const w = Math.max(1, Number(pr.w ?? 2));
+  const h = Math.max(1, Number(pr.h ?? 8));
+  const x0 = cx - w / 2;
+  const y0 = cy - h / 2;
+  const label = String(pr.label || pr.id);
+  const col = pr.open ? '#a3e635' : pr.locked ? '#f59e0b' : '#d6a46b';
+  const edge = isSel ? '#ffffff' : col;
+  const state = pr.open ? 'açık kapı' : pr.locked ? 'kilitli kapı' : 'kapalı kapı';
+  const vertical = h >= w;
+  const long = Math.max(w, h);
+  const parts = [`<rect x="${f(x0 - 1.4)}" y="${f(y0 - 1.4)}" width="${f(w + 2.8)}" height="${f(h + 2.8)}" fill="transparent" />`];
+  if (pr.open) {
+    parts.push(`<rect x="${f(x0)}" y="${f(y0)}" width="${f(w)}" height="${f(h)}" fill="rgba(163,230,53,0.08)" stroke="${edge}" stroke-width="0.3" stroke-dasharray="0.8 0.6" />`);
+    // Menteşeden yana açılmış kanat
+    const hx = vertical ? cx : x0;
+    const hy = vertical ? y0 : cy;
+    const ex = vertical ? cx + long * 0.62 : x0 + long * 0.45;
+    const ey = vertical ? y0 + long * 0.45 : cy - long * 0.62;
+    parts.push(`<line x1="${f(hx)}" y1="${f(hy)}" x2="${f(ex)}" y2="${f(ey)}" stroke="${edge}" stroke-width="0.6" stroke-linecap="round" />`);
+  } else {
+    parts.push(`<rect x="${f(x0)}" y="${f(y0)}" width="${f(w)}" height="${f(h)}" rx="0.25" fill="rgba(120,72,32,0.95)" stroke="${edge}" stroke-width="${isSel ? '0.55' : '0.4'}" />`);
+    if (pr.locked) parts.push(`<text x="${f(cx)}" y="${f(cy + (large ? 0.7 : 0.9))}" text-anchor="middle" font-size="${large ? 2 : 2.4}">🔒</text>`);
+  }
+  if (isPinged) parts.push(`<circle class="map-ping-ring" cx="${f(cx)}" cy="${f(cy)}" r="${f(long / 2 + 3)}" fill="rgba(56,189,248,0.16)" stroke="#38bdf8" stroke-width="0.85" />`);
+  if (isSel || isPinged) {
+    const fs = large ? 1.7 : 2;
+    const pw = Math.min(30, label.length * fs * 0.6 + 2.4);
+    const ly = y0 - fs - 2.2 >= 2 ? y0 - fs - 2.2 : y0 + h + 0.8;
+    const lx = Math.max(pw / 2 + 1, Math.min(99 - pw / 2, cx));
+    parts.push(`<rect x="${f(lx - pw / 2)}" y="${f(ly)}" width="${f(pw)}" height="${f(fs + 1.2)}" rx="0.8" fill="rgba(4,9,16,0.88)" stroke="${edge}" stroke-width="0.26" /><text x="${f(lx)}" y="${f(ly + fs + 0.4)}" text-anchor="middle" fill="#f8fafc" font-size="${f(fs)}" font-weight="700" font-family="JetBrains Mono, monospace">${escapeHtml(label)}</text>`);
+  }
+  const tip = `${label}: ${state}. Yanına git (en fazla ${INTERACT_REACH_M} m) ve ✋ ${doorVerb(pr)}.`;
+  return `<g class="tac-door${pr.open ? ' is-open' : ''}" data-tac-id="${escapeHtml(pr.id)}" data-tac-label="${escapeHtml(label)}" style="cursor:pointer;"><title>${escapeHtml(tip)}</title>${parts.join('')}</g>`;
 }
