@@ -3,6 +3,15 @@
 // Yeni sürüm çıkarırken: buraya kayıt ekle + index.html içindeki ?v= değerlerini güncelle.
 export const CHANGELOG = [
   {
+    version: '4.41',
+    date: '2026-12-04',
+    title: 'Devriye Rotaları',
+    items: [
+      '👣 Nöbetçiler artık yerinde durmuyor: GM bir rota verince her yeni turda bir sonraki durağa yürüyor ve görüş konisi de onunla dönüyor. Krokide rota kesik çizgiyle, sıradaki durağı halkayla görünür; geçmek için doğru anı kollayın.',
+      '❗ Devriye yeni yerinde sizi görüş alanına alırsa gizlilik zarı atılır. Birinizi fark eden nöbetçi rotasını bırakıp gördüğü yere doğru yürür (üstünde ❗ belirir).'
+    ]
+  },
+  {
     version: '4.40',
     date: '2026-12-04',
     title: 'Pusu & İlk Hamle',

@@ -223,6 +223,14 @@ export function applyTacticalMapPatch(state, patch) {
         else if (prev?.detectDc !== undefined) out.detectDc = prev.detectDc;
         if (typeof it.detect === 'boolean') out.detect = it.detect;
         else if (prev?.detect !== undefined) out.detect = prev.detect;
+        // v4.41 devriye: yeni rota baştan başlar ve şüpheyi siler; null/[] rotayı kaldırır; alert: false şüpheyi siler
+        if (Array.isArray(it.patrol) || it.patrol === null) {
+          const route = normalizePatrol(it.patrol);
+          out.patrol = route.length ? route : undefined;
+          out.patrolNext = route.length ? 0 : undefined;
+          out.alert = undefined;
+        }
+        if (it.alert === false) out.alert = undefined;
         return out;
       });
     }
@@ -407,13 +415,44 @@ export function applyExploreMove(state, playerId, rawTarget) {
 // v4.0: Rolls 1d20 + KONTROL modifier (ctrl) for every living player (legacy v3.x players fall back to agi)
 // and active enemy (accepts ctrl or agi, either 0–20 score or -5..+5 modifier).
 // Actors who tie on the same total automatically re-roll among themselves until strictly ordered.
+// ================= PATROL ROUTES (v4.41) =================
+export const PATROL_MAX_STOPS = 8;
+
+/** Devriye durakları: `[{ x, y, facing? }]` (en fazla 8). Geçersiz duraklar atlanır. */
+export function normalizePatrol(raw) {
+  if (!Array.isArray(raw)) return [];
+  const out = [];
+  for (const p of raw) {
+    const x = Array.isArray(p) ? p[0] : p?.x;
+    const y = Array.isArray(p) ? p[1] : p?.y;
+    if (!Number.isFinite(Number(x)) || !Number.isFinite(Number(y))) continue;
+    const stop = { x: clampCoord(x, 4, 96, 50), y: clampCoord(y, 5, 61, 33) };
+    if (!Array.isArray(p) && Number.isFinite(Number(p.facing))) stop.facing = ((Number(p.facing) % 360) + 360) % 360;
+    out.push(stop);
+    if (out.length >= PATROL_MAX_STOPS) break;
+  }
+  return out;
+}
+
+/** GM'in bu cevapta elle konumladığı/rota verdiği jetonlar: köprü onları bu tur yürütmez. */
+export function gmPlacedTokenIds(patch) {
+  const ids = new Set();
+  if (!patch || typeof patch !== 'object') return ids;
+  for (const t of Array.isArray(patch.tokens) ? patch.tokens : []) {
+    if (t?.id && (t.x !== undefined || t.y !== undefined || t.patrol !== undefined)) ids.add(String(t.id));
+  }
+  if (patch.tokenMoves && typeof patch.tokenMoves === 'object') for (const id of Object.keys(patch.tokenMoves)) ids.add(id);
+  return ids;
+}
+
 // ================= SURPRISE (v4.40 — keşiften çatışmaya geçiş) =================
 export const SURPRISE_SIDES = ['players', 'enemies', 'none'];
 
 /** Turun gizlilik sonucu, GM cevabı uygulanmadan önce: gizlilik sahnesi miydi, kim fark edildi. */
 export function stealthOutcome(state) {
   const moves = Array.isArray(state.exploreMoves) ? state.exploreMoves : [];
-  const spotted = [...new Set(moves.filter((m) => m?.spotted).map((m) => m.name || m.playerId))];
+  const patrolSpotted = (Array.isArray(state.patrolEvents) ? state.patrolEvents : []).flatMap((e) => e?.spotted || []);
+  const spotted = [...new Set([...moves.filter((m) => m?.spotted).map((m) => m.name || m.playerId), ...patrolSpotted])];
   return { stealth: Boolean(state.tacticalMap?.stealth), spotted };
 }
 

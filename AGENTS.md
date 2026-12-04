@@ -31,6 +31,7 @@ Bu dosya OpenAI Codex ve repoda çalışan diğer kodlama ajanları için proje 
     - `rules.mjs`: sunucu-yetkili zar (`crypto.randomInt`), stres/kırılma, siper, eşya kullanımı, sayaçlar, Host kadro birleştirme;
     - `battle.mjs`: saha krokisi ve inisiyatif;
     - `triggers.mjs`: keşif tetikleyicileri, etkileşim ve gizlilik zarı (GM'in gizli `gmTriggers` alanı tarayıcıya gitmez);
+    - `patrol.mjs`: devriye rotaları; her yeni oyuncu turunda düşmanı sıradaki durağa yürütür, fark eden düşmanı (`alert`) gördüğü yere yöneltir;
     - `gm-feedback.mjs`: GM notları (`noteGm` / `clearGmNotes`), kural özeti ve paket diyeti;
     - `apply-reply.mjs`: GM cevabının uygulanması;
     - `turns.mjs`: inbox/outbox kuyruğu ve red;

@@ -5,6 +5,7 @@ import { ALL_STAT_KEYS, ROLL_TAGS } from '../docs/items.js';
 import { findPlanLeak, reviewReply } from './writing-aid.mjs';
 import { normalizeMediaRequests } from './media-jobs.mjs';
 import { normalizeTrigger } from './server/triggers.mjs';
+import { normalizePatrol } from './server/battle.mjs';
 
 export const VALID_STATS = ALL_STAT_KEYS;
 const VALID_COVER = ['none', 'half', 'full'];
@@ -162,6 +163,13 @@ export function checkReply(reply, state, packet = null) {
     } else if (state?.combat?.active || cpS.active !== true) {
       warnings.push('combatPatch.surprise yalnız çatışmayı açan cevapta (active: true, çatışma yokken) geçerli; yok sayılır.');
     }
+  }
+
+  // v4.41 devriye rotaları: yalnız NPC/düşman jetonlarına, en az bir geçerli durakla
+  for (const t of Array.isArray(reply.tacticalMapPatch?.tokens) ? reply.tacticalMapPatch.tokens : []) {
+    if (!t || !Array.isArray(t.patrol) || !t.patrol.length) continue;
+    if (t.side === 'player' || state?.players?.[t.id]) warnings.push(`tacticalMapPatch.tokens: "${t.id}" oyuncu; devriye rotası yalnız NPC/düşman jetonlarına verilir, yok sayılır.`);
+    else if (!normalizePatrol(t.patrol).length) warnings.push(`tacticalMapPatch.tokens: "${t.id}" patrol duraklarında geçerli x/y yok; rota kurulmaz.`);
   }
 
   // v4.38 tetikleyiciler: köprü geçersizleri atlar; etkileşim hedefi krokide olmalı

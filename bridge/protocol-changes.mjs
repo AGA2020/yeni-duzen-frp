@@ -7,6 +7,14 @@
 // (Oyuncuya dönük yama notları docs/changelog.js'te ayrıca durur.)
 export const PROTOCOL_CHANGES = [
   {
+    version: '4.41',
+    changes: [
+      'Devriye: tacticalMapPatch.tokens[].patrol: [{ x, y, facing? }] (en fazla 8, sıradaki duraklar). Köprü çatışma dışında her yeni oyuncu turunda jetonu sıradaki durağa yürütür; o cevapta x/y ya da tokenMoves ile konumladığın jeton o tur yürümez. patrol: null rotayı kaldırır.',
+      'Gizlilik sahnesinde devriyenin yeni konisine düşen oyuncuya Çeviklik zarı atılır. Fark eden düşman alert { x, y, by } alır, rotasını bırakıp her tur oraya en fazla 8 m yürür; alert: false ya da yeni patrol rotaya döndürür. Pakette patrolEvents gelir; fark edilenler sürpriz kararında da sayılır.'
+    ],
+    files: ['GM_PROTOCOL.md', 'protokol/HARITA_MEDYA.md']
+  },
+  {
     version: '4.40',
     changes: [
       'Sürpriz: combatPatch açılırken surprise: "players" (ekip pusu kurdu, düşmanlar surprised: true ve 1. rauntta hareket etmez) | "enemies" (ilk hamle düşmanda, sırada önce düşmanlar) | "none". Gizlilik sahnesinde yazmazsan köprü seçer: o tur fark edilen varsa enemies, yoksa players; gmNotes söyler.',

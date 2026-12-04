@@ -6,7 +6,8 @@ import { VALID_STATS, secretNpcFields } from '../reply-check.mjs';
 import { appendStory, storyRecordFromFeed } from '../story-book.mjs';
 import { getTtsConfig, synthesizeTurnAudio } from '../tts.mjs';
 import { bumpStat, recordMoment, recordTiming, reviewReply } from '../writing-aid.mjs';
-import { applySurpriseOrder, applyTacticalMapPatch, resolveSurprise, rollCombatInitiative, stealthOutcome } from './battle.mjs';
+import { applySurpriseOrder, applyTacticalMapPatch, gmPlacedTokenIds, resolveSurprise, rollCombatInitiative, stealthOutcome } from './battle.mjs';
+import { advancePatrols } from './patrol.mjs';
 import { noteGm } from './gm-feedback.mjs';
 import { applyTriggersPatch, resetTurnTriggers, syncInteractables } from './triggers.mjs';
 import { broadcastSSE } from './http.mjs';
@@ -335,6 +336,7 @@ export function applyOutboxReply(reply, fileName, state) {
   const turnStealth = stealthOutcome(state);
   // v4.37: this turn's exploration walks were handed to the GM; start the next turn fresh
   state.exploreMoves = [];
+  state.patrolEvents = [];
   // v4.38: trigger events / stealth checks / halt were in the packet; spent one-shot triggers go
   resetTurnTriggers(state);
 
@@ -744,6 +746,9 @@ export function applyOutboxReply(reply, fileName, state) {
       }
     }
   }
+
+  // v4.41: a new player turn begins outside combat; patrols take their next step (GM-placed tokens stay put)
+  advancePatrols(state, gmPlacedTokenIds(reply.tacticalMapPatch));
 
   // Session Recap ("Önceki Bölümde...") patch
   if (reply.recapPatch && typeof reply.recapPatch === 'object') {

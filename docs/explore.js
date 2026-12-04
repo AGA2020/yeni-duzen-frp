@@ -196,3 +196,32 @@ export function interactWith(targetId) {
   showToast(`✋ ${it.verb || 'Etkileş'}…`);
   return true;
 }
+
+// ================= v4.41: DEVRİYE ROTALARI =================
+/** Devriyelerin rotası (kesik çizgi), bir sonraki durağa ok ve şüphelenen düşmanın üstünde ❗. */
+export function buildPatrolSvg(tm, large = false) {
+  const tokens = Array.isArray(tm?.tokens) ? tm.tokens : [];
+  const sw = large ? 0.22 : 0.28;
+  const f = (v) => Number(v).toFixed(1);
+  return tokens.map((t) => {
+    if (!t || t.alive === false) return '';
+    const parts = [];
+    const enemy = t.side === 'enemy';
+    const col = enemy ? '248,113,113' : '251,191,36';
+    const route = Array.isArray(t.patrol) ? t.patrol.filter((p) => Number.isFinite(Number(p?.x)) && Number.isFinite(Number(p?.y))) : [];
+    if (route.length && !t.alert) {
+      const loop = route.length > 1 ? `${route.map((p, i) => `${i ? 'L' : 'M'} ${f(p.x)} ${f(p.y)}`).join(' ')} Z` : '';
+      if (loop) parts.push(`<path d="${loop}" fill="none" stroke="rgba(${col},0.35)" stroke-width="${sw}" stroke-dasharray="1.2 1.2" />`);
+      const next = route[(Number(t.patrolNext) || 0) % route.length];
+      parts.push(`<line x1="${f(t.x)}" y1="${f(t.y)}" x2="${f(next.x)}" y2="${f(next.y)}" stroke="rgba(${col},0.75)" stroke-width="${sw * 1.4}" stroke-dasharray="0.8 0.8" />`);
+      parts.push(`<circle cx="${f(next.x)}" cy="${f(next.y)}" r="${large ? 0.9 : 1.1}" fill="rgba(${col},0.25)" stroke="rgba(${col},0.9)" stroke-width="${sw}" />`);
+      parts.push(`<title>${escapeHtml(`${t.label || t.id} devriyede: sıradaki tur buraya yürür`)}</title>`);
+    }
+    if (t.alert) {
+      parts.push(`<line x1="${f(t.x)}" y1="${f(t.y)}" x2="${f(t.alert.x)}" y2="${f(t.alert.y)}" stroke="rgba(250,204,21,0.8)" stroke-width="${sw * 1.4}" stroke-dasharray="0.6 0.9" />`);
+      parts.push(`<text x="${f(t.x)}" y="${f(Number(t.y) - (large ? 3.6 : 4.4))}" text-anchor="middle" font-size="${large ? 2.6 : 3.2}">❗</text>`);
+      parts.push(`<title>${escapeHtml(`${t.label || t.id} şüphelendi: ${t.alert.by || 'birini'} gördüğü yere bakıyor, sıradaki tur oraya yürür`)}</title>`);
+    }
+    return parts.length ? `<g class="patrol-route" pointer-events="none">${parts.join('')}</g>` : '';
+  }).join('');
+}

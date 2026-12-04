@@ -117,6 +117,23 @@ function detectDcOf(h) {
   return num(h.src.detectDc, 5, 30) ?? THREAT_DC[h.src.inspect?.threat] ?? DEFAULT_DETECT_DC;
 }
 
+/**
+ * Bir tehlike kaynağına karşı pasif Çeviklik (gizlilik) zarı ve masadaki satırı. Yarım siper +2.
+ * Başarısızsa keşif herkes için durur; gören düşman o noktadan şüphelenir (`alert`, v4.41 devriye).
+ */
+export function stealthCheck(state, player, h, pt, what) {
+  const name = player.name || player.id;
+  const bonus = h.cover ? HALF_COVER_STEALTH_BONUS : 0;
+  const c = passiveCheck(player, 'agi', detectDcOf(h), bonus);
+  const coverNote = h.cover ? ` (${h.cover} arkasında, yarım siper +${bonus})` : '';
+  pushSystemFeed(state, '🤫 GİZLİLİK', `${name} ${what}${coverNote}: ${formatCheck(c)}${c.success ? ' — fark edilmedi.' : ' — FARK EDİLDİ!'}`);
+  if (!c.success) {
+    halt(state, name, `${name} fark edildi (${h.label})`);
+    if (h.kind === 'watcher' && h.src) h.src.alert = { x: Math.round(pt.x * 10) / 10, y: Math.round(pt.y * 10) / 10, by: name };
+  }
+  return { source: h.label, ...c, ...(h.cover ? { cover: h.cover, coverBonus: bonus } : {}) };
+}
+
 function halt(state, by, reason) {
   if (state.exploreHalt) return;
   state.exploreHalt = { turn: state.turnNumber || 0, by, reason };
@@ -181,15 +198,12 @@ export function runExploreChecks(state, playerId, from, to) {
         const key = `${h.kind}:${h.id}`;
         if (done.has(key) || h.src.detect === false) continue;
         done.add(key);
-        const bonus = h.cover ? HALF_COVER_STEALTH_BONUS : 0;
-        const c = passiveCheck(player, 'agi', detectDcOf(h), bonus);
-        out.checks.push({ source: h.label, ...c, ...(h.cover ? { cover: h.cover, coverBonus: bonus } : {}) });
-        const what = h.kind === 'zone' ? `${h.label} alanına girdi` : `${h.label} görüş alanına girdi${h.cover ? ` (${h.cover} arkasında, yarım siper +${bonus})` : ''}`;
-        pushSystemFeed(state, '🤫 GİZLİLİK', `${player.name || playerId} ${what}: ${formatCheck(c)}${c.success ? ' — fark edilmedi.' : ' — FARK EDİLDİ!'}`);
+        const what = h.kind === 'zone' ? `${h.label} alanına girdi` : `${h.label} görüş alanına girdi`;
+        const c = stealthCheck(state, player, h, pts[i], what);
+        out.checks.push(c);
         if (!c.success) {
           out.stopAt = { x: Math.round(pts[i].x * 10) / 10, y: Math.round(pts[i].y * 10) / 10 };
           reached = i + 1;
-          halt(state, player.name || playerId, `${player.name || playerId} fark edildi (${h.label})`);
           break;
         }
       }
