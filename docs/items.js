@@ -696,15 +696,20 @@ export function resolveCommittedMove({ from, to, budgetM, props = [] } = {}) {
 export const EXPLORE_MAX_M = 999;
 export const ENEMY_CONE_HALF_DEG = 25;
 
-/** Bir noktadaki tehlikeler: tehlike alanları (`zones[].kind === 'danger'`) ve noktayı gören düşman konileri. */
-export function tacticalHazardsAt(tm, pt, tokens = null) {
-  const out = { zones: [], watchers: [] };
+/**
+ * Bir noktadaki tehlike kaynakları, kimlikleriyle: `{ kind: 'zone' | 'watcher', id, label, src }`.
+ * Tehlike alanı (`zones[].kind === 'danger'`) ya da noktayı görüş konisinde (`facing` ± 25°, `cone` boyu) tutan düşman.
+ */
+export function hazardSourcesAt(tm, pt, tokens = null) {
+  const out = [];
   const x = Number(pt?.x);
   const y = Number(pt?.y);
   if (!tm || !Number.isFinite(x) || !Number.isFinite(y)) return out;
   for (const z of Array.isArray(tm.zones) ? tm.zones : []) {
     if (!z || z.kind !== 'danger') continue;
-    if (Math.hypot(x - Number(z.x), y - Number(z.y)) <= Number(z.r)) out.zones.push(String(z.label || z.id).slice(0, 48));
+    if (Math.hypot(x - Number(z.x), y - Number(z.y)) <= Number(z.r)) {
+      out.push({ kind: 'zone', id: String(z.id), label: String(z.label || z.id).slice(0, 48), src: z });
+    }
   }
   const list = Array.isArray(tokens) ? tokens : (Array.isArray(tm.tokens) ? tm.tokens : []);
   for (const t of list) {
@@ -718,9 +723,62 @@ export function tacticalHazardsAt(tm, pt, tokens = null) {
     if (dist > len || dist < 0.01) continue;
     const ang = (Math.atan2(dy, dx) * 180) / Math.PI;
     const diff = Math.abs((((ang - facing) % 360) + 540) % 360 - 180);
-    if (diff <= ENEMY_CONE_HALF_DEG) out.watchers.push(String(t.label || t.id).slice(0, 40));
+    if (diff <= ENEMY_CONE_HALF_DEG) out.push({ kind: 'watcher', id: String(t.id), label: String(t.label || t.id).slice(0, 40), src: t });
   }
   return out;
+}
+
+/** Bir noktadaki tehlikeler, adlarıyla: tehlike alanları ve noktayı gören düşmanlar. */
+export function tacticalHazardsAt(tm, pt, tokens = null) {
+  const out = { zones: [], watchers: [] };
+  for (const h of hazardSourcesAt(tm, pt, tokens)) (h.kind === 'zone' ? out.zones : out.watchers).push(h.label);
+  return out;
+}
+
+/** Yol üzerindeki örnek noktalar (yaklaşık her 3 birimde bir, varış dahil); hızlı koşu da yoldaki tehlikeden geçer. */
+export function pathPoints(from, to, step = 3) {
+  const fx = Number(from?.x);
+  const fy = Number(from?.y);
+  const tx = Number(to?.x);
+  const ty = Number(to?.y);
+  if (![fx, fy, tx, ty].every(Number.isFinite)) return [];
+  const n = Math.max(1, Math.ceil(Math.hypot(tx - fx, ty - fy) / step));
+  const pts = [];
+  for (let i = 1; i <= n; i++) pts.push({ x: fx + ((tx - fx) * i) / n, y: fy + ((ty - fy) * i) / n });
+  return pts;
+}
+
+/** Yol boyunca girilen tehlike alanları ve görülen düşman konileri (ilk karşılaşma sırasıyla, tekrarsız). */
+export function tacticalHazardsAlong(tm, from, to, tokens = null) {
+  const zones = new Set();
+  const watchers = new Set();
+  for (const pt of pathPoints(from, to)) {
+    const h = tacticalHazardsAt(tm, pt, tokens);
+    h.zones.forEach((z) => zones.add(z));
+    h.watchers.forEach((w) => watchers.add(w));
+  }
+  return { zones: [...zones], watchers: [...watchers] };
+}
+
+// ================= TRIGGERS & INTERACTION (v4.38) =================
+export const INTERACT_REACH_M = 3;
+
+/** Bir noktanın krokideki nesneye/aktöre uzaklığı (birim): sahne nesnesinde kutunun kenarına, jetonda merkezine. */
+export function distanceToTacticalTarget(tm, targetId, pt) {
+  const x = Number(pt?.x);
+  const y = Number(pt?.y);
+  if (!tm || !targetId || !Number.isFinite(x) || !Number.isFinite(y)) return null;
+  const prop = (Array.isArray(tm.props) ? tm.props : []).find((p) => p && p.id === targetId);
+  if (prop) {
+    const dx = Math.max(0, Math.abs(x - Number(prop.x)) - Number(prop.w) / 2);
+    const dy = Math.max(0, Math.abs(y - Number(prop.y)) - Number(prop.h) / 2);
+    return Math.hypot(dx, dy);
+  }
+  const tok = (Array.isArray(tm.tokens) ? tm.tokens : []).find((t) => t && t.id === targetId);
+  if (tok) return Math.hypot(x - Number(tok.x), y - Number(tok.y));
+  const zone = (Array.isArray(tm.zones) ? tm.zones : []).find((z) => z && z.id === targetId);
+  if (zone) return Math.max(0, Math.hypot(x - Number(zone.x), y - Number(zone.y)) - Number(zone.r));
+  return null;
 }
 
 /** Keşif hareketi açık mı? null = açık; aksi hâlde oyuncuya gösterilecek sebep. `applies` false ise keşif kuralı hiç devrede değil. */
@@ -733,6 +791,7 @@ export function exploreBlockReason(state, playerId) {
   if (!p || p.alive === false || p.afk) return { applies: true, reason: 'Bu karakter şu an hareket edemez.' };
   if (Number.isFinite(Number(p.hp)) && Number(p.hp) <= 0) return { applies: true, reason: 'Yerdeyken yürüyemezsin.' };
   if (p.ready) return { applies: true, reason: 'Hamleni kilitledin; yürümek için önce "Hazır"ı kaldır.' };
+  if (state.exploreHalt) return { applies: true, reason: `⏸️ Keşif durdu: ${state.exploreHalt.reason || 'GM tepkisini bekleyin'}. Hamleni yazıp turu gönderin.` };
   return null;
 }
 

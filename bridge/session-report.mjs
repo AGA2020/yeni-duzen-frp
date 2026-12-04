@@ -123,7 +123,9 @@ export function buildSessionReport({ label = '', now = new Date(), config = repo
     timing: report.timing,
     gmLogEntries: log.lines.length
   }, null, 2));
-  write('durum.json', JSON.stringify(state, null, 2));
+  // GM'in gizli tetikleyicileri (tuzak, sonuç metni, not) yalnız gizli dosyalara izin verildiyse rapora girer
+  const reportState = config.includeSecrets ? state : { ...state, gmTriggers: undefined, gmTriggerEvents: undefined };
+  write('durum.json', JSON.stringify(reportState, null, 2));
 
   // Gizli GM dosyaları + GM'in kişiye özel fısıltıları (oyuncular arası fısıltılar asla)
   if (config.includeSecrets) {

@@ -9,7 +9,7 @@ import { renderWhispers, syncMyWhispers } from './panels.js';
 import { hostClaimPromotion, hostResolveRoll } from './promotion.js';
 import { hostPolishBio } from './reader.js';
 import { renderAll, renderSquadAndSheet } from './render.js';
-import { hostExploreMove } from './explore.js';
+import { hostExploreMove, hostInteract } from './explore.js';
 import { applyIncomingState, sendToHost } from './session.js';
 import { applyMapPing, hostDropItem, hostSetTyping, hostStashPut, hostStashTake, hostTransferItem } from './squad.js';
 import { APP_VERSION_QS, app, audio, saveHostPlayerSecrets } from './state.js';
@@ -727,6 +727,12 @@ export function handleClientMessage(conn, msg) {
       if (r.ok) return;
       safeSend(conn, { type: 'host_notice', text: `🚶 ${r.error}` });
       if (!r.stateApplied) sendStateToPeer(conn, playerId);
+    });
+  } else if (msg.type === 'interact') {
+    // v4.38 etkileşim: GM'in kurduğu nesne; köprü erişimi doğrular, tetikleyiciyi işletir
+    if (!p) return;
+    hostInteract(playerId, String(msg.target || '').slice(0, 48)).then((r) => {
+      if (!r.ok) safeSend(conn, { type: 'host_notice', text: `✋ ${r.error}` });
     });
   } else if (msg.type === 'roll_request') {
     hostResolveRoll(playerId, String(msg.rollId || ''), { pushWillpower: Boolean(msg.pushWillpower) }).then(({ state, ...outcome }) => {

@@ -4,6 +4,7 @@
 import { ALL_STAT_KEYS, ROLL_TAGS } from '../docs/items.js';
 import { findPlanLeak, reviewReply } from './writing-aid.mjs';
 import { normalizeMediaRequests } from './media-jobs.mjs';
+import { normalizeTrigger } from './server/triggers.mjs';
 
 export const VALID_STATS = ALL_STAT_KEYS;
 const VALID_COVER = ['none', 'half', 'full'];
@@ -150,6 +151,27 @@ export function checkReply(reply, state, packet = null) {
     }
     if (Array.isArray(reply.pendingRolls) && reply.pendingRolls.length) {
       warnings.push('Oturum sonu: pendingRolls isteme; masa kapanıyor.');
+    }
+  }
+
+  // v4.38 tetikleyiciler: köprü geçersizleri atlar; etkileşim hedefi krokide olmalı
+  const tp = reply.triggersPatch;
+  if (tp && typeof tp === 'object') {
+    const mp = reply.tacticalMapPatch && typeof reply.tacticalMapPatch === 'object' ? reply.tacticalMapPatch : {};
+    const fresh = mp.replace || mp.clear;
+    const ids = new Set();
+    for (const list of [fresh ? null : state?.tacticalMap?.props, fresh ? null : state?.tacticalMap?.tokens, fresh ? null : state?.tacticalMap?.zones, mp.props, mp.tokens, mp.zones]) {
+      for (const it of Array.isArray(list) ? list : []) if (it?.id) ids.add(String(it.id));
+    }
+    for (const raw of Array.isArray(tp.add) ? tp.add : []) {
+      const t = normalizeTrigger(raw);
+      if (!t) {
+        warnings.push(`triggersPatch: "${raw?.id || '?'}" geçersiz (id, bölge için x/y/r, etkileşim için target gerekli); eklenmez.`);
+        continue;
+      }
+      if (t.kind === 'interact' && !ids.has(t.target)) warnings.push(`triggersPatch: "${t.id}" hedefi "${t.target}" krokide yok; oyuncular etkileşemez.`);
+      if (raw.roll && !t.roll) warnings.push(`triggersPatch: "${t.id}" roll geçersiz (stat: str|agi|end|int|cha|ctrl, dc sayı); zar atılmaz.`);
+      if (!t.reveal && !t.roll) infos.push(`triggersPatch: "${t.id}" tetiklenince masaya bir şey yazılmaz; yalnız sana triggerEvents gelir.`);
     }
   }
 

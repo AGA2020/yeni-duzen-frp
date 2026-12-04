@@ -6,6 +6,7 @@ import { defaultOfflineState } from './host.js';
 import { TACTICAL_M_PER_UNIT, autoPlayerSpot, buildTacticalInspectData, cleanMoveIntent, moveBudgetM, npcTrustInfo } from './items.js';
 import { resolveMediaUrl } from './p2p-media.js';
 import { isCommittedMoveActive, syncStageLayout } from './stage-layout.js';
+import { buildInteractMarkersSvg, interactButtonHtml } from './explore.js';
 import { app, audio } from './state.js';
 
 function whisperKey(w) {
@@ -894,7 +895,7 @@ export function buildTacticalMapSvgContent(tm, selectedId, large = false, idPref
       `;
     }).join('');
 
-  return `<defs>${sharedDefs}</defs>${bgSvg}${propsSvg}${zonesSvg}${conesSvg}${moveRangeSvg}${moveArrowsSvg}${tokensSvg}<g class="tac-hover-ruler" pointer-events="none"></g><g class="tac-drag-preview" pointer-events="none"></g>`;
+  return `<defs>${sharedDefs}</defs>${bgSvg}${propsSvg}${zonesSvg}${conesSvg}${moveRangeSvg}${moveArrowsSvg}${tokensSvg}${buildInteractMarkersSvg(tm, large)}<g class="tac-hover-ruler" pointer-events="none"></g><g class="tac-drag-preview" pointer-events="none"></g>`;
 }
 
 export function formatTacticalDetailHtml(tm, selectedId) {
@@ -999,6 +1000,7 @@ export function formatTacticalDetailHtml(tm, selectedId) {
     ${badges.length ? `<div class="tac-detail-badges">${badges.join('')}</div>` : ''}
     <div class="tac-detail-desc">${escapeHtml(desc)}</div>
     <div class="tactical-detail-actions">
+      ${interactButtonHtml(tm, item.id)}
       ${canMoveToItem ? `<button type="button" class="btn-xs btn-move-here" data-move-x="${Number(item.x)}" data-move-y="${Number(item.y)}" data-move-label="${escapeHtml(label)}" title="Krokide buraya kesikli hareket oku bırak (takım ve GM görür)">🎯 İlerle</button>` : ''}
       <button type="button" class="btn-xs map-ping-btn" data-ping-mode="tactical" data-ping-target="${escapeHtml(item.id)}" data-ping-label="${escapeHtml(label)}" title="Bu hedefi tüm ekibin krokisinde işaretle">📍 Ping</button>
       ${!item.isMe ? `<button type="button" class="btn-xs" data-tac-action="${escapeHtml(actionSnippet)}" title="Bu konumu/hedefi aksiyon kutuna ekle">${actionBtnLabel}</button>` : ''}

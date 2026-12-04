@@ -3,6 +3,16 @@
 // Yeni sürüm çıkarırken: buraya kayıt ekle + index.html içindeki ?v= değerlerini güncelle.
 export const CHANGELOG = [
   {
+    version: '4.38',
+    date: '2026-12-04',
+    title: 'Tetikleyiciler, Etkileşim & Gizlilik Zarı',
+    items: [
+      '✋ GM krokideki bazı nesneleri etkileşilebilir yapabiliyor: köşesinde ✋ işareti çıkar, tıklayınca bilgi kutusunda "✋ Kilidi Kurcala" gibi bir düğme görürsün. En fazla 3 m yakından basılır; sonuç ve gerekirse zar anında masaya düşer.',
+      '⚡ GM haritaya görünmez olaylar da koyabiliyor: bir yere yürüdüğünde tel gerilir, kapı gıcırdar ya da alarm çalar. Köprü bunu GM\'i beklemeden anlatır, gerekirse zarını da kendisi atar.',
+      '🤫 Gizlilik sahnelerinde (kroki başlığında 🤫 Gizlilik) bir tehlike alanına ya da düşmanın görüş alanına girersen köprü senin için Çeviklik zarı atar. Başarısızsan fark edildiğin yerde durursun ve keşif herkes için durur (⏸️ Keşif durdu); hamlenizi yazıp turu gönderin, GM tepkiyi anlatır.'
+    ]
+  },
+  {
     version: '4.37',
     date: '2026-12-04',
     title: 'Keşif Modu: Krokide Serbest Gezme',

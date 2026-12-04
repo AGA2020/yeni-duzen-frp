@@ -18,7 +18,7 @@ import { renderAll, renderLobby, renderSavedProfilesModal, renderSquadAndSheet, 
 import { closeHostLaunchModal, hostStartFreshFromLaunchModal, leaveOrCloseRoom, sendToHost, startClientMode, startHostMode, startSoloPreview } from './session.js';
 import { buildDragMovePreviewSvg, buildRangeRulerSvg, closeStashModal, closeTeammateModal, dropInventoryItem, notifyMyTyping, openStashModal, openTeammateModal, putItemInStash, sendMapPing, takeItemFromStash, transferItemToTeammate } from './squad.js';
 import { isTacticalStage, previewMyCommittedMove } from './stage-layout.js';
-import { previewExploreMove } from './explore.js';
+import { interactWith, previewExploreMove } from './explore.js';
 import { app, audio, persistSavedProfiles } from './state.js';
 
 // ================= WIRE UP EVENTS =================
@@ -868,6 +868,12 @@ export function bindEvents() {
 
   // Map Tactical Ping & Battlemap Action button delegation
   document.addEventListener('click', (e) => {
+    const interactBtn = e.target.closest('[data-interact-target]');
+    if (interactBtn) {
+      e.stopPropagation();
+      interactWith(interactBtn.dataset.interactTarget);
+      return;
+    }
     const moveBtn = e.target.closest('[data-move-x]');
     if (moveBtn) {
       e.stopPropagation();

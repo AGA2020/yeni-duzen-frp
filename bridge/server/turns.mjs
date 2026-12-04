@@ -8,6 +8,7 @@ import { applyOutboxReply } from './apply-reply.mjs';
 import { GM_BRIEF, GM_BRIEF_SHORT, compactWritingAid, loadoutOf, noteGm, takeBriefMode, takeGmNotes } from './gm-feedback.mjs';
 import { sceneCoverMax, stressTier, validCover } from './rules.mjs';
 import { INBOX_DIR, MEDIA_JOBS_DIR, OUTBOX_DIR, PROCESSED_DIR, PUBLIC_STATE_PATH, STAGED_TURN_PATH, appendLog, prepStatus, readJsonSafe, recordBridgeDiagnostic, writeJsonAtomic } from './store.mjs';
+import { triggersForPacket } from './triggers.mjs';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -33,6 +34,10 @@ export function buildInboxPacket(state, { eventType, actions = [], resolvedRolls
     tacticalMap: state.tacticalMap || null,
     // v4.37: çatışma dışında bu tur krokide yürüyenler (konumlar tacticalMap'te zaten güncel)
     ...(Array.isArray(state.exploreMoves) && state.exploreMoves.length ? { exploreMoves: state.exploreMoves } : {}),
+    // v4.38: bu tur ateşlenen tetikleyiciler (GM notu ve zar sonucuyla), kurulu tetikleyiciler, keşif durdurması
+    ...(Array.isArray(state.gmTriggerEvents) && state.gmTriggerEvents.length ? { triggerEvents: state.gmTriggerEvents } : {}),
+    ...(Array.isArray(state.gmTriggers) && state.gmTriggers.length ? { triggers: triggersForPacket(state) } : {}),
+    ...(state.exploreHalt ? { exploreHalt: state.exploreHalt } : {}),
     coverAvailable: sceneCoverMax(state),
     squadEffects: state.squadEffects || [],
     ...(state.stash ? {

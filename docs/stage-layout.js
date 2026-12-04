@@ -49,6 +49,15 @@ export function syncStageLayout() {
   } else if (!onStage && panel.parentElement !== right) {
     right.insertBefore(panel, thumb ? thumb.nextSibling : right.firstElementChild);
   }
+  // v4.38: gizlilik sahnesi ve keşif durdurması göstergeleri
+  const tm = app.state?.tacticalMap || null;
+  $('tacticalStealthPill')?.classList.toggle('hidden', !(tm?.stealth && !app.state?.combat?.active));
+  const haltPill = $('tacticalHaltPill');
+  if (haltPill) {
+    const halt = app.state?.exploreHalt;
+    haltPill.classList.toggle('hidden', !halt);
+    haltPill.title = halt ? `${halt.reason || 'Keşif durdu'} — hamleni yazıp turu gönder; GM anlatacak.` : '';
+  }
   const layoutBtn = $('btnToggleStageLayout');
   if (layoutBtn) {
     layoutBtn.classList.toggle('hidden', !app.state?.tacticalMap);

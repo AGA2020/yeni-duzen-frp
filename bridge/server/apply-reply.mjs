@@ -8,6 +8,7 @@ import { getTtsConfig, synthesizeTurnAudio } from '../tts.mjs';
 import { bumpStat, recordMoment, recordTiming, reviewReply } from '../writing-aid.mjs';
 import { applyTacticalMapPatch, rollCombatInitiative } from './battle.mjs';
 import { noteGm } from './gm-feedback.mjs';
+import { applyTriggersPatch, resetTurnTriggers, syncInteractables } from './triggers.mjs';
 import { broadcastSSE } from './http.mjs';
 import { COVER_DAMAGE_REDUCTION, COVER_LABEL, COVER_RANK, addStress, applyClockPatch, applyStashPatch, capCover, pushSystemFeed, queueBreakingRolls, sceneCoverMax, validCover } from './rules.mjs';
 import { INBOX_DIR, MEDIA_DIR, MEDIA_JOBS_DIR, PUBLIC_STATE_PATH, STORY_PATH, WHISPERS_PATH, appendLog, readJsonSafe, recordBridgeDiagnostic, writeJsonAtomic } from './store.mjs';
@@ -332,6 +333,8 @@ export function applyOutboxReply(reply, fileName, state) {
   }
   // v4.37: this turn's exploration walks were handed to the GM; start the next turn fresh
   state.exploreMoves = [];
+  // v4.38: trigger events / stealth checks / halt were in the packet; spent one-shot triggers go
+  resetTurnTriggers(state);
 
   // Clocks & Shared Team Stash (HQ / Vehicle Chest)
   applyClockPatch(state, reply.clockPatch);
@@ -389,6 +392,16 @@ export function applyOutboxReply(reply, fileName, state) {
   // Live Scene Tactical Sketch (battlemap props, zones, tokens & quick tokenMoves)
   if (reply.tacticalMapPatch && typeof reply.tacticalMapPatch === 'object') {
     applyTacticalMapPatch(state, reply.tacticalMapPatch);
+    // v4.38: a brand-new map means a new place — the old map's triggers no longer fit it
+    if ((reply.tacticalMapPatch.replace || reply.tacticalMapPatch.clear) && state.gmTriggers?.length && !reply.triggersPatch) {
+      noteGm('bilgi', `Kroki yenilendi; eski ${state.gmTriggers.length} tetikleyici kaldırıldı. Yeni mekâna tetikleyici gerekiyorsa triggersPatch.add ile kur.`);
+    }
+    if (reply.tacticalMapPatch.replace || reply.tacticalMapPatch.clear) state.gmTriggers = [];
+    syncInteractables(state);
+  }
+  // v4.38: GM-defined zone / interaction triggers (secret: kept off the browser state)
+  if (reply.triggersPatch && typeof reply.triggersPatch === 'object') {
+    for (const problem of applyTriggersPatch(state, reply.triggersPatch)) noteGm('uyarı', problem);
   }
 
   // Global World Map patch

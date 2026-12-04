@@ -32,7 +32,8 @@ export function sseEvent(eventName, payload) {
 
 // Tarayıcıya giden durumdan GM'e özel defter tutma alanlarını çıkar. Host bu durumu her
 // güncellemede P2P ile HER oyuncuya ayrı ayrı yollar; zayıf yükleme hattında her bayt önemli.
-export const BRIDGE_ONLY_FIELDS = ['writingMemory', 'gmBriefState'];
+// v4.38: gmTriggers / gmTriggerEvents GM'in gizli tetikleyicileri (tuzak, sonuç metni, not) — oyuncuya asla gitmez
+export const BRIDGE_ONLY_FIELDS = ['writingMemory', 'gmBriefState', 'gmTriggers', 'gmTriggerEvents'];
 export function browserState(state) {
   if (!state || typeof state !== 'object' || Array.isArray(state)) return state;
   if (!BRIDGE_ONLY_FIELDS.some((k) => Object.hasOwn(state, k))) return state;

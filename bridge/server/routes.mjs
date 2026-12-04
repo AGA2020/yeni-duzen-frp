@@ -9,6 +9,7 @@ import { appendStory, readStory, renderStoryHtml, renderStoryMarkdown } from '..
 import { audioCodecInfo } from '../tts.mjs';
 import { balanceHint, detectHabits, npcVoices, parseActionExtras, pickCallbacks, recapDraft, recordActions, recordMoment, recordRoll, sessionBeats, tempoHint, writingReport } from '../writing-aid.mjs';
 import { applyExploreMove, commitCombatMove } from './battle.mjs';
+import { applyInteract } from './triggers.mjs';
 import { broadcastSSE, corsHeaders, isAuthorizedHost, isOriginAllowed, parseBody, sendJson, serveStaticFile, sseClients, sseEvent } from './http.mjs';
 import { COVER_LABEL, addItemToStash, addStress, applyItemUse, capCover, coverRollMod, ensureStash, mergeHostRoster, pushSystemFeed, queueBreakingRolls, resolveBreakingRoll, rollDie, sceneCoverMax, stressPenalty, tickClock, validCover } from './rules.mjs';
 import { createSnapshot, listSnapshots, loadSnapshot, resetCampaignToTurn0 } from './snapshots.mjs';
@@ -396,6 +397,30 @@ export const server = http.createServer(async (req, res) => {
       writeJsonAtomic(PUBLIC_STATE_PATH, state);
       broadcastSSE('state_update', { state, whispersByPlayer: readJsonSafe(WHISPERS_PATH, {}) });
       return sendJson(res, 200, { ok: true, move: result.move, state });
+    } catch (err) {
+      return sendJson(res, 400, { ok: false, error: err.message });
+    }
+  }
+
+  // v4.38: Interaction — a player uses a map object the GM rigged with an interact trigger (within 3 m)
+  if (req.method === 'POST' && pathname === '/api/interact') {
+    if (!requireHostAuth()) return;
+    try {
+      const body = await parseBody(req);
+      const playerId = typeof body?.playerId === 'string' ? body.playerId : '';
+      if (!playerId) return sendJson(res, 400, { ok: false, error: 'Geçersiz etkileşim isteği.' });
+      const nowMs = Date.now();
+      if (nowMs - (exploreLastAt.get(`i:${playerId}`) || 0) < 400) {
+        return sendJson(res, 429, { ok: false, error: 'Biraz yavaş: bir an bekle.' });
+      }
+      exploreLastAt.set(`i:${playerId}`, nowMs);
+      const state = readJsonSafe(PUBLIC_STATE_PATH, {});
+      const result = applyInteract(state, playerId, body.target);
+      if (!result.ok) return sendJson(res, 409, { ok: false, error: result.error, state });
+      writeJsonAtomic(PUBLIC_STATE_PATH, state);
+      appendLog({ kind: 'interact', playerId, target: String(body.target || '').slice(0, 48) });
+      broadcastSSE('state_update', { state, whispersByPlayer: readJsonSafe(WHISPERS_PATH, {}) });
+      return sendJson(res, 200, { ok: true, events: result.events, state });
     } catch (err) {
       return sendJson(res, 400, { ok: false, error: err.message });
     }

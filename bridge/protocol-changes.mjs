@@ -7,6 +7,15 @@
 // (Oyuncuya dönük yama notları docs/changelog.js'te ayrıca durur.)
 export const PROTOCOL_CHANGES = [
   {
+    version: '4.38',
+    changes: [
+      'Tetikleyiciler: triggersPatch { add, remove, clear } ile keşifte köprünün anında işlettiği bölge (kind: zone, x/y/r) ve etkileşim (kind: interact, target, verb) olayları kurulur: reveal metni, pasif roll { stat, dc }, successText/failText, halt, gizli note. Tarayıcıya gitmez; pakette triggers ve triggerEvents olarak gelir.',
+      'Gizlilik sahnesi: tacticalMapPatch.stealth: true iken tehlike alanına ya da düşman görüşüne giren oyuncuya köprü pasif Çeviklik zarı atar (zones[].dc, tokens[].detectDc, detect: false). Başarısızsa oyuncu orada durur, exploreHalt kurulur; exploreMoves[].checks / spotted gelir.',
+      'triggerEvents ve exploreHalt olmuş olaylardır: masadaki metni tekrarlama, devamını anlat, eşya/hasar gibi sonuçları kendi yamalarınla uygula. Kroki replace/clear olunca eski tetikleyiciler silinir.'
+    ],
+    files: ['GM_PROTOCOL.md', 'protokol/HARITA_MEDYA.md']
+  },
+  {
     version: '4.37',
     changes: [
       'Keşif modu: çatışma dışında oyuncular Oyuncu Turu sırasında jetonlarını krokide serbestçe yürütür, köprü konumu hemen uygular. Pakette exploreMoves ({ name, from, to, distanceM, endsAt?, coverNear?, zones?, watchers? }) gelir; tacticalMap güncel konumları gösterir. Olmuş say, tekrar taşıma.',

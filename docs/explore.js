@@ -1,9 +1,9 @@
 // Keşif modu (v4.37): çatışma dışında oyuncu jetonunu krokide serbestçe yürütür.
 // Konumun sahibi köprüdür (/api/explore-move); tarayıcı aynı kuralla (items.js) önizler ve
 // cevabı beklemeden jetonu oynatır, köprü reddederse durum geri gelir.
-import { showToast } from './dom.js';
+import { escapeHtml, showToast } from './dom.js';
 import { bridgeFetch, broadcastStateToPeers } from './host.js';
-import { EXPLORE_MAX_M, autoPlayerSpot, exploreBlockReason, playerTacticalPos, resolveCommittedMove, tacticalHazardsAt } from './items.js';
+import { EXPLORE_MAX_M, INTERACT_REACH_M, TACTICAL_M_PER_UNIT, autoPlayerSpot, distanceToTacticalTarget, exploreBlockReason, playerTacticalPos, resolveCommittedMove, tacticalHazardsAlong } from './items.js';
 import { renderMapModal, renderTacticalMap, resolveTacticalActors } from './panels.js';
 import { applyIncomingState, sendToHost } from './session.js';
 import { app } from './state.js';
@@ -23,15 +23,8 @@ export function previewExploreMove(rawTarget) {
   const res = resolveCommittedMove({ from, to: rawTarget, budgetM: EXPLORE_MAX_M, props: tm.props });
   if (!res) return null;
   // Tarayıcıda düşmanlaşan NPC'ler de (güven −2, çatışma kaydı) düşman sayılır
-  const actors = resolveTacticalActors(tm);
-  const mid = { x: (from.x + res.x) / 2, y: (from.y + res.y) / 2 };
-  const atEnd = tacticalHazardsAt(tm, res, actors);
-  const onWay = tacticalHazardsAt(tm, mid, actors);
-  return {
-    ...res,
-    zones: [...new Set([...atEnd.zones, ...onWay.zones])],
-    watchers: [...new Set([...atEnd.watchers, ...onWay.watchers])]
-  };
+  const { zones, watchers } = tacticalHazardsAlong(tm, from, res, resolveTacticalActors(tm));
+  return { ...res, zones, watchers };
 }
 
 // Cevabı beklemeden jetonu oynat (köprüdeki freezeAutoPlacedPlayers ile aynı yerleşim)
@@ -109,10 +102,97 @@ export function exploreMyMove(rawTarget) {
     if (!sendToHost({ type: 'explore_move', x: target.x, y: target.y, label: target.label })) revert('Host\'a ulaşılamadı; hareket gönderilmedi.');
   }
   const risks = [...res.zones, ...res.watchers];
-  if (risks.length) {
+  if (risks.length && tm.stealth) {
+    showToast(`🤫 ${risks.join(', ')} — köprü gizlilik (Çeviklik) zarı atıyor…`);
+  } else if (risks.length) {
     showToast(`⚠️ ${risks.join(', ')} — fark edilebilirsin; GM bu turda değerlendirecek.`);
   } else if (res.blockedBy) {
     showToast(`🚶 ${res.blockedBy} dibine vardın (~${Math.round(res.distanceM)}m).`);
   }
+  return true;
+}
+
+// ================= v4.38: ETKİLEŞİM (GM'in kurduğu nesneler) =================
+function interactableOf(tm, targetId) {
+  return (Array.isArray(tm?.interactables) ? tm.interactables : []).find((i) => i && i.target === targetId) || null;
+}
+
+/** Krokinin bilgi kutusunda seçili nesne için "✋ Fiil" düğmesi (etkileşilebilir değilse boş). */
+export function interactButtonHtml(tm, targetId) {
+  const it = interactableOf(tm, targetId);
+  if (!it) return '';
+  return `<button type="button" class="btn-xs btn-interact" data-interact-target="${escapeHtml(targetId)}" title="Yanındaysan (en fazla ${INTERACT_REACH_M} m) bu nesneyle etkileş">✋ ${escapeHtml(it.verb || 'Etkileş')}</button>`;
+}
+
+/** Etkileşilebilen nesnelerin köşesinde küçük ✋ işareti. */
+export function buildInteractMarkersSvg(tm, large = false) {
+  const list = Array.isArray(tm?.interactables) ? tm.interactables : [];
+  const r = large ? 1.6 : 1.9;
+  return list.map((it) => {
+    const prop = (tm.props || []).find((p) => p.id === it.target);
+    const tok = prop ? null : (tm.tokens || []).find((t) => t.id === it.target);
+    const zone = prop || tok ? null : (tm.zones || []).find((z) => z.id === it.target);
+    let x;
+    let y;
+    if (prop) { x = Number(prop.x) + Number(prop.w) / 2 - 1; y = Number(prop.y) - Number(prop.h) / 2 + 1; }
+    else if (tok) { x = Number(tok.x) + 2.8; y = Number(tok.y) - 2.8; }
+    else if (zone) { x = Number(zone.x); y = Number(zone.y) - Number(zone.r) + 2; }
+    if (!Number.isFinite(x) || !Number.isFinite(y)) return '';
+    x = Math.max(2, Math.min(98, x));
+    y = Math.max(2, Math.min(64, y));
+    return `<g class="interact-marker" pointer-events="none"><circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${r}" fill="rgba(6,78,59,0.92)" stroke="#6ee7b7" stroke-width="0.32" /><text x="${x.toFixed(1)}" y="${(y + r * 0.42).toFixed(1)}" text-anchor="middle" font-size="${(r * 1.15).toFixed(2)}">✋</text><title>${escapeHtml(it.verb || 'Etkileş')}</title></g>`;
+  }).join('');
+}
+
+/** Host: etkileşimi köprüye işletir, yeni durumu masaya dağıtır. */
+export async function hostInteract(playerId, target) {
+  if (app.role !== 'host' || !app.state) return { ok: false, error: 'Host aktif değil.' };
+  if (!app.bridgeAvailable) return { ok: false, error: 'Yerel GM köprüsü bağlı değil.' };
+  try {
+    const res = await bridgeFetch('/api/interact', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ playerId, target })
+    });
+    const data = await res.json();
+    if (data.state) {
+      applyIncomingState(data.state, app.whispersByPlayer);
+      broadcastStateToPeers();
+    }
+    if (!res.ok || !data.ok) return { ok: false, error: data.error || 'Etkileşim uygulanamadı.' };
+    return { ok: true, events: data.events };
+  } catch (err) {
+    return { ok: false, error: 'GM köprüsüne ulaşılamadı: ' + err.message };
+  }
+}
+
+/** Seçili nesneyle etkileş (önce yanına yürümüş olmalısın). Sonuç masaya akış satırı olarak düşer. */
+export function interactWith(targetId) {
+  const tm = app.state?.tacticalMap;
+  const block = exploreBlockReason(app.state, app.myPlayerId);
+  if (block) {
+    showToast(block.applies ? block.reason : 'Etkileşim yalnız çatışma dışında, keşif sırasında yapılabilir.');
+    return false;
+  }
+  const it = interactableOf(tm, targetId);
+  if (!it) return false;
+  const pos = playerTacticalPos(tm, app.myPlayerId, Object.values(app.state.players || {}));
+  const dist = pos ? distanceToTacticalTarget(tm, targetId, pos) : null;
+  if (dist !== null && dist * TACTICAL_M_PER_UNIT > INTERACT_REACH_M) {
+    showToast(`🚶 Önce yanına yürü (~${Math.round(dist * TACTICAL_M_PER_UNIT)} m uzaktasın, en fazla ${INTERACT_REACH_M} m).`);
+    return false;
+  }
+  if (app.role === 'host') {
+    hostInteract(app.myPlayerId, targetId).then((r) => { if (!r.ok) showToast(`⚠️ ${r.error}`); });
+  } else if (app.role === 'client') {
+    if (!sendToHost({ type: 'interact', target: targetId })) {
+      showToast('Host bağlantısı yok; etkileşim gönderilmedi.');
+      return false;
+    }
+  } else {
+    showToast('Önizleme modunda etkileşim için GM köprüsü gerekir.');
+    return false;
+  }
+  showToast(`✋ ${it.verb || 'Etkileş'}…`);
   return true;
 }

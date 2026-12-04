@@ -1,7 +1,8 @@
 // Anlık saha krokisi (tacticalMapPatch) & çatışma inisiyatifi
 // (bridge/gm-bridge.mjs'ten bölündü; giriş noktası ve zamanlayıcılar gm-bridge.mjs'te)
-import { EXPLORE_MAX_M, autoPlayerSpot, cleanMoveIntent, cleanTokenInspect, exploreBlockReason, isLegacyStats, moveBudgetM, playerTacticalPos, resolveCommittedMove, statModOf, statModifier, tacticalHazardsAt } from '../../docs/items.js';
+import { EXPLORE_MAX_M, TACTICAL_M_PER_UNIT, autoPlayerSpot, cleanMoveIntent, cleanTokenInspect, exploreBlockReason, isLegacyStats, moveBudgetM, playerTacticalPos, resolveCommittedMove, statModOf, statModifier, tacticalHazardsAlong } from '../../docs/items.js';
 import { rollDie } from './rules.mjs';
+import { runExploreChecks } from './triggers.mjs';
 
 export function defaultOpeningTacticalMap() {
   return {
@@ -97,6 +98,8 @@ export function applyTacticalMapPatch(state, patch) {
         backdropUrl: state.tacticalMap.backdropUrl || undefined,
         ...(state.tacticalMap.explore === false ? { explore: false } : {}),
         ...(state.tacticalMap.exploreNote ? { exploreNote: state.tacticalMap.exploreNote } : {}),
+        ...(state.tacticalMap.stealth ? { stealth: true } : {}),
+        ...(Array.isArray(state.tacticalMap.interactables) ? { interactables: state.tacticalMap.interactables.map((i) => ({ ...i })) } : {}),
         props: Array.isArray(state.tacticalMap.props) ? state.tacticalMap.props.map((p) => ({ ...p })) : [],
         zones: Array.isArray(state.tacticalMap.zones) ? state.tacticalMap.zones.map((z) => ({ ...z })) : [],
         tokens: Array.isArray(state.tacticalMap.tokens) ? state.tacticalMap.tokens.map((t) => ({ ...t })) : []
@@ -122,6 +125,9 @@ export function applyTacticalMapPatch(state, patch) {
     delete base.explore;
     delete base.exploreNote;
   }
+  // v4.38: gizlilik sahnesi — tehlike alanına/düşman görüşüne giren oyuncuya köprü pasif ÇEVİKLİK zarı atar
+  if (patch.stealth === true) base.stealth = true;
+  else if (patch.stealth === false) delete base.stealth;
   if (patch.backdropUrl === null || patch.backdropUrl === '') {
     delete base.backdropUrl;
   } else if (typeof patch.backdropUrl === 'string' && patch.backdropUrl.trim()) {
@@ -160,15 +166,23 @@ export function applyTacticalMapPatch(state, patch) {
 
   if (Array.isArray(patch.zones)) {
     for (const z of patch.zones) {
-      upsertById(base.zones, z, (it) => ({
-        id: String(it.id).slice(0, 48),
-        label: String(it.label || it.id).slice(0, 48),
-        kind: String(it.kind || 'danger').slice(0, 20),
-        x: clampCoord(it.x, 4, 96, 50),
-        y: clampCoord(it.y, 4, 62, 33),
-        r: clampCoord(it.r, 4, 34, 12),
-        desc: it.desc ? String(it.desc).slice(0, 220) : undefined
-      }));
+      upsertById(base.zones, z, (it, prev) => {
+        const out = {
+          id: String(it.id).slice(0, 48),
+          label: String(it.label || it.id).slice(0, 48),
+          kind: String(it.kind || 'danger').slice(0, 20),
+          x: clampCoord(it.x, 4, 96, 50),
+          y: clampCoord(it.y, 4, 62, 33),
+          r: clampCoord(it.r, 4, 34, 12),
+          desc: it.desc ? String(it.desc).slice(0, 220) : undefined
+        };
+        // v4.38 gizlilik: alanın fark etme zorluğu ve "bu alan kimseyi fark etmez" bayrağı
+        const dc = Number.isFinite(Number(it.dc)) ? clampCoord(it.dc, 5, 30, 12) : prev?.dc;
+        if (dc !== undefined) out.dc = dc;
+        const detect = typeof it.detect === 'boolean' ? it.detect : prev?.detect;
+        if (detect !== undefined) out.detect = detect;
+        return out;
+      });
     }
   }
   if (Array.isArray(patch.zonesRemove)) {
@@ -203,6 +217,11 @@ export function applyTacticalMapPatch(state, patch) {
         if (typeof it.status === 'string' && it.status.trim()) out.status = it.status.trim().slice(0, 48);
         else if (prev?.status) out.status = prev.status;
         if (mergedInspect) out.inspect = mergedInspect;
+        // v4.38 gizlilik: düşmanın fark etme zorluğu ve "bu birim kimseyi fark etmez" bayrağı
+        if (Number.isFinite(Number(it.detectDc))) out.detectDc = clampCoord(it.detectDc, 5, 30, 12);
+        else if (prev?.detectDc !== undefined) out.detectDc = prev.detectDc;
+        if (typeof it.detect === 'boolean') out.detect = it.detect;
+        else if (prev?.detect !== undefined) out.detect = prev.detect;
         return out;
       });
     }
@@ -324,14 +343,14 @@ export function applyExploreMove(state, playerId, rawTarget) {
   freezeAutoPlacedPlayers(state);
   const tok = tm.tokens.find((t) => t.id === playerId);
   if (!tok) return { ok: false, error: 'Krokide konumun bulunamadı.' };
-  tok.x = res.x;
-  tok.y = res.y;
-  // Varış noktası ve yolun ortası: koşarak tarama ışığının içinden geçmek de sayılır
-  const mid = { x: (from.x + res.x) / 2, y: (from.y + res.y) / 2 };
-  const atEnd = tacticalHazardsAt(tm, res);
-  const onWay = tacticalHazardsAt(tm, mid);
-  const zones = [...new Set([...atEnd.zones, ...onWay.zones])];
-  const watchers = [...new Set([...atEnd.watchers, ...onWay.watchers])];
+  // v4.38: gizlilik zarı ve bölge tetikleyicileri yol boyunca; fark edilen oyuncu o noktada durur
+  const run = runExploreChecks(state, playerId, from, res);
+  const end = run.stopAt || { x: res.x, y: res.y };
+  const stepM = run.stopAt ? Math.round(Math.hypot(end.x - from.x, end.y - from.y) * TACTICAL_M_PER_UNIT * 10) / 10 : res.distanceM;
+  tok.x = end.x;
+  tok.y = end.y;
+  // Yol boyunca girilen tehlike alanları ve görüş konileri (hızlı koşu da yoldakinden geçer)
+  const { zones, watchers } = tacticalHazardsAlong(tm, from, end);
   const turn = state.turnNumber || 0;
   if (!Array.isArray(state.exploreMoves)) state.exploreMoves = [];
   let entry = state.exploreMoves.find((m) => m.playerId === playerId && m.turn === turn);
@@ -348,19 +367,38 @@ export function applyExploreMove(state, playerId, rawTarget) {
     state.exploreMoves.push(entry);
     if (state.exploreMoves.length > 12) state.exploreMoves.splice(0, state.exploreMoves.length - 12);
   }
-  entry.to = { x: res.x, y: res.y };
-  entry.distanceM = Math.round((entry.distanceM + res.distanceM) * 10) / 10;
+  entry.to = { x: end.x, y: end.y };
+  entry.distanceM = Math.round((entry.distanceM + stepM) * 10) / 10;
   entry.steps += 1;
-  if (res.blockedBy) entry.endsAt = res.blockedBy;
-  else if (target.label) entry.endsAt = target.label;
-  else delete entry.endsAt;
-  if (res.coverNear) entry.coverNear = res.coverNear;
-  else delete entry.coverNear;
+  if (run.stopAt) {
+    entry.endsAt = 'Fark edildiği yerde durdu';
+    delete entry.coverNear;
+  } else {
+    if (res.blockedBy) entry.endsAt = res.blockedBy;
+    else if (target.label) entry.endsAt = target.label;
+    else delete entry.endsAt;
+    if (res.coverNear) entry.coverNear = res.coverNear;
+    else delete entry.coverNear;
+  }
+  if (run.checks.length) {
+    entry.checks = [...(entry.checks || []), ...run.checks.map((c) => ({ source: c.source, stat: c.stat, dc: c.dc, natural: c.natural, total: c.total, success: c.success }))];
+  }
+  if (run.stopAt) entry.spotted = true;
   if (zones.length) entry.zones = [...new Set([...(entry.zones || []), ...zones])];
   if (watchers.length) entry.watchers = [...new Set([...(entry.watchers || []), ...watchers])];
   return {
     ok: true,
-    move: { x: res.x, y: res.y, distanceM: res.distanceM, blockedBy: res.blockedBy || null, zones, watchers }
+    move: {
+      x: end.x,
+      y: end.y,
+      distanceM: stepM,
+      blockedBy: run.stopAt ? null : (res.blockedBy || null),
+      zones,
+      watchers,
+      spotted: Boolean(run.stopAt),
+      checks: run.checks,
+      events: run.events
+    }
   };
 }
 

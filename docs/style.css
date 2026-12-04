@@ -4834,3 +4834,12 @@ input:focus, textarea:focus, select:focus {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+
+/* v4.38: krokide etkileşim düğmesi */
+.btn-interact {
+  border-color: rgba(16, 185, 129, 0.6);
+  background: rgba(6, 78, 59, 0.55);
+  color: #a7f3d0;
+  font-weight: 700;
+}
+.btn-interact:hover { background: rgba(6, 95, 70, 0.8); }
