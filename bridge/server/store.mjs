@@ -89,11 +89,32 @@ export function nextStateSeq() {
   return lastStateSeq;
 }
 
+// v4.55: Windows'ta hedef dosya bir anlığına kilitliyse (antivirüs, dosyayı okuyan GM ajanı) yer değiştirme
+// EPERM/EBUSY/EACCES ile düşer. 4 Aralık'ta üç yazım böyle kayboldu (2 oyuncu eşitlemesi, 1 keşif hareketi)
+// ve .tmp dosyaları ortada kaldı. Kısa aralıklarla yeniden dener; olmazsa geçici dosyayı siler.
+const RENAME_RETRY_CODES = new Set(['EPERM', 'EBUSY', 'EACCES']);
+const sleepSync = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+
+export function renameWithRetry(from, to, { rename = fs.renameSync, tries = 8, waitMs = 25 } = {}) {
+  for (let i = 1; ; i++) {
+    try {
+      rename(from, to);
+      return i;
+    } catch (err) {
+      if (!RENAME_RETRY_CODES.has(err?.code) || i >= tries) {
+        try { fs.rmSync(from, { force: true }); } catch { /* geçici dosya zaten yok */ }
+        throw err;
+      }
+      sleepSync(waitMs * i);
+    }
+  }
+}
+
 export function writeJsonAtomic(filePath, data) {
   if (filePath === PUBLIC_STATE_PATH && data && typeof data === 'object') data.stateSeq = nextStateSeq();
   const tmp = `${filePath}.tmp.${process.pid}.${Date.now()}`;
   fs.writeFileSync(tmp, JSON.stringify(data, null, 2), 'utf8');
-  fs.renameSync(tmp, filePath);
+  renameWithRetry(tmp, filePath);
 }
 
 export function appendLog(entry) {

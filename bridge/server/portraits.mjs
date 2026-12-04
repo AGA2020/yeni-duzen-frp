@@ -4,7 +4,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { KNOWN_TACTICAL_PORTRAITS } from '../../docs/game-data.js';
 
-const lower = (s) => String(s || '').toLocaleLowerCase('tr-TR');
+// "TARIK", "TARİK", "Tarik" aynı kişi (4 Aralık: GM üç yazımı da kullandı) → ı da i sayılır
+const lower = (s) => String(s || '').toLocaleLowerCase('tr-TR').replace(/ı/g, 'i');
+
+const KNOWN_FOLDED = Object.fromEntries(Object.entries(KNOWN_TACTICAL_PORTRAITS).map(([k, v]) => [lower(k), v]));
 
 /** Konuşmacı adındaki anlamlı kelimeler ("BAŞKAN SOLBERG (ACİL YAYIN)" → ["başkan", "solberg"]). */
 export function speakerWords(speaker) {
@@ -26,7 +29,7 @@ export function portraitForSpeaker(speaker, codexNpcs = []) {
     if (words.some((w) => w.length >= 4 && nameWords.has(w))) return npc.portrait;
   }
   for (const w of words) {
-    if (KNOWN_TACTICAL_PORTRAITS[w]) return KNOWN_TACTICAL_PORTRAITS[w];
+    if (KNOWN_FOLDED[w]) return KNOWN_FOLDED[w];
   }
   return null;
 }

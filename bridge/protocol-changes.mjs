@@ -7,6 +7,11 @@
 // (Oyuncuya dönük yama notları docs/changelog.js'te ayrıca durur.)
 export const PROTOCOL_CHANGES = [
   {
+    version: '4.56',
+    changes: ['Yalnız köprü içi düzeltmeler (kilitli dosyaya yazımda yeniden deneme, konuşmacı adında ı/i eşleşmesi); protokolde değişiklik yok.'],
+    files: []
+  },
+  {
     version: '4.55',
     changes: [
       'writingAid.recapDraft oyun ortasında artık gelmez. Bölüm anları yalnız oturum sonu paketinde sessionEnd.beats olarak gelir. Oyun ortasında sahneyi kendiliğinden kapatıp zaman atlama; oyuncular bir yere gitmeye karar verse bile yolculuğu ve varışı bir tur olarak oynat.',

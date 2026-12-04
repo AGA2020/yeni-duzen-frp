@@ -39,6 +39,13 @@ test('yedeği de olmayan konuşmacı portresiz gösterilir ve GM uyarılır', ()
   assert.match(r.note, /portresiz/);
 });
 
+test('noktasız ı farkı eşleşmeyi bozmaz: "TARIK (TEKNİSYEN)" → kodeksteki Tarik', () => {
+  const npcs = [{ id: 'tarik_gunsmith', name: 'Tarik', portrait: 'assets/npc_tarik.jpg' }];
+  assert.equal(portraitForSpeaker('TARIK (TEKNİSYEN)', npcs), 'assets/npc_tarik.jpg');
+  assert.equal(portraitForSpeaker('TARİK (SİLAHÇI & TEKNİSYEN)', npcs), 'assets/npc_tarik.jpg');
+  assert.ok(portraitForSpeaker('UZAYLI GÖZETMEN', []), 'ı içeren bilinen anahtarlar da eşleşir');
+});
+
 test('kodekste yoksa bilinen NPC/düşman portrelerine bakılır', () => {
   assert.equal(portraitForSpeaker('MAREK (SÜRÜCÜ)', []), 'assets/npc_marek.jpg');
   assert.equal(portraitForSpeaker('Asayiş Devriyesi', []), 'assets/enemy_peacekeeper.jpg');

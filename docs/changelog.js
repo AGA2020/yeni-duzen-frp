@@ -4,6 +4,15 @@
 import { CHANGELOG_ARCHIVE } from './changelog-archive.js';
 export const CHANGELOG = [
   {
+    version: '4.56',
+    date: '2026-12-05',
+    title: 'Kaybolmayan Kayıt',
+    items: [
+      '💾 Durum dosyası bir anlığına kilitli olduğunda (Windows) köprü kaydı birkaç kez yeniden deniyor. 4 Aralık gecesi iki oyuncu eşitlemesi ve bir keşif hareketi bu yüzden kaybolmuştu.',
+      '🖼️ "TARIK", "TARİK" ve "Tarik" aynı kişi sayılıyor; noktasız ı farkı yüzünden portre yedeği bulunamıyordu.'
+    ]
+  },
+  {
     version: '4.55',
     date: '2026-12-05',
     title: 'Oyun Gecesi Düzeltmeleri',
