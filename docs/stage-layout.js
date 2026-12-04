@@ -20,8 +20,8 @@ export function previewMyCommittedMove(rawTarget) {
   return resolveCommittedMove({ from, to: rawTarget, budgetM: moveBudgetM(me), props: tm.props });
 }
 
-// ================= v4.36: KROKİ ANA SAHNEDE (çatışmada otomatik) =================
-/** Kroki ortada mı? Çatışmada kendiliğinden; oyuncu ⤢ ile her an değiştirebilir (çatışma açılıp kapanınca otomatiğe döner). */
+// ================= v4.36: KROKİ ANA SAHNEDE (kroki varsa varsayılan) =================
+/** Kroki ortada mı? Kroki varsa varsayılan olarak ortadadır; oyuncu 🖼️/⤢ ile her an değiştirebilir (çatışma açılıp kapanınca otomatiğe döner). */
 export function isTacticalStage() {
   const tm = app.state?.tacticalMap || null;
   if (!tm || !app.state || app.state.phase === 'lobby') return false;
@@ -32,7 +32,7 @@ export function isTacticalStage() {
   }
   if (app.stageLayoutPref === 'map') return true;
   if (app.stageLayoutPref === 'scene') return false;
-  return inCombat;
+  return true;
 }
 
 export function syncStageLayout() {
@@ -82,6 +82,7 @@ export function syncStageLayout() {
   if (thumb) {
     thumb.classList.toggle('hidden', !onStage);
     if (onStage) {
+      try { $('stageVideo')?.pause(); } catch { /* ignore */ }
       const sc = app.state?.scene || {};
       const resolved = resolveMediaUrl(sc.mediaUrl || 'assets/scene_opening_convoy.jpg');
       const isVideo = sc.mediaType === 'video' || /\.(mp4|webm)(\?|$)/i.test(resolved);
@@ -104,6 +105,8 @@ export function syncStageLayout() {
       }
       if ($('sceneThumbTitle')) $('sceneThumbTitle').textContent = sc.title || 'Sahne';
     } else {
+      const sv = $('stageVideo');
+      if (sv && $('btnStagePlayPause')) $('btnStagePlayPause').textContent = sv.paused ? '▶️' : '⏸️';
       const vid = $('sceneThumbVideo');
       if (vid?.dataset.src) {
         try { vid.pause(); } catch { /* ignore */ }

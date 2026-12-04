@@ -1003,9 +1003,13 @@ export function bindEvents() {
     }
   });
 
+  $('stageVideo')?.addEventListener('ended', () => {
+    if ($('btnStagePlayPause')) $('btnStagePlayPause').textContent = '▶️';
+  });
   $('btnStagePlayPause').addEventListener('click', () => {
     const vid = $('stageVideo');
     if (vid.paused) {
+      if (vid.ended) vid.currentTime = 0;
       vid.play().catch(() => {});
       $('btnStagePlayPause').textContent = '⏸️';
     } else {
@@ -1655,12 +1659,14 @@ export function bindEvents() {
     lv.classList.toggle('hidden', !isVideo);
     if (isVideo) {
       const stageVid = $('stageVideo');
+      const thumbVid = $('sceneThumbVideo');
+      const refVid = stageVid && !stageVid.paused && !stageVid.ended ? stageVid : thumbVid;
       lv.controls = false;
       lv.muted = stageVid ? stageVid.muted : true;
       if (lv.getAttribute('src') !== resolved) lv.src = resolved;
-      const syncTime = stageVid?.currentTime || 0;
+      const syncTime = refVid && !refVid.ended ? (refVid.currentTime || 0) : 0;
       const playFromStage = () => {
-        if (syncTime > 0 && Number.isFinite(lv.duration) && syncTime < lv.duration) lv.currentTime = syncTime;
+        lv.currentTime = (syncTime > 0 && Number.isFinite(lv.duration) && syncTime < lv.duration - 0.15) ? syncTime : 0;
         lv.play().catch(() => {});
       };
       if (lv.readyState >= 1) playFromStage();
