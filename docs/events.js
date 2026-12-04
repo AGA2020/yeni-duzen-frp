@@ -26,6 +26,19 @@ import { app, audio, persistSavedProfiles } from './state.js';
 
 // ================= WIRE UP EVENTS =================
 export function bindEvents() {
+  // v4.55: Kırık portre görseli kırık simge göstermesin: önce yedek (kodeks) portreye, o da yoksa gizle
+  document.addEventListener('error', (e) => {
+    const img = e.target;
+    if (!(img instanceof HTMLImageElement)) return;
+    if (!img.matches('.vn-portrait, .sp-avatar, .feed-portrait')) return;
+    if (img.dataset.fallback) {
+      const next = img.dataset.fallback;
+      delete img.dataset.fallback;
+      img.src = next;
+      return;
+    }
+    img.classList.add('hidden');
+  }, true);
   $('btnHostRoom').addEventListener('click', () => startHostMode());
   $('btnHostContinueSession')?.addEventListener('click', () => {
     closeHostLaunchModal();

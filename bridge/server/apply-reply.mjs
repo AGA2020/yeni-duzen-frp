@@ -1,5 +1,6 @@
 // GM cevabını oyun durumuna uygulama
 // (bridge/gm-bridge.mjs'ten bölündü; giriş noktası ve zamanlayıcılar gm-bridge.mjs'te)
+import { WORLD_MAP_FRAME } from '../../docs/world-map.js';
 import { ROLL_TAGS, STAT_LABELS, WILLPOWER_MAX, armorOf, bleedOutTurnsOf, cleanTokenInspect, ensurePlayerSessionStats, maxStressOf, normalizeNpcTrust, npcMoodInfo, npcTrustInfo, willpowerOf, willpowerTierInfo } from '../../docs/items.js';
 import { normalizeMediaRequests, writeJobs } from '../media-jobs.mjs';
 import { VALID_STATS, secretNpcFields } from '../reply-check.mjs';
@@ -12,10 +13,12 @@ import { advancePatrols } from './patrol.mjs';
 import { refreshFog } from './fog.mjs';
 import { applyGmNoises } from './noise.mjs';
 import { noteGm } from './gm-feedback.mjs';
+import { normalizeReplyAliases } from './reply-aliases.mjs';
+import { checkFeedPortrait } from './portraits.mjs';
 import { applyTriggersPatch, resetTurnTriggers, syncInteractables } from './triggers.mjs';
 import { broadcastSSE } from './http.mjs';
 import { COVER_DAMAGE_REDUCTION, COVER_LABEL, COVER_RANK, addStress, applyClockPatch, applyStashPatch, capCover, pushSystemFeed, queueBreakingRolls, sceneCoverMax, validCover } from './rules.mjs';
-import { INBOX_DIR, MEDIA_DIR, MEDIA_JOBS_DIR, PUBLIC_STATE_PATH, STORY_PATH, WHISPERS_PATH, appendLog, readJsonSafe, recordBridgeDiagnostic, writeJsonAtomic } from './store.mjs';
+import { DOCS_DIR, INBOX_DIR, MEDIA_DIR, MEDIA_JOBS_DIR, PUBLIC_STATE_PATH, STORY_PATH, WHISPERS_PATH, appendLog, readJsonSafe, recordBridgeDiagnostic, writeJsonAtomic } from './store.mjs';
 import { archiveInboxPacket } from './turns.mjs';
 import crypto from 'node:crypto';
 import path from 'node:path';
@@ -35,7 +38,20 @@ export function applyOutboxReply(reply, fileName, state) {
     noteGm('bilgi', `Cevaptaki ${planKeys.join(', ')} alanı yok sayıldı. Planı outbox'a hiç yazma; yalnızca düşünme adımında tut.`);
   }
 
-  if (typeof reply.turnNumber === 'number') {
+  // v4.55: yanlış alan adlarını doğru alana çevir (video → mediaUrl, clockPatches → clockPatch …), bilinmeyenleri bildir
+  const aliasReport = normalizeReplyAliases(reply);
+  for (const fix of aliasReport.fixes) noteGm('uyarı', fix);
+  if (aliasReport.unknown.length) {
+    noteGm('uyarı', `Köprünün tanımadığı alan(lar) yok sayıldı: ${aliasReport.unknown.join(', ')}. Alan adlarını GM_PROTOCOL.md şemasından kontrol et.`);
+  }
+
+  // v4.55: kapanış cevabı yeni tur açmaz (oyuncunun o turun taslağı sonraki oturumda geri gelsin)
+  const closingRequest = state.pendingGmRequest?.inboxFile
+    ? readJsonSafe(path.join(INBOX_DIR, state.pendingGmRequest.inboxFile), null)?.eventType === 'session_end'
+    : false;
+  if (closingRequest) {
+    // tur numarası olduğu gibi kalır
+  } else if (typeof reply.turnNumber === 'number') {
     state.turnNumber = reply.turnNumber;
   } else {
     state.turnNumber = (state.turnNumber || 0) + 1;
@@ -64,21 +80,25 @@ export function applyOutboxReply(reply, fileName, state) {
   const addedFeedEntries = [];
   if (!Array.isArray(state.feed)) state.feed = [];
   if (Array.isArray(reply.feedEntries)) {
+    const portraitNotes = new Set();
     for (const item of reply.feedEntries) {
       const moodInfo = npcMoodInfo(item.mood);
+      const portraitCheck = checkFeedPortrait(item, { codexNpcs: state.codex?.npcs, docsDir: DOCS_DIR, mediaDir: MEDIA_DIR });
+      if (portraitCheck.note) portraitNotes.add(portraitCheck.note);
       const entry = {
         id: item.id || `gm_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`,
         turn: state.turnNumber,
         timestamp: item.timestamp || now,
         type: item.type || 'narration',
         speaker: item.speaker || 'GM',
-        portrait: item.portrait || null,
+        portrait: portraitCheck.portrait,
         ...(moodInfo ? { mood: moodInfo.id } : {}),
         text: item.text || ''
       };
       state.feed.push(entry);
       addedFeedEntries.push(entry);
     }
+    for (const note of portraitNotes) noteGm('uyarı', note);
     if (state.feed.length > 90) {
       state.feed = state.feed.slice(-90);
     }
@@ -424,6 +444,7 @@ export function applyOutboxReply(reply, fileName, state) {
     if (!state.worldMap) state.worldMap = { sectors: [], links: [] };
     if (Array.isArray(reply.worldMapPatch.sectors)) {
       state.worldMap.sectors = reply.worldMapPatch.sectors;
+      state.worldMap.frame = WORLD_MAP_FRAME; // GM paketteki (taşınmış) çerçeveyle yazar
     }
     if (Array.isArray(reply.worldMapPatch.links)) {
       state.worldMap.links = reply.worldMapPatch.links;
@@ -822,6 +843,8 @@ export function applyOutboxReply(reply, fileName, state) {
     });
   }
   delete state.pendingGmRequest;
+  // v4.55: kapanış cevabı uygulandı → bölüm kapandı (Host yeni oturumu başlatana dek tur gönderilmez)
+  if (closingRequest) state.sessionClosed = { turn: state.turnNumber || 0, at: now };
   writeJsonAtomic(PUBLIC_STATE_PATH, state);
   writeJsonAtomic(WHISPERS_PATH, whispersMap);
 

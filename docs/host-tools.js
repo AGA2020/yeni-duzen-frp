@@ -1,5 +1,6 @@
 // Host araçları: AFK, özet, kayıtlar, karne, hikâye kitabı, oturum sonu, dışa aktarım
 // (docs/app.js'ten bölündü; ortak durum: state.js › app, DOM yardımcıları: dom.js)
+import { playersWithPendingActions } from './client-rules.js';
 import { diagnosticHistory } from './diagnostics.js';
 import { $, buildCharacterObject, escapeHtml, showToast } from './dom.js';
 import { bridgeFetch, broadcastStateToPeers, checkAllPlayersReadyAndSubmit, hostDiagnostics, hostPersistPlayers } from './host.js';
@@ -127,7 +128,12 @@ export async function downloadStoryBook() {
 
 export async function endSession() {
   if (app.role !== 'host' || !app.bridgeAvailable) return;
-  if (!window.confirm('Oturumu bitirmek istiyor musun?\n\nTarihli bir yedek alınacak ve GM kapanış sahnesiyle "Önceki Bölümde" özetini yazacak. Ardından oturum raporu (karne, hikâye, GM günlüğü) kendiliğinden özel rapor deposuna gider.')) return;
+  // v4.55: hamle yazmakta olan ya da yazıp Hazır vermiş oyuncuları adıyla söyle
+  const pending = playersWithPendingActions(app.state?.players, [...(app.typingActiveIds || [])]);
+  const pendingLine = pending.length
+    ? `\n\n⚠ ${pending.join(', ')} şu an hamle yazıyor ya da yazıp Hazır verdi. Hazır verilmiş hamleler kaybolmaz, sonraki oturumun ilk turuna taşınır; GM kapanışta onları sonuçlandırmaz.`
+    : '';
+  if (!window.confirm(`Oturumu bitirmek istiyor musun?\n\nTarihli bir yedek alınacak ve GM kapanış sahnesiyle "Önceki Bölümde" özetini yazacak. Ardından oturum raporu (karne, hikâye, GM günlüğü) kendiliğinden özel rapor deposuna gider.${pendingLine}`)) return;
   try {
     const res = await bridgeFetch('/api/session/end', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
     const data = await res.json();

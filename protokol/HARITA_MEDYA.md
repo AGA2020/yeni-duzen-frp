@@ -29,6 +29,11 @@
   - **BG3 Tarzı Düşman / Aktör İnceleme Kartı (`tokens[].inspect` & `combatPatch.enemies`):** Oyuncular krokide herhangi bir düşmana/aktöre tıklayıp **`🔍 İncele`** (veya çift tık) ile taktiksel inceleme penceresini açabilir. Yeni önemli düşmanları indirirken `tokens[].inspect` (veya `combatPatch.enemies[]`) içine yalnızca **çıplak gözle görülebilen** verileri koy: `{ role, threat: "low|medium|high|boss", armor, weapon, traits: [...], resistances: [...], weaknesses: [...], effects: [...], hiddenWeakness: true, summary }`. Gizli zayıflık varsa baştan yazma, `hiddenWeakness: true` koy; oyuncu **`🔎 Zayıf Nokta Ara`** hamlesi yapıp ZEK/algı zarıyla başarırsa sonraki turda yalnız `tokens: [{ id: "...", inspect: { weaknesses: ["..."], hiddenWeakness: false } }]` gönder — köprü önceki silah/zırh/özellikleri silmeden üstüne birleştirir. Çatışma sırasında `combatPatch.enemies` veya `tokens` içine isteğe bağlı `hp` / `maxHp` eklersen canlı HP barı da karta otomatik yansır.
   - Güncel kroki her tur paketinde `tacticalMap` alanında sana geri verilir; gerekirse `"clear": true` ile temizleyebilirsin.
 
+## Küresel Harita (`worldMapPatch`)
+- Çerçeve `100×56`, dünya görseliyle aynı oranda ve kırpılmadan (x=0 sol kenar, 100 sağ kenar; y=0 üst, 56 alt). Pakette gördüğün koordinatlar bu çerçevededir.
+- Yeni sektörü gerçek coğrafyasına koy. Referans noktaları: İstanbul ≈ (55.6, 20.1), Trabzon ≈ (59.2, 20.4), Berlin ≈ (51.7, 15.2), Moskova ≈ (58.5, 13), Kahire ≈ (56, 23.5), Sahra ≈ (50.1, 25.1), Sibirya ≈ (72.7, 10.2), Şanghay ≈ (80.8, 23.1), Tokyo ≈ (85.6, 21.1), Büyük Göller ≈ (24.7, 18.5), Sao Paulo ≈ (34.5, 40.5), Sidney ≈ (89.2, 43.9).
+- `sectorUpdates: [{ id, status, control, desc }]` ile durumu güncelle; tüm listeyi (`sectors`) yeniden yazacaksan var olan koordinatları koru.
+
 ## Prosedürel Sahne Ses Efekti (`sfx`)
 - **`sfx` (isteğe bağlı):** Tur uygulandığında tüm oyuncuların tarayıcısında sıfır indirmeli Web Audio API ses efekti tetikler. Geçerli değerler: `"gunfire"`, `"explosion"`, `"alarm"`, `"plasma"`, `"heartbeat"`, `"door_breach"`, `"radio_burst"`. (İstersen `scenePatch.sfx` içine de yazabilirsin.)
 

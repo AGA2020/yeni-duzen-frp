@@ -4,8 +4,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  CLIENT_FIRST_JOIN_TRIES, CLIENT_RETRY_DELAYS, HOST_SILENCE_MS, addMediaChunk, audioCueDecision,
-  cleanGatheringPayload, cleanTypingIds, freshOneShots, hostSilent, isValidMediaChunk, nextVnIndex,
+  CLIENT_FIRST_JOIN_TRIES, CLIENT_RETRY_DELAYS, HOST_SILENCE_MS, addMediaChunk, alreadyHeardAudioIds, audioCueDecision,
+  cleanGatheringPayload, cleanTypingIds, freshOneShots, hostSilent, isValidMediaChunk, narrationBlocked, nextVnIndex,
   pingNeedsResync, planStateSync, retryPlan, rollSpinResolution, shouldNotifyTurn,
   turnSubmissionStillPending
 } from '../docs/client-rules.js';
@@ -211,4 +211,18 @@ test('toplanma durumu temizleme: yalnız çevrimiçi metin kimlikler hazır kal�
     { active: true, onlineIds: ['p_a', 'p_b'], readyIds: ['p_a'] }
   );
   assert.deepEqual(cleanGatheringPayload(null), { active: false, onlineIds: [], readyIds: [] });
+});
+
+test('v4.54 anlatıcı sesi: toplanma lobisi, intro ya da lobi ekranı açıkken kendiliğinden çalmaz', () => {
+  assert.equal(narrationBlocked({}), false);
+  assert.equal(narrationBlocked({ gatheringActive: true }), true);
+  assert.equal(narrationBlocked({ introOpen: true }), true);
+  assert.equal(narrationBlocked({ lobbyOpen: true }), true);
+  assert.equal(narrationBlocked(), false);
+});
+
+test('v4.54 devam eden oturum: Host açılışta akıştaki eski sesleri "duyulmuş" sayar', () => {
+  const feed = [{ id: 'a', audioUrl: '/media/a.wav' }, { id: 'b' }, { audioUrl: '/media/c.wav' }, null, { id: 'd', audioUrl: '/media/d.wav' }];
+  assert.deepEqual(alreadyHeardAudioIds(feed), ['a', 'd']);
+  assert.deepEqual(alreadyHeardAudioIds(undefined), []);
 });

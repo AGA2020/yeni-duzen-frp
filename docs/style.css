@@ -1055,6 +1055,9 @@ input:focus, textarea:focus, select:focus {
 .inv-use-btn:hover { border-color: var(--cyan); }
 .inv-use-btn.target { background: var(--bg-0); }
 .inv-use-btn.ghost { background: transparent; border-color: var(--border); color: var(--text-muted); }
+.inv-use-btn:disabled { opacity: 0.55; cursor: not-allowed; border-style: dashed; }
+.inv-use-btn:disabled:hover { border-color: var(--border); }
+.inv-give-why { color: var(--text-muted); font-size: 0.85em; }
 
 .roll-for-others {
   display: flex;

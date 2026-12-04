@@ -7,7 +7,7 @@ import { closeSessionSummaryModal, openSessionSummaryModal, renderRecapModal } f
 import { bridgeFetch, bumpHostStateRev, defaultOfflineState, handleClientMessage, hostGatheringPayload, hostPersistPlayers, readHostToken, recordHostDiagnostic, syncHostGatheringState } from './host.js';
 import { findExistingHostPlayer, isResumedCampaign } from './host-rules.js';
 import { closeIntroSequence, openIntroSequence, openRecapVideoSequence } from './intro.js';
-import { hostMaybeCompleteAudioCue, isAudioMediaKey, isAudioPlayable, resolveMediaUrl, safeSend, tryAutoPlayLatestNarration } from './p2p-media.js';
+import { hostMaybeCompleteAudioCue, isAudioMediaKey, isAudioPlayable, isNarrationBlocked, resolveMediaUrl, safeSend, tryAutoPlayLatestNarration } from './p2p-media.js';
 import { clearWhisperAlert, renderCodex, renderWhispers, syncMyWhispers } from './panels.js';
 import { closePromotionModal, connectHostSSE } from './promotion.js';
 import { getStoryEntries, renderFeed } from './reader.js';
@@ -17,7 +17,7 @@ import { applyMapPing, closeStashModal, closeTeammateModal, hostSetTyping } from
 import { app, audio, loadHostPlayerSecrets } from './state.js';
 import { isStaleState, pendingReadyAction } from './sync.js';
 import {
-  CLIENT_FIRST_JOIN_TRIES, addMediaChunk, audioCueDecision, cleanGatheringPayload, cleanTypingIds, freshOneShots, hostSilent, isValidMediaChunk, nextVnIndex,
+  CLIENT_FIRST_JOIN_TRIES, addMediaChunk, alreadyHeardAudioIds, audioCueDecision, cleanGatheringPayload, cleanTypingIds, freshOneShots, hostSilent, isValidMediaChunk, nextVnIndex,
   pingNeedsResync, planStateSync, retryPlan, rollSpinResolution, shouldNotifyTurn, turnSubmissionStillPending
 } from './client-rules.js';
 
@@ -175,6 +175,7 @@ export async function startHostMode(opts = {}) {
         return;
       }
       app.state = fetchedState;
+      for (const id of alreadyHeardAudioIds(app.state.feed)) app.playedAudioIds.add(id);
       app.whispersByPlayer = data.whispersByPlayer || {};
       syncMyWhispers(app.whispersByPlayer[app.myPlayerId] || [], { initial: true });
     } catch (err) {
@@ -210,6 +211,8 @@ export async function startHostMode(opts = {}) {
   };
   saveNetSession({ role: 'host', gathering: wantGathering });
   connectHostSSE();
+  // v4.55: toplanma lobisi yoksa oturum hemen başlar → "bölüm kapandı" kilidini kaldır
+  if (!wantGathering) reopenClosedSession();
 
   if (typeof window.Peer === 'undefined') {
     recordHostDiagnostic('p2p_signaling_error');
@@ -348,8 +351,21 @@ export function hostStartPeer(code) {
   });
 }
 
+/** v4.55: Yeni oturum başlarken köprüdeki "bölüm kapandı" kilidini kaldırır (kapalı değilse bir şey yapmaz). */
+export async function reopenClosedSession() {
+  if (app.role !== 'host' || !app.bridgeAvailable || !app.state?.sessionClosed) return;
+  try {
+    const res = await bridgeFetch('/api/session/open', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+    const data = await res.json();
+    if (data?.state) applyIncomingState(data.state, app.whispersByPlayer);
+  } catch (err) {
+    showToast('Yeni oturum açılamadı (köprü): ' + err.message);
+  }
+}
+
 export function hostLaunchResumedSession({ withIntro = true } = {}) {
   if (app.role !== 'host' || !app.state) return;
+  reopenClosedSession();
   const introMode = (app.state.turnNumber || 0) <= 1 ? 'intro_ch1' : 'recap_ch2';
   app.gathering.active = false;
   app.gathering.readyIds.clear();
@@ -705,7 +721,7 @@ export function handleHostMessage(msg) {
     app.clientCueFallbackTimer = null;
     const decision = audioCueDecision(msg, {
       ttsEnabled: audio.ttsEnabled,
-      introOpen: Boolean($('introOverlay') && !$('introOverlay').classList.contains('hidden')),
+      introOpen: isNarrationBlocked(),
       alreadyPlayed: app.playedAudioIds.has(msg.entryId),
       playable: isAudioPlayable(msg.url)
     });

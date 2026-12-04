@@ -6,6 +6,7 @@ import { findPlanLeak, reviewReply } from './writing-aid.mjs';
 import { normalizeMediaRequests } from './media-jobs.mjs';
 import { normalizeTrigger } from './server/triggers.mjs';
 import { normalizePatrol } from './server/battle.mjs';
+import { normalizeReplyAliases } from './server/reply-aliases.mjs';
 
 export const VALID_STATS = ALL_STAT_KEYS;
 const VALID_COVER = ['none', 'half', 'full'];
@@ -51,6 +52,11 @@ export function checkReply(reply, state, packet = null) {
 
   const planKeys = ['plan', 'gmPlan', 'writingPlan', 'draft', 'checklist'].filter((k) => Object.hasOwn(reply, k));
   if (planKeys.length) infos.push(`${planKeys.join(', ')} alanı yok sayılacak; planı outbox'a yazma.`);
+
+  // v4.55: köprüyle aynı alan adı denetimi (taslak üzerinde; kopyada çalışır, taslak değişmez)
+  const aliasReport = normalizeReplyAliases(structuredClone(reply));
+  for (const fix of aliasReport.fixes) warnings.push(fix);
+  if (aliasReport.unknown.length) warnings.push(`Köprünün tanımadığı alan(lar) yok sayılacak: ${aliasReport.unknown.join(', ')}.`);
 
   const players = state?.players || {};
 

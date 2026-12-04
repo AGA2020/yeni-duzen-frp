@@ -70,7 +70,7 @@ describe('v4.22 Ortak Araç / HQ Kasası (Ekip Stash)', () => {
 
       // Ali already has AK-47 in primary slot -> taking M4 fails 5-slot check
       const takeFull = await b.post('/api/stash-take', { playerId: 'p_ali', itemId: 'm4' });
-      assert.equal(takeFull.status, 400);
+      assert.equal(takeFull.status, 409);
       assert.equal(takeFull.json.ok, false);
 
       // Ali cannot stash intel item

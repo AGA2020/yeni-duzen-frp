@@ -6,6 +6,7 @@ import { buildTacticalInspectData, cleanMoveIntent, npcTrustInfo } from './items
 import { resolveMediaUrl } from './p2p-media.js';
 import { syncStageLayout } from './stage-layout.js';
 import { interactButtonHtml } from './explore.js';
+import { WORLD_MAP_H, WORLD_MAP_W, placeSectorLabels, worldMapView } from './world-map.js';
 import { buildTacticalMapSvgContent, renderTacticalTokenIconSvg, resolveTacticalActors } from './tactical-svg.js';
 import { paintTacticalSvg, resetTokenMotion } from './token-motion.js';
 import { app, audio } from './state.js';
@@ -226,22 +227,15 @@ export function formatLocalNodeDetailHtml(node) {
   `;
 }
 
-export function buildWorldMapSvgContent(wm, selectedId, large = false) {
+export function buildWorldMapSvgContent(rawWm, selectedId, large = false) {
+  const wm = worldMapView(rawWm); // v4.55: eski çerçevedeki koordinatlar görsele oturtulur
   const sectors = wm?.sectors || [];
   const links = wm?.links || [];
   const byId = Object.fromEntries(sectors.map((s) => [s.id, s]));
 
   const backdropSvg = `
-    <image href="assets/map_world_tactical.jpg" x="0" y="0" width="100" height="62" preserveAspectRatio="xMidYMid slice" opacity="0.92" />
-    <rect x="0" y="0" width="100" height="62" fill="rgba(4,8,15,0.18)" />
-    <g stroke="rgba(56,189,248,0.1)" stroke-width="0.2">
-      <line x1="0" y1="15.5" x2="100" y2="15.5" />
-      <line x1="0" y1="31" x2="100" y2="31" />
-      <line x1="0" y1="46.5" x2="100" y2="46.5" />
-      <line x1="25" y1="0" x2="25" y2="62" />
-      <line x1="50" y1="0" x2="50" y2="62" />
-      <line x1="75" y1="0" x2="75" y2="62" />
-    </g>
+    <image href="assets/map_world_tactical.jpg" x="0" y="0" width="${WORLD_MAP_W}" height="${WORLD_MAP_H}" preserveAspectRatio="none" opacity="0.92" />
+    <rect x="0" y="0" width="${WORLD_MAP_W}" height="${WORLD_MAP_H}" fill="rgba(4,8,15,0.18)" />
   `;
 
   const linksSvg = links.map(([a, b]) => {
@@ -262,6 +256,9 @@ export function buildWorldMapSvgContent(wm, selectedId, large = false) {
 
   const fs = large ? 2.2 : 2.6;
   const activePing = app.activeMapPing?.mode === 'world' ? app.activeMapPing : null;
+  // v4.55: komşu sektörlerin etiketleri birbirini ve noktaları örtmesin (S-04, KULE, KIRSAL yan yana)
+  const labelWidth = (s) => Math.max(9.5, String(s.short || s.id).length * (fs * 0.65) + 2.6);
+  const labelBoxes = placeSectorLabels(sectors, (s) => ({ w: labelWidth(s), h: fs + 1.5 }));
   const nodesSvg = sectors.map((s) => {
     const col = colorFor(s);
     const isSel = s.id === selectedId;
@@ -272,6 +269,7 @@ export function buildWorldMapSvgContent(wm, selectedId, large = false) {
     const ph = fs + 1.5;
     const pingTag = isPinged ? `📍 ${String(activePing.byName || '').split(/\s+/)[0].slice(0, 10)}` : '';
     const pingW = Math.min(30, Math.max(12, pingTag.length * (fs * 0.58) + 3.2));
+    const labelBox = labelBoxes.get(s.id) || { x: s.x - pw / 2, y: s.y + 2.3, w: pw, h: ph };
     const pingY = Math.max(1.5, s.y - 3.6 - (fs + 1.4));
     return `
       <g data-world-sector="${escapeHtml(s.id)}" data-sector-label="${escapeHtml(s.name || shortTxt)}" style="cursor:pointer;">
@@ -280,8 +278,8 @@ export function buildWorldMapSvgContent(wm, selectedId, large = false) {
         ${isSel ? `<circle cx="${s.x}" cy="${s.y}" r="2.7" fill="none" stroke="#ffffff" stroke-width="0.55" />` : ''}
         <circle cx="${s.x}" cy="${s.y}" r="1.75" fill="${col}" stroke="#04080e" stroke-width="0.5" />
         ${isPinged ? `<rect x="${(s.x - pingW / 2).toFixed(1)}" y="${pingY.toFixed(1)}" width="${pingW.toFixed(1)}" height="${(fs + 1.4).toFixed(1)}" rx="0.9" fill="rgba(14,116,144,0.95)" stroke="#7dd3fc" stroke-width="0.3" /><text x="${s.x}" y="${(pingY + fs + 0.45).toFixed(1)}" text-anchor="middle" fill="#f0f9ff" font-size="${(fs * 0.85).toFixed(2)}" font-weight="700" font-family="JetBrains Mono, monospace">${escapeHtml(pingTag)}</text>` : ''}
-        <rect x="${(s.x - pw / 2).toFixed(1)}" y="${(s.y + 2.3).toFixed(1)}" width="${pw.toFixed(1)}" height="${ph.toFixed(1)}" rx="0.9" fill="rgba(4,9,16,0.85)" stroke="${isSel ? 'rgba(255,255,255,0.65)' : 'rgba(56,189,248,0.25)'}" stroke-width="0.25" />
-        <text x="${s.x}" y="${(s.y + 2.3 + ph - 0.9).toFixed(1)}" text-anchor="middle" fill="${s.status === 'locked' ? '#94a3b8' : '#f1f5f9'}" font-size="${fs}" font-weight="${isCur || isSel ? '700' : '500'}" font-family="JetBrains Mono, monospace">${escapeHtml(shortTxt)}</text>
+        <rect x="${labelBox.x.toFixed(1)}" y="${labelBox.y.toFixed(1)}" width="${pw.toFixed(1)}" height="${ph.toFixed(1)}" rx="0.9" fill="rgba(4,9,16,0.85)" stroke="${isSel ? 'rgba(255,255,255,0.65)' : 'rgba(56,189,248,0.25)'}" stroke-width="0.25" />
+        <text x="${(labelBox.x + pw / 2).toFixed(1)}" y="${(labelBox.y + ph - 0.9).toFixed(1)}" text-anchor="middle" fill="${s.status === 'locked' ? '#94a3b8' : '#f1f5f9'}" font-size="${fs}" font-weight="${isCur || isSel ? '700' : '500'}" font-family="JetBrains Mono, monospace">${escapeHtml(shortTxt)}</text>
       </g>
     `;
   }).join('');
@@ -775,7 +773,7 @@ export function renderMapModal() {
     const wm = app.state.worldMap || defaultOfflineState().worldMap;
     const sectors = wm?.sectors || [];
     const sel = sectors.find((s) => s.id === app.selectedWorldSector) || sectors.find((s) => s.status === 'current') || sectors[0];
-    svg.setAttribute('viewBox', '0 0 100 62');
+    svg.setAttribute('viewBox', `0 0 ${WORLD_MAP_W} ${WORLD_MAP_H}`);
     svg.innerHTML = buildWorldMapSvgContent(wm, sel?.id, true);
     if (subhead) subhead.textContent = 'KÜRESEL DİRENİŞ AĞI · İŞGALİN 20. YILI';
     info.innerHTML = formatWorldSectorDetailHtml(sel);

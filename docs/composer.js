@@ -1,6 +1,7 @@
 // Hamle kutusu: tarz, replik, destek, eşya ipucu, taslak
 // (docs/app.js'ten bölündü; ortak durum: state.js › app, DOM yardımcıları: dom.js)
 import { $, escapeHtml, showToast } from './dom.js';
+import { carriedDraftFor } from './client-rules.js';
 import { cleanAssistTarget, detectMentionedUsableItem, itemRule, lastUnreadyStatus } from './items.js';
 import { linkifyNpcNames } from './reader.js';
 import { app, audio } from './state.js';
@@ -184,8 +185,17 @@ export function renderComposer() {
   $('aliveComposerWrap').classList.toggle('hidden', isDead);
   if (isDead) return;
 
-  const disabled = app.state.phase === 'gm_thinking' || app.state.phase === 'awaiting_roll';
+  const closed = Boolean(app.state.sessionClosed);
+  const disabled = closed || app.state.phase === 'gm_thinking' || app.state.phase === 'awaiting_roll';
   const isReady = Boolean(me?.ready);
+  // v4.55: bölüm kapandıysa yazı kutusu kilitli ve bunu söylüyor; açılınca eski ipucu geri gelir
+  const input = $('actionInput');
+  if (input) {
+    if (input.dataset.basePlaceholder === undefined) input.dataset.basePlaceholder = input.placeholder || '';
+    input.placeholder = closed
+      ? '🏁 Bölüm kapandı. Yazdıkların saklanıyor; Host yeni oturumu başlatınca kaldığın yerden devam edersin.'
+      : input.dataset.basePlaceholder;
+  }
 
   $('actionInput').disabled = disabled || isReady;
   document.querySelectorAll('#styleChips .quick-chip').forEach((chip) => { chip.disabled = disabled || isReady; });
@@ -203,6 +213,13 @@ export function renderComposer() {
     setAssistTarget(saved?.assistTarget || '');
     $('actionInput').dataset.lastTurn = String(app.state.turnNumber);
     if (saved) showToast('📝 Yarım kalan hamlen geri yüklendi.');
+  }
+  // v4.55: geçen oturumun son hamlesi (Bitir'e basıldığında yazılmıştı) yeni oturumda geri gelir
+  const carried = carriedDraftFor(app.state, app.myPlayerId, { inputValue: $('actionInput').value, appliedKey: app.carriedDraftKey || '' });
+  if (carried) {
+    app.carriedDraftKey = `${app.state.turnNumber ?? 0}:${carried}`;
+    $('actionInput').value = carried;
+    showToast('📝 Geçen oturumda yazdığın hamle geri geldi; istersen düzenleyip Hazır de.');
   }
   updateComposerNudge();
 
@@ -226,5 +243,5 @@ export function renderComposer() {
     app.lastUnreadyAlertKey = '';
   }
 
-  $('btnForceSubmitTurn').classList.toggle('hidden', app.role !== 'host' || app.state.phase !== 'playing');
+  $('btnForceSubmitTurn').classList.toggle('hidden', app.role !== 'host' || app.state.phase !== 'playing' || closed);
 }

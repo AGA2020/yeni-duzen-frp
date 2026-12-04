@@ -335,6 +335,10 @@ export function renderVnDialogue() {
   const portraitEl = $('vnPortrait');
   if (portraitEl) {
     if (rawPortrait) {
+      // v4.55: GM'in yazdığı yol bozuksa kodeksteki portreye düş (bkz. events.js › portre hata dinleyicisi)
+      const npcFallback = matchedNpc?.portrait && matchedNpc.portrait !== rawPortrait ? resolveMediaUrl(matchedNpc.portrait) : '';
+      if (npcFallback) portraitEl.dataset.fallback = npcFallback;
+      else delete portraitEl.dataset.fallback;
       portraitEl.src = resolveMediaUrl(rawPortrait);
       portraitEl.className = `vn-portrait${isTurnSpeaking ? ' is-speaking' : ''}${moodClass}`;
       portraitEl.dataset.npcId = matchedNpc?.id || '';
@@ -512,7 +516,7 @@ export function renderFeed() {
       ${turnSep}
       <div class="feed-entry type-${escapeHtml(e.type || 'narration')}">
         <div class="feed-head">
-          ${portraitUrl ? `<img class="feed-portrait" src="${escapeHtml(portraitUrl)}" alt="" />` : ''}
+          ${portraitUrl ? `<img class="feed-portrait" src="${escapeHtml(portraitUrl)}"${matchedNpc?.portrait && matchedNpc.portrait !== e.portrait ? ` data-fallback="${escapeHtml(resolveMediaUrl(matchedNpc.portrait))}"` : ''} alt="" />` : ''}
           <span class="feed-speaker">${speakerHtml}</span>
           ${moodHtml}
           ${audioBtnHtml}

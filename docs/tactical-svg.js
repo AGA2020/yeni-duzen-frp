@@ -178,7 +178,7 @@ export function buildTacticalMapSvgContent(tm, selectedId, large = false, idPref
   const bgSvg = hasBackdrop
     ? `
       <rect x="0" y="0" width="100" height="66" fill="#060c14" />
-      <image href="${escapeHtml(resolveMediaUrl(tm.backdropUrl))}" x="0" y="0" width="100" height="66" preserveAspectRatio="xMidYMid slice" opacity="0.93" />
+      <image href="${escapeHtml(resolveMediaUrl(tm.backdropUrl))}" x="0" y="0" width="100" height="66" preserveAspectRatio="none" opacity="0.93" />
       <rect x="0" y="0" width="100" height="66" fill="rgba(4,9,16,0.22)" />
       <g>${gridLines.join('')}</g>
       <g>${axisTicks}</g>

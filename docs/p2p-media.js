@@ -7,6 +7,7 @@ import { renderFeed } from './reader.js';
 import { sendToHost } from './session.js';
 import { app, audio } from './state.js';
 import { createUploadBudget } from './sync.js';
+import { narrationBlocked } from './client-rules.js';
 
 // ================= SAFE P2P SEND & MEDIA P2P ENGINE =================
 export const MEDIA_CHUNK_BYTES = 16384; // 16 KB binary chunks — WebRTC SCTP sweet spot
@@ -365,8 +366,7 @@ export function hostFireAudioCue(entryId) {
     }
   }
   const playLocally = () => {
-    const introOpen = $('introOverlay') && !$('introOverlay').classList.contains('hidden');
-    if (audio.ttsEnabled && !introOpen && !app.playedAudioIds.has(cue.entryId) && isAudioPlayable(cue.url)) {
+    if (audio.ttsEnabled && !isNarrationBlocked() && !app.playedAudioIds.has(cue.entryId) && isAudioPlayable(cue.url)) {
       app.playedAudioIds.add(cue.entryId);
       audio.enqueueNarration(cue.entryId, resolveMediaUrl(cue.url), cue.filter || 'clean');
     }
@@ -434,13 +434,22 @@ export function hostScheduleSyncedAudioCue(entry) {
   };
 }
 
+const isShown = (id) => Boolean($(id) && !$(id).classList.contains('hidden'));
+
+export function isNarrationBlocked() {
+  return narrationBlocked({
+    gatheringActive: app.gathering?.active,
+    introOpen: isShown('introOverlay'),
+    lobbyOpen: isShown('lobbyScreen')
+  });
+}
+
 export function scheduleClientCueFallback(entry) {
   if (!entry?.audioUrl || app.playedAudioIds.has(entry.id)) return;
   clearTimeout(app.clientCueFallbackTimer);
   app.clientCueFallbackTimer = setTimeout(() => {
     app.clientCueFallbackTimer = null;
-    const introOpen = $('introOverlay') && !$('introOverlay').classList.contains('hidden');
-    if (!audio.ttsEnabled || introOpen || app.playedAudioIds.has(entry.id)) return;
+    if (!audio.ttsEnabled || isNarrationBlocked() || app.playedAudioIds.has(entry.id)) return;
     if (!isAudioPlayable(entry.audioUrl)) return;
     app.playedAudioIds.add(entry.id);
     audio.enqueueNarration(entry.id, resolveMediaUrl(entry.audioUrl), entry.audioFilter || 'clean');
@@ -449,8 +458,7 @@ export function scheduleClientCueFallback(entry) {
 
 export function tryAutoPlayLatestNarration() {
   if (!audio.ttsEnabled || !app.state?.feed?.length) return;
-  const introOpen = $('introOverlay') && !$('introOverlay').classList.contains('hidden');
-  if (introOpen) return;
+  if (isNarrationBlocked()) return;
   const latest = [...app.state.feed].reverse().find((e) => e.audioUrl);
   if (!latest || app.playedAudioIds.has(latest.id)) return;
   if (!isAudioPlayable(latest.audioUrl)) return;

@@ -48,11 +48,11 @@ describe('v3.23 5 slotlu taktik envanter ve çatışma inisiyatifi', () => {
     });
     try {
       const rWeapon = await b.post('/api/transfer-item', { fromPlayerId: 'p_ali', toPlayerId: 'p_ayse', itemId: 'm4' });
-      assert.equal(rWeapon.status, 400);
+      assert.equal(rWeapon.status, 409);
       assert.equal(rWeapon.json.ok, false);
 
       const rEquip = await b.post('/api/transfer-item', { fromPlayerId: 'p_ali', toPlayerId: 'p_ayse', itemId: 'medkit' });
-      assert.equal(rEquip.status, 400);
+      assert.equal(rEquip.status, 409);
       assert.equal(rEquip.json.ok, false);
     } finally {
       await b.stop();

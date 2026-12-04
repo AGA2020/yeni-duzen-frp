@@ -47,6 +47,8 @@ export const WHISPERS_PATH = path.join(CAMPAIGN_DIR, 'whispers.json');
 export const SESSION_LOG_PATH = path.join(LOGS_DIR, 'session_01.jsonl');
 export const STORY_PATH = path.join(LOGS_DIR, 'story.jsonl'); // Hikâye Kitabı: yalnız oyuncuların gördüğü anlatı
 export const DIAGNOSTICS_PATH = path.join(LOGS_DIR, 'host_diagnostics.json');
+// v4.55: kayan pencere (son 200) uzun gecede oturumun başını kaybediyordu; rapor bu sona eklenen günlükten okur
+export const DIAGNOSTICS_LOG_PATH = path.join(LOGS_DIR, 'host_diagnostics.jsonl');
 
 for (const dir of [DOCS_DIR, MEDIA_DIR, INBOX_DIR, OUTBOX_DIR, DRAFTS_DIR, MEDIA_JOBS_DIR, LOGS_DIR, PROCESSED_DIR, SAVES_DIR]) {
   fs.mkdirSync(dir, { recursive: true });
@@ -63,6 +65,7 @@ export function recordBridgeDiagnostic(event, state, details = {}) {
   bridgeDiagnostics.push(entry);
   if (bridgeDiagnostics.length > DIAGNOSTIC_LIMIT) bridgeDiagnostics.shift();
   try { writeJsonAtomic(DIAGNOSTICS_PATH, bridgeDiagnostics); } catch { /* the in-memory report is still available */ }
+  try { fs.appendFileSync(DIAGNOSTICS_LOG_PATH, JSON.stringify(entry) + '\n'); } catch { /* rapor kayan pencereye düşer */ }
 }
 
 export function readJsonSafe(filePath, fallback) {

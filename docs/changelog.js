@@ -4,6 +4,29 @@
 import { CHANGELOG_ARCHIVE } from './changelog-archive.js';
 export const CHANGELOG = [
   {
+    version: '4.55',
+    date: '2026-12-05',
+    title: 'Oyun Gecesi Düzeltmeleri',
+    items: [
+      '🏁 "Bitir"den sonra kapanış sahnesi yeni bir tur gibi görünmüyor: tur numarası ilerlemiyor, "sıra sende" sesi çalmıyor, yazı kutusu "Bölüm kapandı" diyor. Host yeni oturumu başlatınca masa yeniden açılıyor.',
+      '📝 Bitir anında yazdığın ya da Hazır verdiğin hamle kaybolmuyor: sonraki oturumun ilk turunda yazı kutuna geri geliyor. Host Bitir’e basarken hâlâ yazan oyuncular uyarıda adıyla görünüyor.',
+      '🤝 "Kime ver" menüsü slotu dolu arkadaşı gri ve gerekçesiyle ("Ana Silah slotu dolu") gösteriyor; yanında "Ortak kasaya koy" seçeneği var.',
+      '🧠 Kendini Zorla iradeni bir kademe düşürünce akışta görünüyor ve GM bunu karakterin hâline yansıtıyor (titreyen eller, dolan gözler).',
+      '🗺️ Dünya haritası artık kırpılmıyor ve sektörler gerçek yerlerinde: Anadolu & Karadeniz Kırsalı Etiyopya’da değil, Karadeniz kıyısında. Yan yana sektörlerin etiketleri üst üste binmiyor.',
+      '🧭 Yeni kroki görselleri krokiyle aynı oranda (3:2) üretiliyor ve kırpılmadan oturuyor; işaretli masa görseldeki masanın üstünde duruyor.',
+      '🖼️ GM var olmayan bir portre yazarsa kırık resim yerine konuşmacının bilinen portresi çıkıyor.',
+      '🎬 Oyun ortasında GM’e "bölüm özeti" taslağı gitmiyor; bu taslak sahneyi aniden kapatıp atlamaya itiyordu.'
+    ]
+  },
+  {
+    version: '4.54',
+    date: '2026-12-04',
+    title: 'Lobide Sessiz Anlatıcı',
+    items: [
+      '🔇 Oturum Toplanma Lobisi açıkken ve lobi ekranında önceki turun anlatıcı sesi artık otomatik çalmıyor.'
+    ]
+  },
+  {
     version: '4.53',
     date: '2026-12-04',
     title: 'Oturum Toplanma Lobisi',

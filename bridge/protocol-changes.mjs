@@ -7,6 +7,23 @@
 // (Oyuncuya dönük yama notları docs/changelog.js'te ayrıca durur.)
 export const PROTOCOL_CHANGES = [
   {
+    version: '4.55',
+    changes: [
+      'writingAid.recapDraft oyun ortasında artık gelmez. Bölüm anları yalnız oturum sonu paketinde sessionEnd.beats olarak gelir. Oyun ortasında sahneyi kendiliğinden kapatıp zaman atlama; oyuncular bir yere gitmeye karar verse bile yolculuğu ve varışı bir tur olarak oynat.',
+      'Oturum sonu: kapanış cevabı tur numarasını ilerletmez. sessionEnd.carriedActions oyuncuların yazıp oynanmamış hamleleridir; sonraki oturumun ilk turuna taşınır, kapanışta onları sonuçlandırma.',
+      'resolvedRolls[].willpowerTierShift (to, cue): Kendini Zorla iradeyi bir kademe düşürdüyse gelir; cue’daki psikolojik etkiyi o cevabın anlatısında göster.',
+      'Dünya haritası çerçevesi 100×56 (görselle aynı oran, kırpılmaz). Sektör koordinatları pakette bu çerçevededir; HARITA_MEDYA.md’de coğrafi referans noktaları var.',
+      'Battlemap işleri sabit 3:2 oranında üretilir ve krokiye (100×66) kırpılmadan oturur; hizalamada görselin kenarları krokinin kenarlarıdır.',
+      'Köprü sık yapılan şema kaymalarını düzeltip GM notu düşer (clockPatches → clockPatch, scenePatch.video → mediaUrl, location/time → subtitle, audioCue → sfx + ambientMood). Var olmayan feed portresi yerine konuşmacının bilinen portresi konur. Notu gördüğünde doğru alana geç.'
+    ],
+    files: ['GM_PROTOCOL.md', 'protokol/YAZIM.md', 'protokol/AJANLAR.md', 'protokol/MEKANIK.md', 'protokol/HARITA_MEDYA.md']
+  },
+  {
+    version: '4.54',
+    changes: ['Yalnız arayüz (lobi ekranında ve toplanma lobisinde eski anlatıcı sesinin otomatik çalması kapatıldı); protokolde değişiklik yok.'],
+    files: []
+  },
+  {
     version: '4.53',
     changes: ['Yalnız arayüz (devam eden oturumda toplanma lobisi, canlı bağlı/hazır durumu, karakter devralma ve intro ile başlatma); protokolde değişiklik yok.'],
     files: []

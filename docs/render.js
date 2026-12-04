@@ -5,7 +5,7 @@ import { renderComposer } from './composer.js';
 import { $, computeStats, escapeHtml, showToast } from './dom.js';
 import { ARCHETYPES, ARCH_BIO_HINTS, GENERATIONS, MAX_FREE_POINTS, PORTRAIT_PRESETS, STATS_META, TEMPERAMENTS, portraitForArchetype } from './game-data.js';
 import { broadcastStateToPeers } from './host.js';
-import { ARCHETYPE_PASSIVES, ARCHETYPE_PROFICIENCIES, PERKS_BY_ID, PUSH_ROLL_BONUS, PUSH_WILLPOWER_COST, ROLL_TAGS, STAT_MAX_LOBBY, STAT_MIN_LOBBY, WEAPON_PROFICIENCIES, WILLPOWER_MAX, archetypePassiveOf, archetypeRollEffects, assignLoadoutSlots, bleedOutTurnsOf, canPushRoll, describeRule, formatMod, hasPerk, isProficientWithWeapon, isUsable, itemRule, maxStressOf, playerHudAtmosphere, rollAdvantage, statModOf, statModifier, statScoreOf, weaponTierOf, willpowerOf, willpowerTierInfo } from './items.js';
+import { ARCHETYPE_PASSIVES, ARCHETYPE_PROFICIENCIES, PERKS_BY_ID, PUSH_ROLL_BONUS, PUSH_WILLPOWER_COST, ROLL_TAGS, STAT_MAX_LOBBY, STAT_MIN_LOBBY, WEAPON_PROFICIENCIES, WILLPOWER_MAX, archetypePassiveOf, archetypeRollEffects, assignLoadoutSlots, bleedOutTurnsOf, canPushRoll, describeRule, formatMod, giveTargetOptions, hasPerk, isProficientWithWeapon, isUsable, itemRule, maxStressOf, playerHudAtmosphere, rollAdvantage, statModOf, statModifier, statScoreOf, weaponTierOf, willpowerOf, willpowerTierInfo } from './items.js';
 import { resolveMediaUrl } from './p2p-media.js';
 import { renderCodex, renderMap, renderWhispers } from './panels.js';
 import { hostResolveRoll } from './promotion.js';
@@ -28,6 +28,7 @@ export function enterRoomUI() {
 }
 
 export function showLobbyScreen() {
+  audio.stopNarration();
   $('entryScreen').classList.add('hidden');
   $('gameScreen').classList.add('hidden');
   $('lobbyScreen').classList.remove('hidden');
@@ -569,8 +570,13 @@ export function renderSquadAndSheet() {
         ${targets.map((p) => `<button type="button" class="inv-use-btn target" data-use-item="${id}" data-use-target="${escapeHtml(p.id)}">${escapeHtml(nameOf(p.id))}${(p.hp ?? 1) <= 0 ? ' ⚠' : ''}</button>`).join('')}
         <button type="button" class="inv-use-btn ghost" data-use-close="1">Vazgeç</button></div>`;
     } else if (giveableNow && app.givePickerFor === item.id) {
+      // v4.55: sığmayan alıcı gri ve gerekçeli; yanında ortak kasa seçeneği
+      const options = giveTargetOptions(item, teammates);
       actionRow = `<div class="inv-use">Kime ver:
-        ${teammates.map((p) => `<button type="button" class="inv-use-btn target" data-give-item="${id}" data-give-target="${escapeHtml(p.id)}">${escapeHtml(p.name)}</button>`).join('')}
+        ${options.map((o) => o.ok
+          ? `<button type="button" class="inv-use-btn target" data-give-item="${id}" data-give-target="${escapeHtml(o.id)}">${escapeHtml(o.name)}</button>`
+          : `<button type="button" class="inv-use-btn target" disabled title="${escapeHtml(o.reason)}">${escapeHtml(o.name)} <span class="inv-give-why">· ${escapeHtml(o.reason)}</span></button>`).join('')}
+        ${stashableNow ? `<button type="button" class="inv-use-btn inv-stash-btn" data-stash-put="${id}" data-stash-name="${escapeHtml(item.name)}" title="Kimseye sığmıyorsa ortak kasaya koy; isteyen oradan alır">🚐 Ortak kasaya koy</button>` : ''}
         <button type="button" class="inv-use-btn ghost" data-give-close="1">Vazgeç</button></div>`;
     } else if (usableNow || giveableNow || droppableNow) {
       const useIcon = item.type === 'med' ? '🩹' : '⚡';

@@ -11,7 +11,8 @@ import crypto from 'node:crypto';
 
 export const MEDIA_KINDS = {
   scene: { label: 'sahne görseli', aspect: '16:9' },
-  battlemap: { label: '90° kuşbakışı battlemap', aspect: '16:9' },
+  // v4.55: saha krokisi 100×66 (≈3:2). 16:9 görsel kırpılıyordu, nesneler kayıyordu (4 Aralık)
+  battlemap: { label: '90° kuşbakışı battlemap', aspect: '3:2', fixedAspect: true },
   portrait: { label: 'NPC portresi', aspect: '1:1' },
   image: { label: 'serbest görsel', aspect: '16:9' }
 };
@@ -73,7 +74,7 @@ export function normalizeMediaRequests(list, state, { turn = state?.turnNumber |
       ...(kind === 'battlemap' ? {
         constraints: '90 derece tam kuşbakışı YALNIZCA sabit mekân çiz (yol, bina, duvar, sabit barikat, rampa, enkaz). Hareketli oyuncu minibüsü, devriye araçları, insanlar, dronlar, yazı ve ızgara ASLA arka plana boyanmasın — onlar üst katmanda hareketli SVG olarak çizilir.'
       } : {}),
-      aspect: typeof raw.aspect === 'string' && /^\d{1,2}:\d{1,2}$/.test(raw.aspect) ? raw.aspect : MEDIA_KINDS[kind].aspect,
+      aspect: !MEDIA_KINDS[kind].fixedAspect && typeof raw.aspect === 'string' && /^\d{1,2}:\d{1,2}$/.test(raw.aspect) ? raw.aspect : MEDIA_KINDS[kind].aspect,
       fileName: `${id}.jpg`,
       target,
       turn,
@@ -171,7 +172,7 @@ export function applyMediaResult(state, job, url) {
       const localRel = `campaign${url}`;
       return {
         applied: true,
-        note: `🗺️ Battlemap hazır ve saha krokisine yerleştirildi: ${url}. HİZALAMA: ${localRel} dosyasını read_file ile incele (100×66 ızgara: x=0 sol..100 sağ, y=0 üst..66 alt) ve kayık kalan props/tokens konumlarını bu turdaki tacticalMapPatch ile tam nesnelerin üstüne çek.`
+        note: `🗺️ Battlemap hazır ve saha krokisine yerleştirildi: ${url}. HİZALAMA: ${localRel} dosyasını read_file ile incele (görselin tamamı kırpılmadan 100×66 ızgaraya oturur: x=0 sol kenar..100 sağ kenar, y=0 üst kenar..66 alt kenar) ve kayık kalan props/tokens konumlarını bu turdaki tacticalMapPatch ile tam nesnelerin üstüne çek.`
       };
     }
     return { applied: false, note: `🗺️ ${url} hazır ama saha krokisi değişti; yerleştirilmedi. Uygunsa tacticalMapPatch.backdropUrl ile kullan.` };

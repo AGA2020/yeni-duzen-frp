@@ -32,7 +32,7 @@ Ortamın uzun süre bekleyen bir komutu kesiyorsa (komut süre sınırı), 1. ad
 | kind | Oran | Ne |
 |---|---|---|
 | `scene` | 16:9 | O anın sinematik sahne görseli. Oyuncuların gözünden, insan ölçeğinde. |
-| `battlemap` | 16:9 | **90° tam kuşbakışı** (top-down, ortografik) taktik harita. |
+| `battlemap` | 3:2 | **90° tam kuşbakışı** (top-down, ortografik) taktik harita. Oran sabittir: görsel kırpılmadan 100×66 krokiye oturur, başka oranda üretme. |
 | `portrait` | 1:1 | NPC portresi: göğüsten yukarı, yüz net görünür. |
 | `image` | 16:9 | Serbest görsel: belge, nesne, yayın ekranı vb. |
 
@@ -59,7 +59,7 @@ Ortamın uzun süre bekleyen bir komutu kesiyorsa (komut süre sınırı), 1. ad
   "kind": "battlemap",
   "kindLabel": "90° kuşbakışı battlemap",
   "prompt": "Liman deposu iç mekânı: sol altta yükleme rampası, ortada iki sıra konteyner, sağ üstte ofis kapısı, kuzeyde kırık çatı açıklığı.",
-  "aspect": "16:9",
+  "aspect": "3:2",
   "fileName": "battlemap_t007_depo.jpg"
 }
 ```

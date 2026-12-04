@@ -77,6 +77,23 @@ function sessionLogSince(file, offset) {
 const stamp = (d = new Date()) => d.toISOString().slice(0, 10);
 
 /**
+ * v4.55: Son rapordan bu yana köprü teşhis olayları (oturumun başı dahil). Sona eklenen günlük yoksa
+ * (eski kurulum) kayan penceredeki son kayıtlar kullanılır.
+ */
+export function diagnosticsSince(logsDir, offset = 0) {
+  const file = path.join(logsDir, 'host_diagnostics.jsonl');
+  if (!fs.existsSync(file)) return { events: readJson(path.join(logsDir, 'host_diagnostics.json'), []), end: 0 };
+  const buf = fs.readFileSync(file);
+  const start = offset > buf.length ? 0 : offset;
+  const events = [];
+  for (const l of buf.subarray(start).toString('utf8').split('\n')) {
+    if (!l.trim()) continue;
+    try { events.push(JSON.parse(l)); } catch { /* yarım satır */ }
+  }
+  return { events, end: buf.length };
+}
+
+/**
  * Raporu campaign/logs/reports/<tarih>-tur<N>/ altında hazırlar.
  * @returns {{ dir: string, name: string, files: string[] }}
  */
@@ -117,9 +134,10 @@ export function buildSessionReport({ label = '', now = new Date(), config = repo
   write('gm-gunlugu.jsonl', log.lines.join('\n') + (log.lines.length ? '\n' : ''));
 
   // Teknik rapor & oyun durumu
+  const diag = diagnosticsSince(logsDir, Number(rstate.diagOffset) || 0);
   write('teknik.json', JSON.stringify({
     gmNotesWaiting: readJson(path.join(logsDir, 'gm_notes.json'), []),
-    bridgeDiagnostics: readJson(path.join(logsDir, 'host_diagnostics.json'), []),
+    bridgeDiagnostics: diag.events,
     timing: report.timing,
     gmLogEntries: log.lines.length
   }, null, 2));
@@ -157,7 +175,7 @@ export function buildSessionReport({ label = '', now = new Date(), config = repo
     ''
   ].filter((l) => l !== null).join('\n'));
 
-  fs.writeFileSync(reportStatePath, JSON.stringify({ ...rstate, logOffset: log.end, lastReport: name, lastBuiltAt: now.toISOString() }, null, 2));
+  fs.writeFileSync(reportStatePath, JSON.stringify({ ...rstate, logOffset: log.end, diagOffset: diag.end, lastReport: name, lastBuiltAt: now.toISOString() }, null, 2));
   return { dir, name, files };
 }
 

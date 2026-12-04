@@ -2,7 +2,7 @@
 
 > Bu dosya `GM_PROTOCOL.md` çekirdeğinin ekidir. Çekirdek her tur geçerli kuralları taşır; bu ek yalnızca aşağıdaki konular gündeme geldiğinde okunur. Sürüm: çekirdekteki protokol sürümüyle birlikte güncellenir.
 
-**Ne zaman oku:** Pakette `writingAid` alanlarından biri (`habits`, `tempo`, `recapDraft`, `callbacks`) ilk kez geldiğinde ya da oyuncu hamlesinde `style` / `speech` gördüğünde.
+**Ne zaman oku:** Pakette `writingAid` alanlarından biri (`habits`, `tempo`, `callbacks`) ilk kez geldiğinde ya da oyuncu hamlesinde `style` / `speech` gördüğünde.
 
 ## Yazım Yardımı Alanları (`writingAid`)
 - `writingAid`: Planlama malzemesi (bkz. `GM_PROTOCOL.md` › Yazım Döngüsü):
@@ -10,7 +10,7 @@
   - `recentOpenings`: Son anlatıların ilk kelimeleri. Bu kalıplarla açma.
   - `habits`: Son hamlelerinde belirgin bir alışkanlık görünen oyuncular (`habit`, `count`, `examples`). Aynı alışkanlık en fazla 4 turda bir gelir. Kullanıp kullanmamak sana kalmış.
   - `tempo`: Sahne 4+ turdur ilerlemiyorsa (sayaç, çatışma veya sahne değişmediyse) gelir: `sceneTitle`, `turnsInScene`, `turnsSinceProgress`, `hint`. Bkz. **Tempo** (bu dosya).
-  - `recapDraft`: Son "Önceki Bölümde" özetinden beri 3+ anı ve 6+ tur biriktiyse gelir: `sinceTurn`, `beats` (tur tur anılar), `hint`.
+  - `recapDraft`: v4.55'ten beri oyun ortasında gelmez. Bölüm anları yalnız oturum sonu paketinde `sessionEnd.beats` olarak gelir.
   - `callbacks`: Anı bankasından en fazla 2 eski anı (`id`, `turnsAgo`, `tone`, `players`, `text`). Bkz. **Anılar & Geri Çağırma** (bu dosya).
 
 ## NPC Tepkileri & Takılmalar (`writingAid.habits`)
@@ -54,8 +54,9 @@ Yeni bir görev veya uzak bir mekâna geçerken oyuncuları tek bir sıçramayla
   - Oyuncu `[Tarz: kurnaz / dikkatli / gösterişli]` seçtiğinde bu kelimeyi anlatıya sıfat diye kopyalama (*"kurnaz parmaklarıyla"* yerine kurnazlığı somut davranışla göster).
 - **Göster, Söyleme & RP'ye Alan Aç:** *"Lukas çok korkmuştu"* yerine *"Lukas'ın dizleri betonda kaydı, ekranı tutan başparmağı titredi"* yaz. Oyuncuları yoklama alır gibi sırayla dizmek yerine sahneyi kamera hareketiyle bağla; bir oyuncu kişisel bir RP anı açtığında (yalnız sorgu, sataşma, vicdan yüzleşmesi) büyük olayı patlatmadan önce o ana en az 1 tur alan bırak.
 
-## "Önceki Bölümde" Taslağı (`writingAid.recapDraft`)
-Son özetten beri yeterince anı biriktiğinde köprü bunları tur sırasıyla `beats` olarak verir. Bölüm veya sahne kapanışında bunları **kendi anlatıcı üslubunla** 4–6 cümlelik bir `recapPatch.summary` metnine dönüştür. Listeyi olduğu gibi kopyalama ve gizli bilgi ekleme. Taslak 4 turda bir tekrarlanır; özeti yazdığında sayaç sıfırlanır.
+## "Önceki Bölümde" Özeti (`sessionEnd.beats`)
+Host oturumu bitirdiğinde köprü bölümün anlarını `sessionEnd.beats` olarak verir. Bunları **kendi anlatıcı üslubunla** 4–6 cümlelik bir `recapPatch.summary` metnine dönüştür. Listeyi olduğu gibi kopyalama ve gizli bilgi ekleme.
+- **Oyun ortasında bölüm kapatma.** Özet yazmak, sahneyi bitirip zamanı atlamak için bir işaret değildir. Oyuncular bir yere gitmeye karar verse bile geçişi oynat: yolculuğu, varışı, ilk izlenimi bir tur olarak yaz. 4 Aralık Tur 26→27'deki ani atlama oyuncuları masadan kaldırdı.
 
 ## Anılar & Geri Çağırma (`writingAid.callbacks`, `usedCallbacks`)
 Köprü kendi çözdüğü unutulmaz anları otomatik kaydeder: doğal 20 ve doğal 1 zarları, kritik anda boşa düşen tetik, kırılma veya kırılmanın eşiğinden dönüş, ölümler, kazanılan ikna çekişmeleri, dolan tehlike/hedef sayaçları. En az 3 tur önce yaşanmış anılar oyuncu turu paketlerinde `writingAid.callbacks` olarak gelir.

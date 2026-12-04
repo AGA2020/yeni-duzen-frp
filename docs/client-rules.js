@@ -52,6 +52,19 @@ export function audioCueDecision(msg, { ttsEnabled = true, introOpen = false, al
   return playable ? 'play' : 'late';
 }
 
+/**
+ * v4.54: Anlatıcı sesi şu an kendiliğinden çalabilir mi? Toplanma lobisi, intro ya da lobi ekranı
+ * açıkken önceki turun sesi çalmaz (oyuncu henüz masada değil).
+ */
+export function narrationBlocked({ gatheringActive = false, introOpen = false, lobbyOpen = false } = {}) {
+  return Boolean(gatheringActive || introOpen || lobbyOpen);
+}
+
+/** v4.54: Host devam eden oturumu açarken akıştaki eski seslerin kimlikleri (yeniden çalınmasınlar). */
+export function alreadyHeardAudioIds(feed) {
+  return (Array.isArray(feed) ? feed : []).filter((e) => e?.audioUrl && e.id).map((e) => e.id);
+}
+
 /** 'media_chunk' mesajı geçerli mi (anahtar, tamsayı sıra, pozitif toplam, sıra aralıkta). */
 export function isValidMediaChunk(msg) {
   return Boolean(msg?.key) && Number.isInteger(msg.idx) && Number.isInteger(msg.total)
@@ -129,7 +142,30 @@ export function freshOneShots(newState, seen, isFirstSnapshot) {
 /** GM düşünürken yeni anlatı geldiyse "sıra sende" sesi çalar. */
 export function shouldNotifyTurn(prevPhase, prevFeedLen, newState) {
   const len = (newState?.feed || []).length;
+  // v4.55: kapanış sahnesi yeni tur değildir; "sıra sende" sesi bölüm bitti hissini bozuyordu
+  if (newState?.sessionClosed) return false;
   return len > (prevFeedLen || 0) && prevPhase === 'gm_thinking' && newState?.phase !== 'gm_thinking';
+}
+
+/**
+ * v4.55: Geçen oturumdan taşınan hamle yazı kutusuna konmalı mı? Bölüm açık, oyuncu hazır değil,
+ * kutu boş ve bu taşıma daha önce uygulanmadıysa metni döndürür; yoksa null.
+ */
+export function carriedDraftFor(state, playerId, { inputValue = '', appliedKey = '' } = {}) {
+  if (!state || state.sessionClosed) return null;
+  const text = state.carriedDrafts?.[playerId];
+  if (typeof text !== 'string' || !text.trim()) return null;
+  if (state.players?.[playerId]?.ready || String(inputValue).trim()) return null;
+  if (appliedKey === `${state.turnNumber ?? 0}:${text}`) return null;
+  return text;
+}
+
+/** v4.55: Bitir'e basmadan önce hamlesi kaybolabilecek oyuncular (yazıyor, ya da yazıp Hazır vermiş). */
+export function playersWithPendingActions(players, typingIds = []) {
+  const typing = new Set(typingIds);
+  return Object.entries(players || {})
+    .filter(([id, p]) => p && p.alive !== false && (typing.has(id) || (typeof p.draftAction === 'string' && p.draftAction.trim())))
+    .map(([id, p]) => p.name || id);
 }
 
 /**

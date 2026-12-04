@@ -2,6 +2,7 @@
 // (bridge/gm-bridge.mjs'ten bölündü; giriş noktası ve zamanlayıcılar gm-bridge.mjs'te)
 import { CURRENT_VERSION } from '../../docs/changelog.js';
 import { STAT_KEYS, WILLPOWER_MAX, archetypePassiveOf, bleedOutTurnsOf, cleanMoveIntent, maxStressOf, statModOf, willpowerOf, willpowerTierInfo } from '../../docs/items.js';
+import { migrateWorldMap } from '../../docs/world-map.js';
 import { pendingSummary } from '../media-jobs.mjs';
 import { buildWritingAid, bumpStat, findPlanLeak, prepHint } from '../writing-aid.mjs';
 import { applyOutboxReply } from './apply-reply.mjs';
@@ -131,6 +132,7 @@ export function publishStagedTurn(state) {
 
 export function queueInboxPacket(state, opts, submissionId) {
   const previous = state.pendingGmRequest;
+  migrateWorldMap(state.worldMap); // v4.55: GM dünya haritasını hep görselle aynı çerçevede görür
   const sessionId = state.gmSessionId ??= crypto.randomUUID();
   const requestId = crypto.randomUUID();
   const inboxFile = inboxFileName(state, `_${requestId}`);

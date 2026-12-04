@@ -18,7 +18,7 @@
     | 1–4 | SARSILMIŞ | Mizacınla veya çıkarınla çelişen ağır eylemde zor `ctrl` zarı iste; başarısızlıkta donma, geri adım veya ters tepki oynat |
     | 0 | ÇÖKÜŞ | Kontrol anlık kırılır; GM istemsiz dürtü tepkisini oynatır, ardından İrade `3`'e toparlanır |
   - GM `playerPatches[id].willpowerDelta` (ör. `-2`) veya mutlak `willpower` ile değiştirir. Dinlenme, zafer veya güven anlarında `+1/+2` toparlayabilir.
-  - **Kendini Zorla (`pushWillpower` — Köprü Otomatik Uygular):** Oyuncu normal bir zarı atarken (kırılma zarı ve ikna çekişmesi hariç) kendi isteğiyle `2 İrade` harcayarak o zara `+2` bonus alabilir. Köprü İrade'yi düşürür, bonusu ekler ve `resolvedRolls[].pushWillpower: true` olarak bildirir; oyuncu kendini zorlayarak `TEREDDÜT` (5–6) veya `SARSILMIŞ` (1–4) eşiğine indiyse bunun psikolojik/fiziksel yükünü anlatıda hissettir.
+  - **Kendini Zorla (`pushWillpower` — Köprü Otomatik Uygular):** Oyuncu normal bir zarı atarken (kırılma zarı ve ikna çekişmesi hariç) kendi isteğiyle `2 İrade` harcayarak o zara `+2` bonus alabilir. Köprü İrade'yi düşürür, bonusu ekler ve `resolvedRolls[].pushWillpower: true` olarak bildirir; oyuncu kendini zorlayarak bir kademe indiyse sonuçta `resolvedRolls[].willpowerTierShift` (`to`, `cue`) gelir: bunun psikolojik/fiziksel yükünü **o cevabın anlatısında** göster (titreyen eller, çatallanan ses, dolan gözler, ağlama, öfke patlaması). Sayı düşüp karakter aynı kalırsa oyuncu farkı anlamaz.
 
 ## Sınıf Pasifleri & Yeni Zar Etiketleri (Köprü Otomatik Uygular)
 - Her sınıfın 1 imza pasifi vardır (`rosterSnapshot[].classPassive`) ve köprü zar çözümlerken bunları **kendisi** uygular — GM yalnızca doğru `tags` (ve savunma zarında `defense: true`) eklemelidir:

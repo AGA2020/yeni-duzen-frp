@@ -110,6 +110,18 @@ export function canFitInLoadout(inventory = [], item) {
   return { ok: false, reason: `Alıcının ${MAX_EQUIPMENT_SLOTS} ekipman slotu (3–5) dolu.` };
 }
 
+/**
+ * v4.55: "Kime ver" menüsü. Her takım arkadaşı için eşyanın sığıp sığmadığı ve sığmıyorsa kısa gerekçe.
+ * 4 Aralık Tur 15: alıcının slotu doluydu, menü bunu göstermediği için devir sessizce reddedildi.
+ * → [{ id, name, ok, reason }]
+ */
+export function giveTargetOptions(item, teammates = []) {
+  return (Array.isArray(teammates) ? teammates : []).map((p) => {
+    const fit = canFitInLoadout(p?.inventory || [], item);
+    return { id: p.id, name: p.name || p.id, ok: fit.ok, reason: fit.ok ? '' : String(fit.reason || '').replace(/^Alıcının /, '') };
+  });
+}
+
 export const ARCHETYPE_PROFICIENCIES = {
   veteran: ['expert_military', 'expert_alien'],
   outlaw: [],
@@ -524,6 +536,29 @@ export function willpowerTierInfo(wp) {
     return { tier: 'TEREDDÜT', cls: 'amber', tip: 'Mizacınla çelişen hamlelerde dezavantaj veya ek stres riski.' };
   }
   return { tier: 'KARARLI', cls: 'cyan', tip: 'İraden sağlam; karakterin tam kontrolünde.' };
+}
+
+/**
+ * v4.55: İrade bir kademe aşağı indi mi? İndiyse GM'e anlatı ipucu ve akış satırı.
+ * 4 Aralık: bir karakter "Kendini Zorla" ile 10'dan 4'e indi, anlatıda hiç hissedilmedi.
+ * → null | { from, to, willpower, title, feed, cue }
+ */
+export const WILLPOWER_TIER_CUES = {
+  'TEREDDÜT': 'Elleri titriyor, sesi çatallanıyor, kararlarından önce bir an duraksıyor. Bu turun anlatısında bunu en az bir cümleyle göster.',
+  'SARSILMIŞ': 'Sınırda: nefesi kesik, gözleri dolabilir, ağlamaklı ya da öfkeli patlayabilir. Bunu bir anlatı anıyla göster; mizacıyla çelişen ağır bir hamlede zor KONTROL zarı iste.',
+  'ÇÖKÜŞ': 'Kontrol kırıldı: içsel dürtüsüyle istemsiz bir tepki veriyor (donma, kaçma, ağlama krizi, öfke). Bunu oynat; ardından İrade 3’e toparlanır.'
+};
+
+export function willpowerTierShift(before, after) {
+  const a = willpowerTierInfo(before).tier;
+  const b = willpowerTierInfo(after).tier;
+  if (a === b || Number(after) >= Number(before) || !WILLPOWER_TIER_CUES[b]) return null;
+  const feed = {
+    'TEREDDÜT': 'iradesi sarsılmaya başladı',
+    'SARSILMIŞ': 'sınırda; iradesi çatırdıyor',
+    'ÇÖKÜŞ': 'iradesini tüketti'
+  }[b];
+  return { from: a, to: b, willpower: Math.max(0, Math.round(Number(after))), title: `İRADE · ${b}`, feed, cue: WILLPOWER_TIER_CUES[b] };
 }
 
 /**

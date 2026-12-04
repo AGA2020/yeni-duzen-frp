@@ -278,6 +278,17 @@ export function applyClockPatch(state, patch) {
   }
 }
 
+// ================= v4.55: OTURUM SONUNDA TAŞINAN HAMLELER =================
+/** Oturum kapanırken yazılmış (hazır) hamleler: { playerId: metin }. Ölü ya da boş taslaklar alınmaz. */
+export function carriedDraftsOf(players) {
+  const out = {};
+  for (const [pid, p] of Object.entries(players || {})) {
+    const text = typeof p?.draftAction === 'string' ? p.draftAction.trim() : '';
+    if (text && p.alive !== false) out[pid] = text.slice(0, 2000);
+  }
+  return out;
+}
+
 // ================= TEAM STASH (HQ / VEHICLE CHEST) =================
 export function ensureStash(state) {
   if (!state.stash || typeof state.stash !== 'object') {

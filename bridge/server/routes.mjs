@@ -1,18 +1,18 @@
 // HTTP uçları (/api/*) ve statik sunum
 // (bridge/gm-bridge.mjs'ten bölündü; giriş noktası ve zamanlayıcılar gm-bridge.mjs'te)
 import { DIAGNOSTIC_OPERATIONS } from '../../docs/diagnostics.js';
-import { PERKS_BY_ID, PUSH_ROLL_BONUS, PUSH_WILLPOWER_COST, STAT_KEYS, STAT_LABELS, STAT_MAX, archetypeRollEffects, canFitInLoadout, canPushRoll, cleanAssistTarget, cleanMoveIntent, ensurePlayerSessionStats, hasPerk, isLegacyStats, rollAdvantage, statModOf, statModifier, willpowerOf, willpowerTierInfo } from '../../docs/items.js';
+import { PERKS_BY_ID, PUSH_ROLL_BONUS, PUSH_WILLPOWER_COST, STAT_KEYS, STAT_LABELS, STAT_MAX, archetypeRollEffects, canFitInLoadout, canPushRoll, cleanAssistTarget, cleanMoveIntent, ensurePlayerSessionStats, hasPerk, isLegacyStats, rollAdvantage, statModOf, statModifier, willpowerOf, willpowerTierInfo, willpowerTierShift } from '../../docs/items.js';
 import { polishCharacterBio } from '../bio-polish.mjs';
 import { retryReportPublishInBackground } from '../session-report.mjs';
 import { VALID_STATS } from '../reply-check.mjs';
 import { appendStory, readStory, renderStoryHtml, renderStoryMarkdown } from '../story-book.mjs';
 import { audioCodecInfo } from '../tts.mjs';
-import { balanceHint, detectHabits, npcVoices, parseActionExtras, pickCallbacks, recapDraft, recordActions, recordMoment, recordRoll, sessionBeats, tempoHint, writingReport } from '../writing-aid.mjs';
+import { balanceHint, detectHabits, npcVoices, parseActionExtras, pickCallbacks, recordActions, recordMoment, recordRoll, sessionBeats, tempoHint, writingReport } from '../writing-aid.mjs';
 import { applyExploreMove, commitCombatMove } from './battle.mjs';
 import { applyInteract } from './triggers.mjs';
 import { applyThrow } from './noise.mjs';
 import { broadcastSSE, corsHeaders, isAuthorizedHost, isOriginAllowed, parseBody, sendJson, serveStaticFile, sseClients, sseEvent } from './http.mjs';
-import { COVER_LABEL, addItemToStash, addStress, applyItemUse, capCover, coverRollMod, ensureStash, mergeHostRoster, pushSystemFeed, queueBreakingRolls, resolveBreakingRoll, rollDie, sceneCoverMax, stressPenalty, tickClock, validCover } from './rules.mjs';
+import { COVER_LABEL, addItemToStash, carriedDraftsOf, addStress, applyItemUse, capCover, coverRollMod, ensureStash, mergeHostRoster, pushSystemFeed, queueBreakingRolls, resolveBreakingRoll, rollDie, sceneCoverMax, stressPenalty, tickClock, validCover } from './rules.mjs';
 import { createSnapshot, listSnapshots, loadSnapshot, resetCampaignToTurn0 } from './snapshots.mjs';
 import { DOCS_DIR, MEDIA_DIR, PUBLIC_STATE_PATH, STORY_PATH, WHISPERS_PATH, appendLog, bridgeDiagnostics, readJsonSafe, recordBridgeDiagnostic, writeJsonAtomic } from './store.mjs';
 import { publishStagedTurn, queueInboxPacket } from './turns.mjs';
@@ -68,6 +68,9 @@ export const server = http.createServer(async (req, res) => {
   if (req.method === 'POST' && pathname === '/api/session/end') {
     if (!requireHostAuth()) return;
     const state = readJsonSafe(PUBLIC_STATE_PATH, {});
+    if (state.sessionClosed) {
+      return sendJson(res, 409, { ok: false, error: 'Bu bölüm zaten kapandı; yeni oturumu başlat.' }, req);
+    }
     if (state.phase !== 'playing') {
       const why = state.phase === 'lobby' ? 'Kampanya henüz başlamadı.' : 'Önce bekleyen tur/zar bitsin (GM cevap verince tekrar dene).';
       return sendJson(res, 409, { ok: false, error: why }, req);
@@ -75,6 +78,10 @@ export const server = http.createServer(async (req, res) => {
     const dateLabel = new Date().toLocaleDateString('tr-TR', { day: '2-digit', month: 'long', year: 'numeric' });
     const save = createSnapshot(`Oturum sonu — ${dateLabel} · Tur #${state.turnNumber || 0}`);
     const report = writingReport(state);
+    // v4.55: o an yazılmış/hazır hamleler kaybolmasın; sonraki oturumun ilk turuna taşınır
+    const carried = carriedDraftsOf(state.players);
+    if (Object.keys(carried).length) state.carriedDrafts = carried;
+    else delete state.carriedDrafts;
     pushSystemFeed(state, 'OTURUM SONU', '🏁 Oturum kapanıyor: GM son sahneyi ve "Önceki Bölümde" özetini yazıyor.');
     state.phase = 'gm_thinking';
     const { inboxFile } = queueInboxPacket(state, {
@@ -84,6 +91,10 @@ export const server = http.createServer(async (req, res) => {
         sessionEnd: {
           savedAs: save.label,
           beats: sessionBeats(state),
+          ...(Object.keys(carried).length ? {
+            carriedActions: Object.entries(carried).map(([pid, text]) => ({ playerId: pid, name: state.players?.[pid]?.name || pid, text })),
+            carriedNote: 'Bu hamleler oyuncuların yazıp henüz oynanmamış son hamleleri; sonraki oturumun ilk turuna taşınıyor. Kapanış sahnesinde bunları sonuçlandırma ya da yarıda kesme; sahneyi onlara açık bırak.'
+          } : {}),
           directive: 'OTURUM BİTİYOR. Bu cevapta: (1) feedEntries ile kısa ve akılda kalan bir kapanış sahnesi yaz, mümkünse merak uyandıran bir son; (2) recapPatch yaz: "Önceki Bölümde" için 4–6 cümle, sırsız, anlatıcı üslubunda (beats listesindeki anlardan yararlan, olduğu gibi kopyalama); speak: true; (3) pendingRolls İSTEME, yeni çatışma açma. Gönderimden sonra: arşivci alt ajanıyla story_ledger.md ve npcs.json\'u güncelle, hazırlık alt ajanını "tam" modda çalıştırıp sonraki oturumun defterini hazırla.'
         }
       }
@@ -94,6 +105,17 @@ export const server = http.createServer(async (req, res) => {
     broadcastSSE('state_update', { state, whispersByPlayer: readJsonSafe(WHISPERS_PATH, {}) });
     console.log(`[bridge] Session end queued (${inboxFile}); snapshot ${save.id}`);
     return sendJson(res, 200, { ok: true, save, report, state }, req);
+  }
+
+  // v4.55: Host yeni oturumu başlatınca "bölüm kapandı" kilidi kalkar (taşınan hamleler ilk tura kadar durur)
+  if (req.method === 'POST' && pathname === '/api/session/open') {
+    if (!requireHostAuth()) return;
+    const state = readJsonSafe(PUBLIC_STATE_PATH, {});
+    if (!state.sessionClosed) return sendJson(res, 200, { ok: true, state }, req);
+    delete state.sessionClosed;
+    writeJsonAtomic(PUBLIC_STATE_PATH, state);
+    broadcastSSE('state_update', { state, whispersByPlayer: readJsonSafe(WHISPERS_PATH, {}) });
+    return sendJson(res, 200, { ok: true, state }, req);
   }
 
   // Oturum raporu gönderilemediyse Host'un "Tekrar Dene" düğmesi (yeni rapor hazırlamaz)
@@ -310,7 +332,8 @@ export const server = http.createServer(async (req, res) => {
       const candidate = fromP.inventory[idx];
       const fit = canFitInLoadout(toP.inventory, candidate);
       if (!fit.ok) {
-        return sendJson(res, 400, { ok: false, error: fit.reason, state });
+        // v4.55: istek geçerli, kural reddetti (alıcının slotu dolu) → 409
+        return sendJson(res, 409, { ok: false, error: fit.reason, state });
       }
       const [item] = fromP.inventory.splice(idx, 1);
       if (fromP.pendingUse?.itemId === item.id) fromP.pendingUse = null;
@@ -532,7 +555,7 @@ export const server = http.createServer(async (req, res) => {
       const toTake = takingOneUse ? { ...candidate, uses: 1 } : candidate;
       const fit = canFitInLoadout(player.inventory, toTake);
       if (!fit.ok) {
-        return sendJson(res, 400, { ok: false, error: fit.reason.replace(/^Alıcının /, 'Senin '), state });
+        return sendJson(res, 409, { ok: false, error: fit.reason.replace(/^Alıcının /, 'Senin '), state });
       }
       if (takingOneUse) {
         candidate.uses -= 1;
@@ -663,6 +686,9 @@ export const server = http.createServer(async (req, res) => {
       publishStagedTurn(state);
       req.diagnosticState = { turnNumber: state.turnNumber, phase: state.phase };
       req.diagnosticSubmissionId = submissionId;
+      if (state.sessionClosed && body.eventType === 'player_turn') {
+        return sendJson(res, 409, { ok: false, error: 'Bölüm kapandı; Host yeni oturumu başlatınca tur gönderilebilir.', state });
+      }
 
       if (submission !== undefined) {
         const expectedPhase = body.eventType === 'start_campaign' ? 'lobby' : 'playing';
@@ -840,7 +866,13 @@ export const server = http.createServer(async (req, res) => {
           if (r.natural === 20) rStats.nat20 += 1;
           if (r.natural === 1) rStats.nat1 += 1;
         }
-        if (r.pushWillpower && r.willpowerAfter <= 6) {
+        // v4.55: kademe değişince oyuncular görsün, GM pakette anlatı ipucunu alsın
+        const wpShift = r.pushWillpower ? willpowerTierShift(r.willpowerBefore, r.willpowerAfter) : null;
+        if (wpShift) {
+          r.willpowerTierShift = wpShift;
+          pushSystemFeed(state, wpShift.title, `🧠 ${r.playerName} kendini zorladı ve ${wpShift.feed} (İrade ${r.willpowerAfter}/10 · ${wpShift.to}).`);
+          if (wpShift.to !== 'TEREDDÜT') recordMoment(state, { kind: 'breaking', playerIds: [r.playerId], text: `${r.playerName} kendini zorlarken iradesi ${wpShift.to} kademesine düştü (${r.willpowerAfter}/10)` });
+        } else if (r.pushWillpower && r.willpowerAfter <= 6) {
           const wpInfo = willpowerTierInfo(r.willpowerAfter);
           pushSystemFeed(state, 'İRADE · KENDİNİ ZORLAMA', `🔥 ${r.playerName} kendini zorladı — İrade ${r.willpowerAfter}/10 (${wpInfo.tier}).`);
         }
@@ -950,6 +982,8 @@ export const server = http.createServer(async (req, res) => {
       }
 
       if (body.eventType === 'player_turn' && Array.isArray(body.actions)) {
+        // v4.55: yeni oturumun ilk turu gitti; taşınan hamlelerin işi bitti
+        delete state.carriedDrafts;
         // Squad-wide item & assist effects last for exactly one turn
         state.squadEffects = [];
         for (const act of body.actions) {
@@ -1048,7 +1082,8 @@ export const server = http.createServer(async (req, res) => {
         habits = detectHabits(state, turnNo);
         callbacks = pickCallbacks(state, turnNo);
         tempo = tempoHint(state, turnNo);
-        recap = recapDraft(state, turnNo);
+        // v4.55: "Önceki Bölümde" taslağı oyun ortasında gelmez; GM'i sahneyi kapatıp atlamaya itiyordu
+        // (4 Aralık Tur 26→27). Oturum sonu paketi anları zaten sessionEnd.beats ile taşır.
         voices = npcVoices(state, turnNo);
         balance = balanceHint(state, turnNo);
       }
