@@ -7,6 +7,11 @@
 // (Oyuncuya dönük yama notları docs/changelog.js'te ayrıca durur.)
 export const PROTOCOL_CHANGES = [
   {
+    version: '4.46',
+    changes: ['Protokolde kural değişikliği yok: yalnızca Tek Başına Önizleme (tarayıcı içi Dummy GM ve dummy takım üyeleri).'],
+    files: []
+  },
+  {
     version: '4.45',
     changes: [
       'Arama ve vazgeçme: alert alan düşman vardığı yerde 2 tur etrafa bakınır (alert.searched sayar, koni sağa sola döner), kimseyi görmezse şüpheyi kendisi bırakır. Rotası varsa rotasına, yoksa şüphelenmeden önceki yerine (post: { x, y, facing? }) yürüyüp eski yönüne döner. alert: false aynı dönüşü başlatır; x/y ya da tokenMoves ile konumlarsan post unutulur.',

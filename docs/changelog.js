@@ -3,6 +3,16 @@
 // Yeni sürüm çıkarırken: buraya kayıt ekle + index.html içindeki ?v= değerlerini güncelle.
 export const CHANGELOG = [
   {
+    version: '4.46',
+    date: '2026-12-04',
+    title: 'Tek Başına Önizleme: Dummy GM & Ekip',
+    items: [
+      '🤖 "Tek Başına Önizleme" artık köprüsüz de tam oynanabiliyor: hamle yazınca yerel Dummy GM turu ilerletir, yerel zar sonuçlarını özetler ve /yardim ile açılan test komutlarını (/zar, /catisma, /hasar, /kapi, /gizlilik, /sis, /fisilti, /sayac) çalıştırır.',
+      '👥 Önizlemeye varsayılan olarak 2 dummy takım arkadaşı (Elif ve Cem) eklendi; /ekip 4 yazarak 5 kişilik masa görünümünü ve savaş sisinde ortak görüşü test edebilirsin. Ekip yaralanınca destek (2d20↑) verirler.',
+      '🎒 Önizlemede eşya devri (🤝 Ver), bırakma, ortak kasa, fısıltı, taş atma ve kapı/nesne etkileşimi yerel olarak çalışır.'
+    ]
+  },
+  {
     version: '4.45',
     date: '2026-12-04',
     title: 'Arama ve Vazgeçme',
