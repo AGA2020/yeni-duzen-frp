@@ -4,7 +4,8 @@
 import { escapeHtml, showToast } from './dom.js';
 import { bridgeFetch, broadcastStateToPeers } from './host.js';
 import { EXPLORE_MAX_M, INTERACT_REACH_M, SEARCH_TURNS, TACTICAL_M_PER_UNIT, autoPlayerSpot, distanceToTacticalTarget, doorVerb, exploreBlockReason, isDoor, fogVisionUnits, playerTacticalPos, resolveCommittedMove, tacticalHazardsAlong, teamViewers } from './items.js';
-import { renderMapModal, renderTacticalMap, resolveTacticalActors } from './panels.js';
+import { renderMapModal, renderTacticalMap } from './panels.js';
+import { resolveTacticalActors } from './tactical-svg.js';
 import { renderFeed } from './reader.js';
 import { applyIncomingState, sendToHost } from './session.js';
 import { soloInteract, soloThrow } from './solo-gm.js';

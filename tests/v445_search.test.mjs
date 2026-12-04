@@ -57,8 +57,10 @@ describe('v4.45 arama ve vazgeçme', () => {
     const wall = { id: 'w', label: 'Duvar', kind: 'wall', x: 75, y: 30, w: 4, h: 60 };
     const s = scene({ guard: { x: 80, alert: { x: 60, y: 30, by: 'Bora' } }, props: [wall] });
     const kinds = [];
-    for (let i = 0; i < 4; i += 1) kinds.push(step(s).kind);
+    // v4.49: duvarın dibine kadar yürür (yol yok), sonra olduğu yerden arar
+    for (let i = 0; i < 5; i += 1) kinds.push(step(s).kind);
     assert.ok(kinds.includes('search') && kinds.at(-1) === 'giveup', kinds.join(','));
+    assert.ok(guardOf(s).x > 76, 'duvarın içinden geçmedi');
   });
 
   test('yeni şüphe (ses, fark etme) aramayı baştan başlatır', () => {

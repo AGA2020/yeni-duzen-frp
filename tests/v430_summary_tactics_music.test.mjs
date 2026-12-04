@@ -153,7 +153,8 @@ test('v4.30 UI wiring: summary modal, battlemap hover/drag hooks & dynamic comba
   const html = fs.readFileSync(path.join(ROOT, 'docs', 'index.html'), 'utf8');
   const hostTools = fs.readFileSync(path.join(ROOT, 'docs', 'host-tools.js'), 'utf8');
   const sessionJs = fs.readFileSync(path.join(ROOT, 'docs', 'session.js'), 'utf8');
-  const panelsJs = fs.readFileSync(path.join(ROOT, 'docs', 'panels.js'), 'utf8');
+  // v4.49: kroki çizimi panels.js'ten tactical-svg.js'e taşındı; ikisi birlikte aranır
+  const panelsJs = fs.readFileSync(path.join(ROOT, 'docs', 'panels.js'), 'utf8') + fs.readFileSync(path.join(ROOT, 'docs', 'tactical-svg.js'), 'utf8');
   const squadJs = fs.readFileSync(path.join(ROOT, 'docs', 'squad.js'), 'utf8');
   const audioJs = fs.readFileSync(path.join(ROOT, 'docs', 'audio.js'), 'utf8');
   const eventsJs = fs.readFileSync(path.join(ROOT, 'docs', 'events.js'), 'utf8');

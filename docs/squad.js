@@ -556,23 +556,41 @@ export function buildRangeRulerSvg(fromPt, toPt, targetLabel = '', large = false
   `;
 }
 
-export function buildDragMovePreviewSvg(fromPt, toPt, targetLabel = '', large = false, budgetM = null) {
+export function buildDragMovePreviewSvg(fromPt, toPt, targetLabel = '', large = false, budgetM = null, route = null) {
   if (!fromPt || !toPt) return '';
   const x1 = Number(fromPt.x);
   const y1 = Number(fromPt.y);
   const x2 = Number(toPt.x);
   const y2 = Number(toPt.y);
   if (!Number.isFinite(x1) || !Number.isFinite(y1) || !Number.isFinite(x2) || !Number.isFinite(y2)) return '';
-  const dx = x2 - x1;
-  const dy = y2 - y1;
-  const dist = Math.hypot(dx, dy);
+  // v4.49: duvarın etrafından dolaşan yol kırık çizgiyle; mesafe yol boyunca
+  const pts = [{ x: x1, y: y1 }];
+  if (Array.isArray(route) && route.length > 2) {
+    route.slice(1, -1).forEach((q) => {
+      if (Number.isFinite(Number(q?.x)) && Number.isFinite(Number(q?.y))) pts.push({ x: Number(q.x), y: Number(q.y) });
+    });
+  }
+  pts.push({ x: x2, y: y2 });
+  for (let k = pts.length - 2; k >= 1; k--) {
+    if (Math.hypot(pts[k].x - pts[k + 1].x, pts[k].y - pts[k + 1].y) < 0.3) pts.splice(k, 1);
+  }
+  let dist = 0;
+  for (let k = 1; k < pts.length; k++) dist += Math.hypot(pts[k].x - pts[k - 1].x, pts[k].y - pts[k - 1].y);
   if (dist < 2.2) return '';
   const distM = Math.max(1, Math.round(dist * 0.5));
-  const ux = dx / dist;
-  const uy = dy / dist;
+  const last = pts[pts.length - 2];
+  const dx = x2 - last.x;
+  const dy = y2 - last.y;
+  const segLen = Math.hypot(dx, dy) || 1;
+  const ux = dx / segLen;
+  const uy = dy / segLen;
   const angleDeg = (Math.atan2(dy, dx) * 180) / Math.PI;
-  const ex = x2 - ux * 1.4;
-  const ey = y2 - uy * 1.4;
+  const ex = x2 - ux * Math.min(1.4, segLen * 0.5);
+  const ey = y2 - uy * Math.min(1.4, segLen * 0.5);
+  const linePts = [...pts.slice(0, -1), { x: ex, y: ey }].map((q) => `${q.x.toFixed(1)},${q.y.toFixed(1)}`).join(' ');
+  const mid = pts[Math.floor(pts.length / 2)];
+  const midX = pts.length > 2 ? mid.x : (x1 + x2) / 2;
+  const midY = pts.length > 2 ? mid.y : (y1 + y2) / 2;
   const col = '#f59e0b';
   const fs = large ? 2.15 : 2.55;
   const shortLbl = targetLabel ? String(targetLabel).trim().slice(0, 14) : '';
@@ -580,11 +598,11 @@ export function buildDragMovePreviewSvg(fromPt, toPt, targetLabel = '', large = 
   const txt = shortLbl ? `${distTxt} → ${shortLbl}` : distTxt;
   const pillW = Math.min(42, Math.max(12, txt.length * (fs * 0.56) + 3.0));
   const pillH = fs + 1.4;
-  const mx = Math.max(pillW / 2 + 1.2, Math.min(100 - pillW / 2 - 1.2, (x1 + x2) / 2));
-  const my = Math.max(2.2, Math.min(64.5 - pillH, (y1 + y2) / 2 - pillH - 1.0));
+  const mx = Math.max(pillW / 2 + 1.2, Math.min(100 - pillW / 2 - 1.2, midX));
+  const my = Math.max(2.2, Math.min(64.5 - pillH, midY - pillH - 1.0));
   return `
-    <line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${ex.toFixed(1)}" y2="${ey.toFixed(1)}" stroke="${col}" stroke-width="1.65" stroke-linecap="round" opacity="0.28" />
-    <line class="move-intent-line" x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${ex.toFixed(1)}" y2="${ey.toFixed(1)}" stroke="${col}" stroke-width="0.72" stroke-dasharray="2.1 1.2" stroke-linecap="round" />
+    <polyline points="${linePts}" fill="none" stroke="${col}" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" opacity="0.28" />
+    <polyline class="move-intent-line" points="${linePts}" fill="none" stroke="${col}" stroke-width="0.72" stroke-dasharray="2.1 1.2" stroke-linecap="round" stroke-linejoin="round" />
     <polygon points="0,-1.25 2.4,0 0,1.25" fill="${col}" transform="translate(${ex.toFixed(1)},${ey.toFixed(1)}) rotate(${angleDeg.toFixed(1)})" />
     <circle cx="${x2.toFixed(1)}" cy="${y2.toFixed(1)}" r="2.4" fill="rgba(245,158,11,0.18)" stroke="${col}" stroke-width="0.52" stroke-dasharray="1.1 0.85" />
     <circle cx="${x2.toFixed(1)}" cy="${y2.toFixed(1)}" r="0.58" fill="${col}" />

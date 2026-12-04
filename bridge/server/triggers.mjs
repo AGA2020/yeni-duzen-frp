@@ -5,7 +5,7 @@
 // (`tacticalMap.interactables`: hedef + fiil) ve tetiklenince masaya düşen metni görür.
 import {
   HALF_COVER_STEALTH_BONUS, INTERACT_REACH_M, STAT_KEYS, STAT_LABELS, TACTICAL_M_PER_UNIT, distanceToTacticalTarget,
-  exploreBlockReason, fogHiddenIds, hazardSourcesAt, pathPoints, playerTacticalPos, statModOf
+  exploreBlockReason, fogHiddenIds, hazardSourcesAt, movePoints, playerTacticalPos, statModOf
 } from '../../docs/items.js';
 import { applyDoor, doorOf } from './doors.mjs';
 import { makeNoise, noiseRadiusM } from './noise.mjs';
@@ -211,10 +211,11 @@ function canFire(trig, playerId) {
 export function runExploreChecks(state, playerId, from, to) {
   const tm = state.tacticalMap;
   const player = state.players?.[playerId];
-  const out = { stopAt: null, checks: [], events: [] };
+  const out = { stopAt: null, checks: [], events: [], walked: [] };
   if (!tm || !player) return out;
   const turn = state.turnNumber || 0;
-  const pts = pathPoints(from, to);
+  // v4.49: dolaşan yolda köşeleri izler (duvarın öbür yanındaki koni sayılmaz)
+  const pts = movePoints(from, to);
   let reached = pts.length;
   if (tm.stealth) {
     if (!state.exploreChecks || state.exploreChecks.turn !== turn) state.exploreChecks = { turn, byPlayer: {} };
@@ -237,6 +238,7 @@ export function runExploreChecks(state, playerId, from, to) {
     state.exploreChecks.byPlayer[playerId] = [...done];
   }
   const walked = pts.slice(0, reached);
+  out.walked = walked;
   for (const trig of Array.isArray(state.gmTriggers) ? state.gmTriggers : []) {
     if (trig.kind !== 'zone' || !canFire(trig, playerId)) continue;
     if (walked.some((p) => Math.hypot(p.x - trig.x, p.y - trig.y) <= trig.r)) {

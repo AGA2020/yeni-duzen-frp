@@ -4,7 +4,7 @@
 // Nöbetçiler yollarındaki kapalı kapıyı açıp geçer ve açık bırakır (patrol.mjs › openDoorsOnPath).
 import {
   DOOR_CREAK_NOISE_M, DOOR_FAIL_NOISE_M, DOOR_LOCK_DC, INTERACT_REACH_M, TACTICAL_M_PER_UNIT, closedDoorsAlong,
-  distanceToTacticalTarget, exploreBlockReason, isDoor, playerTacticalPos
+  distanceToTacticalTarget, doorClosed, exploreBlockReason, isDoor, playerTacticalPos, resolveCommittedMove
 } from '../../docs/items.js';
 import { makeNoise } from './noise.mjs';
 import { pushSystemFeed } from './rules.mjs';
@@ -100,18 +100,24 @@ export function applyDoor(state, playerId, doorId) {
 
 /**
  * Nöbetçinin bu turdaki yolu (from → hedef, bütçeyle kırpılmış) kapalı kapılardan geçiyorsa onları açar
- * (kilitliyse de: anahtarı onda). Açılan kapıların adları döner; kapı açık kalır, oyunculara iz olur.
+ * (kilitliyse de: anahtarı onda). v4.49: yol kapılar açıkmış gibi bulunur (duvarın etrafından dolaşmak
+ * yerine kapıdan geçer); yalnız bu yolun değdiği kapılar açılır. Açılanların adları döner; kapı açık kalır.
  */
-export function openDoorsOnPath(tm, from, to, budgetM = EXPLORE_MAX_UNITS) {
-  const len = Math.hypot(to.x - from.x, to.y - from.y);
-  const maxU = Number(budgetM) / TACTICAL_M_PER_UNIT;
-  const k = len > maxU ? maxU / len : 1;
-  const end = { x: from.x + (to.x - from.x) * k, y: from.y + (to.y - from.y) * k };
+export function openDoorsOnPath(tm, from, to, budgetM = EXPLORE_MAX_UNITS * TACTICAL_M_PER_UNIT) {
+  const props = Array.isArray(tm?.props) ? tm.props : [];
+  if (!props.some(doorClosed)) return [];
+  const ghost = props.map((p) => (doorClosed(p) ? { ...p, open: true } : p));
+  const res = resolveCommittedMove({ from, to, budgetM, props: ghost });
+  if (!res) return [];
+  const pts = Array.isArray(res.path) && res.path.length > 1 ? res.path : [from, { x: res.x, y: res.y }];
   const opened = [];
-  for (const { prop } of closedDoorsAlong(tm?.props, from, end)) {
-    prop.open = true;
-    delete prop.locked;
-    opened.push(prop.label || prop.id);
+  for (let k = 1; k < pts.length; k++) {
+    for (const { prop } of closedDoorsAlong(props, pts[k - 1], pts[k])) {
+      if (!doorClosed(prop)) continue;
+      prop.open = true;
+      delete prop.locked;
+      opened.push(prop.label || prop.id);
+    }
   }
   return opened;
 }

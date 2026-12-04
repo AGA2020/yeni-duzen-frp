@@ -193,7 +193,8 @@ test('v4.18 #8, #9, #12, #13, #14: UI and bridge wiring hooks are present', () =
   const eventsJs = fs.readFileSync(path.join(ROOT, 'docs/events.js'), 'utf8');
   const renderJs = fs.readFileSync(path.join(ROOT, 'docs/render.js'), 'utf8');
   const sessionJs = fs.readFileSync(path.join(ROOT, 'docs/session.js'), 'utf8');
-  const panelsJs = fs.readFileSync(path.join(ROOT, 'docs/panels.js'), 'utf8');
+  // v4.49: kroki çizimi panels.js'ten tactical-svg.js'e taşındı; ikisi birlikte aranır
+  const panelsJs = fs.readFileSync(path.join(ROOT, 'docs/panels.js'), 'utf8') + fs.readFileSync(path.join(ROOT, 'docs/tactical-svg.js'), 'utf8');
   const applyReplyMjs = fs.readFileSync(path.join(ROOT, 'bridge/server/apply-reply.mjs'), 'utf8');
 
   assert.match(html, /id="btnToggleVnCollapse"/);

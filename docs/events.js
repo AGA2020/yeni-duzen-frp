@@ -11,7 +11,8 @@ import { hostSubmitTurnToBridge, queueItemUse } from './host.js';
 import { closeIntroSequence, hostStartWatchPartyVideo, jumpIntroNextChapter, openIntroSequence, openRecapVideoSequence, syncIntroOverlays } from './intro.js';
 import { STAT_MAX_LOBBY, STAT_MIN_LOBBY, cleanAssistTarget, cleanMoveIntent } from './items.js';
 import { isAudioPlayable, requestMediaFromHost, resolveMediaUrl } from './p2p-media.js';
-import { FIELD_NOTES_COLLAPSED_KEY, clearWhisperAlert, closeMapModal, closeTacticalInspectModal, loadPersonalFieldNotes, openMapModal, openTacticalInspectModal, renderCodex, renderMap, renderMapModal, renderTacticalMap, renderWhispers, renderWorldMap, resolveTacticalActors, savePersonalFieldNotes, syncMapSubtabUI, syncMoveIntentControls } from './panels.js';
+import { FIELD_NOTES_COLLAPSED_KEY, clearWhisperAlert, closeMapModal, closeTacticalInspectModal, loadPersonalFieldNotes, openMapModal, openTacticalInspectModal, renderCodex, renderMap, renderMapModal, renderTacticalMap, renderWhispers, renderWorldMap, savePersonalFieldNotes, syncMapSubtabUI, syncMoveIntentControls } from './panels.js';
+import { resolveTacticalActors } from './tactical-svg.js';
 import { closePromotionModal, openPromotionModal, renderPromotionModal, submitPromotionClaim } from './promotion.js';
 import { closeLogModal, closeNpcModal, getStoryEntries, jumpVnLatest, openLogModal, openNpcModal, renderFeed, renderSpeakingBanner, renderVnDialogue, requestBioPolish, stepVn, syncVnToNarrationProgress } from './reader.js';
 import { renderAll, renderLobby, renderSavedProfilesModal, renderSquadAndSheet, showGameScreen, showLobbyScreen } from './render.js';
@@ -1306,7 +1307,7 @@ export function bindEvents() {
       const risk = explore ? [...explore.zones, ...explore.watchers][0] : '';
       const shownLabel = risk ? `⚠ ${risk}` : (resolved?.blockedBy && !targetLabel ? resolved.blockedBy : targetLabel);
       const g = svg.querySelector('.tac-drag-preview');
-      if (g) g.innerHTML = buildDragMovePreviewSvg(tacDrag.fromPt, shown, shownLabel, isLarge || isTacticalStage(), committed ? committed.budgetM : null);
+      if (g) g.innerHTML = buildDragMovePreviewSvg(tacDrag.fromPt, shown, shownLabel, isLarge || isTacticalStage(), committed ? committed.budgetM : null, resolved?.path || null);
     });
 
     const finishDrag = (e) => {

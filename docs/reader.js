@@ -6,7 +6,7 @@ import { $, escapeHtml } from './dom.js';
 import { bridgeUrl } from './host.js';
 import { npcMoodInfo, npcTrustInfo } from './items.js';
 import { isAudioPlayable, resolveMediaUrl, safeSend } from './p2p-media.js';
-import { KNOWN_TACTICAL_PORTRAITS } from './panels.js';
+import { KNOWN_TACTICAL_PORTRAITS } from './tactical-svg.js';
 import { app, audio } from './state.js';
 
 // ================= VISUAL NOVEL READER, NPC POPUPS & BIO POLISH =================

@@ -7,6 +7,14 @@
 // (Oyuncuya dönük yama notları docs/changelog.js'te ayrıca durur.)
 export const PROTOCOL_CHANGES = [
   {
+    version: '4.49',
+    changes: [
+      'Yürünemez engeller: wall, building, tam siper (cover: full / sight: full) ve kapalı kapı artık yürünemez. Köprü oyuncu ve nöbetçi jetonlarını etrafından en kısa yoldan dolaştırır; gidilemeyen yere bırakılan jeton ulaşabildiği en yakın noktada durur (blockedBy). Yarım siper, araç, yol, çıkış, alan geçilebilir.',
+      'Gizlilik zarları, tehlike alanları, gören düşmanlar ve çatışmadaki 9 m menzil gerçek yol boyunca hesaplanır. Dolanan yürüyüşte exploreMoves[].via ve actions[].move.via köşe noktalarını verir. Odayı duvarla kurarken girişe kapı ya da boşluk bırak.'
+    ],
+    files: ['GM_PROTOCOL.md', 'protokol/HARITA_MEDYA.md']
+  },
+  {
     version: '4.48',
     changes: ['Yalnız yazan oyuncu: oyuncuların çoğu jetonu sürüklemeyi bilmez. Hamlesinde bir yere gittiğini yazıp jetonunu yürütmediyse (exploreMoves boşsa) ve anlatında oraya varıyorsa jetonu tokenMoves ile sen taşı; kapalı kapı için önce open: true yaz; yol bir düşman görüşünden geçiyorsa riski sen tart. (Oyuncu arayüzünde de yazıda geçen yere tek tıkla yürüten bir ipucu var.)'],
     files: ['GM_PROTOCOL.md', 'protokol/HARITA_MEDYA.md']

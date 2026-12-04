@@ -3,6 +3,17 @@
 // Yeni sürüm çıkarırken: buraya kayıt ekle + index.html içindeki ?v= değerlerini güncelle.
 export const CHANGELOG = [
   {
+    version: '4.49',
+    date: '2026-12-04',
+    title: 'Duvarlar Yol Keser',
+    items: [
+      '🧱 Artık duvarların, binaların, tam siperlerin ve kapalı kapıların içinden geçemezsiniz: jetonunuzu sürüklediğinizde en kısa yoldan etrafından dolaşır. Yarım siperin, aracın yanından geçmek serbest.',
+      '〰️ Sürüklerken turuncu çizgi gerçek yolu gösterir; köşeleri dönerek kapıya, girişe kıvrılır. Gidilemeyen yere bıraktığınızda jetonunuz ulaşabildiği en yakın yerde durur ve önünüzü kesen şeyin adı yazar.',
+      '👁️ Duvarın öbür yanındaki nöbetçi sizi yolda görmez: gizlilik zarları ve tehlike uyarıları yürüdüğünüz gerçek yola göre çıkar. Çatışmada 9 m menziliniz de dolanarak harcanır.',
+      '👣 Nöbetçiler de dolaşır; kapalı kapı yolu kısaltıyorsa açıp geçerler.'
+    ]
+  },
+  {
     version: '4.48',
     date: '2026-12-04',
     title: 'Yazdığın Yere Yürü',

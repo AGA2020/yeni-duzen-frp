@@ -633,19 +633,72 @@ export function resolveCommittedMove({ from, to, budgetM, props = [] } = {}) {
   const fy = Number(from?.y);
   const target = cleanMoveIntent(to);
   if (!Number.isFinite(fx) || !Number.isFinite(fy) || !target) return null;
+  const origin = { x: fx, y: fy };
   const budget = Math.max(0, Number(budgetM) || 0);
   const maxU = budget / TACTICAL_M_PER_UNIT;
-  const clampToBudget = (pt) => {
-    const d = Math.hypot(pt.x - fx, pt.y - fy);
-    if (d <= maxU + 1e-6) return { pt, cut: false };
-    const k = d > 0 ? maxU / d : 0;
-    return { pt: { x: fx + (pt.x - fx) * k, y: fy + (pt.y - fy) * k }, cut: true };
-  };
-  let { pt, cut: clamped } = clampToBudget({ x: target.x, y: target.y });
-  let blockedBy = null;
-  let blockedCover = null;
   const blocking = (Array.isArray(props) ? props : []).filter((p) => p && BLOCKING_PROP_KINDS.includes(p.kind)
     && [p.x, p.y, p.w, p.h].every((v) => Number.isFinite(Number(v))));
+  // Düz çizgide: hedef bütçe çemberine kırpılır, siper/engel kutusuna düşen nokta dibine itilir
+  let { pt, clamped, blockedBy, blockedCover } = pushOutOfBlocking(blocking, { x: target.x, y: target.y }, origin, maxU);
+  let path = null;
+  let lengthU = Math.hypot(pt.x - fx, pt.y - fy);
+  // v4.49: düz yol duvar/bina/tam siper/kapalı kapıdan geçiyorsa etrafından dolaşan yolu bul
+  if (!segmentWalkable(props, origin, pt)) {
+    const goal = pushOutOfBlocking(blocking, { x: target.x, y: target.y }, origin, Infinity);
+    let route = findRoute(props, origin, goal.pt);
+    let doorStop = null;
+    if (!route.reached) {
+      doorStop = routeToClosedDoor(props, origin, goal.pt);
+      if (doorStop) route = doorStop.route;
+    }
+    const cut = cutRoute(route.points, maxU);
+    pt = cut.end;
+    path = cut.points;
+    lengthU = cut.length;
+    clamped = cut.cut;
+    blockedBy = goal.blockedBy;
+    blockedCover = goal.blockedCover;
+    if (doorStop && !cut.cut) {
+      blockedBy = String(doorStop.door.label || doorStop.door.id || '').slice(0, 48) || blockedBy;
+      blockedCover = null;
+    } else if (!route.reached && !cut.cut) {
+      const wall = firstSolidAlong(props, origin, pt, goal.pt);
+      if (wall) {
+        blockedBy = String(wall.label || wall.id || '').slice(0, 48) || blockedBy;
+        blockedCover = null;
+      }
+    }
+  }
+  const x = Math.round(Math.max(4, Math.min(96, pt.x)) * 10) / 10;
+  const y = Math.round(Math.max(5, Math.min(61, pt.y)) * 10) / 10;
+  const out = {
+    x,
+    y,
+    distanceM: Math.round(lengthU * TACTICAL_M_PER_UNIT * 10) / 10,
+    budgetM: budget,
+    clamped
+  };
+  if (path && path.length > 2) {
+    out.path = path.map((q) => ({ x: Math.round(q.x * 10) / 10, y: Math.round(q.y * 10) / 10 }));
+    out.path[out.path.length - 1] = { x, y };
+  }
+  if (blockedBy) out.blockedBy = blockedBy;
+  if (blockedCover) out.coverNear = blockedCover;
+  if (target.label) out.label = target.label;
+  return out;
+}
+
+// Hedefi bütçeye kırpar ve siper/engel kutusunun içine düşen noktayı en yakın kenarın dışına iter
+function pushOutOfBlocking(blocking, raw, origin, maxU) {
+  const clampToBudget = (q) => {
+    const d = Math.hypot(q.x - origin.x, q.y - origin.y);
+    if (d <= maxU + 1e-6) return { q, cut: false };
+    const k = d > 0 ? maxU / d : 0;
+    return { q: { x: origin.x + (q.x - origin.x) * k, y: origin.y + (q.y - origin.y) * k }, cut: true };
+  };
+  let { q: pt, cut: clamped } = clampToBudget(raw);
+  let blockedBy = null;
+  let blockedCover = null;
   for (let pass = 0; pass < 2; pass++) {
     const hit = blocking.find((p) => insideProp(pt, p));
     if (!hit) break;
@@ -666,37 +719,16 @@ export function resolveCommittedMove({ from, to, budgetM, props = [] } = {}) {
     if (!cands.length) break;
     // Önce bütçeye sığan kenarlar, sonra hedefe en yakın olan (oyuncunun gösterdiği yer)
     cands.sort((a, b) => {
-      const ia = Math.hypot(a.x - fx, a.y - fy) <= maxU + 1e-6 ? 0 : 1;
-      const ib = Math.hypot(b.x - fx, b.y - fy) <= maxU + 1e-6 ? 0 : 1;
+      const ia = Math.hypot(a.x - origin.x, a.y - origin.y) <= maxU + 1e-6 ? 0 : 1;
+      const ib = Math.hypot(b.x - origin.x, b.y - origin.y) <= maxU + 1e-6 ? 0 : 1;
       if (ia !== ib) return ia - ib;
       return Math.hypot(a.x - pt.x, a.y - pt.y) - Math.hypot(b.x - pt.x, b.y - pt.y);
     });
     const r = clampToBudget(cands[0]);
-    pt = r.pt;
+    pt = r.q;
     if (r.cut) clamped = true;
   }
-  // v4.46: kapalı kapıdan geçilmez; yol kapıya değiyorsa önünde durur (önce açmak gerekir)
-  const door = closedDoorsAlong(props, { x: fx, y: fy }, pt)[0];
-  if (door) {
-    const len = Math.hypot(pt.x - fx, pt.y - fy);
-    const k = len > 0 ? Math.max(0, door.t - DOOR_STOP_SHORT / len) : 0;
-    pt = { x: fx + (pt.x - fx) * k, y: fy + (pt.y - fy) * k };
-    blockedBy = String(door.prop.label || door.prop.id || '').slice(0, 48) || blockedBy;
-    blockedCover = null;
-  }
-  const x = Math.round(Math.max(4, Math.min(96, pt.x)) * 10) / 10;
-  const y = Math.round(Math.max(5, Math.min(61, pt.y)) * 10) / 10;
-  const out = {
-    x,
-    y,
-    distanceM: Math.round(Math.hypot(x - fx, y - fy) * TACTICAL_M_PER_UNIT * 10) / 10,
-    budgetM: budget,
-    clamped
-  };
-  if (blockedBy) out.blockedBy = blockedBy;
-  if (blockedCover) out.coverNear = blockedCover;
-  if (target.label) out.label = target.label;
-  return out;
+  return { pt, clamped, blockedBy, blockedCover };
 }
 
 // ================= EXPLORATION (v4.37 — çatışma dışında serbest gezme) =================
@@ -768,6 +800,33 @@ function propRect(p) {
 }
 
 const insideRect = (r, pt) => pt.x > r.x0 && pt.x < r.x1 && pt.y > r.y0 && pt.y < r.y1;
+
+/**
+ * Hedef kapalı bir kapının ardındaysa (kapı açık olsa varılırdı) yol o kapının önünde biter: oyuncu
+ * odanın arka duvarına değil kapıya yürür. Kapı yoksa ya da kapı açılsa da varılamıyorsa null.
+ */
+function routeToClosedDoor(props, from, to) {
+  const list = Array.isArray(props) ? props : [];
+  if (!list.some((p) => doorClosed(p))) return null;
+  const ghost = list.map((p) => (doorClosed(p) ? { ...p, open: true } : p));
+  const via = findRoute(ghost, from, to);
+  if (!via.reached) return null;
+  const pts = [via.points[0]];
+  for (let k = 1; k < via.points.length; k++) {
+    const a = via.points[k - 1];
+    const b = via.points[k];
+    const hit = closedDoorsAlong(list, a, b)[0];
+    if (!hit) {
+      pts.push(b);
+      continue;
+    }
+    const len = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+    const back = Math.max(0, hit.t - 1.6 / len);
+    if (back * len > 0.3) pts.push({ x: a.x + (b.x - a.x) * back, y: a.y + (b.y - a.y) * back });
+    return { route: { points: pts, reached: false }, door: hit.prop };
+  }
+  return null;
+}
 
 /** a→b doğru parçasının kutuya ilk girdiği oran (0–1); değmiyorsa null (Liang–Barsky). */
 function segmentEntry(a, b, r) {
@@ -856,9 +915,14 @@ export function pathPoints(from, to, step = 3) {
 
 /** Yol boyunca girilen tehlike alanları ve görülen düşman konileri (ilk karşılaşma sırasıyla, tekrarsız). */
 export function tacticalHazardsAlong(tm, from, to, tokens = null) {
+  return tacticalHazardsOnPoints(tm, movePoints(from, to), tokens);
+}
+
+/** Verilen yol noktalarında girilen tehlike alanları ve görülen düşman konileri (tekrarsız). */
+export function tacticalHazardsOnPoints(tm, pts, tokens = null) {
   const zones = new Set();
   const watchers = new Set();
-  for (const pt of pathPoints(from, to)) {
+  for (const pt of pts) {
     const h = tacticalHazardsAt(tm, pt, tokens);
     h.zones.forEach((z) => zones.add(z));
     h.watchers.forEach((w) => watchers.add(w));
@@ -872,7 +936,6 @@ export function tacticalHazardsAlong(tm, from, to, tokens = null) {
 export const DOOR_LOCK_DC = 14;
 export const DOOR_FAIL_NOISE_M = 10;
 export const DOOR_CREAK_NOISE_M = 6;
-const DOOR_STOP_SHORT = 1.2;
 
 export const isDoor = (p) => Boolean(p) && p.kind === 'door';
 export const doorClosed = (p) => isDoor(p) && !p.open;
@@ -894,6 +957,216 @@ export function closedDoorsAlong(props, from, to) {
     if (t !== null) out.push({ prop: p, t });
   }
   return out.sort((a, b) => a.t - b.t);
+}
+
+// ================= v4.49: YOL BULMA =================
+// Duvar, bina, tam siper ve kapalı kapı yürünemez; yol bunların etrafından dolaşır (A*, 1 birimlik ızgara,
+// jeton payı 1 birim). Yarım siper ve araçlar yol boyunca geçilebilir (yalnız varış noktası dibine itilir).
+const ROUTE_CLEAR = 1;
+const GRID_X0 = 4;
+const GRID_X1 = 96;
+const GRID_Y0 = 5;
+const GRID_Y1 = 61;
+
+/** Yürünemez nesne mi (duvar, bina, tam siper, kapalı kapı)? */
+export function isSolidProp(p) {
+  if (!p) return false;
+  if (isDoor(p)) return !p.open;
+  return BLOCKING_PROP_KINDS.includes(p.kind) && sightBlockOf(p) === 'full';
+}
+
+// Başlangıcı içine alan nesne sayılmaz (kulübedeki nöbetçi dışarı çıkabilir)
+function solidBoxes(props, from) {
+  const out = [];
+  for (const p of Array.isArray(props) ? props : []) {
+    if (!isSolidProp(p)) continue;
+    const r = propRect(p);
+    if (!r || insideRect(r, from)) continue;
+    out.push({ p, r, m: { x0: r.x0 - ROUTE_CLEAR, y0: r.y0 - ROUTE_CLEAR, x1: r.x1 + ROUTE_CLEAR, y1: r.y1 + ROUTE_CLEAR } });
+  }
+  return out;
+}
+
+// Doğru parçası yürünebilir mi: nesnenin kendisine hiç değmez, payına ise uçlardan biri zaten payın içinde değilse değmez
+function segmentClear(boxes, a, b) {
+  for (const o of boxes) {
+    if (segmentEntry(a, b, o.r) !== null && !(insideRect(o.r, a) && insideRect(o.r, b))) return false;
+    if (!insideRect(o.m, a) && !insideRect(o.m, b) && segmentEntry(a, b, o.m) !== null) return false;
+  }
+  return true;
+}
+
+/** from→to düz yürüyüşü bir duvar/bina/tam siper/kapalı kapıdan geçmiyor mu? */
+export function segmentWalkable(props, from, to) {
+  return segmentClear(solidBoxes(props, from), from, to);
+}
+
+/** from→to düz çizgisinde ilk değilen yürünemez nesne (yol bulunamayınca "neye takıldı"). */
+function firstSolidAlong(props, origin, from, to) {
+  let best = null;
+  for (const o of solidBoxes(props, origin)) {
+    const t = segmentEntry(from, to, o.r);
+    if (t !== null && (!best || t < best.t)) best = { t, p: o.p };
+  }
+  return best?.p || null;
+}
+
+/**
+ * A* yol bulma. `{ points: [from, ..., varış], reached }`; hedefe yol yoksa ulaşılabilen en yakın noktaya gider.
+ * Yol köşelerden kısaltılır (görüşü açık noktalar arası düz çizgi).
+ */
+export function findRoute(props, from, to) {
+  const boxes = solidBoxes(props, from);
+  const W = GRID_X1 - GRID_X0;
+  const H = GRID_Y1 - GRID_Y0;
+  const ci = (x) => Math.max(0, Math.min(W - 1, Math.floor(x - GRID_X0)));
+  const cj = (y) => Math.max(0, Math.min(H - 1, Math.floor(y - GRID_Y0)));
+  const center = (i, j) => ({ x: GRID_X0 + i + 0.5, y: GRID_Y0 + j + 0.5 });
+  const blocked = new Uint8Array(W * H);
+  for (let j = 0; j < H; j++) {
+    for (let i = 0; i < W; i++) {
+      const c = center(i, j);
+      // Uçların yakınında yalnız nesnenin kendisi engeldir (duvar dibinde duran jeton sıkışmasın)
+      const nearEnd = Math.hypot(c.x - from.x, c.y - from.y) < 2 || Math.hypot(c.x - to.x, c.y - to.y) < 2;
+      if (boxes.some((o) => insideRect(nearEnd ? o.r : o.m, c))) blocked[j * W + i] = 1;
+    }
+  }
+  const si = ci(from.x);
+  const sj = cj(from.y);
+  const gi = ci(to.x);
+  const gj = cj(to.y);
+  const start = sj * W + si;
+  const goal = gj * W + gi;
+  blocked[start] = 0;
+  const g = new Float64Array(W * H).fill(Infinity);
+  const prev = new Int32Array(W * H).fill(-1);
+  const closed = new Uint8Array(W * H);
+  const hOf = (i, j) => {
+    const dx = Math.abs(i - gi);
+    const dy = Math.abs(j - gj);
+    return Math.max(dx, dy) + (Math.SQRT2 - 1) * Math.min(dx, dy);
+  };
+  const heap = [];
+  const push = (f, n) => {
+    heap.push([f, n]);
+    let k = heap.length - 1;
+    while (k > 0) {
+      const up = (k - 1) >> 1;
+      if (heap[up][0] <= heap[k][0]) break;
+      [heap[up], heap[k]] = [heap[k], heap[up]];
+      k = up;
+    }
+  };
+  const pop = () => {
+    const top = heap[0];
+    const last = heap.pop();
+    if (heap.length) {
+      heap[0] = last;
+      let k = 0;
+      for (;;) {
+        const l = 2 * k + 1;
+        const r = l + 1;
+        let m = k;
+        if (l < heap.length && heap[l][0] < heap[m][0]) m = l;
+        if (r < heap.length && heap[r][0] < heap[m][0]) m = r;
+        if (m === k) break;
+        [heap[m], heap[k]] = [heap[k], heap[m]];
+        k = m;
+      }
+    }
+    return top;
+  };
+  g[start] = 0;
+  push(hOf(si, sj), start);
+  let best = start;
+  let bestH = hOf(si, sj);
+  let reached = false;
+  while (heap.length) {
+    const [, n] = pop();
+    if (closed[n]) continue;
+    closed[n] = 1;
+    if (n === goal) {
+      reached = true;
+      break;
+    }
+    const i = n % W;
+    const j = (n - i) / W;
+    // Ulaşılamazsa: hedefe yakın ama oraya varmak için uzun dolanmayı gerektirmeyen hücre (kapının önü,
+    // odanın arka duvarı değil)
+    const hn = hOf(i, j) + 0.25 * g[n];
+    if (hn < bestH) {
+      bestH = hn;
+      best = n;
+    }
+    for (let dj = -1; dj <= 1; dj++) {
+      for (let di = -1; di <= 1; di++) {
+        if (!di && !dj) continue;
+        const ni = i + di;
+        const nj = j + dj;
+        if (ni < 0 || nj < 0 || ni >= W || nj >= H) continue;
+        const m = nj * W + ni;
+        if (blocked[m] || closed[m]) continue;
+        // Köşeden kesme yok: çapraz adımda iki yan hücre de açık olmalı
+        if (di && dj && (blocked[j * W + ni] || blocked[nj * W + i])) continue;
+        const cost = g[n] + (di && dj ? Math.SQRT2 : 1);
+        if (cost < g[m]) {
+          g[m] = cost;
+          prev[m] = n;
+          push(cost + hOf(ni, nj), m);
+        }
+      }
+    }
+  }
+  const endNode = reached ? goal : best;
+  const cells = [];
+  for (let n = endNode; n !== -1 && n !== start; n = prev[n]) cells.push(n);
+  cells.reverse();
+  const raw = [{ x: from.x, y: from.y }, ...cells.map((n) => center(n % W, Math.floor(n / W)))];
+  if (reached) raw[raw.length - 1] = { x: to.x, y: to.y };
+  // Köşelerden kısalt: bir sonraki görünen en uzak noktaya düz git
+  const points = [raw[0]];
+  let k = 0;
+  while (k < raw.length - 1) {
+    let far = k + 1;
+    for (let t = raw.length - 1; t > k + 1; t--) {
+      if (segmentClear(boxes, raw[k], raw[t])) {
+        far = t;
+        break;
+      }
+    }
+    points.push(raw[far]);
+    k = far;
+  }
+  return { points, reached };
+}
+
+/** Yolu bütçe uzunluğunda keser. `{ points, end, length, cut }`. */
+export function cutRoute(points, maxU) {
+  const out = [points[0]];
+  let length = 0;
+  for (let k = 1; k < points.length; k++) {
+    const a = points[k - 1];
+    const b = points[k];
+    const d = Math.hypot(b.x - a.x, b.y - a.y);
+    if (length + d > maxU + 1e-6) {
+      const f = d > 0 ? (maxU - length) / d : 0;
+      const end = { x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f };
+      out.push(end);
+      return { points: out, end, length: maxU, cut: true };
+    }
+    length += d;
+    out.push(b);
+  }
+  return { points: out, end: out[out.length - 1], length, cut: false };
+}
+
+/** Bir hareketin yol boyunca örnek noktaları: dolaşan yolda (`res.path`) köşeleri izler, yoksa düz çizgi. */
+export function movePoints(from, res, step = 3) {
+  const path = Array.isArray(res?.path) && res.path.length > 1 ? res.path : null;
+  if (!path) return pathPoints(from, res, step);
+  const pts = [];
+  for (let k = 1; k < path.length; k++) pts.push(...pathPoints(path[k - 1], path[k], step));
+  return pts;
 }
 
 // ================= v4.48: HAMLEDE ADI GEÇEN YER =================

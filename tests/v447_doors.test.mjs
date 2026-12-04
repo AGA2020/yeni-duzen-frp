@@ -28,12 +28,14 @@ describe('v4.47 kapı kuralları', () => {
   test('kapalı kapı görüşü ve geçişi keser; açık kapı kesmez', () => {
     const tm = { props: [DOOR] };
     assert.equal(sightBetween(tm, { x: 40, y: 30 }, { x: 60, y: 30 })?.block, 'full');
-    const stop = resolveCommittedMove({ from: { x: 40, y: 30 }, to: { x: 60, y: 30 }, budgetM: 50, props: [DOOR] });
+    // v4.49: tek başına kapının etrafından dolaşılır; duvardaki kapı yolu keser
+    const walls = [{ id: 'wn', label: 'Duvar', kind: 'wall', x: 50, y: 13, w: 2, h: 26 }, { id: 'ws', label: 'Duvar', kind: 'wall', x: 50, y: 50, w: 2, h: 32 }];
+    const stop = resolveCommittedMove({ from: { x: 40, y: 30 }, to: { x: 60, y: 30 }, budgetM: 50, props: [DOOR, ...walls] });
     assert.ok(stop.x < 49, `kapının önünde durdu (${stop.x})`);
     assert.equal(stop.blockedBy, 'Arka Kapı');
     const open = { ...DOOR, open: true };
     assert.equal(sightBetween({ props: [open] }, { x: 40, y: 30 }, { x: 60, y: 30 }), null);
-    assert.equal(resolveCommittedMove({ from: { x: 40, y: 30 }, to: { x: 60, y: 30 }, budgetM: 50, props: [open] }).x, 60);
+    assert.equal(resolveCommittedMove({ from: { x: 40, y: 30 }, to: { x: 60, y: 30 }, budgetM: 50, props: [open, ...walls] }).x, 60);
     assert.deepEqual(closedDoorsAlong([DOOR], { x: 40, y: 10 }, { x: 60, y: 10 }), [], 'yanından geçen yol takılmaz');
   });
 

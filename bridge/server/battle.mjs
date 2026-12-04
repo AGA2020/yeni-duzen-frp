@@ -1,6 +1,6 @@
 // Anlık saha krokisi (tacticalMapPatch) & çatışma inisiyatifi
 // (bridge/gm-bridge.mjs'ten bölündü; giriş noktası ve zamanlayıcılar gm-bridge.mjs'te)
-import { EXPLORE_MAX_M, STAT_KEYS, TACTICAL_M_PER_UNIT, autoPlayerSpot, cleanMoveIntent, cleanTokenInspect, exploreBlockReason, isLegacyStats, moveBudgetM, playerTacticalPos, resolveCommittedMove, statModOf, statModifier, tacticalHazardsAlong } from '../../docs/items.js';
+import { EXPLORE_MAX_M, STAT_KEYS, TACTICAL_M_PER_UNIT, autoPlayerSpot, cleanMoveIntent, cleanTokenInspect, exploreBlockReason, isLegacyStats, moveBudgetM, playerTacticalPos, resolveCommittedMove, statModOf, statModifier, tacticalHazardsOnPoints } from '../../docs/items.js';
 import { rollDie } from './rules.mjs';
 import { refreshFog } from './fog.mjs';
 import { runExploreChecks } from './triggers.mjs';
@@ -349,6 +349,7 @@ export function commitCombatMove(state, playerId, rawIntent) {
   if (res.blockedBy) move.blockedBy = res.blockedBy;
   if (res.coverNear) move.coverNear = res.coverNear;
   if (res.label) move.label = res.label;
+  if (Array.isArray(res.path)) move.via = res.path.slice(1, -1);
   return move;
 }
 
@@ -379,11 +380,17 @@ export function applyExploreMove(state, playerId, rawTarget) {
   // v4.38: gizlilik zarı ve bölge tetikleyicileri yol boyunca; fark edilen oyuncu o noktada durur
   const run = runExploreChecks(state, playerId, from, res);
   const end = run.stopAt || { x: res.x, y: res.y };
-  const stepM = run.stopAt ? Math.round(Math.hypot(end.x - from.x, end.y - from.y) * TACTICAL_M_PER_UNIT * 10) / 10 : res.distanceM;
+  // v4.49: fark edilip durduysa mesafe yol boyunca durduğu yere kadar
+  let walkedU = 0;
+  run.walked.reduce((a, b) => {
+    walkedU += Math.hypot(b.x - a.x, b.y - a.y);
+    return b;
+  }, from);
+  const stepM = run.stopAt ? Math.round(walkedU * TACTICAL_M_PER_UNIT * 10) / 10 : res.distanceM;
   tok.x = end.x;
   tok.y = end.y;
   // Yol boyunca girilen tehlike alanları ve görüş konileri (hızlı koşu da yoldakinden geçer)
-  const { zones, watchers } = tacticalHazardsAlong(tm, from, end);
+  const { zones, watchers } = tacticalHazardsOnPoints(tm, run.walked);
   const turn = state.turnNumber || 0;
   if (!Array.isArray(state.exploreMoves)) state.exploreMoves = [];
   let entry = state.exploreMoves.find((m) => m.playerId === playerId && m.turn === turn);
@@ -417,6 +424,9 @@ export function applyExploreMove(state, playerId, rawTarget) {
     entry.checks = [...(entry.checks || []), ...run.checks.map((c) => ({ source: c.source, stat: c.stat, dc: c.dc, natural: c.natural, total: c.total, success: c.success, ...(c.cover ? { cover: c.cover } : {}) }))];
   }
   if (run.stopAt) entry.spotted = true;
+  // v4.49: düz gidilemeyen yürüyüşte dönülen köşeler (GM nereden dolaştığını görür)
+  if (Array.isArray(res.path) && !run.stopAt) entry.via = res.path.slice(1, -1);
+  else delete entry.via;
   if (zones.length) entry.zones = [...new Set([...(entry.zones || []), ...zones])];
   if (watchers.length) entry.watchers = [...new Set([...(entry.watchers || []), ...watchers])];
   // v4.42: yeni konumdan görülen düşmanların yeri sis hafızasına
