@@ -3,7 +3,7 @@
 // cevabı beklemeden jetonu oynatır, köprü reddederse durum geri gelir.
 import { escapeHtml, showToast } from './dom.js';
 import { bridgeFetch, broadcastStateToPeers } from './host.js';
-import { EXPLORE_MAX_M, INTERACT_REACH_M, TACTICAL_M_PER_UNIT, autoPlayerSpot, distanceToTacticalTarget, exploreBlockReason, fogVisionUnits, playerTacticalPos, resolveCommittedMove, tacticalHazardsAlong, teamViewers } from './items.js';
+import { EXPLORE_MAX_M, INTERACT_REACH_M, SEARCH_TURNS, TACTICAL_M_PER_UNIT, autoPlayerSpot, distanceToTacticalTarget, exploreBlockReason, fogVisionUnits, playerTacticalPos, resolveCommittedMove, tacticalHazardsAlong, teamViewers } from './items.js';
 import { renderMapModal, renderTacticalMap, resolveTacticalActors } from './panels.js';
 import { applyIncomingState, sendToHost } from './session.js';
 import { app } from './state.js';
@@ -217,10 +217,23 @@ export function buildPatrolSvg(tm, large = false) {
       parts.push(`<circle cx="${f(next.x)}" cy="${f(next.y)}" r="${large ? 0.9 : 1.1}" fill="rgba(${col},0.25)" stroke="rgba(${col},0.9)" stroke-width="${sw}" />`);
       parts.push(`<title>${escapeHtml(`${t.label || t.id} devriyede: sıradaki tur buraya yürür`)}</title>`);
     }
+    const markY = f(Number(t.y) - (large ? 3.6 : 4.4));
+    const markFs = large ? 2.6 : 3.2;
+    const name = t.label || t.id;
     if (t.alert) {
+      const searched = Number(t.alert.searched) || 0;
       parts.push(`<line x1="${f(t.x)}" y1="${f(t.y)}" x2="${f(t.alert.x)}" y2="${f(t.alert.y)}" stroke="rgba(250,204,21,0.8)" stroke-width="${sw * 1.4}" stroke-dasharray="0.6 0.9" />`);
-      parts.push(`<text x="${f(t.x)}" y="${f(Number(t.y) - (large ? 3.6 : 4.4))}" text-anchor="middle" font-size="${large ? 2.6 : 3.2}">❗</text>`);
-      parts.push(`<title>${escapeHtml(t.alert.noise ? `${t.label || t.id} bir ses duydu: oraya bakıyor, sıradaki tur oraya yürür` : `${t.label || t.id} şüphelendi: ${t.alert.by || 'birini'} gördüğü yere bakıyor, sıradaki tur oraya yürür`)}</title>`);
+      parts.push(`<text x="${f(t.x)}" y="${markY}" text-anchor="middle" font-size="${markFs}">${searched ? '❓' : '❗'}</text>`);
+      const why = searched
+        ? `${name} etrafa bakınıyor (${searched}/${SEARCH_TURNS}); kimseyi görmezse aramayı bırakıp geri döner`
+        : t.alert.noise ? `${name} bir ses duydu: oraya bakıyor, sıradaki tur oraya yürür` : `${name} şüphelendi: ${t.alert.by || 'birini'} gördüğü yere bakıyor, sıradaki tur oraya yürür`;
+      parts.push(`<title>${escapeHtml(why)}</title>`);
+    } else if (t.post && !route.length && Number.isFinite(Number(t.post.x)) && Number.isFinite(Number(t.post.y))) {
+      // v4.45: aramayı bırakmış, ilk durduğu yere dönüyor
+      parts.push(`<line x1="${f(t.x)}" y1="${f(t.y)}" x2="${f(t.post.x)}" y2="${f(t.post.y)}" stroke="rgba(${col},0.6)" stroke-width="${sw * 1.2}" stroke-dasharray="0.8 0.8" />`);
+      parts.push(`<circle cx="${f(t.post.x)}" cy="${f(t.post.y)}" r="${large ? 0.9 : 1.1}" fill="none" stroke="rgba(${col},0.8)" stroke-width="${sw}" />`);
+      parts.push(`<text x="${f(t.x)}" y="${markY}" text-anchor="middle" font-size="${markFs}">↩️</text>`);
+      parts.push(`<title>${escapeHtml(`${name} aramayı bıraktı: yerine dönüyor`)}</title>`);
     }
     return parts.length ? `<g class="patrol-route" pointer-events="none">${parts.join('')}</g>` : '';
   }).join('');

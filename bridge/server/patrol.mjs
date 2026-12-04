@@ -1,8 +1,10 @@
 // Devriye rotaları (v4.41): GM bir jetona durak listesi verir (`tokens[].patrol`), köprü her yeni oyuncu
 // turunda onu bir sonraki durağa yürütür ve yüzünü gittiği yöne çevirir. Gizlilik sahnesinde devriyenin
-// yeni konisine düşen oyuncu için pasif Çeviklik zarı atılır. Birini fark eden düşman rotasını bırakır ve
-// gördüğü yere doğru yürür (`alert`); GM yeni rota ya da `alert: false` yazana kadar orada kalır.
-import { EXPLORE_MAX_M, hazardSourcesAt, playerTacticalPos, resolveCommittedMove } from '../../docs/items.js';
+// yeni konisine düşen oyuncu için pasif Çeviklik zarı atılır. Birini fark eden ya da ses duyan düşman
+// rotasını bırakır ve o yere doğru yürür (`alert`).
+// v4.45 arama ve vazgeçme: vardığı yerde SEARCH_TURNS tur etrafa bakınır (koni sağa sola döner); kimseyi
+// görmezse şüpheyi bırakır. Rotası varsa rotasına, yoksa ilk durduğu yere (`post`) yürüyüp eski yönüne döner.
+import { EXPLORE_MAX_M, SEARCH_TURNS, hazardSourcesAt, playerTacticalPos, resolveCommittedMove } from '../../docs/items.js';
 import { stealthCheck } from './triggers.mjs';
 
 /** Şüphelenen düşmanın bir turda yürüdüğü en fazla mesafe (m) ve gördüğü yerden ne kadar önce durduğu (birim). */
@@ -12,18 +14,12 @@ const INVESTIGATE_STOP_SHORT = 5;
 const r1 = (v) => Math.round(v * 10) / 10;
 const headingOf = (from, to) => ((Math.round((Math.atan2(to.y - from.y, to.x - from.x) * 180) / Math.PI) % 360) + 360) % 360;
 
-function nextStep(tm, t) {
-  const from = { x: Number(t.x), y: Number(t.y) };
-  if (t.alert) {
-    const target = { x: Number(t.alert.x), y: Number(t.alert.y) };
-    const dist = Math.hypot(target.x - from.x, target.y - from.y);
-    const facing = dist > 0.5 ? headingOf(from, target) : Number(t.facing);
-    if (dist <= INVESTIGATE_STOP_SHORT + 0.5) return { kind: 'investigate', to: from, facing };
-    const k = (dist - INVESTIGATE_STOP_SHORT) / dist;
-    const aim = { x: from.x + (target.x - from.x) * k, y: from.y + (target.y - from.y) * k };
-    const res = resolveCommittedMove({ from, to: aim, budgetM: INVESTIGATE_STEP_M, props: tm.props });
-    return { kind: 'investigate', to: res ? { x: res.x, y: res.y } : from, facing };
-  }
+export { SEARCH_TURNS };
+const SEARCH_LOOK_DEG = [90, -90]; // önce sağına, sonra soluna bakar
+
+const turnTo = (deg) => ((Math.round(deg) % 360) + 360) % 360;
+
+function patrolStep(tm, t, from) {
   const route = Array.isArray(t.patrol) ? t.patrol : [];
   if (!route.length) return null;
   const i = (Number(t.patrolNext) || 0) % route.length;
@@ -36,6 +32,63 @@ function nextStep(tm, t) {
   return { kind: 'patrol', to, facing };
 }
 
+// Rotası olmayan düşman aramayı bırakınca ilk durduğu yere yürür; varınca eski yönüne döner ve `post` silinir
+function postStep(tm, t, from) {
+  const post = t.post;
+  if (!post || !Number.isFinite(Number(post.x)) || !Number.isFinite(Number(post.y))) {
+    delete t.post;
+    return null;
+  }
+  const home = { x: Number(post.x), y: Number(post.y) };
+  const res = resolveCommittedMove({ from, to: home, budgetM: EXPLORE_MAX_M, props: tm.props });
+  const to = res ? { x: res.x, y: res.y } : home;
+  const moved = Math.hypot(to.x - from.x, to.y - from.y) > 0.5;
+  const atHome = Math.hypot(to.x - home.x, to.y - home.y) <= 0.5 || !moved;
+  let facing = moved ? headingOf(from, to) : Number(t.facing);
+  if (atHome) {
+    if (Number.isFinite(Number(post.facing))) facing = Number(post.facing);
+    delete t.post;
+  }
+  return { kind: 'return', to, facing };
+}
+
+/** Aramayı bırakan ya da sakinleşen düşmanın dönüş adımı: rotası varsa rota, yoksa ilk yeri. */
+function backStep(tm, t, from) {
+  return Array.isArray(t.patrol) && t.patrol.length ? patrolStep(tm, t, from) : postStep(tm, t, from);
+}
+
+function nextStep(tm, t) {
+  const from = { x: Number(t.x), y: Number(t.y) };
+  const hasRoute = Array.isArray(t.patrol) && t.patrol.length > 0;
+  if (t.alert) {
+    const a = t.alert;
+    if (!hasRoute && !t.post) t.post = { x: r1(from.x), y: r1(from.y), ...(Number.isFinite(Number(t.facing)) ? { facing: Number(t.facing) } : {}) };
+    const target = { x: Number(a.x), y: Number(a.y) };
+    const dist = Math.hypot(target.x - from.x, target.y - from.y);
+    const toward = dist > 0.5 ? headingOf(from, target) : Number(t.facing);
+    if (dist > INVESTIGATE_STOP_SHORT + 0.5) {
+      const k = (dist - INVESTIGATE_STOP_SHORT) / dist;
+      const aim = { x: from.x + (target.x - from.x) * k, y: from.y + (target.y - from.y) * k };
+      const res = resolveCommittedMove({ from, to: aim, budgetM: INVESTIGATE_STEP_M, props: tm.props });
+      const to = res ? { x: res.x, y: res.y } : from;
+      // Yol kapalıysa (duvar) olduğu yerden aramaya başlar
+      if (Math.hypot(to.x - from.x, to.y - from.y) > 0.5) return { kind: 'investigate', to, facing: toward };
+    }
+    const searched = (Number(a.searched) || 0) + 1;
+    if (searched > SEARCH_TURNS) {
+      delete t.alert;
+      const back = backStep(tm, t, from);
+      return { kind: 'giveup', to: back?.to || from, facing: back?.facing ?? Number(t.facing) };
+    }
+    const base = Number.isFinite(Number(a.lookBase)) ? Number(a.lookBase) : toward;
+    a.lookBase = Number.isFinite(base) ? turnTo(base) : 0;
+    a.searched = searched;
+    return { kind: 'search', to: from, facing: turnTo(a.lookBase + SEARCH_LOOK_DEG[(searched - 1) % SEARCH_LOOK_DEG.length]) };
+  }
+  if (!hasRoute && t.post) return postStep(tm, t, from);
+  return patrolStep(tm, t, from);
+}
+
 /**
  * Yeni oyuncu turunun başında devriyeleri yürütür (çatışma yokken, `phase: 'playing'`).
  * `skip`: GM'in bu cevapta elle konumladığı jetonlar. Sonuç: `state.patrolEvents` (pakette GM'e gider).
@@ -46,7 +99,7 @@ export function advancePatrols(state, skip = new Set()) {
   const events = [];
   for (const t of tm.tokens) {
     if (!t || t.side === 'player' || state.players?.[t.id] || t.alive === false || skip.has(t.id)) continue;
-    if (!t.alert && !(Array.isArray(t.patrol) && t.patrol.length)) continue;
+    if (!t.alert && !t.post && !(Array.isArray(t.patrol) && t.patrol.length)) continue;
     const step = nextStep(tm, t);
     if (!step) continue;
     const from = { x: r1(Number(t.x)), y: r1(Number(t.y)) };
@@ -55,7 +108,8 @@ export function advancePatrols(state, skip = new Set()) {
     if (Number.isFinite(step.facing)) t.facing = step.facing;
     events.push({ id: t.id, label: t.label || t.id, kind: step.kind, from, to: { x: t.x, y: t.y }, ...(Number.isFinite(t.facing) ? { facing: t.facing } : {}) });
   }
-  if (events.length && tm.stealth) checkPlayersAgainst(state, new Set(events.filter((e) => e.kind === 'patrol' || e.kind === 'investigate').map((e) => e.id)), events);
+  // Yürüyen, dönen ya da etrafa bakınan (konisi dönen) her düşman için gizlilik zarı
+  if (events.length && tm.stealth) checkPlayersAgainst(state, new Set(events.map((e) => e.id)), events);
   state.patrolEvents = events;
   return events;
 }

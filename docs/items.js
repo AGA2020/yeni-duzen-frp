@@ -856,6 +856,8 @@ export function tacticalHazardsAlong(tm, from, to, tokens = null) {
 }
 
 // ================= FOG OF WAR (v4.42 — ekip yalnız gördüğünü görür) =================
+/** v4.45: şüpheli yere varan düşman bu kadar tur etrafa bakınır, kimseyi görmezse geri döner. */
+export const SEARCH_TURNS = 2;
 export const FOG_VISION_M = 15;
 
 /** Ekibin görüş menzili (birim): `tacticalMap.visionM` (4–50 m), yoksa 15 m. */

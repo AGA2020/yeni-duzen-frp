@@ -33,7 +33,7 @@ Bu dosya OpenAI Codex ve repoda çalışan diğer kodlama ajanları için proje 
     - `triggers.mjs`: keşif tetikleyicileri, etkileşim ve gizlilik zarı (GM'in gizli `gmTriggers` alanı tarayıcıya gitmez);
     - `fog.mjs`: savaş sisi; `browserState` ekibin görmediği düşmanları tarayıcıya giden durumdan çıkarır, son görüldükleri yer `lastSeen` olur;
     - `noise.mjs`: gürültü ve dikkat dağıtma (`/api/noise` taş atma, tetikleyici `noise`/`failNoise`, GM `noises`); halkadaki düşmanlara `alert` verir;
-    - `patrol.mjs`: devriye rotaları; her yeni oyuncu turunda düşmanı sıradaki durağa yürütür, fark eden düşmanı (`alert`) gördüğü yere yöneltir;
+    - `patrol.mjs`: devriye rotaları; her yeni oyuncu turunda düşmanı sıradaki durağa yürütür, fark eden düşmanı (`alert`) gördüğü yere yöneltir, orada `SEARCH_TURNS` tur bakındırıp rotasına ya da ilk yerine (`post`) döndürür;
     - `gm-feedback.mjs`: GM notları (`noteGm` / `clearGmNotes`), kural özeti ve paket diyeti;
     - `apply-reply.mjs`: GM cevabının uygulanması;
     - `turns.mjs`: inbox/outbox kuyruğu ve red;

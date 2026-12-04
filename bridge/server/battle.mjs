@@ -238,8 +238,11 @@ export function applyTacticalMapPatch(state, patch) {
           out.patrol = route.length ? route : undefined;
           out.patrolNext = route.length ? 0 : undefined;
           out.alert = undefined;
+          out.post = undefined;
         }
         if (it.alert === false) out.alert = undefined;
+        // v4.45: GM jetonu elle konumladıysa aramadan dönülecek eski yer unutulur
+        if (it.x !== undefined || it.y !== undefined) out.post = undefined;
         // v4.42: hidden: true jeton her sahnede sis kuralına tabidir (pusucu, keskin nişancı); false kaldırır
         if (it.hidden === true) out.hidden = true;
         else if (it.hidden === false) out.hidden = undefined;
@@ -258,6 +261,7 @@ export function applyTacticalMapPatch(state, patch) {
       if (existing) {
         existing.x = clampCoord(x, 4, 96, existing.x);
         existing.y = clampCoord(y, 5, 61, existing.y);
+        delete existing.post;
         if (!Array.isArray(dest) && dest.note) existing.note = String(dest.note).slice(0, 200);
         if (!Array.isArray(dest) && Number.isFinite(Number(dest.facing))) existing.facing = Number(dest.facing);
         if (!Array.isArray(dest) && dest.inspect) {

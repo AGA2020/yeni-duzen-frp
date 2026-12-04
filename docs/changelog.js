@@ -3,6 +3,16 @@
 // Yeni sürüm çıkarırken: buraya kayıt ekle + index.html içindeki ?v= değerlerini güncelle.
 export const CHANGELOG = [
   {
+    version: '4.45',
+    date: '2026-12-04',
+    title: 'Arama ve Vazgeçme',
+    items: [
+      '❓ Şüphelenen nöbetçi artık sonsuza dek o köşede beklemiyor: vardığı yerde iki tur etrafa bakınıyor (görüş konisi önce sağa, sonra sola dönüyor), kimseyi bulamazsa aramayı bırakıyor.',
+      '↩️ Aramayı bırakan nöbetçi rotasına, rotası yoksa ilk durduğu yere yürüyüp eski yönüne dönüyor. Krokide ❓ (arıyor) ve ↩️ (dönüyor) işaretlerinden ne zaman geçebileceğinizi kestirin; taş atma hilesi tekrar tekrar işe yarar.',
+      '🤫 Etrafa bakınırken konisine girersen yine gizlilik zarı atılır; fark edilirsen ya da yeni bir ses çıkarsa arama baştan başlar.'
+    ]
+  },
+  {
     version: '4.44',
     date: '2026-12-04',
     title: 'Hareketli Jetonlar',
