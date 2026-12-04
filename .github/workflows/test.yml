@@ -41,7 +41,13 @@ jobs:
           # Canlı oyun kaydı (oyuncular, GM alanları) değil, yalnız temiz Tur 0 durumu repoda olmalı
           node .githooks/check-public-state.mjs < campaign/public_state.json || { echo "::error::campaign/public_state.json canlı oyun kaydı"; exit 1; }
       - name: npm test
+        if: matrix.node != 24
         run: npm test
+      # Node 24'te testler kapsam ölçümüyle koşar: toplam satır kapsamı %85'in altına düşerse kırmızı.
+      # Test yazmadan eklenen büyük özellik böyle görünür (README › Test kapsamı). Tabanı düşürme; test ekle.
+      - name: npm test + kapsam tabanı (%85 satır)
+        if: matrix.node == 24
+        run: npm run test:coverage
 
   browser:
     name: Tarayıcı testleri (iki tarayıcı, gerçek P2P)
