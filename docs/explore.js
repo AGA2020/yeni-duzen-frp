@@ -5,7 +5,9 @@ import { escapeHtml, showToast } from './dom.js';
 import { bridgeFetch, broadcastStateToPeers } from './host.js';
 import { EXPLORE_MAX_M, INTERACT_REACH_M, SEARCH_TURNS, TACTICAL_M_PER_UNIT, autoPlayerSpot, distanceToTacticalTarget, exploreBlockReason, fogVisionUnits, playerTacticalPos, resolveCommittedMove, tacticalHazardsAlong, teamViewers } from './items.js';
 import { renderMapModal, renderTacticalMap, resolveTacticalActors } from './panels.js';
+import { renderFeed } from './reader.js';
 import { applyIncomingState, sendToHost } from './session.js';
+import { soloInteract, soloThrow } from './solo-gm.js';
 import { app } from './state.js';
 
 /** Keşif kuralı bu sahnede devrede mi (çatışma yok, kroki var, GM kapatmadı)? Kilitliyken de true döner. */
@@ -190,8 +192,15 @@ export function interactWith(targetId) {
       return false;
     }
   } else {
-    showToast('Önizleme modunda etkileşim için GM köprüsü gerekir.');
-    return false;
+    const r = soloInteract(app.state, app.myPlayerId, targetId);
+    if (!r.ok) {
+      showToast(`⚠️ ${r.error}`);
+      return false;
+    }
+    renderTacticalMap();
+    renderMapModal();
+    renderFeed();
+    return true;
   }
   showToast(`✋ ${it.verb || 'Etkileş'}…`);
   return true;
@@ -340,7 +349,9 @@ export function throwAt(pt) {
   } else if (app.role === 'client') {
     if (!sendToHost({ type: 'throw', x: target.x, y: target.y })) showToast('Host bağlantısı yok; taş atılmadı.');
   } else {
-    showToast('Önizleme modunda taş atmak için GM köprüsü gerekir.');
+    const r = soloThrow(app.state, app.myPlayerId, target, THROW_RANGE_M);
+    if (!r.ok) showToast(`🪨 ${r.error}`);
+    else renderFeed();
   }
   renderTacticalMap();
   renderMapModal();

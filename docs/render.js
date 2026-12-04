@@ -11,6 +11,7 @@ import { renderCodex, renderMap, renderWhispers } from './panels.js';
 import { hostResolveRoll } from './promotion.js';
 import { renderFeed } from './reader.js';
 import { applyIncomingState, requestStateSync, sendToHost } from './session.js';
+import { soloAfterRoll } from './solo-gm.js';
 import { renderStashModal, renderTeammateModal } from './squad.js';
 import { app, audio } from './state.js';
 
@@ -849,7 +850,15 @@ export function requestDiceRoll(rollReq, pushWillpower = false) {
     const result = { natural, dice, advantageMode: adv.mode, bonus, stressPenalty: penalty, coverMod, total, success, contested: rollReq.contested, dc: rollReq.dc };
     const target = app.state.pendingRolls.find((r) => r.id === rollReq.id);
     if (target) { target.resolved = true; target.result = result; }
-    setTimeout(() => finishDiceSpin({ ok: true, roll: result }), 500);
+    setTimeout(() => {
+      finishDiceSpin({ ok: true, roll: result });
+      setTimeout(() => {
+        if (app.role !== 'solo' || !app.state) return;
+        soloAfterRoll(app.state, rollReq.id);
+        app.vnIndex = -1;
+        renderAll();
+      }, 1250);
+    }, 500);
   } else {
     finishDiceSpin({ ok: false, error: 'Host bağlantısı yok — zar atılamadı.' });
   }

@@ -11,6 +11,7 @@ import { clearWhisperAlert, renderCodex, renderWhispers, syncMyWhispers } from '
 import { closePromotionModal, connectHostSSE } from './promotion.js';
 import { getStoryEntries, renderFeed } from './reader.js';
 import { enterRoomUI, finishDiceSpin, renderAll, renderSquadAndSheet, renderStage, showGameScreen, showLobbyScreen, triggerCritRollOverlay } from './render.js';
+import { soloEnsureTeammates } from './solo-gm.js';
 import { applyMapPing, closeStashModal, closeTeammateModal, hostSetTyping } from './squad.js';
 import { app, audio, loadHostPlayerSecrets } from './state.js';
 import { applyFeedPatch, isStaleState, pendingReadyAction } from './sync.js';
@@ -810,8 +811,9 @@ export function startSoloPreview() {
   app.roomCode = 'DEMO-01';
   app.state = defaultOfflineState();
   app.state.players[app.myPlayerId] = buildCharacterObject();
+  soloEnsureTeammates(app.state, app.myPlayerId, 2);
   enterRoomUI();
-  showToast('Önizleme modu açıldı.');
+  showToast('Önizleme modu açıldı (2 dummy takım üyesi eklendi).');
 }
 
 export function hydrateDraftFromPlayer(p) {

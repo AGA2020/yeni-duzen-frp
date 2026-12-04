@@ -95,6 +95,8 @@ export function updateComposerNudge() {
       hint.textContent = `🤝 ${assistName} kişisine destek veriyorsun — bu tur zarına otomatik Avantaj (2d20↑) kazanacak.`;
     } else if (short) {
       hint.textContent = '💡 Nasıl ve neden yaptığını yaz, bir tarz seç ya da 💬 Replik ile karakterine söz söylet: GM çok daha iyi yazar.';
+    } else if (app.role === 'solo') {
+      hint.textContent = '🧪 Tek Başına Önizleme: "Hazır" deyince yerel Dummy GM turu ilerletir (komutlar için /yardim yaz).';
     } else {
       hint.textContent = 'Herkes "Hazır" dediğinde tur otomatik olarak Antigravity GM\'e iletilir.';
     }

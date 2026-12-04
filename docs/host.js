@@ -11,6 +11,7 @@ import { hostPolishBio } from './reader.js';
 import { renderAll, renderSquadAndSheet } from './render.js';
 import { hostExploreMove, hostInteract, hostThrow } from './explore.js';
 import { applyIncomingState, sendToHost } from './session.js';
+import { soloSubmitTurn } from './solo-gm.js';
 import { applyMapPing, hostDropItem, hostSetTyping, hostStashPut, hostStashTake, hostTransferItem } from './squad.js';
 import { APP_VERSION_QS, app, audio, saveHostPlayerSecrets } from './state.js';
 import { stateSyncForPeer } from './sync.js';
@@ -405,9 +406,28 @@ export async function hostDispatchPlayerWhisper({ fromPlayerId, fromName, toPlay
 
 export async function hostSubmitTurnToBridge(payload) {
   if (app.role === 'solo') {
-    app.state.phase = 'playing';
+    const me = app.state?.players?.[app.myPlayerId];
+    const act = (payload?.actions || []).find((a) => a.playerId === app.myPlayerId);
+    app.state.phase = 'gm_thinking';
     renderAll();
-    showToast('Önizleme modunda GM köprüsü bağlı değil (localhost:3847 ile açın).');
+    setTimeout(() => {
+      if (app.role !== 'solo' || !app.state) return;
+      const res = soloSubmitTurn(app.state, app.myPlayerId, {
+        text: act?.text ?? me?.draftAction ?? '',
+        coverIntent: act?.coverIntent ?? me?.coverIntent ?? null,
+        whispersByPlayer: app.whispersByPlayer
+      });
+      if (res.whispered) {
+        syncMyWhispers(app.whispersByPlayer[app.myPlayerId] || []);
+        renderWhispers();
+      }
+      if ($('actionInput')) {
+        $('actionInput').value = '';
+        $('actionInput').dataset.lastTurn = String(app.state.turnNumber ?? 0);
+      }
+      app.vnIndex = -1;
+      renderAll();
+    }, 250);
     return;
   }
   const submittedState = app.state;

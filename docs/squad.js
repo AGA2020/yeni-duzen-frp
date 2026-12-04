@@ -7,8 +7,9 @@ import { bridgeFetch, broadcastStateToPeers } from './host.js';
 import { PERKS_BY_ID, WEAPON_PROFICIENCIES, WILLPOWER_MAX, assignLoadoutSlots, canFitInLoadout, classifyTacticalRange, describeRule, formatMod, isProficientWithWeapon, maxStressOf, playerProficiencies, statModOf, statScoreOf, weaponTierOf, willpowerOf, willpowerTierInfo } from './items.js';
 import { resolveMediaUrl, safeSend } from './p2p-media.js';
 import { renderMap } from './panels.js';
-import { renderSquadAndSheet } from './render.js';
+import { renderAll, renderSquadAndSheet } from './render.js';
 import { applyIncomingState, sendToHost } from './session.js';
+import { soloDropItem, soloStashPut, soloStashTake, soloTransferItem } from './solo-gm.js';
 import { app, audio } from './state.js';
 
 // ================= EPHEMERAL TYPING INDICATOR =================
@@ -287,7 +288,12 @@ export async function transferItemToTeammate(itemId, toPlayerId) {
       showToast(`🤝 ${targetName} kişisine devir isteği gönderildi...`);
     }
   } else {
-    showToast('Önizleme modunda eşya devri kapalı.');
+    const res = soloTransferItem(app.state, app.myPlayerId, toPlayerId, itemId);
+    if (!res.ok) showToast(res.error || 'Eşya devredilemedi.');
+    else {
+      renderAll();
+      showToast(`🤝 ${res.itemName} → ${targetName} kişisine verildi!`);
+    }
   }
 }
 
@@ -331,7 +337,12 @@ export async function dropInventoryItem(itemId, itemName = '') {
       showToast(`📦 ${label} bırakma isteği gönderildi...`);
     }
   } else {
-    showToast('Önizleme modunda eşya bırakma kapalı.');
+    const res = soloDropItem(app.state, app.myPlayerId, itemId);
+    if (!res.ok) showToast(res.error || 'Eşya bırakılamadı.');
+    else {
+      renderAll();
+      showToast(`📦 ${res.itemName || label} bırakıldı.`);
+    }
   }
 }
 
@@ -485,7 +496,12 @@ export async function putItemInStash(itemId, itemName = '') {
       showToast(`🚐 ${label} kasaya konuluyor...`);
     }
   } else {
-    showToast('Önizleme modunda kasa kapalı.');
+    const res = soloStashPut(app.state, app.myPlayerId, itemId);
+    if (!res.ok) showToast(res.error || 'Eşya kasaya konulamadı.');
+    else {
+      renderAll();
+      showToast(`🚐 ${res.itemName || label} ortak kasaya konuldu.`);
+    }
   }
 }
 
@@ -501,7 +517,12 @@ export async function takeItemFromStash(itemId, itemName = '') {
       showToast(`📤 ${label} kasadan alınıyor...`);
     }
   } else {
-    showToast('Önizleme modunda kasa kapalı.');
+    const res = soloStashTake(app.state, app.myPlayerId, itemId);
+    if (!res.ok) showToast(res.error || 'Eşya kasadan alınamadı.');
+    else {
+      renderAll();
+      showToast(`📤 ${res.itemName || label} çantana alındı.`);
+    }
   }
 }
 

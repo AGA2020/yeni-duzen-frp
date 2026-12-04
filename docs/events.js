@@ -16,6 +16,7 @@ import { closePromotionModal, openPromotionModal, renderPromotionModal, submitPr
 import { closeLogModal, closeNpcModal, getStoryEntries, jumpVnLatest, openLogModal, openNpcModal, renderFeed, renderSpeakingBanner, renderVnDialogue, requestBioPolish, stepVn, syncVnToNarrationProgress } from './reader.js';
 import { renderAll, renderLobby, renderSavedProfilesModal, renderSquadAndSheet, showGameScreen, showLobbyScreen } from './render.js';
 import { closeHostLaunchModal, hostStartFreshFromLaunchModal, leaveOrCloseRoom, sendToHost, startClientMode, startHostMode, startSoloPreview } from './session.js';
+import { soloStartCampaign } from './solo-gm.js';
 import { buildDragMovePreviewSvg, buildRangeRulerSvg, closeStashModal, closeTeammateModal, dropInventoryItem, notifyMyTyping, openStashModal, openTeammateModal, putItemInStash, sendMapPing, takeItemFromStash, transferItemToTeammate } from './squad.js';
 import { isTacticalStage, previewMyCommittedMove } from './stage-layout.js';
 import { interactWith, toggleThrowMode, tryThrowFromClick, previewExploreMove } from './explore.js';
@@ -481,7 +482,8 @@ export function bindEvents() {
       pushMyCharacterUpdate();
     }
     if (app.role === 'solo' && app.state) {
-      app.state.phase = 'playing';
+      soloStartCampaign(app.state, app.myPlayerId);
+      app.vnIndex = -1;
       renderAll();
     }
     showGameScreen();

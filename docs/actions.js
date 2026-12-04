@@ -3,10 +3,10 @@
 import { applyCharacterRules } from './character.js';
 import { composeActionText, selectedAssistTarget } from './composer.js';
 import { $, buildCharacterObject, showToast } from './dom.js';
-import { broadcastStateToPeers, checkAllPlayersReadyAndSubmit, hostApplyCharacter, hostDispatchPlayerWhisper, hostPersistPlayers } from './host.js';
+import { broadcastStateToPeers, checkAllPlayersReadyAndSubmit, hostApplyCharacter, hostDispatchPlayerWhisper, hostPersistPlayers, hostSubmitTurnToBridge } from './host.js';
 import { cleanAssistTarget, cleanMoveIntent, exploreBlockReason } from './items.js';
 import { exploreMyMove } from './explore.js';
-import { renderMap, renderMapModal } from './panels.js';
+import { renderMap, renderMapModal, renderWhispers, syncMyWhispers } from './panels.js';
 import { isCommittedMoveActive, previewMyCommittedMove } from './stage-layout.js';
 import { renderAll, renderSquadAndSheet } from './render.js';
 import { sendToHost } from './session.js';
@@ -63,6 +63,17 @@ export function sendPlayerWhisper() {
   } else if (app.role === 'client' && !sendToHost(payload)) {
     $('whisperInput').value = text;
     return;
+  } else if (app.role === 'solo') {
+    if (!Array.isArray(app.whispersByPlayer[app.myPlayerId])) app.whispersByPlayer[app.myPlayerId] = [];
+    app.whispersByPlayer[app.myPlayerId].push({
+      id: `solo_wh_${Date.now()}`,
+      turn: app.state?.turnNumber || 0,
+      kind: 'p2p_sent',
+      from: `🤫 SEN → ${payload.toName}`,
+      text: payload.text
+    });
+    syncMyWhispers(app.whispersByPlayer[app.myPlayerId]);
+    renderWhispers();
   }
   showToast(`🤫 ${payload.toName} kişisine gizli fısıltı gönderildi.`);
 }
@@ -125,7 +136,18 @@ export function toggleMyReady() {
     renderAll();
   } else {
     renderAll();
-    showToast('Önizleme modunda hamle yerel kaydedildi.');
+    if (nextReady) {
+      hostSubmitTurnToBridge({
+        eventType: 'player_turn',
+        actions: [{
+          playerId: app.myPlayerId,
+          playerName: me.name,
+          cover: me.cover,
+          coverIntent: me.coverIntent ?? null,
+          text: draftAction
+        }]
+      });
+    }
   }
 }
 
