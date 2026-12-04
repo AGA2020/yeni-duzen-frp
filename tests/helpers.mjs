@@ -5,11 +5,14 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import net from 'node:net';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const BRIDGE = path.join(ROOT, 'bridge', 'gm-bridge.mjs');
 export const WAIT_FOR_TURN = path.join(ROOT, 'bridge', 'wait-for-turn.mjs');
+// Kapsam ölçülürken (NODE_V8_COVERAGE) köprü sert öldürülmez, düzgün çıkar: yoksa kapsam verisi yazılmaz
+const COVERAGE = Boolean(process.env.NODE_V8_COVERAGE);
+const COVERAGE_EXIT = pathToFileURL(path.join(ROOT, 'tests', 'coverage-exit.mjs')).href;
 
 function freePort() {
   return new Promise((resolve, reject) => {
@@ -105,9 +108,9 @@ export async function startBridge({
     fs.writeFileSync(path.join(inbox, 'turn_0_000.json'), JSON.stringify(inboxPacket));
   }
   const port = await freePort();
-  const child = spawn(process.execPath, [BRIDGE], {
+  const child = spawn(process.execPath, COVERAGE ? ['--import', COVERAGE_EXIT, BRIDGE] : [BRIDGE], {
     env: { ...process.env, PORT: String(port), YD_CAMPAIGN_DIR: dir, YD_TEST_DICE: dice.join(','), YD_HOST_TOKEN: hostToken, ...extraEnv },
-    stdio: ['ignore', 'pipe', 'pipe']
+    stdio: COVERAGE ? ['ignore', 'pipe', 'pipe', 'ipc'] : ['ignore', 'pipe', 'pipe']
   });
   let output = '';
   child.stdout.on('data', (d) => { output += d; });
@@ -195,8 +198,16 @@ export async function startBridge({
       return b.post('/api/turn', { eventType: 'roll_request', rollId, playerId, players: roster });
     },
     async stop() {
-      child.kill();
-      await new Promise((r) => (child.exitCode !== null ? r() : child.once('exit', r)));
+      const exited = new Promise((r) => (child.exitCode !== null ? r() : child.once('exit', r)));
+      if (COVERAGE && child.connected) {
+        child.disconnect();
+        const timer = setTimeout(() => child.kill(), 3000);
+        await exited;
+        clearTimeout(timer);
+      } else {
+        child.kill();
+        await exited;
+      }
       fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     }
   };

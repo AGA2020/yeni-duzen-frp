@@ -3,6 +3,15 @@
 // Yeni sürüm çıkarırken: buraya kayıt ekle + index.html içindeki ?v= değerlerini güncelle.
 export const CHANGELOG = [
   {
+    version: '4.52',
+    date: '2026-12-04',
+    title: 'Kopmayan Bağlantı',
+    items: [
+      '🔌 Oyunda görünen bir değişiklik yok: oyuncu tarayıcısının Host’tan gelenle verdiği kararlar (durumu eşitleme, kopunca yeniden bağlanma, parça parça inen ses dosyası, zar sonucu, okuma sırası, tek seferlik efektler) ayrı bir modüle taşındı ve artık her gönderimde testten geçiyor.',
+      '🧩 Bozuk ya da sırası dışında gelen ses parçası artık dosyayı eksik hâliyle “tamamlandı” saydıramıyor.'
+    ]
+  },
+  {
     version: '4.51',
     date: '2026-12-04',
     title: 'Sağlam Masa',

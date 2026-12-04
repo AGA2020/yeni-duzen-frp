@@ -98,4 +98,4 @@ Hangi kodun hiç test edilmediğini görmek için (ek paket gerekmez):
 npm run test:coverage
 ```
 
-Köprü testleri sunucuyu ayrı süreçte çalıştırdığı için `bridge/server/*.mjs` dosyalarının oranı gerçekte olduğundan düşük görünür. Tarayıcı modüllerinden yalnız DOM'a dokunmayanlar (ör. `items.js`, `sync.js`, `host-rules.js`, `token-motion.js` planı) Node'da yüklenebilir; arayüz dosyasındaki bir kararı test etmek istiyorsan onu böyle saf bir modüle taşı.
+Köprü testleri sunucuyu ayrı süreçte çalıştırır; kapsam ölçülürken `tests/helpers.mjs` köprüyü sert öldürmek yerine düzgün kapattırır (`tests/coverage-exit.mjs`), böylece `bridge/server/*.mjs` kapsamı da sayılır. Tarayıcı modüllerinden yalnız DOM'a dokunmayanlar (ör. `items.js`, `sync.js`, `host-rules.js`, `client-rules.js`, `token-motion.js` planı) Node'da yüklenebilir; arayüz dosyasındaki bir kararı test etmek istiyorsan onu böyle saf bir modüle taşı.

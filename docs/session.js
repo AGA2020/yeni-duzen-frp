@@ -14,7 +14,11 @@ import { enterRoomUI, finishDiceSpin, renderAll, renderSquadAndSheet, renderStag
 import { soloEnsureTeammates } from './solo-gm.js';
 import { applyMapPing, closeStashModal, closeTeammateModal, hostSetTyping } from './squad.js';
 import { app, audio, loadHostPlayerSecrets } from './state.js';
-import { applyFeedPatch, isStaleState, pendingReadyAction } from './sync.js';
+import { isStaleState, pendingReadyAction } from './sync.js';
+import {
+  CLIENT_FIRST_JOIN_TRIES, addMediaChunk, audioCueDecision, cleanTypingIds, freshOneShots, hostSilent, isValidMediaChunk, nextVnIndex,
+  pingNeedsResync, planStateSync, retryPlan, rollSpinResolution, shouldNotifyTurn, turnSubmissionStillPending
+} from './client-rules.js';
 
 // ================= CONNECTION STATUS / SESSION =================
 // sessionStorage survives a refresh of the SAME tab only, so a reload drops you back into your
@@ -72,10 +76,7 @@ export function requestStateSync(force = false) {
 }
 
 export const HOST_PING_MS = 5000;
-export const HOST_SILENCE_MS = 20000; // no message from the host for this long = dead connection
 export const HOST_ID_RETRIES = 20; // ~60s to win back our room code after a host refresh
-export const CLIENT_RETRY_DELAYS = [1000, 2000, 4000, 7000, 10000];
-export const CLIENT_FIRST_JOIN_TRIES = 3; // a wrong code should not spin forever
 
 export function closeHostLaunchModal() {
   $('hostLaunchModal')?.classList.add('hidden');
@@ -498,7 +499,8 @@ export function clientRetry(reason) {
   if (app.role !== 'client' || app.joinRejected || app.reconnectTimer) return;
   if (app.hostConn?.open) return;
   const attempt = ++app.reconnectAttempt;
-  if (!app.everConnected && attempt > CLIENT_FIRST_JOIN_TRIES) {
+  const plan = retryPlan(attempt, app.everConnected);
+  if (plan.giveUp) {
     // Never got in: most likely a wrong code or the host is not up — stop and say so
     clearInterval(app.netTimer);
     try { app.peer?.destroy(); } catch { /* ignore */ }
@@ -512,7 +514,7 @@ export function clientRetry(reason) {
       : `Bağlantı kurulamadı (${reason}). Oda kodunu ve Host'un açık olduğunu kontrol et.`;
     return;
   }
-  const delay = CLIENT_RETRY_DELAYS[Math.min(attempt - 1, CLIENT_RETRY_DELAYS.length - 1)];
+  const delay = plan.delay;
   if (app.everConnected) {
     setConnBanner('warn', `Host bağlantısı koptu — yeniden bağlanılıyor (deneme ${attempt})…`);
   } else {
@@ -528,7 +530,7 @@ export function clientRetry(reason) {
 export function clientNetTick() {
   if (app.role !== 'client' || app.joinRejected) return;
   const conn = app.hostConn;
-  if (conn?.open && Date.now() - (app.lastHostMsgAt || 0) > HOST_SILENCE_MS) {
+  if (conn?.open && hostSilent(Date.now(), app.lastHostMsgAt)) {
     app.hostConn = null;
     try { conn.close(); } catch { /* ignore */ }
     clientRetry('silence');
@@ -571,43 +573,31 @@ export function flushPendingReady() {
 export function handleHostMessage(msg) {
   if (!msg || !msg.type) return;
   if (msg.type === 'state_sync' && msg.state) {
-    if (msg.feedPatch) {
-      // Routine update carries only the feed tail: merge it into our feed, or ask for a full snapshot
-      const merged = app.state ? applyFeedPatch(app.state.feed, msg.feedPatch) : null;
-      if (!merged) {
-        app.syncStats.patchMisses += 1;
-        requestStateSync(); // throttled; the 5 s ping also notices the missed revision
-        return;
-      }
-      app.syncStats.patched += 1;
-      msg = { ...msg, state: { ...msg.state, feed: merged } };
-    } else {
-      app.syncStats.full += 1;
+    // Routine update carries only the feed tail: merge it into our feed, or ask for a full snapshot
+    const sync = planStateSync(msg, app.state, app.lastStateRev);
+    if (sync.resync) {
+      app.syncStats.patchMisses += 1;
+      requestStateSync(); // throttled; the 5 s ping also notices the missed revision
+      return;
     }
-    if (typeof msg.rev === 'number') {
-      app.lastStateRev = Math.max(app.lastStateRev || 0, msg.rev);
-    }
-    if (!app.didInitialHydrate && msg.state.players?.[app.myPlayerId]?.locked) {
-      hydrateDraftFromPlayer(msg.state.players[app.myPlayerId]);
+    app.syncStats[sync.kind] += 1;
+    app.lastStateRev = sync.rev;
+    if (!app.didInitialHydrate && sync.state.players?.[app.myPlayerId]?.locked) {
+      hydrateDraftFromPlayer(sync.state.players[app.myPlayerId]);
     }
     app.didInitialHydrate = true;
-    applyIncomingState(msg.state, null);
+    applyIncomingState(sync.state, null);
     flushPendingReady();
   } else if (msg.type === 'ping') {
     // Auto-heal: if host is ahead of our state revision/phase/turn, request a fresh snapshot immediately
-    const revBehind = typeof msg.rev === 'number' && msg.rev > (app.lastStateRev || 0);
-    const phaseMismatch = msg.phase && app.state && msg.phase !== app.state.phase;
-    const turnMismatch = typeof msg.turn === 'number' && app.state && msg.turn !== (app.state.turnNumber ?? 0);
-    if (revBehind || phaseMismatch || turnMismatch) {
-      requestStateSync();
-    }
+    if (pingNeedsResync(msg, app.state, app.lastStateRev)) requestStateSync();
   } else if (msg.type === 'whispers_sync' && Array.isArray(msg.whispers)) {
     syncMyWhispers(msg.whispers, { initial: !app.didInitialWhispers });
     renderWhispers();
   } else if (msg.type === 'roll_outcome') {
     finishDiceSpin(msg);
   } else if (msg.type === 'typing_sync' && Array.isArray(msg.typingIds)) {
-    app.typingActiveIds = new Set(msg.typingIds.filter((id) => typeof id === 'string'));
+    app.typingActiveIds = new Set(cleanTypingIds(msg.typingIds));
     if (app.state) renderSquadAndSheet();
   } else if (msg.type === 'map_ping' && msg.ping?.targetId) {
     if (msg.ping.byId !== app.myPlayerId) applyMapPing(msg.ping);
@@ -635,9 +625,14 @@ export function handleHostMessage(msg) {
   } else if (msg.type === 'audio_cue' && msg.entryId && msg.url) {
     clearTimeout(app.clientCueFallbackTimer);
     app.clientCueFallbackTimer = null;
-    const introOpen = $('introOverlay') && !$('introOverlay').classList.contains('hidden');
-    if (!audio.ttsEnabled || introOpen || app.playedAudioIds.has(msg.entryId)) return;
-    if (isAudioPlayable(msg.url)) {
+    const decision = audioCueDecision(msg, {
+      ttsEnabled: audio.ttsEnabled,
+      introOpen: Boolean($('introOverlay') && !$('introOverlay').classList.contains('hidden')),
+      alreadyPlayed: app.playedAudioIds.has(msg.entryId),
+      playable: isAudioPlayable(msg.url)
+    });
+    if (decision === 'skip') return;
+    if (decision === 'play') {
       app.lateAudioCue = null;
       app.playedAudioIds.add(msg.entryId);
       audio.enqueueNarration(msg.entryId, resolveMediaUrl(msg.url), msg.filter || 'clean');
@@ -652,17 +647,9 @@ export function handleHostMessage(msg) {
     renderFeed();
     if ($('recapModal') && !$('recapModal').classList.contains('hidden')) renderRecapModal();
     showToast('Ses dosyası Hosttan alınamadı.');
-  } else if (msg.type === 'media_chunk' && msg.key && Number.isInteger(msg.idx) && msg.total > 0) {
-    let entry = app.incomingChunks.get(msg.key);
-    if (!entry || entry.total !== msg.total) {
-      entry = { total: msg.total, mime: msg.mime || '', parts: new Array(msg.total), received: 0 };
-      app.incomingChunks.set(msg.key, entry);
-    }
-    if (entry.parts[msg.idx] === undefined) {
-      entry.parts[msg.idx] = msg.data;
-      entry.received += 1;
-    }
-    if (entry.received === entry.total) {
+  } else if (msg.type === 'media_chunk' && isValidMediaChunk(msg)) {
+    const entry = addMediaChunk(app.incomingChunks, msg);
+    if (entry.complete) {
       let resolvedSrc = '';
       if (typeof entry.parts[0] === 'string') {
         resolvedSrc = entry.parts.join('');
@@ -676,7 +663,6 @@ export function handleHostMessage(msg) {
         try { URL.revokeObjectURL(prevSrc); } catch { /* ignore */ }
       }
       app.mediaCache.set(msg.key, resolvedSrc);
-      app.incomingChunks.delete(msg.key);
       app.requestedMedia.delete(msg.key);
       renderStage();
       renderCodex();
@@ -837,10 +823,7 @@ export function hydrateDraftFromPlayer(p) {
 export function applyIncomingState(newState, whispersMap) {
   if (!newState) return;
   if (isStaleState(newState, app.state)) return;
-  const submission = app.turnSubmission;
-  if (submission && (newState.turnSubmissions?.[submission.id] || newState.phase !== submission.phase
-    || (newState.turnNumber || 0) !== submission.turnNumber
-    || (newState.turnSubmissionEpoch ?? null) !== submission.epoch)) {
+  if (app.turnSubmission && !turnSubmissionStillPending(app.turnSubmission, newState)) {
     app.turnSubmission = null;
   }
   const isFirstSnapshot = !app.state;
@@ -854,45 +837,27 @@ export function applyIncomingState(newState, whispersMap) {
   }
 
   const newStoryCount = getStoryEntries(newState).length;
-  if (isFirstSnapshot || app.vnIndex < 0) {
-    app.vnIndex = Math.max(0, newStoryCount - 1);
-  } else if (newStoryCount > prevStoryCount) {
-    // Jump cleanly to the first new narrative/NPC block of the fresh turn so the player reads in order
-    app.vnIndex = prevStoryCount;
-  } else if (app.vnIndex >= newStoryCount) {
-    app.vnIndex = Math.max(0, newStoryCount - 1);
-  }
+  // A fresh turn jumps to its first new narrative/NPC block so the player reads in order
+  app.vnIndex = nextVnIndex({ isFirstSnapshot, vnIndex: app.vnIndex, prevStoryCount, newStoryCount });
   app.lastStoryCount = newStoryCount;
 
   if (isFirstSnapshot) {
     for (const e of newState.feed || []) {
       if (e.audioUrl) app.playedAudioIds.add(e.id);
     }
-    if (newState.lastSfx?.id) {
-      app.playedSfxIds.add(newState.lastSfx.id);
-    }
-    if (newState.lastCodexUnlock?.id) {
-      app.seenCodexUnlockIds.add(newState.lastCodexUnlock.id);
-    }
-    if (newState.lastCritRoll?.id) {
-      app.seenCritRollIds.add(newState.lastCritRoll.id);
-    }
-  } else {
-    if (newState.lastSfx?.id && newState.lastSfx?.cue && !app.playedSfxIds.has(newState.lastSfx.id)) {
-      app.playedSfxIds.add(newState.lastSfx.id);
-      audio.playSceneSfx(newState.lastSfx.cue);
-    }
-    if (newState.lastCodexUnlock?.id && !app.seenCodexUnlockIds.has(newState.lastCodexUnlock.id)) {
-      app.seenCodexUnlockIds.add(newState.lastCodexUnlock.id);
-      if (app.activeTab !== 'codex') app.unreadCodex = true;
-      const names = (newState.lastCodexUnlock.names || []).join(', ');
-      showToast(names ? `📁 Dosya güncellendi: ${names}` : '📁 Dosya (Codex) güncellendi!');
-    }
-    if (newState.lastCritRoll?.id && !app.seenCritRollIds.has(newState.lastCritRoll.id)) {
-      app.seenCritRollIds.add(newState.lastCritRoll.id);
-      triggerCritRollOverlay(newState.lastCritRoll);
-    }
   }
+  // Sound effects, file updates and critical rolls play once; a refresh only marks them seen
+  const oneShots = freshOneShots(newState, { sfx: app.playedSfxIds, codex: app.seenCodexUnlockIds, crit: app.seenCritRollIds }, isFirstSnapshot);
+  if (oneShots.markSeen.sfx) app.playedSfxIds.add(oneShots.markSeen.sfx);
+  if (oneShots.markSeen.codex) app.seenCodexUnlockIds.add(oneShots.markSeen.codex);
+  if (oneShots.markSeen.crit) app.seenCritRollIds.add(oneShots.markSeen.crit);
+  if (oneShots.fire.sfx) audio.playSceneSfx(oneShots.fire.sfx.cue);
+  if (oneShots.fire.codex) {
+    if (app.activeTab !== 'codex') app.unreadCodex = true;
+    const names = (oneShots.fire.codex.names || []).join(', ');
+    showToast(names ? `📁 Dosya güncellendi: ${names}` : '📁 Dosya (Codex) güncellendi!');
+  }
+  if (oneShots.fire.crit) triggerCritRollOverlay(oneShots.fire.crit);
 
   if (newState.phase !== 'playing' && app.typingActiveIds.size > 0) {
     for (const t of app.typingPeers.values()) clearTimeout(t);
@@ -920,17 +885,14 @@ export function applyIncomingState(newState, whispersMap) {
     audio.setMood(newState.sector.ambientMood);
   }
 
-  const newFeed = newState.feed || [];
-  if (newFeed.length > prevFeedLen && prevPhase === 'gm_thinking' && newState.phase !== 'gm_thinking') {
-    audio.playTurnNotify();
-  }
+  if (shouldNotifyTurn(prevPhase, prevFeedLen, newState)) audio.playTurnNotify();
 
   // Never let a client stay stuck spinning on a roll that the host already resolved or moved past
   if (app.rollingNow) {
-    const myPending = (newState.pendingRolls || []).find((r) => r.id === app.rollingRollId);
-    if (myPending?.resolved && myPending.result) {
-      finishDiceSpin({ ok: true, roll: myPending.result });
-    } else if (newState.phase !== 'awaiting_roll' || !myPending) {
+    const spin = rollSpinResolution(newState, app.rollingRollId);
+    if (spin?.action === 'finish') {
+      finishDiceSpin({ ok: true, roll: spin.roll });
+    } else if (spin?.action === 'stop') {
       clearInterval(app.diceSpinTimer);
       clearTimeout(app.diceTimeout);
       app.rollingNow = false;

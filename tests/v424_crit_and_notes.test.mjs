@@ -59,7 +59,10 @@ describe('v4.24 Masa Geneli Kritik Zar (Doğal 20 / Doğal 1) & Kişisel Saha No
     assert.ok(html.includes('id="codexContent"'));
     assert.ok(audio.includes('playCritBurst('));
     assert.ok(render.includes('export function triggerCritRollOverlay('));
-    assert.ok(session.includes('newState.lastCritRoll'));
+    // v4.52: kritik zarın "yeni mi" kararı client-rules.js'te (davranışı tests/client-rules.test.mjs sınar)
+    const clientRules = fs.readFileSync(path.join(ROOT, 'docs/client-rules.js'), 'utf8');
+    assert.ok(clientRules.includes('newState?.lastCritRoll'));
+    assert.ok(session.includes('triggerCritRollOverlay(oneShots.fire.crit)'));
     assert.ok(panels.includes('FIELD_NOTES_STORAGE_KEY'));
     assert.ok(panels.includes("$('codexContent')"), 'renderCodex not kutusunu ezmemeli');
     assert.ok(events.includes('savePersonalFieldNotes('));

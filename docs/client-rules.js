@@ -1,0 +1,159 @@
+// Oyuncu tarayıcısının Host'tan gelen mesajlara verdiği kararlar (v4.52).
+// Yenileyince durumun gelmemesi, eski durumun yenisinin üstüne yazılması, kaybolan zar sonucu ya da
+// yarım kalan ses dosyası gibi oyun gecesi hatalarının çoğu burada doğar. Bu modül saf fonksiyonlardan
+// oluşur; DOM'a, `app` durumuna, sese ve ağa dokunmaz. Böylece Node'da tarayıcı açmadan test edilir
+// (tests/client-rules.test.mjs). Ekrana çizme ve yan etkiler session.js'te kalır.
+import { applyFeedPatch } from './sync.js';
+
+export const HOST_SILENCE_MS = 20000; // Host'tan bu kadar süre ses gelmezse bağlantı ölü sayılır
+export const CLIENT_RETRY_DELAYS = [1000, 2000, 4000, 7000, 10000];
+export const CLIENT_FIRST_JOIN_TRIES = 3; // yanlış oda kodu sonsuza dek dönmesin
+
+/**
+ * 'state_sync' mesajı: uygulanacak tam durum ya da yeniden eşitleme isteği.
+ * Akış yaması (feedPatch) elimizdeki akışa oturmazsa durum uygulanmaz, tam durum istenir.
+ * → { resync: true } | { state, kind: 'patched' | 'full', rev: yeni lastStateRev }
+ */
+export function planStateSync(msg, currentState, lastStateRev = 0) {
+  if (!msg?.state) return null;
+  let state = msg.state;
+  let kind = 'full';
+  if (msg.feedPatch) {
+    const merged = currentState ? applyFeedPatch(currentState.feed, msg.feedPatch) : null;
+    if (!merged) return { resync: true };
+    state = { ...msg.state, feed: merged };
+    kind = 'patched';
+  }
+  const rev = typeof msg.rev === 'number' ? Math.max(lastStateRev || 0, msg.rev) : (lastStateRev || 0);
+  return { state, kind, rev };
+}
+
+/** 5 sn'lik 'ping': Host sürüm, evre ya da tur olarak öndeyse tam durum istenir. */
+export function pingNeedsResync(msg, state, lastStateRev = 0) {
+  if (!msg) return false;
+  if (typeof msg.rev === 'number' && msg.rev > (lastStateRev || 0)) return true;
+  if (!state) return false;
+  if (msg.phase && msg.phase !== state.phase) return true;
+  return typeof msg.turn === 'number' && msg.turn !== (state.turnNumber ?? 0);
+}
+
+/** 'typing_sync': yalnız metin kimlikler. */
+export function cleanTypingIds(ids) {
+  return Array.isArray(ids) ? ids.filter((id) => typeof id === 'string') : null;
+}
+
+/**
+ * 'audio_cue' (Host anlatıcı sesini başlat dedi): 'skip' | 'play' | 'late'.
+ * 'late': dosyanın son parçası henüz inmedi; inince hemen çalınır.
+ */
+export function audioCueDecision(msg, { ttsEnabled = true, introOpen = false, alreadyPlayed = false, playable = false } = {}) {
+  if (!msg?.entryId || !msg?.url) return 'skip';
+  if (!ttsEnabled || introOpen || alreadyPlayed) return 'skip';
+  return playable ? 'play' : 'late';
+}
+
+/** 'media_chunk' mesajı geçerli mi (anahtar, tamsayı sıra, pozitif toplam, sıra aralıkta). */
+export function isValidMediaChunk(msg) {
+  return Boolean(msg?.key) && Number.isInteger(msg.idx) && Number.isInteger(msg.total)
+    && msg.total > 0 && msg.idx >= 0 && msg.idx < msg.total;
+}
+
+/**
+ * Parça parça gelen medya dosyasını biriktirir (chunks: Map(key → giriş), yerinde güncellenir).
+ * Aynı parça iki kez gelirse bir kez sayılır; toplam değişirse (Host dosyayı yeniden gönderdi) baştan başlar.
+ * Tamamlanınca giriş Map'ten çıkarılır ve { complete: true, parts, mime } döner.
+ */
+export function addMediaChunk(chunks, msg) {
+  if (!isValidMediaChunk(msg)) return { complete: false, ignored: true };
+  let entry = chunks.get(msg.key);
+  if (!entry || entry.total !== msg.total) {
+    entry = { total: msg.total, mime: msg.mime || '', parts: new Array(msg.total), received: 0 };
+    chunks.set(msg.key, entry);
+  }
+  if (entry.parts[msg.idx] === undefined) {
+    entry.parts[msg.idx] = msg.data;
+    entry.received += 1;
+  }
+  if (entry.received < entry.total) return { complete: false, received: entry.received, total: entry.total };
+  chunks.delete(msg.key);
+  return { complete: true, parts: entry.parts, mime: entry.mime };
+}
+
+/** Bekleyen tur gönderimi yeni durumda hâlâ bekliyor mu? Host aldıysa ya da tur/evre değiştiyse düşer. */
+export function turnSubmissionStillPending(submission, newState) {
+  if (!submission) return false;
+  if (!newState) return true;
+  if (newState.turnSubmissions?.[submission.id]) return false;
+  if (newState.phase !== submission.phase) return false;
+  if ((newState.turnNumber || 0) !== submission.turnNumber) return false;
+  return (newState.turnSubmissionEpoch ?? null) === submission.epoch;
+}
+
+/**
+ * Okuma sırası (anlatı bloğu imleci). İlk durumda ya da imleç yoksa son bloğa gider; yeni tur geldiyse
+ * yeni turun İLK bloğuna atlar (oyuncu sırayla okusun); bloklar azaldıysa sona çekilir.
+ */
+export function nextVnIndex({ isFirstSnapshot, vnIndex, prevStoryCount, newStoryCount }) {
+  const last = Math.max(0, newStoryCount - 1);
+  if (isFirstSnapshot || vnIndex < 0) return last;
+  if (newStoryCount > prevStoryCount) return prevStoryCount;
+  return vnIndex >= newStoryCount ? last : vnIndex;
+}
+
+/**
+ * Tek seferlik efektler (ses efekti, dosya güncellemesi, kritik zar). Her biri yalnız bir kez gösterilir.
+ * İlk durumda hiçbiri oynatılmaz, yalnız "görüldü" sayılır (sayfayı yenileyen eski efekti yeniden görmesin).
+ * seen: { sfx: Set, codex: Set, crit: Set } — yalnız okunur; işaretlemeyi çağıran yapar.
+ * → { markSeen: { sfx?, codex?, crit? } (id), fire: { sfx?, codex?, crit? } (oynatılacak kayıt) }
+ */
+export function freshOneShots(newState, seen, isFirstSnapshot) {
+  const markSeen = {};
+  const fire = {};
+  const slots = [
+    ['sfx', newState?.lastSfx, (e) => Boolean(e.cue)],
+    ['codex', newState?.lastCodexUnlock, () => true],
+    ['crit', newState?.lastCritRoll, () => true]
+  ];
+  for (const [slot, entry, playable] of slots) {
+    if (!entry?.id || seen?.[slot]?.has(entry.id)) continue;
+    if (isFirstSnapshot) {
+      markSeen[slot] = entry.id;
+    } else if (playable(entry)) {
+      markSeen[slot] = entry.id;
+      fire[slot] = entry;
+    }
+  }
+  return { markSeen, fire };
+}
+
+/** GM düşünürken yeni anlatı geldiyse "sıra sende" sesi çalar. */
+export function shouldNotifyTurn(prevPhase, prevFeedLen, newState) {
+  const len = (newState?.feed || []).length;
+  return len > (prevFeedLen || 0) && prevPhase === 'gm_thinking' && newState?.phase !== 'gm_thinking';
+}
+
+/**
+ * Oyuncu zar atarken (spinner dönüyor) yeni durum geldi: zar çözüldüyse sonucu göster ('finish'),
+ * zar artık beklenmiyorsa spinner'ı durdur ('stop'), yoksa beklemeye devam (null).
+ */
+export function rollSpinResolution(newState, rollingRollId) {
+  const pending = (newState?.pendingRolls || []).find((r) => r.id === rollingRollId);
+  if (pending?.resolved && pending.result) return { action: 'finish', roll: pending.result };
+  if (newState?.phase !== 'awaiting_roll' || !pending) return { action: 'stop' };
+  return null;
+}
+
+/**
+ * Bağlantı koptu, n. deneme: ilk girişte birkaç denemeden sonra vazgeç (yanlış kod / Host kapalı);
+ * bir kez girmiş oyuncu için artan aralıklarla sonsuza dek dene.
+ */
+export function retryPlan(attempt, everConnected) {
+  if (!everConnected && attempt > CLIENT_FIRST_JOIN_TRIES) return { giveUp: true };
+  const delay = CLIENT_RETRY_DELAYS[Math.min(Math.max(attempt, 1) - 1, CLIENT_RETRY_DELAYS.length - 1)];
+  return { giveUp: false, delay };
+}
+
+/** Host sessiz kaldı mı (uyku, ağ değişimi, çökme: kapanmadan kaybolan bağlantı)? */
+export function hostSilent(now, lastHostMsgAt) {
+  return now - (lastHostMsgAt || 0) > HOST_SILENCE_MS;
+}
