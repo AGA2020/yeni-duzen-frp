@@ -4,6 +4,15 @@
 import { CHANGELOG_ARCHIVE } from './changelog-archive.js';
 export const CHANGELOG = [
   {
+    version: '4.65',
+    date: '2026-12-05',
+    title: 'Arkanızdayım',
+    items: [
+      '👥 Destek listesinde yeni "👥 Takım" seçeneği: kimin zar atacağını bilmeden "arkanızdayım" diyebilirsin. GM zar isteyince desteğin yakındaki ilk arkadaşın zarına +2 olarak gider (önce henüz desteği olmayana); akışta kime gittiği yazar.',
+      '📏 Destek artık en çok 10 m uzaktaki arkadaşa ulaşıyor. Listede herkesin uzaklığı yazıyor, uzaktakiler seçilemiyor; tur giderken arkadaşın uzaklaştıysa destek düşüyor ve akışta "Destek ulaşmadı" yazıyor. Krokisiz sahnede sınır yok.'
+    ]
+  },
+  {
     version: '4.64',
     date: '2026-12-05',
     title: 'Kesintisiz Anlatıcı Seslendirmesi (Kota & Hız Koruması)',

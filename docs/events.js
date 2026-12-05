@@ -1,5 +1,6 @@
 // Olay bağlama (bindEvents)
 // (docs/app.js'ten bölündü; ortak durum: state.js › app, DOM yardımcıları: dom.js)
+import { cleanAssistTarget } from './assist.js';
 import { formatNarrationRate } from './audio.js';
 import { pushMyCharacterUpdate, sendPlayerWhisper, setMyMoveIntent, toggleMyReady } from './actions.js';
 import { validateAlloc } from './character.js';
@@ -10,7 +11,7 @@ import { closeRecapModal, closeSavesModal, closeSessionSummaryModal, copySession
 import { hostSubmitTurnToBridge, queueItemUse, syncHostGatheringState } from './host.js';
 import { gatheringLaunchSummary } from './host-rules.js';
 import { closeIntroSequence, hostStartWatchPartyVideo, jumpIntroNextChapter, openIntroSequence, openRecapVideoSequence, syncIntroOverlays } from './intro.js';
-import { STAT_MAX_LOBBY, STAT_MIN_LOBBY, cleanAssistTarget, cleanMoveIntent } from './items.js';
+import { STAT_MAX_LOBBY, STAT_MIN_LOBBY, cleanMoveIntent } from './items.js';
 import { isAudioPlayable, requestMediaFromHost, resolveMediaUrl } from './p2p-media.js';
 import { FIELD_NOTES_COLLAPSED_KEY, clearWhisperAlert, closeMapModal, closeTacticalInspectModal, loadPersonalFieldNotes, openMapModal, openTacticalInspectModal, renderCodex, renderMap, renderMapModal, renderTacticalMap, renderWhispers, renderWorldMap, savePersonalFieldNotes, syncMapSubtabUI, syncMoveIntentControls } from './panels.js';
 import { resolveTacticalActors } from './tactical-svg.js';

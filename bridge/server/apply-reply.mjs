@@ -10,6 +10,7 @@ import { VALID_STATS, secretNpcFields } from '../reply-check.mjs';
 import { appendStory, storyRecordFromFeed } from '../story-book.mjs';
 import { getTtsConfig, synthesizeTurnAudio } from '../tts.mjs';
 import { bindNpcVoices, voiceProfileFor } from './npc-identity.mjs';
+import { bindTeamAssists } from '../../docs/assist.js';
 import { bumpStat, recordMoment, recordTiming, reviewReply } from '../writing-aid.mjs';
 import { applySurpriseOrder, applyTacticalMapPatch, gmPlacedTokenIds, resolveSurprise, rollCombatInitiative, stealthOutcome } from './battle.mjs';
 import { checkTacticalMap } from './map-check.mjs';
@@ -883,6 +884,11 @@ export function applyOutboxReply(reply, fileName, state) {
       if (job.kind === 'scene' && state.scene) state.scene.mediaPending = job.id;
       if (job.kind === 'battlemap' && state.tacticalMap) state.tacticalMap.backdropPending = job.id;
     }
+  }
+
+  // v4.65: "Takım" desteği GM'in istediği zarlardan yakındaki ilk arkadaşınkine bağlanır
+  for (const b of bindTeamAssists(state)) {
+    pushSystemFeed(state, 'DESTEK', `🤝 ${b.by} takım desteğini ${b.targetName} kişisinin zarına verdi (+2).`);
   }
 
   const request = state.pendingGmRequest;

@@ -7,6 +7,14 @@
 // (Oyuncuya dönük yama notları docs/changelog.js'te ayrıca durur.)
 export const PROTOCOL_CHANGES = [
   {
+    version: '4.65',
+    changes: [
+      'Destek yakınlığı: destek en çok 10 m uzaktaki arkadaşa gider (destekçinin bu turki hareketinden sonra). Uzaksa köprü düşürür, akışa DESTEK ULAŞMADI yazar, pakette assistTarget gelmez.',
+      'Takım desteği: actions[].assistTarget "team" (assistTargetName "Takım"). Zar isteyince köprü desteği 10 m içindeki ilk arkadaşın zarına bağlar (önce desteksiz olan); squadEffects[] team: true, forRollId. Bonus yazma; destekçinin o zardaki payını anlat.'
+    ],
+    files: ['GM_PROTOCOL.md', 'protokol/MEKANIK.md']
+  },
+  {
     version: '4.64',
     changes: ['Köprü TTS iyileştirmesi: dakikada 10/günde 100 RPD sınırına karşı kısa "dedi." ara tasvirlerini ayırmama + tur başı parça bütçesi, RPM hız freni, 429 bekle-tekrar dene ve GEMINI_API_KEY_BACKUP devralması eklendi. GM protokolünde değişiklik yok.'],
     files: []

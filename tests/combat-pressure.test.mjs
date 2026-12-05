@@ -4,8 +4,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import { assistBonusFor } from '../docs/assist.js';
 import { DEFAULT_ENEMY_DAMAGE, combatScaleTarget, enemyDamageOf, scaleAdvice, trackCombatPressure } from '../bridge/server/combat-pressure.mjs';
-import { assistBonusFor, isTenseScene } from '../docs/items.js';
+import { isTenseScene } from '../docs/items.js';
 import { makePlayer, startTable } from './helpers.mjs';
 
 test('düşman hasarı: GM yazdıysa o, yoksa türüne göre', () => {

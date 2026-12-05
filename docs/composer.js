@@ -2,7 +2,8 @@
 // (docs/app.js'ten bölündü; ortak durum: state.js › app, DOM yardımcıları: dom.js)
 import { $, escapeHtml, showToast } from './dom.js';
 import { carriedDraftFor } from './client-rules.js';
-import { cleanAssistTarget, detectMentionedUsableItem, itemRule, lastUnreadyStatus } from './items.js';
+import { ASSIST_RANGE_M, ASSIST_TEAM, assistReach, cleanAssistTarget } from './assist.js';
+import { detectMentionedUsableItem, itemRule, lastUnreadyStatus } from './items.js';
 import { linkifyNpcNames } from './reader.js';
 import { app, audio } from './state.js';
 import { carryDraftAtClose, draftForTurn, draftStorageKey, draftText, insertSpeechMarker } from './sync.js';
@@ -40,7 +41,7 @@ export function composeActionText() {
   const rawBase = ($('actionInput')?.value || '').trim();
   const assistId = selectedAssistTarget();
   const assistName = assistId ? (app.state?.players?.[assistId]?.name || '') : '';
-  const base = rawBase || (assistName ? `${assistName} kişisine destek oluyorum.` : '');
+  const base = rawBase || (assistId === ASSIST_TEAM ? 'Takıma destek oluyorum, kime gerekirse.' : (assistName ? `${assistName} kişisine destek oluyorum.` : ''));
   if (!base) return '';
   const style = selectedActionStyle();
   return `${base}${style ? ` [Tarz: ${style}]` : ''}`.slice(0, 1200);
@@ -104,8 +105,10 @@ export function updateComposerNudge() {
     hint.classList.toggle('composer-hint-nudge', lastSt.isLast || short || Boolean(assistId));
     if (lastSt.isLast) {
       hint.textContent = `⏳ Ekip seni bekliyor (${lastSt.readyCount}/${lastSt.activeCount} hazır) — hazırsan hamleni kilitle!`;
+    } else if (assistId === ASSIST_TEAM) {
+      hint.textContent = `🤝 Takıma destek veriyorsun: GM zar isteyince ${ASSIST_RANGE_M} m içindeki ilk arkadaşın zarına +2 gider.`;
     } else if (assistId && assistName) {
-      hint.textContent = `🤝 ${assistName} kişisine destek veriyorsun — bu tur zarına otomatik Avantaj (2d20↑) kazanacak.`;
+      hint.textContent = `🤝 ${assistName} kişisine destek veriyorsun: bu tur ilk zarına +2 (en çok ${ASSIST_RANGE_M} m uzaktan).`;
     } else if (short) {
       hint.textContent = '💡 Nasıl ve neden yaptığını yaz, bir tarz seç ya da 💬 Replik ile karakterine söz söylet: GM çok daha iyi yazar.';
     } else if (app.role === 'solo') {
@@ -182,9 +185,16 @@ export function renderAssistSelect(disabled = false, isReady = false) {
   const prevVal = isReady
     ? (cleanAssistTarget(me?.assistTarget, app.myPlayerId, app.state?.players) || '')
     : (cleanAssistTarget(sel.value || me?.assistTarget, app.myPlayerId, app.state?.players) || '');
-  sel.innerHTML = `<option value="">Yok</option>`
-    + teammates.map((p) => `<option value="${escapeHtml(p.id)}">${escapeHtml(p.name)}</option>`).join('');
-  sel.value = teammates.some((p) => p.id === prevVal) ? prevVal : '';
+  // v4.65: "Takım" (kime gerekirse) + kişiler uzaklıklarıyla; ~10 m'den uzaktaki arkadaş seçilemez
+  const reach = new Map(teammates.map((p) => [p.id, assistReach(app.state, app.myPlayerId, p.id)]));
+  sel.innerHTML = `<option value="">Yok</option><option value="${ASSIST_TEAM}" title="Kime gerekirse: GM zar isteyince yakındaki ilk arkadaşın zarına +2">👥 Takım</option>`
+    + teammates.map((p) => {
+      const r = reach.get(p.id);
+      const dist = r.distM == null ? '' : ` · ${r.distM} m${r.inRange ? '' : ' (uzak)'}`;
+      return `<option value="${escapeHtml(p.id)}"${r.inRange ? '' : ' disabled'}>${escapeHtml(p.name)}${dist}</option>`;
+    }).join('');
+  const keep = prevVal === ASSIST_TEAM || teammates.some((p) => p.id === prevVal && (isReady || reach.get(p.id).inRange));
+  sel.value = keep ? prevVal : '';
   sel.disabled = disabled || isReady;
   sel.classList.toggle('is-active', Boolean(sel.value));
 }

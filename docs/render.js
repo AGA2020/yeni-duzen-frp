@@ -1,11 +1,12 @@
 // Ekran geçişleri & ana çizimler
 // (docs/app.js'ten bölündü; ortak durum: state.js › app, DOM yardımcıları: dom.js)
+import { assistBonusFor } from './assist.js';
 import { COVER_EFFECT, COVER_LABEL, coverRollMod, stressPenalty, stressTierInfo } from './character.js';
 import { renderComposer } from './composer.js';
 import { $, computeStats, escapeHtml, showToast } from './dom.js';
 import { ARCHETYPES, ARCH_BIO_HINTS, GENERATIONS, MAX_FREE_POINTS, PORTRAIT_PRESETS, STATS_META, TEMPERAMENTS, portraitForArchetype } from './game-data.js';
 import { broadcastStateToPeers } from './host.js';
-import { ARCHETYPE_PASSIVES, ARCHETYPE_PROFICIENCIES, LATE_PUSH_STRESS, OUTCOME_LABELS, PERKS_BY_ID, PUSH_ROLL_BONUS, PUSH_WILLPOWER_COST, ROLL_TAGS, STAT_MAX_LOBBY, STAT_MIN_LOBBY, WEAPON_PROFICIENCIES, WILLPOWER_MAX, archetypePassiveOf, archetypeRollEffects, assignLoadoutSlots, bleedOutTurnsOf, canPushRoll, describeRule, assistBonusFor, formatMod, giveTargetOptions, hasPerk, isProficientWithWeapon, isUsable, itemRule, maxStressOf, playerHudAtmosphere, rollAdvantage, statModOf, statModifier, statScoreOf, weaponTierOf, willpowerOf, willpowerTierInfo } from './items.js';
+import { ARCHETYPE_PASSIVES, ARCHETYPE_PROFICIENCIES, LATE_PUSH_STRESS, OUTCOME_LABELS, PERKS_BY_ID, PUSH_ROLL_BONUS, PUSH_WILLPOWER_COST, ROLL_TAGS, STAT_MAX_LOBBY, STAT_MIN_LOBBY, WEAPON_PROFICIENCIES, WILLPOWER_MAX, archetypePassiveOf, archetypeRollEffects, assignLoadoutSlots, bleedOutTurnsOf, canPushRoll, describeRule, formatMod, giveTargetOptions, hasPerk, isProficientWithWeapon, isUsable, itemRule, maxStressOf, playerHudAtmosphere, rollAdvantage, statModOf, statModifier, statScoreOf, weaponTierOf, willpowerOf, willpowerTierInfo } from './items.js';
 import { resolveMediaUrl } from './p2p-media.js';
 import { renderCodex, renderMap, renderWhispers } from './panels.js';
 import { hostDecideRoll, hostResolveRoll } from './promotion.js';
@@ -445,6 +446,7 @@ export function renderSquadAndSheet() {
     const icons = [
       `<span class="sm-icon cover-${escapeHtml(p.cover || 'open')}" title="${escapeHtml(`${coverMap[p.cover] || 'Açıkta'}${p.coverIntent ? ` → ${coverMap[p.coverIntent]}` : ''} · ${COVER_EFFECT[p.cover] || COVER_EFFECT.open}`)}">${coverIcon}<small>${coverShort[p.cover] || 'Açık'}${p.coverIntent ? `→${coverShort[p.coverIntent]}` : ''}</small></span>`,
       p.moveIntent ? `<span class="sm-icon" title="Krokide hareket oku: ${escapeHtml(p.moveIntent.label || `(${p.moveIntent.x}, ${p.moveIntent.y})`)}">🎯</span>` : '',
+      p.assistTarget === 'team' ? '<span class="sm-icon" title="Bu tur takıma destek oluyor (GM zar isteyince yakındaki ilk arkadaşın zarına +2)">🤝</span>' : '',
       p.assistTarget && app.state.players?.[p.assistTarget] ? `<span class="sm-icon" title="Bu tur ${escapeHtml(app.state.players[p.assistTarget].name)} kişisine destek oluyor">🤝</span>` : '',
       p.pendingUse ? '<span class="sm-icon" title="Bu tur bir eşya kullanacak">🧪</span>' : '',
       p.pendingPromotion ? '<span class="sm-icon" title="Bölüm sonu terfisi hazır!">🎖️</span>' : ''

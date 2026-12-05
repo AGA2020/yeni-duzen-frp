@@ -2,7 +2,8 @@ import test, { describe } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { cleanAssistTarget, detectMentionedUsableItem, assignLoadoutSlots, rollAdvantage, assistBonusFor } from '../docs/items.js';
+import { assistBonusFor, cleanAssistTarget } from '../docs/assist.js';
+import { detectMentionedUsableItem, assignLoadoutSlots, rollAdvantage } from '../docs/items.js';
 import { draftForTurn } from '../docs/sync.js';
 import { startBridge, baseState, makePlayer, GEAR } from './helpers.mjs';
 

@@ -1,10 +1,11 @@
 // Karakter eşitleme & hamle/hazır
 // (docs/app.js'ten bölündü; ortak durum: state.js › app, DOM yardımcıları: dom.js)
+import { cleanAssistTarget } from './assist.js';
 import { applyCharacterRules } from './character.js';
 import { composeActionText, selectedAssistTarget } from './composer.js';
 import { $, buildCharacterObject, showToast } from './dom.js';
 import { broadcastStateToPeers, checkAllPlayersReadyAndSubmit, hostApplyCharacter, hostDispatchPlayerWhisper, hostPersistPlayers, hostSubmitTurnToBridge } from './host.js';
-import { cleanAssistTarget, cleanMoveIntent, exploreBlockReason } from './items.js';
+import { cleanMoveIntent, exploreBlockReason } from './items.js';
 import { exploreMyMove } from './explore.js';
 import { renderMap, renderMapModal, renderWhispers, syncMyWhispers } from './panels.js';
 import { isCommittedMoveActive, previewMyCommittedMove } from './stage-layout.js';

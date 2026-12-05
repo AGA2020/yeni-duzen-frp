@@ -2,7 +2,8 @@
 // Oyuncu tarayıcısına güvenilmez: Host her mesajı burada denetler, temizler ya da reddeder.
 // Bu modül saf fonksiyonlardan oluşur; DOM'a, `app` durumuna ve ağa dokunmaz. Böylece Node'da
 // tarayıcı açmadan test edilir (tests/host-rules.test.mjs). Ağ ve durum işi host.js'te kalır.
-import { cleanAssistTarget, cleanMoveIntent, isUsable, itemRule } from './items.js';
+import { cleanAssistTarget } from './assist.js';
+import { cleanMoveIntent, isUsable, itemRule } from './items.js';
 
 // Siper kuralının tarayıcı kopyası; köprüdeki asıl kural bridge/server/rules.mjs (test ikisini karşılaştırır)
 export const VALID_COVERS = ['open', 'half', 'full'];

@@ -1527,21 +1527,6 @@ export function exploreBlockReason(state, playerId) {
   return null;
 }
 
-/**
- * Validates a D&D-style Assist (Help / Destek Ver) target playerId.
- * Must be another living teammate (never self, never KIA).
- */
-export function cleanAssistTarget(rawId, selfId, players = null) {
-  if (typeof rawId !== 'string') return null;
-  const id = rawId.trim();
-  if (!id || id === selfId) return null;
-  if (players && typeof players === 'object') {
-    const target = players[id];
-    if (!target || target.alive === false) return null;
-  }
-  return id;
-}
-
 const USABLE_ITEM_KEYWORDS = {
   bandage_1: ['sargı bez', 'sargi bez', 'bandaj'],
   medkit: ['travma çanta', 'travma canta', 'ilk yardım çanta', 'ilk yardim canta', 'medkit'],
@@ -1861,34 +1846,6 @@ export function describeRule(item) {
 }
 
 /**
- * Decides whether a roll is made with advantage (2d20 keep high), disadvantage (keep low) or normally.
- * Sources: GM flags on the roll, roll tags matched by the player's items, squad-wide effects
- * (jammer/smoke) active this turn, and lack of proficiency with an expert weapon.
- * Advantage and disadvantage cancel out.
- */
-/**
- * v4.57: Destek bonusu. Avantaj yerine düz bonus: ilk destekçi +2, her ek destekçi +1 (en fazla +3).
- * Destek, desteklenen oyuncunun o turki İLK zarına işler (efekt usedRollId ile tüketilir); ikna
- * çekişmesi ve kırılma zarında işlemez. 4 Aralık: 27 zarın 16'sı avantajlıydı, 8 başarı yalnız
- * avantaj sayesindeydi. → { bonus, sources, effects }
- */
-export const ASSIST_BONUS = 2;
-export const ASSIST_BONUS_MAX = 3;
-export function assistBonusFor(roll, player, squadEffects = []) {
-  const none = { bonus: 0, sources: [], effects: [] };
-  if (!roll || roll.contested || roll.kind === 'breaking' || !player?.id) return none;
-  const effects = (Array.isArray(squadEffects) ? squadEffects : []).filter((eff) => eff?.kind === 'assist'
-    && eff.targetPlayerId === player.id
-    && (!eff.usedRollId || eff.usedRollId === roll.id));
-  if (!effects.length) return none;
-  return {
-    bonus: Math.min(ASSIST_BONUS_MAX, ASSIST_BONUS + (effects.length - 1)),
-    sources: effects.map((eff) => eff.source || (eff.by ? `Destek (${eff.by})` : 'Destek')),
-    effects
-  };
-}
-
-/**
  * v4.57: Gergin sahne mi? Çatışma sürüyor ya da dolmamış bir tehlike sayacı var. Gergin sahnede destek
  * veren oyuncu +1 stres öder (açıkta kalıp dikkatini bölüyor).
  */
@@ -1897,8 +1854,13 @@ export function isTenseScene(state) {
   return (Array.isArray(state?.clocks) ? state.clocks : [])
     .some((c) => c && c.kind === 'danger' && c.completedTurn == null && (Number(c.filled) || 0) < (Number(c.segments) || 0));
 }
-export const ASSIST_STRESS_COST = 1;
 
+/**
+ * Decides whether a roll is made with advantage (2d20 keep high), disadvantage (keep low) or normally.
+ * Sources: GM flags on the roll, roll tags matched by the player's items, squad-wide effects
+ * (jammer/smoke) active this turn, and lack of proficiency with an expert weapon.
+ * Advantage and disadvantage cancel out.
+ */
 export function rollAdvantage(roll, player, squadEffects = []) {
   if (!roll || roll.kind === 'breaking') return { mode: null, sources: [] };
   const tags = Array.isArray(roll.tags) ? roll.tags : [];

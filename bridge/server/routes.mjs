@@ -1,7 +1,8 @@
 // HTTP uçları (/api/*) ve statik sunum
 // (bridge/gm-bridge.mjs'ten bölündü; giriş noktası ve zamanlayıcılar gm-bridge.mjs'te)
 import { DIAGNOSTIC_OPERATIONS } from '../../docs/diagnostics.js';
-import { PERKS_BY_ID, PUSH_ROLL_BONUS, PUSH_WILLPOWER_COST, STAT_KEYS, STAT_LABELS, STAT_MAX, archetypeRollEffects, canFitInLoadout, canPushRoll, cleanAssistTarget, cleanMoveIntent, ensurePlayerSessionStats, hasPerk, isLegacyStats, rollAdvantage, statModOf, statModifier, willpowerOf, willpowerTierInfo, willpowerTierShift, assistBonusFor, isTenseScene, ASSIST_STRESS_COST, LATE_PUSH_STRESS, OUTCOME_LABELS, canLatePush, rollOutcomeTier } from '../../docs/items.js';
+import { ASSIST_RANGE_M, ASSIST_STRESS_COST, ASSIST_TEAM, assistBonusFor, assistReach, cleanAssistTarget } from '../../docs/assist.js';
+import { PERKS_BY_ID, PUSH_ROLL_BONUS, PUSH_WILLPOWER_COST, STAT_KEYS, STAT_LABELS, STAT_MAX, archetypeRollEffects, canFitInLoadout, canPushRoll, cleanMoveIntent, ensurePlayerSessionStats, hasPerk, isLegacyStats, rollAdvantage, statModOf, statModifier, willpowerOf, willpowerTierInfo, willpowerTierShift, isTenseScene, LATE_PUSH_STRESS, OUTCOME_LABELS, canLatePush, rollOutcomeTier } from '../../docs/items.js';
 import { conditionRollMod } from '../../docs/conditions.js';
 import { polishCharacterBio } from '../bio-polish.mjs';
 import { retryReportPublishInBackground } from '../session-report.mjs';
@@ -1069,10 +1070,11 @@ export const server = http.createServer(async (req, res) => {
           const intent = validCover(actor?.coverIntent);
           const moveIntent = cleanMoveIntent(actor?.moveIntent ?? act.moveIntent);
           const canAssist = Boolean(actor && !actor.afk && actor.alive !== false && (actor.hp ?? 1) > 0);
-          const assistTarget = canAssist
+          let assistTarget = canAssist
             ? cleanAssistTarget(actor?.assistTarget ?? act.assistTarget, act.playerId, state.players)
             : null;
-          const assistPlayer = assistTarget ? state.players?.[assistTarget] : null;
+          const teamAssist = assistTarget === ASSIST_TEAM; // v4.65: "Takım" → GM zar isteyince bağlanır
+          let assistPlayer = assistTarget && !teamAssist ? state.players?.[assistTarget] : null;
           // Tell the GM (and the table) where this player is trying to move
           act.cover = validCover(actor?.cover) || 'open';
           act.coverIntent = intent;
@@ -1088,15 +1090,26 @@ export const server = http.createServer(async (req, res) => {
             delete act.move;
             delete act.moveIntent;
           }
-          if (assistTarget && assistPlayer) {
+          // v4.65: destek yalnız yakındaki arkadaşa (~10 m, hareketten sonraki konumla)
+          if (assistPlayer) {
+            const reach = assistReach(state, act.playerId, assistTarget);
+            if (!reach.inRange) {
+              pushSystemFeed(state, 'DESTEK ULAŞMADI', `🤝 ${actor.name}, ${assistPlayer.name} kişisine destek veremedi: ~${reach.distM} m uzakta (destek en çok ${ASSIST_RANGE_M} m).`);
+              assistTarget = null;
+              assistPlayer = null;
+            }
+          }
+          if (assistTarget && (assistPlayer || teamAssist)) {
+            const by = actor.name || act.playerName || act.playerId;
             act.assistTarget = assistTarget;
-            act.assistTargetName = assistPlayer.name || assistTarget;
+            act.assistTargetName = teamAssist ? 'Takım' : (assistPlayer.name || assistTarget);
             state.squadEffects.push({
               kind: 'assist',
-              targetPlayerId: assistTarget,
+              targetPlayerId: teamAssist ? null : assistTarget,
+              ...(teamAssist ? { team: true } : {}),
               byPlayerId: act.playerId,
-              by: actor.name || act.playerName || act.playerId,
-              source: `Destek (${actor.name || act.playerName || act.playerId})`,
+              by,
+              source: `Destek (${by})`,
               turn: state.turnNumber || 0
             });
           } else {
@@ -1110,7 +1123,7 @@ export const server = http.createServer(async (req, res) => {
           const moveNote = move
             ? `  [🏃 Hareket: ~${Math.round(move.distanceM)}m${move.blockedBy ? ` → ${move.blockedBy} dibi` : (move.label ? ` → ${move.label}` : '')}]`
             : moveIntent ? `  [🎯 Konum: ${moveIntent.label ? `${moveIntent.label} ` : ''}(${moveIntent.x}, ${moveIntent.y})]` : '';
-          const assistNote = assistTarget && assistPlayer ? `  [🤝 Destek: ${assistPlayer.name || assistTarget}]` : '';
+          const assistNote = act.assistTarget ? `  [🤝 Destek: ${act.assistTargetName}]` : '';
           state.feed.push({
             id: `act_${Date.now()}_${crypto.randomBytes(2).toString('hex')}`,
             turn: state.turnNumber || 0,
@@ -1120,10 +1133,13 @@ export const server = http.createServer(async (req, res) => {
             portrait: actor?.portrait || null,
             text: act.text.trim() + intentNote + moveNote + assistNote
           });
-          if (assistTarget && assistPlayer) {
+          if (act.assistTarget) {
             const aStats = ensurePlayerSessionStats(state, act.playerId);
             if (aStats) aStats.assists += 1;
-            pushSystemFeed(state, 'DESTEK (YARDIM ET)', `🤝 ${actor.name} → ${assistPlayer.name} kişisine destek oluyor (bu tur ilk zarına +2${isTenseScene(state) ? '; gergin sahnede destek veren +1 stres öder' : ''}).`);
+            const cost = isTenseScene(state) ? '; gergin sahnede destek veren +1 stres öder' : '';
+            pushSystemFeed(state, 'DESTEK (YARDIM ET)', teamAssist
+              ? `🤝 ${actor.name} takıma destek oluyor: GM zar isteyince ${ASSIST_RANGE_M} m içindeki ilk arkadaşın zarına +2${cost}.`
+              : `🤝 ${actor.name} → ${assistPlayer.name} kişisine destek oluyor (bu tur ilk zarına +2${cost}).`);
           }
           // Queued item use resolves now, so the GM narrates with the result already applied
           if (actor?.pendingUse) {
