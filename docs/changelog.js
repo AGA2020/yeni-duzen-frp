@@ -4,6 +4,19 @@
 import { CHANGELOG_ARCHIVE } from './changelog-archive.js';
 export const CHANGELOG = [
   {
+    version: '4.60',
+    date: '2026-12-05',
+    title: 'Geniş Kroki',
+    items: [
+      '🗺️ Kroki ortadayken ekranın büyük kısmı artık krokinin: anlatı ve hamle kutusu altta yan yana duruyor, sayaçlar ve renk açıklaması kroki başlığına çıktı. 1920×925 ekranda kroki orta sütunun %44’ünden %73’üne büyüdü.',
+      '👥 Sağ panelde yeni BİRLİK sekmesi: krokideki ekip, dostlar ve düşmanlar uzaklıklarıyla listeleniyor. Satıra tıklayınca jeton krokide seçiliyor; sekme yerinde kalıyor.',
+      '🚐 Araçtaki ekip krokide tek "🚐 N" rozeti olarak görünüyor; aynı noktadaki jetonlar yelpaze gibi açılıyor, kalabalıkta yalnız senin ve seçtiğinin adı yazıyor (diğerleri üstüne gelince). Arkadaşının üstüne yürürsen yanına duruyorsun.',
+      '🪪 Takım kartları sabit boyda: siper, niyet ve eşya tek satırda simge; yazan arkadaşın portresinin köşesinde ✍️ baloncuğu. Karta gelince krokideki jetonu parlıyor.',
+      '📡 Herkes hazır olup tur GM’e gidince telsiz sesi ve "📡 GM’e iletildi" parlaması (tur başına bir kez). Gergin sahnede kroki başlığında kalıcı "🚶 Kalan: X m" göstergesi.',
+      '🔍 Sahne görselini büyütmek için artık görsele tıklaman yeterli. Kroki modunda yeni fısıltılar FISILTI sekmesinde sayıyla görünüyor.'
+    ]
+  },
+  {
     version: '4.59',
     date: '2026-12-05',
     title: 'Sis, Gece, Nefes',

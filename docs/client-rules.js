@@ -139,6 +139,16 @@ export function freshOneShots(newState, seen, isFirstSnapshot) {
   return { markSeen, fire };
 }
 
+/**
+ * v4.60: tur GM'e gidince bir kez "📡 GM'e iletildi" sesi + parlaması. Lobiden geçişte, ilk durumda ve
+ * aynı turun yeniden denemesinde (gm_thinking → playing → gm_thinking) tekrar çalmaz.
+ */
+export function shouldCueTurnSent(prevPhase, newState, lastCuedTurn) {
+  if (!newState || newState.phase !== 'gm_thinking') return false;
+  if (!prevPhase || prevPhase === 'gm_thinking' || prevPhase === 'lobby') return false;
+  return (Number(newState.turnNumber) || 0) !== lastCuedTurn;
+}
+
 /** GM düşünürken yeni anlatı geldiyse "sıra sende" sesi çalar. */
 export function shouldNotifyTurn(prevPhase, prevFeedLen, newState) {
   const len = (newState?.feed || []).length;

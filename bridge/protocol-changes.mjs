@@ -7,6 +7,14 @@
 // (Oyuncuya dönük yama notları docs/changelog.js'te ayrıca durur.)
 export const PROTOCOL_CHANGES = [
   {
+    version: '4.60',
+    changes: [
+      'Keşifte ekip arkadaşının ya da NPC’nin üstüne yürüyen oyuncuyu köprü ~1,5 m yanına bırakır; exploreMoves[].to gerçek yeri verir. Düşman jetonuna dokunulmaz.',
+      'Oyuncu ekranı: kroki ortada büyük, aynı noktadaki jetonlar yelpaze açar, araçtaki ekip "🚐 N" rozeti olur (yalnız çizim; konumlar değişmez).'
+    ],
+    files: ['GM_PROTOCOL.md', 'protokol/HARITA_MEDYA.md']
+  },
+  {
     version: '4.59',
     changes: [
       'scenePatch.conditions: sis, karanlık, yağmur, fırtına, duman, kalabalık, kar (en çok 3, [] temizler, yeni sahnede yazmazsan öncekiler sürer). Köprü etkiyi zara ekler (toplam ±3); DC’yi aynı sebeple yükseltme. Tablo MEKANIK.md › Ortam Koşulları.',

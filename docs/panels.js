@@ -9,6 +9,7 @@ import { interactButtonHtml } from './explore.js';
 import { WORLD_MAP_H, WORLD_MAP_W, placeSectorLabels, worldMapView } from './world-map.js';
 import { buildTacticalMapSvgContent, renderTacticalTokenIconSvg, resolveTacticalActors } from './tactical-svg.js';
 import { paintTacticalSvg, resetTokenMotion } from './token-motion.js';
+import { renderUnitsPanel } from './units-panel.js';
 import { app, audio } from './state.js';
 
 function whisperKey(w) {
@@ -75,7 +76,12 @@ export function syncMyWhispers(nextList, { initial = false } = {}) {
 }
 
 export function renderWhispers() {
-  $('whisperDot').classList.toggle('hidden', app.unreadWhispers === 0 || app.activeTab === 'whispers');
+  // v4.60: nokta yerine okunmamış sayısı (kroki modunda fısıltı şeridi gizli; haber bu rozetle gelir)
+  const dot = $('whisperDot');
+  const unread = Number(app.unreadWhispers || 0);
+  dot.classList.toggle('hidden', unread === 0 || app.activeTab === 'whispers');
+  dot.classList.add('tab-count');
+  dot.textContent = unread > 9 ? '9+' : String(unread);
   renderWhisperAlert();
 
   // Populate P2P whisper target dropdown
@@ -659,6 +665,7 @@ export function renderTacticalMap() {
   }
   syncMoveIntentControls();
   renderTacticalInspectModal();
+  renderUnitsPanel();
 }
 
 export function syncMapSubtabUI() {

@@ -6,7 +6,8 @@ import { KNOWN_TACTICAL_PORTRAITS as SHARED_TACTICAL_PORTRAITS, portraitForArche
 import { TACTICAL_M_PER_UNIT, autoPlayerSpot, cleanMoveIntent, moveBudgetM, visionConeOutline } from './items.js';
 import { resolveMediaUrl } from './p2p-media.js';
 import { isCommittedMoveActive } from './stage-layout.js';
-import { buildDoorSvg, buildFogSvg, buildInteractMarkersSvg, buildNoiseSvg, buildPatrolSvg, buildWalkTipSvg } from './explore.js';
+import { buildDoorSvg, buildFogSvg, buildInteractMarkersSvg, buildNoiseSvg, buildPatrolSvg } from './explore.js';
+import { fanOutStacked, vehicleCrews } from './token-layout.js';
 import { app } from './state.js';
 
 export const KNOWN_TACTICAL_PORTRAITS = SHARED_TACTICAL_PORTRAITS;
@@ -207,14 +208,19 @@ export function buildTacticalMapSvgContent(tm, selectedId, large = false, idPref
   const fontSize = large ? 2.05 : 2.45;
   const baseTokR = large ? 2.75 : 3.2;
 
+  // v4.60: araçtaki ekip tek "🚐 N" rozetine toplanır (ben ve seçili jeton görünür kalır)
+  const crews = vehicleCrews(actors, props, [selectedId, activePing?.targetId]);
+  const crewHidden = new Set(crews.flatMap((c) => c.hiddenIds));
+  const shownActors = actors.filter((a) => !crewHidden.has(a.id));
+
   // Detect crowded clusters (e.g. 5 players + Marek inside the van) so tokens shrink & labels never collide
-  const actorMeta = actors.map((a) => {
+  const actorMeta = shownActors.map((a) => {
     const cx = Math.max(4, Math.min(96, Number(a.x ?? 50)));
     const cy = Math.max(5, Math.min(61, Number(a.y ?? 33)));
     let nearCount = 0;
     let hasNeighborBelow = false;
     let hasNeighborAbove = false;
-    for (const other of actors) {
+    for (const other of shownActors) {
       if (other.id === a.id) continue;
       const ox = Math.max(4, Math.min(96, Number(other.x ?? 50)));
       const oy = Math.max(5, Math.min(61, Number(other.y ?? 33)));
@@ -229,6 +235,12 @@ export function buildTacticalMapSvgContent(tm, selectedId, large = false, idPref
     const tokR = crowded ? (large ? 2.05 : 2.2) : baseTokR;
     return { a, cx, cy, crowded, nearCount, hasNeighborBelow, hasNeighborAbove, tokR };
   });
+  // v4.60: aynı noktaya düşen jetonlar yelpaze açar (yalnız çizim; gerçek konum köprüde)
+  const fanned = fanOutStacked(actorMeta.map((m) => ({ id: m.a.id, x: m.cx, y: m.cy, r: m.tokR })));
+  for (const m of actorMeta) {
+    const pos = fanned.get(m.a.id);
+    if (pos) { m.cx = pos.x; m.cy = pos.y; }
+  }
 
   const clipDefs = actorMeta
     .filter((m) => m.a.portrait)
@@ -466,8 +478,8 @@ export function buildTacticalMapSvgContent(tm, selectedId, large = false, idPref
       const y1 = cy + Math.sin(rad1) * len;
       const x2 = cx + Math.cos(rad2) * len;
       const y2 = cy + Math.sin(rad2) * len;
-      const fill = a.side === 'enemy' ? 'rgba(239,68,68,0.18)' : 'rgba(56,189,248,0.14)';
-      const stroke = a.side === 'enemy' ? 'rgba(248,113,113,0.45)' : 'rgba(125,211,252,0.35)';
+      const fill = a.side === 'enemy' ? 'rgba(239,68,68,0.11)' : 'rgba(56,189,248,0.08)'; // v4.60: koniler soluk, jetonlar öne çıksın
+      const stroke = a.side === 'enemy' ? 'rgba(248,113,113,0.32)' : 'rgba(125,211,252,0.24)';
       const cut = visionConeOutline(tm, cx, cy, deg, len);
       if (cut) return `<path d="M ${cx.toFixed(1)} ${cy.toFixed(1)} ${cut.map((p) => `L ${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join(' ')} Z" fill="${fill}" stroke="${stroke}" stroke-width="0.26" pointer-events="none" data-cone-of="${escapeHtml(a.id)}" />`;
       return `<path d="M ${cx.toFixed(1)} ${cy.toFixed(1)} L ${x1.toFixed(1)} ${y1.toFixed(1)} A ${len.toFixed(1)} ${len.toFixed(1)} 0 0 1 ${x2.toFixed(1)} ${y2.toFixed(1)} Z" fill="${fill}" stroke="${stroke}" stroke-width="0.26" pointer-events="none" data-cone-of="${escapeHtml(a.id)}" />`;
@@ -495,7 +507,9 @@ export function buildTacticalMapSvgContent(tm, selectedId, large = false, idPref
     const placeAbove = (hasNeighborBelow && !hasNeighborAbove) || cy > 57;
     const yBelow = clampLy(cy + tokR + 0.55);
     const yAbove = clampLy(cy - tokR - pillH - 0.55);
-    const showPill = large || !crowded || a.isMe || isSel || isPinged || a.side === 'enemy';
+    // v4.60: kalabalıkta (3+ jeton) yalnız sen, seçili, işaretli ve düşman adı açık; diğerleri üstüne gelince görünür
+    const nearCount = actorMeta.find((m) => m.a === a)?.nearCount || 0;
+    const showPill = (large ? nearCount < 2 : !crowded) || a.isMe || isSel || isPinged || a.side === 'enemy';
     let lx = clampLx(cx);
     let ly = placeAbove ? yAbove : yBelow;
     if (showPill) {
@@ -529,9 +543,22 @@ export function buildTacticalMapSvgContent(tm, selectedId, large = false, idPref
           ? `<image href="${escapeHtml(a.portrait)}" x="${(cx - tokR).toFixed(1)}" y="${(cy - tokR).toFixed(1)}" width="${(tokR * 2).toFixed(1)}" height="${(tokR * 2).toFixed(1)}" preserveAspectRatio="xMidYMid slice" clip-path="url(#${safeId})" />`
           : renderTacticalTokenIconSvg(a, cx, cy, tokR, col, fontSize)}
         ${isPinged ? `<rect x="${(lx - pingW / 2).toFixed(1)}" y="${pingY.toFixed(1)}" width="${pingW.toFixed(1)}" height="${(fontSize + 1.4).toFixed(1)}" rx="0.9" fill="rgba(14,116,144,0.95)" stroke="#7dd3fc" stroke-width="0.3" /><text x="${lx.toFixed(1)}" y="${(pingY + fontSize + 0.45).toFixed(1)}" text-anchor="middle" fill="#f0f9ff" font-size="${(fontSize * 0.82).toFixed(2)}" font-weight="700" font-family="JetBrains Mono, monospace">${escapeHtml(pingTag)}</text>` : ''}
-        ${showPill ? `<rect x="${(lx - pillW / 2).toFixed(1)}" y="${ly.toFixed(1)}" width="${pillW.toFixed(1)}" height="${pillH.toFixed(1)}" rx="0.85" fill="rgba(4,9,16,0.92)" stroke="${isSel ? '#ffffff' : col}" stroke-width="0.32" /><text x="${lx.toFixed(1)}" y="${(ly + pillH - 0.78).toFixed(1)}" text-anchor="middle" fill="${a.isMe ? '#fde68a' : '#f1f5f9'}" font-size="${labelFs.toFixed(2)}" font-weight="${a.isMe || isSel ? '700' : '600'}" font-family="JetBrains Mono, monospace">${escapeHtml(shortName)}</text>` : ''}
+        <g class="${showPill ? 'tac-pill' : 'tac-pill pill-hover-only'}" pointer-events="none"><rect x="${(lx - pillW / 2).toFixed(1)}" y="${ly.toFixed(1)}" width="${pillW.toFixed(1)}" height="${pillH.toFixed(1)}" rx="0.85" fill="rgba(4,9,16,0.92)" stroke="${isSel ? '#ffffff' : col}" stroke-width="0.32" /><text x="${lx.toFixed(1)}" y="${(ly + pillH - 0.78).toFixed(1)}" text-anchor="middle" fill="${a.isMe ? '#fde68a' : '#f1f5f9'}" font-size="${labelFs.toFixed(2)}" font-weight="${a.isMe || isSel ? '700' : '600'}" font-family="JetBrains Mono, monospace">${escapeHtml(shortName)}</text></g>
       </g>
     `;
+  }).join('');
+
+  // v4.60: araç rozetleri — tıklayınca aracı seçer; takım kartının üstüne gelince ilgili rozet parlar
+  const crewBadgesSvg = crews.map(({ vehicle: v, ids, names }) => {
+    const fs = large ? 1.9 : 2.3;
+    const text = `🚐 ${ids.length}`;
+    const w = text.length * fs * 0.62 + 2.6;
+    const h = fs + 1.3;
+    const vx = Number(v.x ?? 50) + Math.max(4, Number(v.w ?? 14)) / 2;
+    const vy = Number(v.y ?? 33) - Math.max(4, Number(v.h ?? 10)) / 2;
+    const x = Math.max(1, Math.min(99 - w, vx - w * 0.6));
+    const y = Math.max(1, Math.min(65 - h, vy - h * 0.6));
+    return `<g class="vehicle-crew-badge" data-tac-id="${escapeHtml(v.id)}" data-tac-label="${escapeHtml(v.label || v.id)}" data-crew-ids="${escapeHtml(ids.join(' '))}"><title>${escapeHtml(`Araçta: ${names.join(', ')}`)}</title><rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" rx="${(h / 2).toFixed(2)}" fill="rgba(8,47,73,0.95)" stroke="#38bdf8" stroke-width="0.35" /><text x="${(x + w / 2).toFixed(1)}" y="${(y + h - 0.7).toFixed(1)}" text-anchor="middle" fill="#e0f2fe" font-size="${fs.toFixed(2)}" font-weight="700" font-family="JetBrains Mono, monospace">${escapeHtml(text)}</text></g>`;
   }).join('');
 
   // v4.36 BG3-style move range: in combat my token shows how far I can commit to move this turn
@@ -589,5 +616,5 @@ export function buildTacticalMapSvgContent(tm, selectedId, large = false, idPref
       `;
     }).join('');
 
-  return `<defs>${sharedDefs}</defs>${bgSvg}${propsSvg}${zonesSvg}${buildFogSvg(tm, large)}${buildNoiseSvg(large)}${conesSvg}${buildPatrolSvg(tm, large)}${moveRangeSvg}${moveArrowsSvg}${tokensSvg}${buildWalkTipSvg(tm, large)}${buildInteractMarkersSvg(tm, large)}<g class="tac-hover-ruler" pointer-events="none"></g><g class="tac-drag-preview" pointer-events="none"></g>`;
+  return `<defs>${sharedDefs}</defs>${bgSvg}${propsSvg}${zonesSvg}${buildFogSvg(tm, large)}${buildNoiseSvg(large)}${conesSvg}${buildPatrolSvg(tm, large)}${moveRangeSvg}${moveArrowsSvg}${tokensSvg}${crewBadgesSvg}${buildInteractMarkersSvg(tm, large)}<g class="tac-hover-ruler" pointer-events="none"></g><g class="tac-drag-preview" pointer-events="none"></g>`;
 }

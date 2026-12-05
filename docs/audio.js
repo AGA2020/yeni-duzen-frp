@@ -823,6 +823,15 @@ export class AudioEngine {
     this.playTone(1567.98, 0.22, 'sine', 0.11, 0.075);
   }
 
+  /** v4.60: tur GM'e gitti — telsiz açılış cızırtısı + kısa iki bip + kapanış (ses efektleri açıkken). */
+  playTurnSent() {
+    if (!this.enabled || !this.ensureCtx()) return;
+    this.playRadioSquelch(true);
+    this.playTone(1318.5, 0.07, 'square', 0.05, 0.09);
+    this.playTone(1318.5, 0.07, 'square', 0.05, 0.19);
+    setTimeout(() => this.playRadioSquelch(false), 330);
+  }
+
   playTurnNotify() {
     this.playTone(392, 0.12, 'triangle', 0.12, 0);
     this.playTone(523.25, 0.18, 'triangle', 0.14, 0.09);

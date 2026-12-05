@@ -11,6 +11,7 @@ import { renderCodex, renderMap, renderWhispers } from './panels.js';
 import { hostDecideRoll, hostResolveRoll } from './promotion.js';
 import { SCENE_CONDITIONS, conditionRollMod } from './conditions.js';
 import { renderFeed } from './reader.js';
+import { shouldCueTurnSent } from './client-rules.js';
 import { applyIncomingState, requestStateSync, sendToHost } from './session.js';
 import { soloAfterRoll } from './solo-gm.js';
 import { renderStashModal, renderTeammateModal } from './squad.js';
@@ -44,6 +45,7 @@ export function showGameScreen() {
 // ================= RENDERERS =================
 export function renderAll() {
   if (!app.state) return;
+  cueTurnSent();
   renderLobby();
   renderHudTop();
   renderSquadAndSheet();
@@ -58,6 +60,24 @@ export function renderAll() {
   renderCodex();
   renderTeammateModal();
   renderStashModal();
+}
+
+/** v4.60: herkes hazır olup tur GM'e gidince "📡 GM'e iletildi" — tur başına bir kez, ses ayarına bağlı. */
+function cueTurnSent() {
+  const phase = app.state?.phase;
+  if (shouldCueTurnSent(app.cuePrevPhase, app.state, app.cuedTurn)) {
+    app.cuedTurn = Number(app.state.turnNumber) || 0;
+    audio.playTurnSent?.();
+    const el = $('turnSentFlash');
+    if (el) {
+      el.classList.remove('hidden', 'is-on');
+      void el.offsetWidth;
+      el.classList.add('is-on');
+      clearTimeout(cueTurnSent._t);
+      cueTurnSent._t = setTimeout(() => el.classList.add('hidden'), 2400);
+    }
+  }
+  app.cuePrevPhase = phase;
 }
 
 export function renderLobby() {
@@ -417,24 +437,32 @@ export function renderSquadAndSheet() {
       ? `<button type="button" class="btn-afk-mini" data-toggle-afk="${escapeHtml(p.id)}" title="${p.afk ? 'Oyuncuyu tekrar aktif yap' : 'Masadan kalkan oyuncuyu AFK işaretle (hazır kilidini bekletmez)'}">${p.afk ? '▶ Dön' : '⏸ AFK'}</button>`
       : '';
     const inspectBtn = `<button type="button" class="btn-inspect-mini" data-inspect-player="${escapeHtml(p.id)}" title="Karakter detayını ve 5 slotluk teçhizatını incele">🎒</button>`;
+    // v4.60: sabit yükseklikli kart — "yazıyor" portre köşesinde baloncuk; siper/niyet/çanta/AFK tek satır simge
+    const isTyping = app.state.phase === 'playing' && !p.ready && !p.afk && p.alive !== false && app.typingActiveIds.has(p.id);
+    const coverIcon = { open: '🏃', half: '🧱', full: '🛡️' }[p.cover] || '🏃';
+    const icons = [
+      `<span class="sm-icon cover-${escapeHtml(p.cover || 'open')}" title="${escapeHtml(`${coverMap[p.cover] || 'Açıkta'}${p.coverIntent ? ` → ${coverMap[p.coverIntent]}` : ''} · ${COVER_EFFECT[p.cover] || COVER_EFFECT.open}`)}">${coverIcon}<small>${coverShort[p.cover] || 'Açık'}${p.coverIntent ? `→${coverShort[p.coverIntent]}` : ''}</small></span>`,
+      p.moveIntent ? `<span class="sm-icon" title="Krokide hareket oku: ${escapeHtml(p.moveIntent.label || `(${p.moveIntent.x}, ${p.moveIntent.y})`)}">🎯</span>` : '',
+      p.assistTarget && app.state.players?.[p.assistTarget] ? `<span class="sm-icon" title="Bu tur ${escapeHtml(app.state.players[p.assistTarget].name)} kişisine destek oluyor">🤝</span>` : '',
+      p.pendingUse ? '<span class="sm-icon" title="Bu tur bir eşya kullanacak">🧪</span>' : '',
+      p.pendingPromotion ? '<span class="sm-icon" title="Bölüm sonu terfisi hazır!">🎖️</span>' : ''
+    ].filter(Boolean).join('');
+    const statusChip = p.afk ? '<span class="badge amber sm-status">⏸ AFK</span>' : (p.ready ? '<span class="badge green sm-status">HAZIR ✓</span>' : '');
     return `
-      <div class="squad-member ${p.id === app.myPlayerId ? 'is-me' : ''} ${p.hp <= 0 ? 'is-dying' : ''} ${p.afk ? 'is-afk' : ''}">
+      <div class="squad-member ${p.id === app.myPlayerId ? 'is-me' : ''} ${p.hp <= 0 ? 'is-dying' : ''} ${p.afk ? 'is-afk' : ''}" data-squad-id="${escapeHtml(p.id)}">
         <div style="display:flex; gap:9px; align-items:flex-start;">
-          <img class="avatar-squad" src="${escapeHtml(pUrl)}" alt="" />
+          <span class="avatar-squad-wrap">
+            <img class="avatar-squad" src="${escapeHtml(pUrl)}" alt="" />
+            ${isTyping ? '<span class="typing-bubble" title="Yazıyor…">✍️</span>' : ''}
+          </span>
           <div style="flex:1; min-width:0;">
             <div class="sm-head">
               <span class="sm-name">${escapeHtml(p.name)}</span>
-              <div style="display:flex; gap:4px; align-items:center; flex-wrap:wrap; justify-content:flex-end;">
-                <span class="badge" title="${escapeHtml(COVER_EFFECT[p.cover] || COVER_EFFECT.open)}">🛡️ ${coverMap[p.cover] || 'Açıkta'}${p.coverIntent ? ` → ${coverShort[p.coverIntent]}` : ''}</span>
-                ${p.moveIntent ? `<span class="badge cyan" title="Krokide hareket oku: ${escapeHtml(p.moveIntent.label || `(${p.moveIntent.x}, ${p.moveIntent.y})`)}">🎯</span>` : ''}
-                ${p.assistTarget && app.state.players?.[p.assistTarget] ? `<span class="badge green" title="Bu tur ${escapeHtml(app.state.players[p.assistTarget].name)} kişisine destek oluyor (Avantaj 2d20↑)">🤝</span>` : ''}
-                ${p.pendingUse ? '<span class="badge cyan" title="Bu tur bir eşya kullanacak">🎒</span>' : ''}
-                ${p.pendingPromotion ? '<span class="badge amber" title="Bölüm sonu terfisi hazır!">🎖️</span>' : ''}
-                ${(app.state.phase === 'playing' && !p.ready && !p.afk && p.alive !== false && app.typingActiveIds.has(p.id)) ? '<span class="badge typing-badge">✍️ Yazıyor...</span>' : ''}
-                ${p.afk ? '<span class="badge amber">⏸ AFK</span>' : (p.ready ? '<span class="badge green">HAZIR ✓</span>' : '')}
-                ${inspectBtn}
-                ${afkBtn}
-              </div>
+              ${statusChip}
+            </div>
+            <div class="sm-icons">
+              ${icons}
+              <span class="sm-icons-actions">${inspectBtn}${afkBtn}</span>
             </div>
             <div class="bars-row">
               <div title="Sağlık Puanı: ${p.hp}/${p.maxHp}">
@@ -450,8 +478,12 @@ export function renderSquadAndSheet() {
                 <div class="mini-bar"><div class="mini-bar-fill ${wpCls}" style="width:${wpPct}%"></div></div>
               </div>
             </div>
-            ${p.alive === false ? '<div class="badge red" style="margin-top:4px;">💀 ÖLDÜ (KIA)</div>' : p.hp <= 0 ? `<div class="badge red" style="margin-top:4px;">⚠ CAN ÇEKİŞİYOR (${p.dyingTurns || bleedOutTurnsOf(p)} TUR)</div>` : ''}
-            ${(tierBadge || wpBadge || effects) ? `<div style="display:flex; flex-wrap:wrap; gap:4px; margin-top:4px;">${[tierBadge, wpBadge, effects].filter(Boolean).join(' ')}</div>` : ''}
+            ${(() => {
+              const dying = p.alive === false ? '<span class="badge red">💀 ÖLDÜ (KIA)</span>' : p.hp <= 0 ? `<span class="badge red">⚠ CAN ÇEKİŞİYOR (${p.dyingTurns || bleedOutTurnsOf(p)} TUR)</span>` : '';
+              const line = [dying, tierBadge, wpBadge, effects].filter(Boolean).join(' ');
+              const tip = [dying ? (p.alive === false ? 'Öldü' : 'Can çekişiyor') : '', tier?.label, wp <= 6 ? wpInfo.tier : '', ...(p.statusEffects || [])].filter(Boolean).join(' · ');
+              return `<div class="sm-effects" title="${escapeHtml(tip)}">${line}</div>`;
+            })()}
           </div>
         </div>
       </div>
@@ -680,6 +712,7 @@ export function renderStage() {
   $('stageSubtitle').textContent = sc.subtitle || '';
   $('stageCard').className = `stage-card vn-stage atmo-${sc.atmosphere || 'rain'}`;
   $('stageMediaPending')?.classList.toggle('hidden', !sc.mediaPending);
+  $('sceneThumbPending')?.classList.toggle('hidden', !sc.mediaPending);
   renderStageConditions(sc.conditions);
 
   const resolved = resolveMediaUrl(sc.mediaUrl || 'assets/scene_opening_convoy.jpg');
