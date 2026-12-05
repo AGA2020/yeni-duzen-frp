@@ -85,6 +85,8 @@ export const server = http.createServer(async (req, res) => {
     else delete state.carriedDrafts;
     pushSystemFeed(state, 'OTURUM SONU', '🏁 Oturum kapanıyor: GM son sahneyi ve "Önceki Bölümde" özetini yazıyor.');
     state.phase = 'gm_thinking';
+    // v4.61: herkeste "Bölüm kapanıyor" ekranı; kapanış cevabı uygulanınca sessionClosed olur, jenerik başlar
+    state.sessionClosing = { turn: state.turnNumber || 0, at: new Date().toISOString() };
     const { inboxFile } = queueInboxPacket(state, {
       eventType: 'session_end',
       actions: [],
@@ -112,8 +114,9 @@ export const server = http.createServer(async (req, res) => {
   if (req.method === 'POST' && pathname === '/api/session/open') {
     if (!requireHostAuth()) return;
     const state = readJsonSafe(PUBLIC_STATE_PATH, {});
-    if (!state.sessionClosed) return sendJson(res, 200, { ok: true, state }, req);
+    if (!state.sessionClosed && !state.sessionClosing) return sendJson(res, 200, { ok: true, state }, req);
     delete state.sessionClosed;
+    delete state.sessionClosing;
     writeJsonAtomic(PUBLIC_STATE_PATH, state);
     broadcastSSE('state_update', { state, whispersByPlayer: readJsonSafe(WHISPERS_PATH, {}) });
     return sendJson(res, 200, { ok: true, state }, req);
@@ -1154,7 +1157,7 @@ export const server = http.createServer(async (req, res) => {
         const turnNo = state.turnNumber || 0;
         recordActions(state, body.actions, turnNo);
         habits = detectHabits(state, turnNo);
-        callbacks = pickCallbacks(state, turnNo);
+        callbacks = pickCallbacks(state, turnNo, undefined, { actorIds: body.actions.map((a) => a?.playerId) });
         tempo = tempoHint(state, turnNo);
         // v4.55: "Önceki Bölümde" taslağı oyun ortasında gelmez; GM'i sahneyi kapatıp atlamaya itiyordu
         // (4 Aralık Tur 26→27). Oturum sonu paketi anları zaten sessionEnd.beats ile taşır.

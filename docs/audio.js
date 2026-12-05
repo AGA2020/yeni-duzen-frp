@@ -63,8 +63,9 @@ export function resolveActiveSpeakerInfo(state, narrationId, currentEntry = null
   const rawSpeaker = String(focus.speaker || 'NPC').trim();
   const normSp = normTr(rawSpeaker);
   const npcs = state.codex?.npcs || [];
-  let matchedNpc = null;
-  for (const npc of npcs) {
+  // v4.61: köprü kodeks kimliği bağladıysa önce o (etiket "SUBAY KAEL (ESİR)" olsa da Kael'in dosyası)
+  let matchedNpc = focus.npcId ? npcs.find((n) => n?.id === focus.npcId) || null : null;
+  for (const npc of matchedNpc ? [] : npcs) {
     if (!npc?.name) continue;
     const normNpc = normTr(npc.name);
     const firstTok = normNpc.split(/[\s()"'—–-]+/).find((w) => w.length >= 4 && !SPEAKER_GENERIC_TITLES.has(w));
@@ -82,7 +83,7 @@ export function resolveActiveSpeakerInfo(state, narrationId, currentEntry = null
       }
     }
   }
-  const uniqueSpeakers = new Set(sameTurnNpc.map((e) => normTr(e.speaker || '')));
+  const uniqueSpeakers = new Set(sameTurnNpc.map((e) => e.npcId || normTr(e.speaker || '')));
   const extraSpeakers = Math.max(0, uniqueSpeakers.size - 1);
   return {
     kind: focus.type === 'broadcast' ? 'broadcast' : 'npc',

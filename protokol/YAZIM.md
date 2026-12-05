@@ -11,7 +11,7 @@
   - `habits`: Son hamlelerinde belirgin bir alışkanlık görünen oyuncular (`habit`, `count`, `examples`). Aynı alışkanlık en fazla 4 turda bir gelir. Kullanıp kullanmamak sana kalmış.
   - `tempo`: Sahne 4+ turdur ilerlemiyorsa (sayaç, çatışma veya sahne değişmediyse) gelir: `sceneTitle`, `turnsInScene`, `turnsSinceProgress`, `hint`. Bkz. **Tempo** (bu dosya).
   - `recapDraft`: v4.55'ten beri oyun ortasında gelmez. Bölüm anları yalnız oturum sonu paketinde `sessionEnd.beats` olarak gelir.
-  - `callbacks`: Anı bankasından en fazla 2 eski anı (`id`, `turnsAgo`, `tone`, `players`, `text`). Bkz. **Anılar & Geri Çağırma** (bu dosya).
+  - `callbacks`: Anı bankasından en fazla 1 eski anı (`id`, `turnsAgo`, `tone`, `players`, `text`); en az 3 turda bir, çatışmada hiç. Bkz. **Anılar & Geri Çağırma** (bu dosya).
 
 ## NPC Tepkileri & Takılmalar (`writingAid.habits`)
 Bir oyuncu sürekli aynı şeyi yapıyorsa (ör. her tur "ateş ediyorum"), sahnedeki uygun bir NPC bunu fark edip kendi üslubuyla tepki verebilir. Örneğin Marek: *"Kaşkafa, mermi ağaçta yetişmiyor!"*
@@ -64,6 +64,7 @@ Köprü kendi çözdüğü unutulmaz anları otomatik kaydeder: doğal 20 ve do�
 - **Tonu gözet:** `dram` (ölüm, kırılma) anıları saygıyla anılır, alay konusu olmaz. `komik` ve `komik/acı` anılar takılmaya uygundur. `zafer` anıları moral verir.
 - Bir anıyı kullandıysan cevabının üst düzeyine `"usedCallbacks": ["<id>"]` yaz. Kullanılan anı bir daha önerilmez ve host'un yazım karnesine işlenir.
 - Anmak zorunlu değil. Zorlama bir gönderme, hiç anmamaktan kötüdür.
+- **Seyrek gelir (v4.61):** Tur başına en çok 1 anı, iki öneri arasında en az 3 tur, çatışmada hiç. Bu turda hamle yapan oyuncuların anıları önce gelir. Kullanılmayan bir anı 2 kez önerildikten sonra bir daha gelmez.
 
 ## Yazım Karnesi (Host)
 Köprü oturum boyunca şunları sayar: aldığın üslup notları, karşılık bulan hamle oranı, sessiz oyuncu, alışkanlık ve anı önerilerinden kullandıkların, plan sızıntısı redleri. Host bunu Oturum Kayıtları penceresinde görür (`GET /api/writing-stats`). Amaç ceza değil, eşikleri ve önerileri ayarlamaktır.
@@ -73,6 +74,8 @@ Son 6 turda konuşan en fazla 3 NPC'nin son 3 repliği oyuncu turu paketlerinde 
 - O NPC'yi **aynı sesle** sürdür: aynı kelime dağarcığı, hitap biçimi, argo ya da resmiyet düzeyi, cümle uzunluğu, takıntılar. Marek dün "lan" diyorduysa bugün kibar bir memura dönüşmesin; tabii bunun hikâyesel bir sebebi yoksa.
 - Ses değişecekse (korku, yas, ihanet) bunu anlatıda **göster**, sessizce kaydırma.
 - Aynı NPC'nin farklı yazımları (`MAREK (SÜRÜCÜ)`, `Marek`) tek kişi sayılır. Yine de `speaker` alanında tutarlı bir yazım kullan.
+- **Kimlik ve sabit ses (v4.61):** Köprü her `npc`/`broadcast` repliğini kodeksteki NPC'ye bağlar (`npcId`): etiketteki ayırt edici ad kodeks adıyla eşleşir (`SUBAY KAEL (ESİR)` → `kael`). Unvanlar (subay, çavuş, asayiş, genç…) tek başına kimse sayılmaz. Emin değilsen bloğa `"npcId": "<kodeks id>"` yaz. NPC'yi aynı cevapta `codexAdd` ile ekliyorsan bağ o cevapta kurulur.
+- **TTS sesi:** NPC'nin ilk aldığı ses hatırlanır ve etiket değişse de hep aynı kalır. İstersen ilk repliğinde ya da kodeks kaydında `"voice"` seç: hazır Gemini sesi (`Kore`, `Aoede`, `Leda`, `Fenrir`, `Orus`, `Charon`, `Puck`…) ya da `"kadın"`/`"erkek"`. Kodeksteki `voice` önce gelir; tanınmayan ad `gmNotes` ile döner. Kadın NPC'nin ilk repliği erkek sesle okunmasın diye etikete kadın olduğunu belli eden bir söz koy ya da `voice` yaz.
 - **NPC Duygu / Ruh Hali (`feedEntries[].mood`, isteğe bağlı):** `npc` veya `broadcast` bloklarına tek kelimelik `mood` (`gergin` | `öfkeli` | `korkmuş` | `alaycı` | `sıcak` | `kararlı` | `yaralı`) ekleyebilirsin. Yazdığında hem VN diyalog kutusunda ve sahne konuşmacı bandında renkli duygu rozeti/portre parıltısı görünür, hem de Gemini TTS seslendirme tonu (`speechMetadata.style`) aynı duyguyla konuşur. Nötr repliklerde boş bırak.
 
 ## Zorluk Dengesi (`writingAid.balance`)

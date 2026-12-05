@@ -9,6 +9,7 @@ import { normalizeMediaRequests, writeJobs } from '../media-jobs.mjs';
 import { VALID_STATS, secretNpcFields } from '../reply-check.mjs';
 import { appendStory, storyRecordFromFeed } from '../story-book.mjs';
 import { getTtsConfig, synthesizeTurnAudio } from '../tts.mjs';
+import { bindNpcVoices, voiceProfileFor } from './npc-identity.mjs';
 import { bumpStat, recordMoment, recordTiming, reviewReply } from '../writing-aid.mjs';
 import { applySurpriseOrder, applyTacticalMapPatch, gmPlacedTokenIds, resolveSurprise, rollCombatInitiative, stealthOutcome } from './battle.mjs';
 import { checkTacticalMap } from './map-check.mjs';
@@ -887,6 +888,9 @@ export function applyOutboxReply(reply, fileName, state) {
   const request = state.pendingGmRequest;
   // Writing review: style notes for the GM's next packet + spotlight/opening memory
   const requestPacket = request?.inboxFile ? readJsonSafe(path.join(INBOX_DIR, request.inboxFile), null) : null;
+  // v4.61: NPC repliğini kodeks kimliğine bağla, sesini sabitle (etiket değişse de aynı ses).
+  // codexAdd'den sonra: aynı cevapta eklenen NPC'nin ilk repliği de bağlanır.
+  for (const note of bindNpcVoices(state, addedFeedEntries, Array.isArray(reply.feedEntries) ? reply.feedEntries : [])) noteGm('uyarı', note);
   for (const note of reviewReply(state, reply, addedFeedEntries, {
     actions: Array.isArray(requestPacket?.actions) ? requestPacket.actions : [],
     eventType: requestPacket?.eventType
@@ -901,7 +905,12 @@ export function applyOutboxReply(reply, fileName, state) {
   }
   delete state.pendingGmRequest;
   // v4.55: kapanış cevabı uygulandı → bölüm kapandı (Host yeni oturumu başlatana dek tur gönderilmez)
-  if (closingRequest) state.sessionClosed = { turn: state.turnNumber || 0, at: now };
+  if (closingRequest) {
+    // v4.61: jenerik kapanış sahnesini altyazı olarak gösterir (yalnız anlatı ve NPC satırları)
+    const feedIds = addedFeedEntries.filter((e) => e.type === 'narration' || e.type === 'npc').map((e) => e.id).slice(0, 12);
+    state.sessionClosed = { turn: state.turnNumber || 0, at: now, ...(feedIds.length ? { feedIds } : {}) };
+    delete state.sessionClosing;
+  }
   writeJsonAtomic(PUBLIC_STATE_PATH, state);
   writeJsonAtomic(WHISPERS_PATH, whispersMap);
 
@@ -942,7 +951,10 @@ export function applyOutboxReply(reply, fileName, state) {
   if (speakable.length > 0 && reply.tts !== false && getTtsConfig().enabled) {
     const anchorId = speakable[0].id;
     const stem = `tts_t${String(state.turnNumber || 0).padStart(3, '0')}_${Date.now()}`;
-    synthesizeTurnAudio(speakable, MEDIA_DIR, stem)
+    synthesizeTurnAudio(speakable.map((e) => {
+      const voiceProfile = voiceProfileFor(state, e);
+      return voiceProfile ? { ...e, voiceProfile } : e;
+    }), MEDIA_DIR, stem)
       .then((res) => {
         if (!res) return;
         const freshState = readJsonSafe(PUBLIC_STATE_PATH, null);

@@ -37,6 +37,15 @@ export function getNpcLookupTokens() {
   return entries;
 }
 
+/** v4.61: Kaydın NPC'si — köprü kodeks kimliği bağladıysa (`npcId`) o, yoksa etiketteki addan. */
+export function findCodexNpcForEntry(entry) {
+  if (entry?.npcId) {
+    const byId = (app.state?.codex?.npcs || []).find((n) => n?.id === entry.npcId);
+    if (byId) return byId;
+  }
+  return findCodexNpcBySpeaker(entry?.speaker);
+}
+
 export function findCodexNpcBySpeaker(speaker) {
   const sp = normalizeTr(speaker);
   if (!sp) return null;
@@ -330,7 +339,7 @@ export function renderVnDialogue() {
   }
 
   // Portrait: prefer entry.portrait, else matched codex NPC portrait
-  const matchedNpc = findCodexNpcBySpeaker(entry.speaker);
+  const matchedNpc = findCodexNpcForEntry(entry);
   const rawPortrait = entry.portrait || (entry.type !== 'narration' ? matchedNpc?.portrait : '');
   const portraitEl = $('vnPortrait');
   if (portraitEl) {
@@ -500,7 +509,7 @@ export function renderFeed() {
 
   let lastTurn = null;
   container.innerHTML = feed.map((e) => {
-    const matchedNpc = findCodexNpcBySpeaker(e.speaker);
+    const matchedNpc = findCodexNpcForEntry(e);
     const portraitUrl = e.portrait ? resolveMediaUrl(e.portrait) : '';
     const turnSep = (typeof e.turn === 'number' && e.turn > 0 && e.turn !== lastTurn)
       ? `<div class="feed-turn-sep">TUR #${e.turn}</div>`

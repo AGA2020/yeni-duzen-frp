@@ -16,7 +16,11 @@ const EXCLAMATION_MAX_RATIO = 0.35;
 const CLICHE_WINDOW_TURNS = 2;
 const MOMENTS_LIMIT = 24;     // anı bankasında tutulan en fazla anı
 const CALLBACK_MIN_AGE = 3;   // anı en erken bu kadar tur sonra geri çağrılır
-const CALLBACKS_PER_TURN = 2;
+// v4.61: 4 Aralık'ta 42 öneriden 3'ü kullanıldı (%7) → tur başına 1, en erken 3 turda bir, çatışmada yok;
+// iki kez önerilip kullanılmayan anı emekli olur; bu turda hamle yapan oyuncunun anısı öne geçer.
+const CALLBACKS_PER_TURN = 1;
+const CALLBACK_GAP = 3;
+const CALLBACK_MAX_OFFERS = 2;
 const TEMPO_STALL_TURNS = 4;  // sahne bu kadar turdur ilerlemiyorsa tempo uyarısı
 const TEMPO_REPEAT = 3;       // uyarı sürerse en erken bu kadar turda bir tekrarlanır
 const RECAP_MIN_MOMENTS = 3;  // özet taslağı için son özetten beri gereken anı sayısı
@@ -176,14 +180,20 @@ export function recordMoment(state, { kind, playerIds = [], text }) {
 }
 
 /**
- * Bu tur GM'e önerilecek eski anılar: en az CALLBACK_MIN_AGE tur önce yaşanmış, en az önerilmiş,
- * en ağır ve en eski olanlar. Seçilenlerin öneri sayacı artar.
+ * Bu tur GM'e önerilecek eski anı(lar): en az CALLBACK_MIN_AGE tur önce yaşanmış, en çok CALLBACK_MAX_OFFERS kez
+ * önerilmiş ve kullanılmamış. Sıra: bu turda hamle yapan oyuncuyu içeren > en az önerilmiş > en ağır > en eski.
+ * Çatışmada ve son öneriden CALLBACK_GAP tur geçmeden öneri yok. Seçilenlerin öneri sayacı artar.
  */
-export function pickCallbacks(state, turn = state.turnNumber || 0, limit = CALLBACKS_PER_TURN) {
+export function pickCallbacks(state, turn = state.turnNumber || 0, limit = CALLBACKS_PER_TURN, { actorIds = [] } = {}) {
   const mem = memoryOf(state);
+  if (state.combat?.active) return [];
+  if (typeof mem.lastCallbackTurn === 'number' && turn - mem.lastCallbackTurn < CALLBACK_GAP) return [];
+  const actors = new Set(actorIds.filter(Boolean));
+  const involves = (m) => (m.playerIds || []).some((id) => actors.has(id)) ? 1 : 0;
   const picked = mem.moments
-    .filter((m) => turn - m.turn >= CALLBACK_MIN_AGE && m.usedTurn == null)
-    .sort((a, b) => (a.offered - b.offered)
+    .filter((m) => turn - m.turn >= CALLBACK_MIN_AGE && m.usedTurn == null && (m.offered || 0) < CALLBACK_MAX_OFFERS)
+    .sort((a, b) => (involves(b) - involves(a))
+      || (a.offered - b.offered)
       || ((MOMENT_KINDS[b.kind]?.weight || 0) - (MOMENT_KINDS[a.kind]?.weight || 0))
       || (a.turn - b.turn))
     .slice(0, limit);
@@ -191,6 +201,7 @@ export function pickCallbacks(state, turn = state.turnNumber || 0, limit = CALLB
     m.offered += 1;
     m.lastOffered = turn;
   }
+  if (picked.length) mem.lastCallbackTurn = turn;
   return picked.map((m) => ({
     id: m.id,
     turnsAgo: turn - m.turn,
@@ -513,10 +524,12 @@ export function rememberNpcLines(state, entries, turn = state.turnNumber || 0) {
   const mem = memoryOf(state);
   for (const e of entries || []) {
     if (!['npc', 'broadcast'].includes(e?.type)) continue;
-    const key = npcKey(e.speaker);
+    // v4.61: köprü kodeks kimliği bağladıysa etiket değişse de aynı kayıt ("SUBAY KAEL (ESİR)" = "ASAYİŞ SUBAYI KAEL")
+    const codexName = e.npcId ? (state.codex?.npcs || []).find((n) => n?.id === e.npcId)?.name : null;
+    const key = e.npcId ? `id:${e.npcId}` : npcKey(e.speaker);
     const text = String(e.text || '').trim();
     if (!key || !text) continue;
-    const rec = mem.npcLines[key] || { speaker: String(e.speaker || key).slice(0, 60), lines: [] };
+    const rec = mem.npcLines[key] || { speaker: String(codexName || e.speaker || key).slice(0, 60), lines: [] };
     rec.lastTurn = turn;
     rec.lines = [...rec.lines, { turn, text: text.slice(0, 180) }].slice(-NPC_LINES_KEPT);
     mem.npcLines[key] = rec;

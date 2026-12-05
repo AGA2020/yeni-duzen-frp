@@ -4,6 +4,16 @@
 import { CHANGELOG_ARCHIVE } from './changelog-archive.js';
 export const CHANGELOG = [
   {
+    version: '4.61',
+    date: '2026-12-05',
+    title: 'Bölüm Sonu',
+    items: [
+      '🎬 Host oturumu bitirince herkesin ekranında "Bölüm kapanıyor" şeridi çıkıyor. GM kapanışı yazınca herkes için jenerik oynuyor: "BÖLÜM N SONU", kapanış sahnesi altyazı gibi satır satır, "Önceki Bölümde" özeti ve sonunda herkese açılan Operasyon Karnesi. Tıklayınca ilerliyor, "Atla" ya da Esc ile doğrudan karneye geçiliyor.',
+      '🗣️ NPC’ler artık kimlikleriyle konuşuyor: aynı kişi "Asayiş Subayı Kael" de olsa "Subay Kael (Esir)" de olsa portresi, kodeks kaydı ve sesi aynı kalıyor. Bir NPC’nin ilk aldığı ses hep onun sesi; "genç kız", "abla", "anne" gibi etiketler kadın sesiyle okunuyor.',
+      '🧠 GM’e giden "eski anı" önerileri seyreldi: tur başına en çok bir, en az üç turda bir, çatışmada hiç. Önce o tur hamle yapanların anıları geliyor, iki kez kullanılmayan anı bir daha önerilmiyor.'
+    ]
+  },
+  {
     version: '4.60',
     date: '2026-12-05',
     title: 'Geniş Kroki',

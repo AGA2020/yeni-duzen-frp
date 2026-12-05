@@ -5143,3 +5143,62 @@ input:focus, textarea:focus, select:focus {
   100% { opacity: 0; }
 }
 @media (prefers-reduced-motion: reduce) { .turn-sent-flash.is-on { animation: none; } }
+
+/* ================= v4.61: BÖLÜM SONU — kapanış şeridi ve jenerik ================= */
+.session-closing-banner {
+  position: fixed;
+  top: 52px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 60;
+  padding: 7px 18px;
+  border-radius: 999px;
+  border: 1px solid rgba(245, 158, 11, 0.7);
+  background: rgba(28, 18, 4, 0.94);
+  color: #fde68a;
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.55);
+  animation: walkTipPulse 2.4s ease-in-out infinite;
+  pointer-events: none;
+}
+.credits-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 40px 12vw 90px;
+  background: radial-gradient(ellipse at center, rgba(6, 10, 16, 0.94), #000 75%);
+  animation: creditsDarken 1.6s ease-out;
+  cursor: pointer;
+  text-align: center;
+}
+@keyframes creditsDarken { from { background-color: transparent; opacity: 0; } to { opacity: 1; } }
+.credits-body { max-width: 980px; }
+.credits-body.credits-fade { animation: creditsFade 0.9s ease-out; }
+@keyframes creditsFade { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+.credits-title {
+  font-size: clamp(2rem, 5vw, 3.6rem);
+  font-weight: 700;
+  letter-spacing: 0.22em;
+  color: #f8fafc;
+  text-shadow: 0 0 28px rgba(245, 158, 11, 0.35);
+}
+.credits-title.small { font-size: 1.5rem; margin-bottom: 22px; }
+.credits-sub { margin-top: 12px; font-size: 0.8rem; letter-spacing: 0.3em; color: var(--text-dim); }
+.credits-speaker { font-size: 0.78rem; letter-spacing: 0.14em; color: #c4b5fd; margin-bottom: 10px; }
+.credits-line {
+  font-size: clamp(1.05rem, 1.9vw, 1.45rem);
+  line-height: 1.6;
+  color: #e2e8f0;
+  margin: 0;
+}
+.credits-kicker { font-size: 0.82rem; letter-spacing: 0.18em; color: var(--amber); margin-bottom: 14px; }
+.credits-recap { font-size: clamp(0.98rem, 1.5vw, 1.2rem); line-height: 1.65; color: #cbd5e1; margin: 0; }
+.credits-controls { position: absolute; right: 24px; bottom: 22px; display: flex; gap: 8px; }
+@media (prefers-reduced-motion: reduce) {
+  .credits-overlay, .credits-body.credits-fade, .session-closing-banner { animation: none; }
+}

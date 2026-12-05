@@ -27,12 +27,14 @@ describe('anı bankası — saf fonksiyonlar', () => {
 
     assert.deepEqual(pickCallbacks(state, 3), [], '3 turdan yeni anı önerilmez');
 
+    // v4.61: tur başına tek öneri, en erken 3 turda bir
     let picked = pickCallbacks(state, 4);
-    assert.deepEqual(picked.map((c) => c.text), ['Ali doğal 1 attı', 'Hedef tamamlandı: Kapı']);
+    assert.deepEqual(picked.map((c) => c.text), ['Ali doğal 1 attı'], 'ağır anı önce, tek öneri');
     assert.deepEqual(picked[0].players, ['Ali']);
     assert.equal(picked[0].turnsAgo, 3);
+    assert.deepEqual(pickCallbacks(state, 5), [], 'son öneriden 3 tur geçmeden yeni öneri yok');
 
-    picked = pickCallbacks(state, 6);
+    picked = pickCallbacks(state, 7);
     assert.equal(picked[0].text, 'Ayşe düştü', 'hiç önerilmemiş anı öne geçer');
 
     // GM anıyı kullandığını bildirir → karneye yazılır, anı emekliye ayrılır
@@ -40,9 +42,23 @@ describe('anı bankası — saf fonksiyonlar', () => {
     buildWritingAid(state, { callbacks: [{ id: nat1.id }] });
     reviewReply(state, { usedCallbacks: [nat1.id] }, [{ type: 'narration', text: 'Ali yine tetiği düşünüyor.' }], {});
     assert.equal(state.writingMemory.stats.callbacksAnswered, 1);
-    for (let t = 7; t < 12; t++) {
+    for (let t = 10; t < 30; t += 3) {
       assert.ok(!pickCallbacks(state, t).some((c) => c.id === nat1.id));
     }
+  });
+
+  test('v4.61 anı önerisi: hamle yapanın anısı öne geçer, çatışmada yok, iki kez kullanılmayan emekli olur', () => {
+    const state = { turnNumber: 1, players: { p_ali: ali, p_ayse: ayse } };
+    recordMoment(state, { kind: 'death', playerIds: ['p_ayse'], text: 'Ayşe düştü' });
+    recordMoment(state, { kind: 'empty_mag', playerIds: ['p_ali'], text: 'Ali’nin şarjörü boşaldı' });
+    assert.equal(pickCallbacks(state, 5, undefined, { actorIds: ['p_ali'] })[0].text, 'Ali’nin şarjörü boşaldı', 'bu tur Ali oynuyor');
+    state.combat = { active: true };
+    assert.deepEqual(pickCallbacks(state, 9, undefined, { actorIds: ['p_ali'] }), [], 'çatışmada anı önerilmez');
+    state.combat = { active: false };
+    assert.equal(pickCallbacks(state, 9)[0].text, 'Ayşe düştü');
+    assert.equal(pickCallbacks(state, 12)[0].text, 'Ayşe düştü', 'eşit öneride ağır anı önce');
+    assert.equal(pickCallbacks(state, 15)[0].text, 'Ali’nin şarjörü boşaldı');
+    assert.deepEqual(pickCallbacks(state, 18), [], 'ikişer kez önerilip kullanılmayanlar emekli');
   });
 
   test('yazım karnesi: oranlar ve okunabilir satırlar', () => {

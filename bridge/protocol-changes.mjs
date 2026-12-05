@@ -7,6 +7,16 @@
 // (Oyuncuya dönük yama notları docs/changelog.js'te ayrıca durur.)
 export const PROTOCOL_CHANGES = [
   {
+    version: '4.61',
+    changes: [
+      'NPC kimliği: köprü her npc/broadcast repliğini kodeks NPC’sine bağlar (feedEntries[].npcId; etiketteki ayırt edici ad, unvanlar sayılmaz). Emin değilsen "npcId" yaz.',
+      'Sabit TTS sesi: NPC’nin ilk aldığı ses etiket değişse de kalır. feedEntries[].voice ya da codexAdd.npcs[].voice: hazır Gemini sesi (Kore, Aoede, Leda, Fenrir, Orus…) ya da "kadın"/"erkek".',
+      'writingAid.callbacks seyrekleşti: tur başına en çok 1 anı, en az 3 turda bir, çatışmada hiç; 2 kez önerilip kullanılmayan anı emekli olur.',
+      'Oturum sonu: Bitir’de herkeste "Bölüm kapanıyor" şeridi; kapanış cevabın herkeste jenerik olarak oynar (anlatı/NPC satırları tek tek, sonra recapPatch). Kapanışı 3–6 kısa blokla yaz.'
+    ],
+    files: ['GM_PROTOCOL.md', 'protokol/YAZIM.md', 'protokol/KAMPANYA.md']
+  },
+  {
     version: '4.60',
     changes: [
       'Keşifte ekip arkadaşının ya da NPC’nin üstüne yürüyen oyuncuyu köprü ~1,5 m yanına bırakır; exploreMoves[].to gerçek yeri verir. Düşman jetonuna dokunulmaz.',

@@ -139,8 +139,8 @@ export async function endSession() {
     const data = await res.json();
     if (!res.ok || !data.ok) throw new Error(data.error || `HTTP ${res.status}`);
     closeSavesModal();
-    openSessionSummaryModal();
-    showToast(`🏁 Oturum kapanıyor. Yedek: ${data.save?.label || 'alındı'}. Operasyon Karnesi açıldı!`);
+    // v4.61: karne hemen açılmaz; GM kapanışı yazınca herkeste jenerik oynar, sonunda karne açılır
+    showToast(`🏁 Oturum kapanıyor. Yedek: ${data.save?.label || 'alındı'}. GM kapanışı yazınca jenerik ve karne herkeste açılacak.`);
   } catch (err) {
     showToast('Oturum bitirilemedi: ' + err.message);
   }

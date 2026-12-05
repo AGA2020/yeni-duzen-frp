@@ -146,7 +146,46 @@ export function freshOneShots(newState, seen, isFirstSnapshot) {
 export function shouldCueTurnSent(prevPhase, newState, lastCuedTurn) {
   if (!newState || newState.phase !== 'gm_thinking') return false;
   if (!prevPhase || prevPhase === 'gm_thinking' || prevPhase === 'lobby') return false;
+  // v4.61: oturum kapanışı GM'e gidince telsiz sesi çalmaz (o an "Bölüm kapanıyor" ekranı açılır)
+  if (newState.sessionClosing || newState.sessionClosed) return false;
   return (Number(newState.turnNumber) || 0) !== lastCuedTurn;
+}
+
+/** v4.61: Bölüm numarası — `state.chapter` yoksa tehdit etiketinden, özet ya da sahne başlığından ("BÖLÜM 2"). */
+export function chapterNumberOf(state) {
+  const direct = Number(state?.chapter);
+  if (Number.isInteger(direct) && direct > 0) return direct;
+  for (const text of [state?.sector?.threatLabel, state?.recap?.title, state?.scene?.title, state?.scene?.subtitle]) {
+    const m = /B[ÖO]L[ÜU]M\s*(\d{1,3})/i.exec(String(text || ''));
+    if (m) return Number(m[1]);
+  }
+  return null;
+}
+
+/**
+ * v4.61: Bölüm kapandığı an (kapanış cevabı uygulandı) herkeste oynayan jeneriğin içeriği; başka her durumda null.
+ * Sayfa yeni açıldıysa (önceki durum yok) jenerik kendiliğinden oynamaz. Satırlar kapanış cevabının anlatı/NPC
+ * satırlarıdır (`sessionClosed.feedIds`); yoksa o turun son anlatı satırları.
+ */
+export function creditsPlan(prevState, newState) {
+  const closed = newState?.sessionClosed;
+  if (!prevState || !closed || prevState.sessionClosed) return null;
+  const feed = Array.isArray(newState.feed) ? newState.feed : [];
+  const ids = Array.isArray(closed.feedIds) ? closed.feedIds : [];
+  let entries = ids.length ? ids.map((id) => feed.find((e) => e?.id === id)).filter(Boolean) : [];
+  if (!entries.length) {
+    entries = feed.filter((e) => (e?.type === 'narration' || e?.type === 'npc') && e.turn === closed.turn).slice(-4);
+  }
+  const lines = entries
+    .map((e) => ({ speaker: e.type === 'npc' ? String(e.speaker || '').slice(0, 48) : '', text: String(e.text || '').trim() }))
+    .filter((l) => l.text);
+  const recap = newState.recap?.summary?.trim() ? { title: String(newState.recap.title || 'Önceki Bölümde'), summary: newState.recap.summary.trim() } : null;
+  return { key: String(closed.at || closed.turn || ''), chapter: chapterNumberOf(newState), lines, recap };
+}
+
+/** v4.61: Altyazı satırının ekranda kalma süresi (okuma hızı ~16 harf/sn; 4–14 sn). */
+export function creditLineMs(text) {
+  return Math.round(Math.max(4000, Math.min(14000, String(text || '').length * 62)));
 }
 
 /** GM düşünürken yeni anlatı geldiyse "sıra sende" sesi çalar. */

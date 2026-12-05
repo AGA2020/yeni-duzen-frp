@@ -22,6 +22,7 @@ import { soloStartCampaign } from './solo-gm.js';
 import { buildDragMovePreviewSvg, buildRangeRulerSvg, closeStashModal, closeTeammateModal, dropInventoryItem, notifyMyTyping, openStashModal, openTeammateModal, putItemInStash, sendMapPing, takeItemFromStash, transferItemToTeammate } from './squad.js';
 import { isTacticalStage, previewMyCommittedMove } from './stage-layout.js';
 import { renderUnitsPanel } from './units-panel.js';
+import { finishCredits, nextCreditStep } from './credits.js';
 import { interactWith, toggleThrowMode, tryThrowFromClick, previewExploreMove } from './explore.js';
 import { app, audio, persistSavedProfiles } from './state.js';
 
@@ -1044,7 +1045,7 @@ export function bindEvents() {
     const tag = document.activeElement?.tagName;
     if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
     if ($('gameScreen')?.classList.contains('hidden')) return;
-    const anyModalOpen = ['logModal', 'npcModal', 'tacticalInspectModal', 'promotionModal', 'teammateModal', 'stashModal', 'mapModal', 'profileModal', 'recapModal', 'sessionSummaryModal', 'savesModal', 'savedProfilesModal', 'hostLaunchModal', 'patchNotes', 'rulesModal', 'lightbox', 'introOverlay']
+    const anyModalOpen = ['logModal', 'npcModal', 'tacticalInspectModal', 'promotionModal', 'teammateModal', 'stashModal', 'mapModal', 'profileModal', 'recapModal', 'sessionSummaryModal', 'savesModal', 'savedProfilesModal', 'hostLaunchModal', 'patchNotes', 'rulesModal', 'lightbox', 'introOverlay', 'creditsOverlay']
       .some((id) => $(id) && !$(id).classList.contains('hidden'));
     if (anyModalOpen) return;
     if (e.key === 'ArrowRight' || e.key === ' ') {
@@ -1640,6 +1641,11 @@ export function bindEvents() {
 
   // Session Summary & Awards Modal
   $('btnCloseSessionSummary')?.addEventListener('click', () => closeSessionSummaryModal());
+  // v4.61: bölüm sonu jeneriği — ekrana tıklamak ya da ▶ sonraki satıra geçer; Atla/karne düğmesi karneyi açar
+  $('creditsOverlay')?.addEventListener('click', (e) => {
+    if (e.target.closest('#btnCreditsSkip, #btnCreditsSummary')) finishCredits();
+    else nextCreditStep();
+  });
   $('sessionSummaryModal')?.addEventListener('click', (e) => {
     if (e.target === $('sessionSummaryModal')) closeSessionSummaryModal();
   });
@@ -1783,6 +1789,9 @@ export function bindEvents() {
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && $('introOverlay') && !$('introOverlay').classList.contains('hidden')) {
       closeIntroSequence();
+    }
+    if (e.key === 'Escape' && $('creditsOverlay') && !$('creditsOverlay').classList.contains('hidden')) {
+      finishCredits();
     }
   });
 }

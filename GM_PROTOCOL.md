@@ -1,6 +1,6 @@
 # ANTIGRAVITY GM PROTOKOLÜ — ÇEKİRDEK (UZUN KAMPANYA & SIFIR SPOILER)
 
-**Protokol sürümü: 4.60** — Her tur paketinin `protocolVersion` alanı bu sayıyla eşleşmeli.
+**Protokol sürümü: 4.61** — Her tur paketinin `protocolVersion` alanı bu sayıyla eşleşmeli.
 - **Yeni bir sohbette:** Bu çekirdek dosyayı baştan sona oku, ardından aşağıdaki kampanya dosyalarını ve `protokol/KAMPANYA.md` dosyasını oku. Diğer ekleri (`protokol/*.md`) yalnızca **Ekler Dizini**'ndeki durumlar oluşunca oku.
 - **Aynı sohbette sürüm değişirse:** Her şeyi baştan okuma. Paketteki `protocolChanges` alanı neyin değiştiğini ve **hangi dosyaları** yeniden okuman gerektiğini söyler; yalnızca onları oku.
 
@@ -41,7 +41,7 @@ Her tur paketinin en üstünde şu alanlar bulunur:
   - `"bilgi"`: Köprü bir şeyi senin yerine tamamladı. Örnekler: tek silahlı oyuncunun NİŞAN zarına silahı otomatik bağlaması, oyuncunun siper hedefini sahne sınırına indirmesi.
   - `"üslup"`: Yazım kalitesi notu. Cevabın uygulandı ama bir oyuncunun hamlesi karşılıksız kaldı, NPC repliğine sahne tasviri karıştı, anlatı önceki turlarla aynı kalıpla açıldı ya da metin seslendirme için fazla uzun. **Bu cevapta düzelt.**
 - `briefMode` + `gmBrief`: `"full"` pakette kuralların tam özeti (oturum başı, sürüm değişimi, `start_campaign`, 12 pakette bir), `"short"` pakette tek satır. Bağlamı kaybettiysen cevabına `"needBrief": true` yaz; sonraki paket tam gelir.
-- `writingAid`: Planlama malzemesi. Gelebilecek alanlar: `quietPlayers` (son 2+ turda adı geçmeyenler → bu tur öne çıkar), `recentOpenings` (bu kalıplarla açma), `habits`, `callbacks`, `tempo`, `prep`, `npcVoices` (son konuşan NPC'lerin son replikleri → aynı sesi sürdür), `balance` (zarlar fazla kolay/zor → zorluk ayarı). Boş alanlar gönderilmez. Ayrıntı: `protokol/YAZIM.md`, `prep` için `protokol/AJANLAR.md`.
+- `writingAid`: Planlama malzemesi. Gelebilecek alanlar: `quietPlayers` (son 2+ turda adı geçmeyenler → bu tur öne çıkar), `recentOpenings` (bu kalıplarla açma), `habits`, `callbacks`, `tempo`, `prep`, `npcVoices` (son konuşan NPC'lerin son replikleri → aynı sesi sürdür; replik kodeks NPC'sine bağlanır, `npcId`/`voice` isteğe bağlı), `balance` (zarlar fazla kolay/zor → zorluk ayarı). Boş alanlar gönderilmez. Ayrıntı: `protokol/YAZIM.md`, `prep` için `protokol/AJANLAR.md`.
 - `protocolChanges`: Yalnızca protokol sürümü bu sohbette son okuduğundan yeniyse gelir: her sürümde neyin değiştiği ve hangi dosyaları yeniden okuman gerektiği. **Tüm protokolü baştan okuma; yalnızca listelenen dosyaları oku.**
 - `eventType: "session_end"`: Host oturumu bitirdi. Paketteki `sessionEnd.directive`'i uygula: kapanış sahnesi + `recapPatch`, zar yok. Ayrıntı: `protokol/KAMPANYA.md` › Oturum Sonu.
 - `mediaJobs`: Görsel Ajanında bekleyen görsel işleri (`id`, `kind`, `claimed`, `ageSec`). Bekleyen iş yoksa gelmez. Bkz. `protokol/AJANLAR.md` › Görsel Ajanı.

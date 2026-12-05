@@ -12,6 +12,7 @@ import { hostDecideRoll, hostResolveRoll } from './promotion.js';
 import { SCENE_CONDITIONS, conditionRollMod } from './conditions.js';
 import { renderFeed } from './reader.js';
 import { shouldCueTurnSent } from './client-rules.js';
+import { renderClosingBanner } from './credits.js';
 import { applyIncomingState, requestStateSync, sendToHost } from './session.js';
 import { soloAfterRoll } from './solo-gm.js';
 import { renderStashModal, renderTeammateModal } from './squad.js';
@@ -46,6 +47,7 @@ export function showGameScreen() {
 export function renderAll() {
   if (!app.state) return;
   cueTurnSent();
+  renderClosingBanner();
   renderLobby();
   renderHudTop();
   renderSquadAndSheet();
