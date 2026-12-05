@@ -7,6 +7,13 @@
 // (Oyuncuya dönük yama notları docs/changelog.js'te ayrıca durur.)
 export const PROTOCOL_CHANGES = [
   {
+    version: '4.68',
+    changes: [
+      'İradenin yüzü: writingAid.willpower = iradesi sarsılan oyuncular { name, willpower, tier, sign, ask, whisper? }. SARSILMIŞ/ÇÖKÜŞ her tur gelir: o turda karakteri bir anla göster; TEREDDÜT yalnız indiği tur. sign mizaca göre dışa vurum örneğidir. whisper varsa kademe yeni düştü: o oyuncuya whispers ile 1–2 cümlelik iç ses yaz (from: "İÇ SES"); yazmazsan köprü bir kez hatırlatır.'
+    ],
+    files: ['protokol/MEKANIK.md']
+  },
+  {
     version: '4.67',
     changes: [
       'Otomatik görsel: kodekste olup en az 2 kez konuşmuş, portresiz NPC için portre; scenePatch.title değişip mediaUrl/video/scene isteği yoksa yeni mekân için sahne görseli. Köprü kendisi ısmarlar (prompt yalnız kodeks/sahne bilgisinden), bilgi notu düşer; aynı NPC/mekâna bir kez. Daha iyisini istersen mediaRequests ile kendin iste; istemediğin cevapta üst düzeye "autoMedia": false yaz.',

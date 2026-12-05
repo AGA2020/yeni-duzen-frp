@@ -11,6 +11,7 @@ import { renderAll, renderSquadAndSheet } from './render.js';
 import { applyIncomingState, sendToHost } from './session.js';
 import { soloDropItem, soloStashPut, soloStashTake, soloTransferItem } from './solo-gm.js';
 import { app, audio } from './state.js';
+import { willpowerPortraitTrace } from './client-rules.js';
 
 // ================= EPHEMERAL TYPING INDICATOR =================
 export function broadcastTypingSync() {
@@ -211,7 +212,7 @@ export function renderTeammateModal() {
 
   body.innerHTML = `
     <div class="tm-hero">
-      <img class="tm-portrait" src="${escapeHtml(pUrl)}" alt="${escapeHtml(p.name)}" />
+      <img class="tm-portrait ${willpowerPortraitTrace(p).cls}" src="${escapeHtml(pUrl)}" alt="${escapeHtml(p.name)}" />
       <div style="flex:1; min-width:0;">
         <div style="font-size:1.02rem; font-weight:700; color:var(--text);">${escapeHtml(p.name)}</div>
         <div class="mono tm-meta-line">${escapeHtml(p.archetype || '')} · ${escapeHtml(p.generation || '')}${p.age ? ` (${p.age})` : ''}</div>

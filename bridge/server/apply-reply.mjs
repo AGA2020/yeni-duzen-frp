@@ -7,6 +7,7 @@ import { SCENE_CONDITIONS, cleanSceneConditions } from '../../docs/conditions.js
 import { DIFFICULTY_TIERS, ROLL_TAGS, STAT_LABELS, WILLPOWER_MAX, armorOf, bleedOutTurnsOf, cleanTokenInspect, difficultyTierOf, ensurePlayerSessionStats, maxStressOf, normalizeNpcTrust, npcMoodInfo, npcTrustInfo, tierForDc, willpowerOf, willpowerTierInfo } from '../../docs/items.js';
 import { listJobs, normalizeMediaRequests, writeJobs } from '../media-jobs.mjs';
 import { autoMediaRequests, rememberAutoMedia } from './auto-media.mjs';
+import { reviewWillpowerWhispers } from '../willpower-aid.mjs';
 import { VALID_STATS, secretNpcFields } from '../reply-check.mjs';
 import { appendStory, storyRecordFromFeed } from '../story-book.mjs';
 import { getTtsConfig, synthesizeTurnAudio } from '../tts.mjs';
@@ -918,6 +919,8 @@ export function applyOutboxReply(reply, fileName, state) {
     actions: Array.isArray(requestPacket?.actions) ? requestPacket.actions : [],
     eventType: requestPacket?.eventType
   })) noteGm(note.level, note.text);
+  const wpWhisperNote = reviewWillpowerWhispers(state, reply);
+  if (wpWhisperNote) noteGm('bilgi', wpWhisperNote);
   if (typeof request?.queuedAt === 'number') {
     recordTiming(state, {
       ms: Date.now() - request.queuedAt,

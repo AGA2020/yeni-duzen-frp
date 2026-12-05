@@ -5225,3 +5225,30 @@ input:focus, textarea:focus, select:focus {
   box-shadow: 0 6px 24px rgba(0, 0, 0, 0.55);
 }
 .media-quota-banner button { flex-shrink: 0; }
+
+/* v4.68: portrede irade kademesinin izi */
+.avatar-squad.wp-tereddut, .tm-portrait.wp-tereddut { outline: 2px solid var(--amber); outline-offset: -1px; }
+.avatar-squad.wp-sarsilmis, .tm-portrait.wp-sarsilmis {
+  outline: 2px solid var(--red); outline-offset: -1px;
+  filter: saturate(0.55) contrast(1.12);
+  animation: wp-tremble 3.2s ease-in-out infinite;
+}
+.avatar-squad.wp-cokus, .tm-portrait.wp-cokus {
+  outline: 2px solid var(--red); outline-offset: -1px;
+  filter: grayscale(0.85) contrast(1.25) brightness(0.8);
+  animation: wp-collapse 1.8s ease-in-out infinite;
+}
+@keyframes wp-tremble {
+  0%, 86%, 100% { transform: translate(0, 0); }
+  88% { transform: translate(-1px, 0.5px); }
+  90% { transform: translate(1px, -0.5px); }
+  92% { transform: translate(-1px, 0); }
+  94% { transform: translate(0.5px, 0.5px); }
+}
+@keyframes wp-collapse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(255, 60, 60, 0); }
+  50% { box-shadow: 0 0 10px 2px rgba(255, 60, 60, 0.45); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .avatar-squad.wp-sarsilmis, .tm-portrait.wp-sarsilmis, .avatar-squad.wp-cokus, .tm-portrait.wp-cokus { animation: none; }
+}

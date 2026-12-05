@@ -12,7 +12,7 @@ import { renderCodex, renderMap, renderWhispers } from './panels.js';
 import { hostDecideRoll, hostResolveRoll } from './promotion.js';
 import { SCENE_CONDITIONS, conditionRollMod } from './conditions.js';
 import { renderFeed } from './reader.js';
-import { shouldCueTurnSent } from './client-rules.js';
+import { shouldCueTurnSent, willpowerPortraitTrace } from './client-rules.js';
 import { renderClosingBanner } from './credits.js';
 import { renderMediaQuotaBanner } from './host-tools.js';
 import { applyIncomingState, requestStateSync, sendToHost } from './session.js';
@@ -438,6 +438,7 @@ export function renderSquadAndSheet() {
     const wpBadge = wp <= 6 ? ` <span class="stress-tier ${wpInfo.cls}" title="${escapeHtml(wpInfo.tip)}">${wpInfo.tier}</span>` : '';
     const effects = (p.statusEffects || []).map((e) => `<span class="badge red">${escapeHtml(e)}</span>`).join(' ');
     const pUrl = resolveMediaUrl(p.portrait || portraitForArchetype(p.archetypeId));
+    const wpTrace = willpowerPortraitTrace(p);
     const afkBtn = (app.role === 'host' && p.alive !== false)
       ? `<button type="button" class="btn-afk-mini" data-toggle-afk="${escapeHtml(p.id)}" title="${p.afk ? 'Oyuncuyu tekrar aktif yap' : 'Masadan kalkan oyuncuyu AFK işaretle (hazır kilidini bekletmez)'}">${p.afk ? '▶ Dön' : '⏸ AFK'}</button>`
       : '';
@@ -458,7 +459,7 @@ export function renderSquadAndSheet() {
       <div class="squad-member ${p.id === app.myPlayerId ? 'is-me' : ''} ${p.hp <= 0 ? 'is-dying' : ''} ${p.afk ? 'is-afk' : ''}" data-squad-id="${escapeHtml(p.id)}">
         <div style="display:flex; gap:9px; align-items:flex-start;">
           <span class="avatar-squad-wrap">
-            <img class="avatar-squad" src="${escapeHtml(pUrl)}" alt="" />
+            <img class="avatar-squad ${wpTrace.cls}" src="${escapeHtml(pUrl)}" alt=""${wpTrace.title ? ` title="${escapeHtml(wpTrace.title)}"` : ''} />
             ${isTyping ? '<span class="typing-bubble" title="Yazıyor…">✍️</span>' : ''}
           </span>
           <div style="flex:1; min-width:0;">

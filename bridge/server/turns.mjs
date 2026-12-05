@@ -5,6 +5,7 @@ import { STAT_KEYS, WILLPOWER_MAX, archetypePassiveOf, bleedOutTurnsOf, cleanMov
 import { migrateWorldMap } from '../../docs/world-map.js';
 import { pendingSummary } from '../media-jobs.mjs';
 import { buildWritingAid, bumpStat, findPlanLeak, prepHint } from '../writing-aid.mjs';
+import { willpowerAid } from '../willpower-aid.mjs';
 import { applyOutboxReply } from './apply-reply.mjs';
 import { GM_BRIEF, GM_BRIEF_SHORT, compactWritingAid, loadoutOf, noteGm, takeBriefMode, takeGmNotes } from './gm-feedback.mjs';
 import { sceneCoverMax, stressTier, validCover } from './rules.mjs';
@@ -61,7 +62,8 @@ export function buildInboxPacket(state, { eventType, actions = [], resolvedRolls
     mediaJobs: pendingSummary(MEDIA_JOBS_DIR),
     // v4.66: görsel kotası doluyken: hangi ajanlar, kaç iş bekliyor → yeni görsel isteme
     ...(state.mediaQuota ? { mediaQuota: { ...state.mediaQuota, hint: 'Görsel kotası dolu: yeni mediaRequests yazma; bekleyen işler başka Görsel Ajanı gelince üretilir. Sahneyi eldeki görsellerle sür.' } } : {}),
-    writingAid: compactWritingAid(buildWritingAid(state, { habits, callbacks, tempo, recap, prep, voices, balance })),
+    // v4.68: iradesi sarsılanlar (her tur bir an; kademe inince iç ses fısıltısı)
+    writingAid: compactWritingAid({ ...buildWritingAid(state, { habits, callbacks, tempo, recap, prep, voices, balance }), willpower: willpowerAid(state) }),
     rosterSnapshot: Object.values(state.players || {}).map((p) => ({
       id: p.id,
       name: p.name,

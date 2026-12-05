@@ -4,6 +4,7 @@
 // oluşur; DOM'a, `app` durumuna, sese ve ağa dokunmaz. Böylece Node'da tarayıcı açmadan test edilir
 // (tests/client-rules.test.mjs). Ekrana çizme ve yan etkiler session.js'te kalır.
 import { applyFeedPatch } from './sync.js';
+import { willpowerTierInfo } from './items.js';
 
 export const HOST_SILENCE_MS = 20000; // Host'tan bu kadar süre ses gelmezse bağlantı ölü sayılır
 export const CLIENT_RETRY_DELAYS = [1000, 2000, 4000, 7000, 10000];
@@ -273,4 +274,17 @@ export function mediaQuotaNotice(mq) {
     text: `🖼️ Görsel kotası doldu (${agents.join(', ')})${held ? ` · ${held} görsel bekliyor` : ''}${at ? ` · ${at}'e kadar` : ''}. ${backup} yedek Görsel Ajanı başlat; o işleri alınca uyarı kalkar.`,
     copy: `GORSEL_AJAN_PROTOKOLU.md'yi oku ve Görsel Ajanı ol. Bütün komutlarda --agent ${name} kullan.`
   };
+}
+
+/**
+ * v4.68: Portrede irade kademesinin izi (4 Aralık incelemesi 21): sayı düşünce yüz de değişsin.
+ * TEREDDÜT amber çerçeve · SARSILMIŞ kırmızı çerçeve, soluk renk, ara ara titreme · ÇÖKÜŞ gri, kırmızı nabız.
+ * Döner: { cls, title } — KARARLI ya da ölü oyuncuda cls boş.
+ */
+export function willpowerPortraitTrace(player) {
+  if (!player || player.alive === false) return { cls: '', title: '' };
+  const wp = player.willpower ?? 10;
+  const { tier, tip } = willpowerTierInfo(wp);
+  const cls = { 'TEREDDÜT': 'wp-tereddut', 'SARSILMIŞ': 'wp-sarsilmis', 'ÇÖKÜŞ': 'wp-cokus' }[tier] || '';
+  return { cls, title: cls ? `İrade ${Math.max(0, Math.round(Number(wp) || 0))}/10 · ${tier}: ${tip}` : '' };
 }

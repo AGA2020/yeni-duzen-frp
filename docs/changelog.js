@@ -4,6 +4,16 @@
 import { CHANGELOG_ARCHIVE } from './changelog-archive.js';
 export const CHANGELOG = [
   {
+    version: '4.68',
+    date: '2026-12-05',
+    title: 'İradenin Yüzü',
+    items: [
+      '🧠 İraden düşünce artık yalnız sayı değişmiyor: SARSILMIŞ ya da ÇÖKÜŞ kademesindeki karakter her tur anlatıda bir anla görünüyor (titreyen eller, öfke, donma, dolan gözler), mizacına göre.',
+      '🤫 Kademen düştüğü an GM sana yalnız senin göreceğin kısa bir İÇ SES fısıltısı yazıyor.',
+      '🖼️ Portrede iradenin izi: TEREDDÜT amber çerçeve, SARSILMIŞ kırmızı çerçeve ve soluk renk (ara ara titrer), ÇÖKÜŞ gri ve kırmızı nabız. Takım arkadaşının hâlini de portresinden görüyorsun.'
+    ]
+  },
+  {
     version: '4.67',
     date: '2026-12-05',
     title: 'Yüzler ve Mekânlar',
