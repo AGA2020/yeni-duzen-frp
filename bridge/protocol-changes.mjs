@@ -7,6 +7,11 @@
 // (Oyuncuya dönük yama notları docs/changelog.js'te ayrıca durur.)
 export const PROTOCOL_CHANGES = [
   {
+    version: '4.63',
+    changes: ['Oyuncu ekranı: bölüm sonu jeneriği açık pencerelerin üstünde, düğmeleri sağ üstte. GM tarafında değişiklik yok.'],
+    files: []
+  },
+  {
     version: '4.62',
     changes: ['Oyuncu ekranı: kapanışta yazı kutusunda kalan (Hazır verilmemiş) taslak yeni oturumda geri gelir. GM tarafında değişiklik yok.'],
     files: []

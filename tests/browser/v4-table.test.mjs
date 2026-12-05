@@ -7,11 +7,11 @@ import { startTwoPlayerGame, expectTurn, waitInbox } from './browser-helpers.mjs
 
 const lockedPlayer = (id, name, extra = {}) => makePlayer(id, name, { locked: true, temperament: 'stoic', willpower: 10, ...extra });
 
-test('🤝 Destek → Avantaj, 🔥 Kendini Zorla, 🌟 kritik rozet herkeste, 🤫 GM fısıltı şeridi yalnız alıcıda', { timeout: 120_000 }, async (t) => {
+test('🤝 Destek +2, 🔥 Kendini Zorla, 🌟 kritik rozet herkeste, 🤫 GM fısıltı şeridi yalnız alıcıda', { timeout: 120_000 }, async (t) => {
   const hostPlayer = lockedPlayer('p_hosta', 'Masa Host');
   const clientPlayer = lockedPlayer('p_clienta', 'Masa Oyuncu');
-  // Zar sırası: Host'un avantajlı zarı (4, 17) → 17; oyuncunun zorladığı zar 20 (kritik)
-  const { b, host, client } = await startTwoPlayerGame(t, { hostPlayer, clientPlayer, dice: [4, 17, 20] });
+  // Zar sırası: Host'un destekli zarı 17 (v4.57: destek avantaj değil, +2); oyuncunun zorladığı zar 20 (kritik)
+  const { b, host, client } = await startTwoPlayerGame(t, { hostPlayer, clientPlayer, dice: [17, 20] });
 
   // 1) Oyuncu Host'a destek verir, ikisi de kilitler → tur paketi destek bilgisini taşır
   await client.page.locator('#assistTargetSelect').selectOption(hostPlayer.id);
@@ -43,15 +43,17 @@ test('🤝 Destek → Avantaj, 🔥 Kendini Zorla, 🌟 kritik rozet herkeste, �
   await client.page.locator('#btnOpenWhisperAlert').click();
   await client.page.locator('#whisperAlertBanner').waitFor({ state: 'hidden' });
 
-  // 3) Host'un zarı destek sayesinde avantajlı (2d20↑)
+  // 3) Host'un zarı destek sayesinde +2 (v4.57: tek zar, avantaj yok)
   const hostRollBtn = host.page.locator('#btnRollNow');
   await hostRollBtn.waitFor({ state: 'visible' });
-  assert.match(await hostRollBtn.textContent(), /2d20↑/, 'destek alan oyuncunun zar düğmesi avantajı gösterir');
+  assert.match(await hostRollBtn.textContent(), /1d20/, 'destek avantaj zarı açmaz');
+  assert.match(await host.page.locator('.roll-banner-meta').textContent(), /🤝 Destek \(Masa Oyuncu\) \+2/, 'zar şeridi desteği +2 olarak gösterir');
   await hostRollBtn.click();
   const hostRoll = await waitFor(async () => (await b.state()).pendingRolls.find((r) => r.id === 'r_host' && r.resolved), { what: 'host roll resolved' });
-  assert.equal(hostRoll.result.advantageMode, 'advantage');
-  assert.deepEqual(hostRoll.result.dice, [4, 17]);
+  assert.equal(hostRoll.result.advantageMode ?? null, null);
+  assert.deepEqual(hostRoll.result.dice, [17]);
   assert.equal(hostRoll.result.natural, 17);
+  assert.equal(hostRoll.result.assistBonus, 2, 'destek +2');
 
   // 4) Oyuncu Kendini Zorlar (−2 İrade, +2) ve doğal 20 atar → kritik rozet iki ekranda
   const critSeen = (page) => page.waitForSelector('#critRollOverlay.is-nat20', { state: 'attached', timeout: 15_000 });
