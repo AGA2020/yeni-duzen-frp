@@ -7,6 +7,14 @@
 // (Oyuncuya dönük yama notları docs/changelog.js'te ayrıca durur.)
 export const PROTOCOL_CHANGES = [
   {
+    version: '4.70',
+    changes: [
+      'Masa sınırları: her pakette tableLimits { romance: acik | kapali_kapi | yok, lines?, hint }. Host belirler; değişince gmNotes uyarısı. lines kesin sınırdır, hiçbir anlatı dokunmaz; romance NPC kartından önce gelir.',
+      'İlk izlenim: codexAdd.npcs[].firstImpression (yoksa ilk notes) bir kez yazılır, değişmez; notes güncellenmeye devam eder. codexAdd.npcs[].card artık atılır ve uyarı gelir: kart yalnız gm_secret/npcs.json’da.'
+    ],
+    files: ['protokol/YAZIM.md', 'protokol/KAMPANYA.md']
+  },
+  {
     version: '4.69',
     changes: [
       'Sahnedekiler: scenePatch.cast ["id"|"ad", …] sahnedeki NPC listesini baştan yazar; konuşan kodeks NPC kendiliğinden eklenir, mekân değişince sıfırlanır (oyunculara gitmez). writingAid.cast her oyuncu turunda { id, name, trust, card | needsCard, lastLine, reaction? } verir; susan NPC düşmez.',

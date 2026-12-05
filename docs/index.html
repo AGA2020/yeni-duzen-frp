@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=4.69" />
+  <link rel="stylesheet" href="style.css?v=4.70" />
   <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 </head>
 <body>
@@ -47,7 +47,7 @@
       <div style="display:flex; justify-content:space-between; align-items:center; margin-top:14px; gap:8px;">
         <button id="btnSoloPreview" class="btn-ghost btn-sm">🧪 Tek Başına Önizleme / Karakter Testi</button>
         <button id="btnVersion" type="button" class="version-btn" title="Yama notlarını aç" aria-haspopup="dialog">
-          <span id="versionLabel">v4.69</span> · Yama Notları<span id="versionNewDot" class="version-new hidden">YENİ</span>
+          <span id="versionLabel">v4.70</span> · Yama Notları<span id="versionNewDot" class="version-new hidden">YENİ</span>
         </button>
       </div>
 
@@ -700,6 +700,23 @@
           <label class="lowbw-label"><input id="lowBandwidthToggle" type="checkbox" /> 📶 Zayıf Bağlantı Modu</label>
           <div class="mono writing-report-note">Host olarak her oyuncuya görselleri ve sesleri senin yükleme hattın taşır. Bu mod medya gönderimini ~384 kbps ile sınırlar (Discord'a pay kalır) ve anlatıcı seslerini otomatik göndermez; oyuncular "📥 Dinle" ile ister. Görseller birkaç saniye geç gelebilir.</div>
         </div>
+        <div class="table-limits-row">
+          <div class="table-limits-head">
+            <strong style="font-size:0.84rem;">🧭 Masa Sınırları</strong>
+            <label class="table-limits-label">💞 Romantizm
+              <select id="tableRomance">
+                <option value="acik">Açık</option>
+                <option value="kapali_kapi">Kapalı kapı</option>
+                <option value="yok">Yok</option>
+              </select>
+            </label>
+          </div>
+          <div class="table-limits-edit">
+            <input id="tableLines" type="text" maxlength="240" placeholder="Kesin sınırlar (ör. çocuğa şiddet yok, işkence ayrıntısı yok)" />
+            <button id="btnSaveTableLimits" type="button" class="btn-sm">Kaydet</button>
+          </div>
+          <div id="tableRomanceDesc" class="mono writing-report-note"></div>
+        </div>
         <div class="writing-report">
           <div class="writing-report-head">
             <strong>✍️ GM Yazım Karnesi</strong>
@@ -1005,47 +1022,47 @@
   <script type="importmap">
   {
     "imports": {
-      "./actions.js": "./actions.js?v=4.69",
-      "./audio.js": "./audio.js?v=4.69",
-      "./boot.js": "./boot.js?v=4.69",
-      "./changelog-archive.js": "./changelog-archive.js?v=4.69",
-      "./changelog.js": "./changelog.js?v=4.69",
-      "./character.js": "./character.js?v=4.69",
-      "./client-rules.js": "./client-rules.js?v=4.69",
-      "./credits.js": "./credits.js?v=4.69",
-      "./composer.js": "./composer.js?v=4.69",
-      "./conditions.js": "./conditions.js?v=4.69",
-      "./diagnostics.js": "./diagnostics.js?v=4.69",
-      "./dom.js": "./dom.js?v=4.69",
-      "./events.js": "./events.js?v=4.69",
-      "./explore.js": "./explore.js?v=4.69",
-      "./token-motion.js": "./token-motion.js?v=4.69",
-      "./token-layout.js": "./token-layout.js?v=4.69",
-      "./tactical-svg.js": "./tactical-svg.js?v=4.69",
-      "./walk-hint.js": "./walk-hint.js?v=4.69",
-      "./game-data.js": "./game-data.js?v=4.69",
-      "./host-tools.js": "./host-tools.js?v=4.69",
-      "./host-rules.js": "./host-rules.js?v=4.69",
-      "./host.js": "./host.js?v=4.69",
-      "./intro.js": "./intro.js?v=4.69",
-      "./assist.js": "./assist.js?v=4.69",
-      "./items.js": "./items.js?v=4.69",
-      "./p2p-media.js": "./p2p-media.js?v=4.69",
-      "./panels.js": "./panels.js?v=4.69",
-      "./promotion.js": "./promotion.js?v=4.69",
-      "./reader.js": "./reader.js?v=4.69",
-      "./render.js": "./render.js?v=4.69",
-      "./session.js": "./session.js?v=4.69",
-      "./solo-gm.js": "./solo-gm.js?v=4.69",
-      "./squad.js": "./squad.js?v=4.69",
-      "./units-panel.js": "./units-panel.js?v=4.69",
-      "./stage-layout.js": "./stage-layout.js?v=4.69",
-      "./state.js": "./state.js?v=4.69",
-      "./sync.js": "./sync.js?v=4.69",
-      "./world-map.js": "./world-map.js?v=4.69"
+      "./actions.js": "./actions.js?v=4.70",
+      "./audio.js": "./audio.js?v=4.70",
+      "./boot.js": "./boot.js?v=4.70",
+      "./changelog-archive.js": "./changelog-archive.js?v=4.70",
+      "./changelog.js": "./changelog.js?v=4.70",
+      "./character.js": "./character.js?v=4.70",
+      "./client-rules.js": "./client-rules.js?v=4.70",
+      "./credits.js": "./credits.js?v=4.70",
+      "./composer.js": "./composer.js?v=4.70",
+      "./conditions.js": "./conditions.js?v=4.70",
+      "./diagnostics.js": "./diagnostics.js?v=4.70",
+      "./dom.js": "./dom.js?v=4.70",
+      "./events.js": "./events.js?v=4.70",
+      "./explore.js": "./explore.js?v=4.70",
+      "./token-motion.js": "./token-motion.js?v=4.70",
+      "./token-layout.js": "./token-layout.js?v=4.70",
+      "./tactical-svg.js": "./tactical-svg.js?v=4.70",
+      "./walk-hint.js": "./walk-hint.js?v=4.70",
+      "./game-data.js": "./game-data.js?v=4.70",
+      "./host-tools.js": "./host-tools.js?v=4.70",
+      "./host-rules.js": "./host-rules.js?v=4.70",
+      "./host.js": "./host.js?v=4.70",
+      "./intro.js": "./intro.js?v=4.70",
+      "./assist.js": "./assist.js?v=4.70",
+      "./items.js": "./items.js?v=4.70",
+      "./p2p-media.js": "./p2p-media.js?v=4.70",
+      "./panels.js": "./panels.js?v=4.70",
+      "./promotion.js": "./promotion.js?v=4.70",
+      "./reader.js": "./reader.js?v=4.70",
+      "./render.js": "./render.js?v=4.70",
+      "./session.js": "./session.js?v=4.70",
+      "./solo-gm.js": "./solo-gm.js?v=4.70",
+      "./squad.js": "./squad.js?v=4.70",
+      "./units-panel.js": "./units-panel.js?v=4.70",
+      "./stage-layout.js": "./stage-layout.js?v=4.70",
+      "./state.js": "./state.js?v=4.70",
+      "./sync.js": "./sync.js?v=4.70",
+      "./world-map.js": "./world-map.js?v=4.70"
     }
   }
   </script>
-  <script type="module" src="app.js?v=4.69"></script>
+  <script type="module" src="app.js?v=4.70"></script>
 </body>
 </html>

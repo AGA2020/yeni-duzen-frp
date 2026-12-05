@@ -6,6 +6,7 @@ import { migrateWorldMap } from '../../docs/world-map.js';
 import { pendingSummary } from '../media-jobs.mjs';
 import { buildWritingAid, bumpStat, findPlanLeak, prepHint } from '../writing-aid.mjs';
 import { willpowerAid } from '../willpower-aid.mjs';
+import { tableLimitsForGm } from '../../docs/client-rules.js';
 import { applyOutboxReply } from './apply-reply.mjs';
 import { GM_BRIEF, GM_BRIEF_SHORT, compactWritingAid, loadoutOf, noteGm, takeBriefMode, takeGmNotes } from './gm-feedback.mjs';
 import { sceneCoverMax, stressTier, validCover } from './rules.mjs';
@@ -44,6 +45,8 @@ export function buildInboxPacket(state, { eventType, actions = [], resolvedRolls
     ...(Array.isArray(state.gmTriggerEvents) && state.gmTriggerEvents.length ? { triggerEvents: state.gmTriggerEvents } : {}),
     ...(Array.isArray(state.gmTriggers) && state.gmTriggers.length ? { triggers: triggersForPacket(state) } : {}),
     ...(state.exploreHalt ? { exploreHalt: state.exploreHalt } : {}),
+    // v4.70: Host'un masa sınırları (romantizm, kesin sınırlar)
+    tableLimits: tableLimitsForGm(state.tableLimits),
     coverAvailable: sceneCoverMax(state),
     squadEffects: state.squadEffects || [],
     ...(state.stash ? {

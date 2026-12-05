@@ -5252,3 +5252,14 @@ input:focus, textarea:focus, select:focus {
 @media (prefers-reduced-motion: reduce) {
   .avatar-squad.wp-sarsilmis, .tm-portrait.wp-sarsilmis, .avatar-squad.wp-cokus, .tm-portrait.wp-cokus { animation: none; }
 }
+
+/* v4.70: masa sınırları (Host) ve NPC ilk izlenimi */
+.table-limits-row { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; margin-bottom: 10px; border-radius: 8px; background: rgba(15, 23, 36, 0.85); border: 1px solid var(--border); }
+.table-limits-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.table-limits-label { display: inline-flex; align-items: center; gap: 6px; font-size: 0.8rem; }
+.table-limits-label select { font-size: 0.8rem; padding: 3px 6px; }
+.table-limits-edit { display: flex; gap: 6px; }
+.table-limits-edit input { flex: 1; min-width: 0; font-size: 0.8rem; }
+.npc-first-impression { margin: 10px 0 6px; padding: 8px 10px; border-left: 3px solid var(--cyan); background: rgba(34, 211, 238, 0.06); font-size: 0.82rem; font-style: italic; color: var(--text-dim); line-height: 1.45; }
+.npc-first-impression .mono { display: block; font-style: normal; font-size: 0.66rem; color: var(--cyan); margin-bottom: 3px; letter-spacing: 0.04em; }
+

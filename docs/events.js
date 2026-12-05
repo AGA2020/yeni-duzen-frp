@@ -7,7 +7,7 @@ import { validateAlloc } from './character.js';
 import { composeActionText, insertSpeechIntoAction, saveComposerDraft, selectedAssistTarget, setActionStyle, setAssistTarget, updateComposerNudge } from './composer.js';
 import { $, computeStats, escapeHtml, showToast } from './dom.js';
 import { ARCHETYPES, GENERATIONS, MAX_FREE_POINTS, PORTRAIT_PRESETS, STATS_META, TEMPERAMENTS, deleteSavedProfile, draftFromSavedProfile, formatCharacterName, portraitForArchetype, recommendedAllocFor, splitCharacterName, upsertSavedProfile } from './game-data.js';
-import { closeRecapModal, closeSavesModal, closeSessionSummaryModal, copySessionSummaryDiscord, createCampaignSave, downloadStoryBook, endSession, exportCampaignLogMarkdown, exportHostDiagnostics, hostBroadcastSessionSummary, loadCampaignSave, openRecapModal, openSavesModal, openSessionSummaryModal, refreshWritingReport, renderRecapModal, resetCampaign, togglePlayerAfk } from './host-tools.js';
+import { closeRecapModal, closeSavesModal, closeSessionSummaryModal, copySessionSummaryDiscord, createCampaignSave, downloadStoryBook, endSession, exportCampaignLogMarkdown, exportHostDiagnostics, hostBroadcastSessionSummary, loadCampaignSave, openRecapModal, openSavesModal, openSessionSummaryModal, refreshWritingReport, renderRecapModal, resetCampaign, describeTableRomance, saveTableLimits, togglePlayerAfk } from './host-tools.js';
 import { hostSubmitTurnToBridge, queueItemUse, syncHostGatheringState } from './host.js';
 import { gatheringLaunchSummary } from './host-rules.js';
 import { closeIntroSequence, hostStartWatchPartyVideo, jumpIntroNextChapter, openIntroSequence, openRecapVideoSequence, syncIntroOverlays } from './intro.js';
@@ -1675,6 +1675,8 @@ export function bindEvents() {
   $('btnRefreshWriting')?.addEventListener('click', () => refreshWritingReport());
   $('btnEndSession')?.addEventListener('click', () => endSession());
   $('btnDownloadStory')?.addEventListener('click', () => downloadStoryBook());
+  $('tableRomance')?.addEventListener('change', () => describeTableRomance());
+  $('btnSaveTableLimits')?.addEventListener('click', () => saveTableLimits());
   $('lowBandwidthToggle')?.addEventListener('change', (e) => {
     app.lowBandwidth = Boolean(e.target.checked);
     app.uploadBudget = null;

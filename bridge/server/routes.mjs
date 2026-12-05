@@ -17,6 +17,8 @@ import { broadcastSSE, corsHeaders, isAuthorizedHost, isOriginAllowed, parseBody
 import { COVER_LABEL, addItemToStash, carriedDraftsOf, addStress, applyItemUse, capCover, coverRollMod, ensureStash, mergeHostRoster, pushSystemFeed, queueBreakingRolls, resolveBreakingRoll, rollDie, sceneCoverMax, stressPenalty, tickClock, validCover } from './rules.mjs';
 import { createSnapshot, listSnapshots, loadSnapshot, resetCampaignToTurn0 } from './snapshots.mjs';
 import { castAid, readNpcCards } from '../npc-cast.mjs';
+import { noteGm } from './gm-feedback.mjs';
+import { TABLE_ROMANCE, cleanTableLimits } from '../../docs/client-rules.js';
 import { DOCS_DIR, MEDIA_DIR, NPCS_SECRET_PATH, PUBLIC_STATE_PATH, STORY_PATH, WHISPERS_PATH, appendLog, bridgeDiagnostics, readJsonSafe, recordBridgeDiagnostic, writeJsonAtomic } from './store.mjs';
 import { publishStagedTurn, queueInboxPacket } from './turns.mjs';
 import crypto from 'node:crypto';
@@ -122,6 +124,23 @@ export const server = http.createServer(async (req, res) => {
     writeJsonAtomic(PUBLIC_STATE_PATH, state);
     broadcastSSE('state_update', { state, whispersByPlayer: readJsonSafe(WHISPERS_PATH, {}) });
     return sendJson(res, 200, { ok: true, state }, req);
+  }
+
+  // v4.70: Masa sınırları (romantizm, kesin sınırlar) — Host belirler, GM'e her tur gider
+  if (req.method === 'POST' && pathname === '/api/table-limits') {
+    if (!requireHostAuth()) return;
+    const body = await parseBody(req).catch(() => null);
+    if (!body || typeof body !== 'object') return sendJson(res, 400, { ok: false, error: 'Geçersiz istek.' }, req);
+    const state = readJsonSafe(PUBLIC_STATE_PATH, {});
+    const next = cleanTableLimits(body);
+    const prev = cleanTableLimits(state.tableLimits);
+    state.tableLimits = next;
+    writeJsonAtomic(PUBLIC_STATE_PATH, state);
+    if (prev.romance !== next.romance || (prev.lines || '') !== (next.lines || '')) {
+      noteGm('uyarı', `Host masa sınırlarını değiştirdi → Romantizm: ${TABLE_ROMANCE[next.romance].label}${next.lines ? ` · Kesin sınırlar: ${next.lines}` : ''}. Bu cevaptan itibaren uy (tableLimits).`);
+    }
+    broadcastSSE('state_update', { state, whispersByPlayer: readJsonSafe(WHISPERS_PATH, {}) });
+    return sendJson(res, 200, { ok: true, tableLimits: next, state }, req);
   }
 
   // Oturum raporu gönderilemediyse Host'un "Tekrar Dene" düğmesi (yeni rapor hazırlamaz)

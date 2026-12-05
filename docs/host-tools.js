@@ -1,6 +1,6 @@
 // Host araçları: AFK, özet, kayıtlar, karne, hikâye kitabı, oturum sonu, dışa aktarım
 // (docs/app.js'ten bölündü; ortak durum: state.js › app, DOM yardımcıları: dom.js)
-import { mediaQuotaNotice, playersWithPendingActions } from './client-rules.js';
+import { TABLE_ROMANCE, cleanTableLimits, mediaQuotaNotice, playersWithPendingActions } from './client-rules.js';
 import { diagnosticHistory } from './diagnostics.js';
 import { $, buildCharacterObject, escapeHtml, showToast } from './dom.js';
 import { bridgeFetch, broadcastStateToPeers, checkAllPlayersReadyAndSubmit, hostDiagnostics, hostPersistPlayers } from './host.js';
@@ -110,7 +110,36 @@ export async function openSavesModal() {
   }
   $('savesModal')?.classList.remove('hidden');
   if ($('lowBandwidthToggle')) $('lowBandwidthToggle').checked = app.lowBandwidth;
+  fillTableLimits();
   await Promise.all([refreshSavesList(), refreshWritingReport()]);
+}
+
+/** v4.70: Masa sınırları formunu köprüdeki değerle doldurur. */
+export function fillTableLimits(limits = app.state?.tableLimits) {
+  const t = cleanTableLimits(limits);
+  if ($('tableRomance')) $('tableRomance').value = t.romance;
+  if ($('tableLines')) $('tableLines').value = t.lines || '';
+  describeTableRomance();
+}
+
+export function describeTableRomance() {
+  const key = $('tableRomance')?.value;
+  if ($('tableRomanceDesc')) $('tableRomanceDesc').textContent = `${TABLE_ROMANCE[key]?.desc || ''} GM her tur görür; değiştirince bir sonraki cevaptan itibaren uyar.`;
+}
+
+export async function saveTableLimits() {
+  if (app.role !== 'host' || !app.bridgeAvailable) return;
+  const body = cleanTableLimits({ romance: $('tableRomance')?.value, lines: $('tableLines')?.value });
+  try {
+    const res = await bridgeFetch('/api/table-limits', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    const data = await res.json();
+    if (!res.ok || !data.ok) throw new Error(data?.error || `HTTP ${res.status}`);
+    if (data.state) applyIncomingState(data.state, app.whispersByPlayer);
+    fillTableLimits(data.tableLimits);
+    showToast(`🧭 Masa sınırları kaydedildi: Romantizm ${TABLE_ROMANCE[data.tableLimits.romance].label}${data.tableLimits.lines ? ' · kesin sınırlar var' : ''}.`);
+  } catch (err) {
+    showToast('Masa sınırları kaydedilemedi: ' + err.message);
+  }
 }
 
 export async function downloadStoryBook() {

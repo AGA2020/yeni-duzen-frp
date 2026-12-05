@@ -560,6 +560,18 @@ export function applyOutboxReply(reply, fileName, state) {
         // Oyunculara giden dosyaya adı gizli bilgiye işaret eden alan girmez (secret, gizli, agenda, plan…)
         const leaked = secretNpcFields(rest);
         for (const k of leaked) delete rest[k];
+        // v4.70: NPC kartı (istek, korku, ilişkiler) gm_secret/npcs.json'a yazılır; kodeks oyunculara gider
+        if (Object.prototype.hasOwnProperty.call(rest, 'card')) {
+          delete rest.card;
+          noteGm('uyarı', `codexAdd.npcs "${rawNpc.id}": card oyunculara gideceği için atıldı. NPC kartını yalnız gm_secret/npcs.json › npcs[].card içine yaz (arşivci alt ajanı).`);
+        }
+        // v4.70: İlk izlenim sabittir: ekibin ilk karşılaşmadaki gözlemi (yoksa ilk notlar); sonradan değişmez
+        if (existing?.firstImpression) {
+          delete rest.firstImpression;
+        } else {
+          const fi = String(rest.firstImpression || (!existing ? rest.notes : '') || '').replace(/\s+/g, ' ').trim().slice(0, 220);
+          if (fi) { rest.firstImpression = fi; rest.firstImpressionTurn = state.turnNumber || 0; } else delete rest.firstImpression;
+        }
         if (leaked.length) {
           noteGm('uyarı', `codexAdd.npcs "${rawNpc.id}": ${leaked.join(', ')} alanı oyunculara gideceği için atıldı. Gizli katmanı gm_secret/npcs.json'da tut; oyuncular öğrenince factsAdd ile aç.`);
         }

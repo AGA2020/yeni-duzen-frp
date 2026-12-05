@@ -159,6 +159,7 @@ export function openNpcModal(npcId) {
         </div>
       </div>
     </div>
+    ${npc.firstImpression && npc.firstImpression !== npc.notes ? `<div class="npc-first-impression"><span class="mono">👁️ İLK İZLENİM${Number.isFinite(npc.firstImpressionTurn) ? ` · TUR ${npc.firstImpressionTurn}` : ''}</span>${escapeHtml(npc.firstImpression)}</div>` : ''}
     <div class="npc-modal-notes">${escapeHtml(npc.notes || 'Bu kişi hakkında henüz ek saha notu yok.')}</div>
     ${renderNpcFactsHtml(npc)}
     ${npc.broadcastVideo ? `<div style="margin-top:12px;"><button type="button" class="btn-amber btn-sm" data-play-video="${escapeHtml(npc.broadcastVideo)}">📺 Propaganda Yayınını İzle</button></div>` : ''}

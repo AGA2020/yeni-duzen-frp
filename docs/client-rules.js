@@ -288,3 +288,30 @@ export function willpowerPortraitTrace(player) {
   const cls = { 'TEREDDÜT': 'wp-tereddut', 'SARSILMIŞ': 'wp-sarsilmis', 'ÇÖKÜŞ': 'wp-cokus' }[tier] || '';
   return { cls, title: cls ? `İrade ${Math.max(0, Math.round(Number(wp) || 0))}/10 · ${tier}: ${tip}` : '' };
 }
+
+/**
+ * v4.70: Masa sınırları (4 Aralık incelemesi 14). Host belirler, GM her tur görür.
+ * romance: acik (sahnede, ayrıntısız) · kapali_kapi (varsayılan: kapı kapanır, sahne kesilir) · yok (romantik ilerleme yok)
+ * lines: masanın kesin sınırları, serbest metin (ör. "çocuğa şiddet yok").
+ */
+export const TABLE_ROMANCE = {
+  acik: { label: 'Açık', desc: 'Flört ve yakınlık sahnede oynanır; cinsel ayrıntı yine yok.' },
+  kapali_kapi: { label: 'Kapalı kapı', desc: 'Flört serbest; yakınlaşınca kapı kapanır, sahne başka ana kesilir.' },
+  yok: { label: 'Yok', desc: 'Romantik ilerleme yok; NPC’ler flörtü nazikçe geri çevirir, bağ dostluk ya da güven olarak kalır.' }
+};
+export const DEFAULT_TABLE_ROMANCE = 'kapali_kapi';
+
+export function cleanTableLimits(raw) {
+  const r = raw && typeof raw === 'object' ? raw : {};
+  const romance = Object.prototype.hasOwnProperty.call(TABLE_ROMANCE, r.romance) ? r.romance : DEFAULT_TABLE_ROMANCE;
+  const lines = String(r.lines ?? '').replace(/[\u0000-\u001f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 240);
+  return lines ? { romance, lines } : { romance };
+}
+
+/** GM paketi için: { romance, lines?, hint } */
+export function tableLimitsForGm(raw) {
+  const t = cleanTableLimits(raw);
+  const hint = `Romantizm: ${TABLE_ROMANCE[t.romance].label} — ${TABLE_ROMANCE[t.romance].desc}${t.lines ? ` Kesin sınırlar: ${t.lines}. Bunlara hiçbir NPC, olay ya da anlatı dokunmaz.` : ''}`;
+  return { ...t, hint };
+}
+

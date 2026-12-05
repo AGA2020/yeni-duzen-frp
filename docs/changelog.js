@@ -4,6 +4,15 @@
 import { CHANGELOG_ARCHIVE } from './changelog-archive.js';
 export const CHANGELOG = [
   {
+    version: '4.70',
+    date: '2026-12-05',
+    title: 'Masanın Kuralları',
+    items: [
+      '🧭 Host, kayıt penceresinden masanın sınırlarını belirliyor: romantizm açık, kapalı kapı (varsayılan) ya da hiç yok; ayrıca masanın kesin sınırları (ör. “çocuğa şiddet yok”). GM her tur görüyor, değişince hemen haberi oluyor.',
+      '👁️ NPC dosyasında artık “İlk İzlenim” var: onu ilk gördüğünüzde ne düşündüğünüz sabit kalıyor, notlar tanıdıkça değişiyor. “İlk gün böyle sanmıştık” anları için.'
+    ]
+  },
+  {
     version: '4.69',
     date: '2026-12-05',
     title: 'Odadakiler',
