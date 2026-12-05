@@ -4,6 +4,16 @@
 import { CHANGELOG_ARCHIVE } from './changelog-archive.js';
 export const CHANGELOG = [
   {
+    version: '4.71',
+    date: '2026-12-05',
+    title: 'Kalkış Noktası',
+    items: [
+      '🚐 Ekip bir yere gidecekse GM bir kalkış noktası açıyor (minibüs, tünel, çıkış). Yazı kutusunun üstünde bant çıkıyor: “🚐 Bin” dediğinde sayılıyorsun, kimin beklendiği yazıyor. Herkes binince GM yola çıkarıyor; kimse avluda unutulmuyor.',
+      '👑 Host bekletmek istemezse “Herkesi bindir” diyebiliyor. GM herkes binmeden sahneyi atlarsa köprü onu uyarıyor (pusu gibi zorunlu geçişler hariç).',
+      '⏩ Zaman ya da yer atlanınca herkesin ekranında birkaç saniyelik bir geçiş kartı: “⏩ 20 dakika sonra — Kuzey Viyadüğü”.'
+    ]
+  },
+  {
     version: '4.70',
     date: '2026-12-05',
     title: 'Masanın Kuralları',

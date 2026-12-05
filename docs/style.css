@@ -5263,3 +5263,14 @@ input:focus, textarea:focus, select:focus {
 .npc-first-impression { margin: 10px 0 6px; padding: 8px 10px; border-left: 3px solid var(--cyan); background: rgba(34, 211, 238, 0.06); font-size: 0.82rem; font-style: italic; color: var(--text-dim); line-height: 1.45; }
 .npc-first-impression .mono { display: block; font-style: normal; font-size: 0.66rem; color: var(--cyan); margin-bottom: 3px; letter-spacing: 0.04em; }
 
+/* v4.71: kalkış bandı ve geçiş kartı */
+.departure-banner { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 6px 0; padding: 8px 12px; border-radius: 8px; border: 1px solid rgba(34, 211, 238, 0.45); background: rgba(8, 47, 73, 0.55); font-size: 0.82rem; color: var(--text); }
+.departure-banner.is-ready { border-color: rgba(52, 211, 153, 0.6); background: rgba(6, 78, 59, 0.5); }
+.departure-actions { display: inline-flex; gap: 6px; flex-shrink: 0; }
+.scene-transition-card { position: fixed; inset: 0; z-index: 1050; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; pointer-events: none; background: radial-gradient(ellipse at center, rgba(3, 7, 18, 0.88) 0%, rgba(3, 7, 18, 0.55) 60%, rgba(3, 7, 18, 0) 100%); opacity: 0; }
+.scene-transition-card.is-on { animation: scene-transition 3.6s ease-in-out forwards; }
+.scene-transition-text { font-size: 2.1rem; font-weight: 800; letter-spacing: 0.04em; color: var(--cyan); text-shadow: 0 0 18px rgba(34, 211, 238, 0.35); }
+.scene-transition-title { font-size: 1.05rem; color: var(--text-dim); letter-spacing: 0.08em; text-transform: uppercase; }
+@keyframes scene-transition { 0% { opacity: 0; } 15% { opacity: 1; } 78% { opacity: 1; } 100% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .scene-transition-card.is-on { animation: none; opacity: 1; } }
+

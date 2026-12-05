@@ -35,6 +35,13 @@ Oyuncular hamle kutusunda isteğe bağlı bir **tarz** etiketi seçebilir ve kar
 ## Tempo (`writingAid.tempo`)
 Aynı sahnede 4 veya daha fazla tur geçmiş, bu sürede hiçbir sayaç ilerlememiş ve çatışma durumu değişmemişse köprü tempo uyarısı verir. Uyarı devam ederse en fazla 3 turda bir tekrarlanır. Uyarı gelirse bu cevapta **bir şey olsun**: devriye yaklaşır, telsiz cızırdar, bir NPC sabrını kaybeder, hava veya ışık değişir, bir sayaç ilerler. Ya da sahneyi kapatıp yeni bir sahneye geç (`scenePatch.title`). Uzun sahne kendi başına kötü değildir; kötü olan, hiçbir şeyin değişmemesidir.
 
+### Kalkış Noktası & Geçiş Kartı (v4.71)
+4 Aralık Tur 26→27'de oyuncular "kaydedip çıkalım" dedi, sahne tek hamlede atlandı; ekibin yarısı daha avludaydı. **Masanın çoğunluğu hazır değilken mekân atlama.**
+- **Kalkış noktası aç:** Ekip bir yere gidecekse (araç, tünel, çıkış) `departurePatch: { "open": { "label": "Marek'in minibüsü", "destination": "Kuzey Viyadüğü", "propId": "van" } }`. Oyunculara bant çıkar; her biri "🚐 Bin" der, Host gerekirse "Herkesi bindir" der. `propId` krokideki araç/çıkış nesnesidir (isteğe bağlı).
+- Pakette `departure: { label, destination, boarded, missing, ready, hint }` gelir. `ready: false` iken sahneyi değiştirme: binmeyenlerin hamlesini oynat, onları çağıran bir NPC, korna, yaklaşan devriye kullan. `ready: true` olunca o cevapta yola çık (`scenePatch.title`).
+- Vazgeçildiyse `departurePatch: { "close": true }`. Pusu, çöküş, yakalanma gibi **gerçekten zorunlu** bir geçişte `departurePatch: { "forced": true }` yaz; aksi hâlde herkes binmeden sahne değişirse köprü uyarır. Sahne değişince kalkış kendiliğinden kapanır ve akışa "🚐 YOLA ÇIKILDI" düşer.
+- **Geçiş kartı:** Zaman ya da yer atlarken `scenePatch.transition: "20 dakika sonra"` yaz (≤60 karakter; yalnız `title` değiştiğinde). Herkesin ekranında birkaç saniyelik "⏩ 20 dakika sonra — <yeni sahne>" kartı çıkar, akışa da yazılır. Atlanan sürede ne olduğunu ilk anlatı cümlesinde kısaca söyle.
+
 ## Göreve Geçiş, Rota & Yaklaşma (Işınlama Yasağı)
 Yeni bir görev veya uzak bir mekâna geçerken oyuncuları tek bir sıçramayla doğrudan hedef kapısının içine ya da çatışmanın ortasına **ışınlama** — bu hem kontrol (ajans) hissini hem harita/dünya ölçeğini öldürür. Boş yürüme turlarına da boğmadan şu 3 adımlı dengeyi kur:
 1. **Rota & Hazırlık Seçimi (1 tur):** Görev kabul edildiğinde hemen sahne kesme. Haritadaki konuma uygun **2–3 yaklaşma rotası** sun (ör. *ana cadde hızlı ama kontrollü*, *servis tüneli sessiz ama dar*, *çatı/arka sokak gözlem için ideal*). Oyuncular kılık, eşya paylaşımı, kimin önden gideceği ve yaklaşım tarzını burada kursun.

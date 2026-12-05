@@ -19,6 +19,7 @@ import { createSnapshot, listSnapshots, loadSnapshot, resetCampaignToTurn0 } fro
 import { castAid, readNpcCards } from '../npc-cast.mjs';
 import { noteGm } from './gm-feedback.mjs';
 import { TABLE_ROMANCE, cleanTableLimits } from '../../docs/client-rules.js';
+import { departureEligible, departureStatus, setBoarded } from '../../docs/departure.js';
 import { DOCS_DIR, MEDIA_DIR, NPCS_SECRET_PATH, PUBLIC_STATE_PATH, STORY_PATH, WHISPERS_PATH, appendLog, bridgeDiagnostics, readJsonSafe, recordBridgeDiagnostic, writeJsonAtomic } from './store.mjs';
 import { publishStagedTurn, queueInboxPacket } from './turns.mjs';
 import crypto from 'node:crypto';
@@ -124,6 +125,30 @@ export const server = http.createServer(async (req, res) => {
     writeJsonAtomic(PUBLIC_STATE_PATH, state);
     broadcastSSE('state_update', { state, whispersByPlayer: readJsonSafe(WHISPERS_PATH, {}) });
     return sendJson(res, 200, { ok: true, state }, req);
+  }
+
+  // v4.71: Kalkış noktasına bin/in (Host tarayıcısı oyuncu adına iletir); { all: true } = Host herkesi bindirir
+  if (req.method === 'POST' && pathname === '/api/departure/board') {
+    if (!requireHostAuth()) return;
+    const body = await parseBody(req).catch(() => null);
+    if (!body || typeof body !== 'object') return sendJson(res, 400, { ok: false, error: 'Geçersiz istek.' }, req);
+    const state = readJsonSafe(PUBLIC_STATE_PATH, {});
+    const dep = state.departure;
+    if (!dep) return sendJson(res, 409, { ok: false, error: 'Açık bir kalkış noktası yok.' }, req);
+    const wasReady = departureStatus(dep, state.players).ready;
+    if (body.all === true) {
+      const missing = departureStatus(dep, state.players).missing;
+      for (const p of departureEligible(state.players)) setBoarded(dep, state.players, p.id, true);
+      if (missing.length) pushSystemFeed(state, '🚐 KALKIŞ', `Host herkesi bindirdi (${missing.map((m) => m.name).join(', ')} de araçta).`);
+    } else {
+      const r = setBoarded(dep, state.players, String(body.playerId || ''), body.board !== false);
+      if (!r.ok) return sendJson(res, 409, { ok: false, error: r.error }, req);
+    }
+    const st = departureStatus(dep, state.players);
+    if (st.ready && !wasReady) pushSystemFeed(state, '🚐 KALKIŞ', `Herkes bindi (${st.boarded.length}/${st.total}): ${dep.label}${dep.destination ? ` → ${dep.destination}` : ''}. GM yola çıkarıyor.`);
+    writeJsonAtomic(PUBLIC_STATE_PATH, state);
+    broadcastSSE('state_update', { state, whispersByPlayer: readJsonSafe(WHISPERS_PATH, {}) });
+    return sendJson(res, 200, { ok: true, departure: dep, status: st, state }, req);
   }
 
   // v4.70: Masa sınırları (romantizm, kesin sınırlar) — Host belirler, GM'e her tur gider

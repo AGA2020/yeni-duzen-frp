@@ -14,6 +14,7 @@ import { appendStory, storyRecordFromFeed } from '../story-book.mjs';
 import { getTtsConfig, synthesizeTurnAudio } from '../tts.mjs';
 import { bindNpcVoices, voiceProfileFor } from './npc-identity.mjs';
 import { bindTeamAssists } from '../../docs/assist.js';
+import { cleanTransition, departureStatus, openDeparture } from '../../docs/departure.js';
 import { bumpStat, recordMoment, recordTiming, reviewReply } from '../writing-aid.mjs';
 import { applySurpriseOrder, applyTacticalMapPatch, gmPlacedTokenIds, resolveSurprise, rollCombatInitiative, stealthOutcome } from './battle.mjs';
 import { checkTacticalMap } from './map-check.mjs';
@@ -77,6 +78,7 @@ export function applyOutboxReply(reply, fileName, state) {
     const hasCover = Object.prototype.hasOwnProperty.call(sp, 'coverAvailable');
     state.scene = { ...(state.scene || {}), ...sp };
     delete state.scene.cast; // v4.69: sahnedekiler köprüde kalır (state.sceneCast)
+    delete state.scene.transition; // v4.71: geçiş kartı state.sceneTransition'da
     // A new location must not silently inherit the previous scene's cover
     if (newScene && !hasCover) {
       delete state.scene.coverAvailable;
@@ -413,6 +415,40 @@ export function applyOutboxReply(reply, fileName, state) {
     const open = (state.clocks || []).filter(isOpenDangerClock);
     if (open.length) {
       noteGm('bilgi', `Sahne "${newSceneTitle}" oldu ama tehlike sayacı açık: ${open.map((c) => `${c.label} ${c.filled}/${c.segments}`).join(', ')}. Tehlike ekiple geliyorsa (takip, alarm) sürdür; geride kaldıysa sonucunu anlatıp kapat.`);
+    }
+  }
+  // v4.71: kalkış noktası (departurePatch) ve geçiş kartı (scenePatch.transition)
+  {
+    const depBefore = state.departure || null;
+    const dp = reply.departurePatch && typeof reply.departurePatch === 'object' ? reply.departurePatch : {};
+    const sceneJump = Boolean(newSceneTitle && prevSceneTitle && newSceneTitle !== prevSceneTitle);
+    if (sceneJump && depBefore) {
+      const st = departureStatus(depBefore, state.players);
+      if (!st.ready && !dp.forced) {
+        noteGm('uyarı', `Kalkış noktası "${depBefore.label}" açıkken herkes binmeden sahne değişti (binen ${st.boarded.length}/${st.total}; binmeyen: ${st.missing.map((m) => m.name).join(', ')}). Masanın çoğunluğu hazır değilken atlama: herkesin binmesini bekle ya da geride kalanların ne yaptığını anlat. Pusu/çöküş gibi gerçekten zorunlu bir geçişse departurePatch.forced: true yaz.`);
+      }
+      pushSystemFeed(state, '🚐 YOLA ÇIKILDI', `${depBefore.label}${depBefore.destination ? ` → ${depBefore.destination}` : ''}${st.boarded.length ? ` · ${st.boarded.map((b) => b.name).join(', ')}` : ''}`);
+      delete state.departure;
+    }
+    if (dp.close && state.departure) {
+      delete state.departure;
+      pushSystemFeed(state, '🚐 KALKIŞ', 'Kalkış şimdilik ertelendi.');
+    }
+    if (dp.open) {
+      const d = openDeparture(dp.open, state.turnNumber || 0, state.tacticalMap?.props);
+      if (d) {
+        state.departure = d;
+        pushSystemFeed(state, '🚐 KALKIŞ NOKTASI', `${d.label}${d.destination ? ` → ${d.destination}` : ''}. Hazır olan "🚐 Bin" desin; herkes binince yola çıkılır.`);
+      } else {
+        noteGm('uyarı', 'departurePatch.open için label gerekli (ör. { "label": "Minibüs", "destination": "Kuzey Viyadüğü", "propId": "van" }).');
+      }
+    }
+    const tr = cleanTransition(reply.scenePatch?.transition, newSceneTitle);
+    if (tr && sceneJump) {
+      state.sceneTransition = { id: `tr_${Date.now().toString(36)}`, ...tr, turn: state.turnNumber || 0 };
+      pushSystemFeed(state, '⏩ GEÇİŞ', `${tr.text} — ${tr.title}`);
+    } else if (tr) {
+      noteGm('bilgi', 'scenePatch.transition yalnız sahne başlığı değiştiğinde gösterilir; bu cevapta yok sayıldı.');
     }
   }
   applyStashPatch(state, reply.stashPatch);

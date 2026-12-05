@@ -19,6 +19,7 @@ import { applyIncomingState, requestStateSync, sendToHost } from './session.js';
 import { soloAfterRoll } from './solo-gm.js';
 import { renderStashModal, renderTeammateModal } from './squad.js';
 import { app, audio } from './state.js';
+import { maybeShowTransition, renderDepartureBanner } from './departure-ui.js';
 
 // ================= SCREEN SWITCHING =================
 export function enterRoomUI() {
@@ -58,6 +59,8 @@ export function renderAll() {
   renderInitiative();
   renderClocks();
   renderRollBanner();
+  renderDepartureBanner();
+  maybeShowTransition();
   renderFeed();
   renderComposer();
   renderWhispers();

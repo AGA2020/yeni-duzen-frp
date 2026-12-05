@@ -7,6 +7,14 @@
 // (Oyuncuya dönük yama notları docs/changelog.js'te ayrıca durur.)
 export const PROTOCOL_CHANGES = [
   {
+    version: '4.71',
+    changes: [
+      'Kalkış noktası: departurePatch.open { label, destination?, propId? } bant açar, oyuncular "🚐 Bin" der (Host "Herkesi bindir"). Pakette departure { boarded, missing, ready, hint }. ready değilken sahneyi değiştirme; herkes binmeden scenePatch.title değişirse köprü uyarır (zorunlu geçişte departurePatch.forced: true). close: true kapatır; sahne değişince kendiliğinden kapanır.',
+      'Geçiş kartı: scenePatch.transition "20 dakika sonra" (yalnız title değişince) herkesin ekranında ⏩ kartı ve akışta satır. Ayrıntı: protokol/YAZIM.md › Kalkış Noktası & Geçiş Kartı.'
+    ],
+    files: ['protokol/YAZIM.md']
+  },
+  {
     version: '4.70',
     changes: [
       'Masa sınırları: her pakette tableLimits { romance: acik | kapali_kapi | yok, lines?, hint }. Host belirler; değişince gmNotes uyarısı. lines kesin sınırdır, hiçbir anlatı dokunmaz; romance NPC kartından önce gelir.',

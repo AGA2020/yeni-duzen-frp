@@ -9,7 +9,7 @@ export const KNOWN_REPLY_KEYS = new Set([
   'sessionId', 'requestId', 'turnNumber', 'phase', 'sectorPatch', 'scenePatch', 'feedEntries',
   'pendingRolls', 'clearPendingRolls', 'playerPatches', 'whispers', 'codexAdd', 'combatPatch',
   'clockPatch', 'mapPatch', 'worldMapPatch', 'tacticalMapPatch', 'triggersPatch', 'stashPatch',
-  'promotionPatch', 'recapPatch', 'mediaRequests', 'autoMedia', 'memoryAdd', 'usedCallbacks', 'noises', 'sfx',
+  'promotionPatch', 'recapPatch', 'mediaRequests', 'autoMedia', 'departurePatch', 'memoryAdd', 'usedCallbacks', 'noises', 'sfx',
   'tts', 'keepReady', 'needBrief'
 ]);
 
@@ -19,7 +19,7 @@ const TOLERATED_REPLY_KEYS = new Set(['status', 'promptHint', 'plan', 'gmPlan', 
 /** Arayüzün ve köprünün okuduğu sahne alanları. */
 export const KNOWN_SCENE_KEYS = new Set([
   'title', 'subtitle', 'summary', 'atmosphere', 'mediaType', 'mediaUrl', 'mediaPending',
-  'coverAvailable', 'coverNote', 'sfx', 'conditions', 'cast'
+  'coverAvailable', 'coverNote', 'sfx', 'conditions', 'cast', 'transition'
 ]);
 
 const VIDEO_RE = /\.(mp4|webm)(\?|$)/i;

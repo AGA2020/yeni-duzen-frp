@@ -7,6 +7,7 @@ import { pendingSummary } from '../media-jobs.mjs';
 import { buildWritingAid, bumpStat, findPlanLeak, prepHint } from '../writing-aid.mjs';
 import { willpowerAid } from '../willpower-aid.mjs';
 import { tableLimitsForGm } from '../../docs/client-rules.js';
+import { departureStatus } from '../../docs/departure.js';
 import { applyOutboxReply } from './apply-reply.mjs';
 import { GM_BRIEF, GM_BRIEF_SHORT, compactWritingAid, loadoutOf, noteGm, takeBriefMode, takeGmNotes } from './gm-feedback.mjs';
 import { sceneCoverMax, stressTier, validCover } from './rules.mjs';
@@ -45,6 +46,8 @@ export function buildInboxPacket(state, { eventType, actions = [], resolvedRolls
     ...(Array.isArray(state.gmTriggerEvents) && state.gmTriggerEvents.length ? { triggerEvents: state.gmTriggerEvents } : {}),
     ...(Array.isArray(state.gmTriggers) && state.gmTriggers.length ? { triggers: triggersForPacket(state) } : {}),
     ...(state.exploreHalt ? { exploreHalt: state.exploreHalt } : {}),
+    // v4.71: açık kalkış noktası: kim bindi, kim bekleniyor
+    ...(state.departure ? { departure: departureForGm(state) } : {}),
     // v4.70: Host'un masa sınırları (romantizm, kesin sınırlar)
     tableLimits: tableLimitsForGm(state.tableLimits),
     coverAvailable: sceneCoverMax(state),
@@ -99,6 +102,18 @@ export function buildInboxPacket(state, { eventType, actions = [], resolvedRolls
       ...(briefMode === 'full' ? { bio: p.bio || '' } : {}),
       loadout: loadoutOf(p)
     }))
+  };
+}
+
+function departureForGm(state) {
+  const d = state.departure;
+  const st = departureStatus(d, state.players);
+  return {
+    label: d.label, destination: d.destination, propId: d.propId, openedTurn: d.openedTurn,
+    boarded: st.boarded.map((b) => b.name), missing: st.missing.map((m) => m.name), ready: st.ready,
+    hint: st.ready
+      ? 'Herkes bindi: bu cevapta yola çık (scenePatch.title + istersen scenePatch.transition, ör. "20 dakika sonra").'
+      : `Bekleniyor: ${st.missing.map((m) => m.name).join(', ')}. Sahneyi değiştirme; binmeyenlerin hamlesini oynat. Gerçekten zorunluysa departurePatch.forced: true.`
   };
 }
 

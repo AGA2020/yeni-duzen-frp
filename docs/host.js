@@ -16,6 +16,7 @@ import { soloSubmitTurn } from './solo-gm.js';
 import { applyMapPing, hostDropItem, hostSetTyping, hostStashPut, hostStashTake, hostTransferItem } from './squad.js';
 import { APP_VERSION_QS, app, audio, saveHostPlayerSecrets } from './state.js';
 import { stateSyncForPeer } from './sync.js';
+import { hostBoard } from './departure-ui.js';
 
 // ================= BRIDGE / HOST / CLIENT NETWORKING =================
 export const HOST_DIAGNOSTICS_KEY = 'yd_host_diagnostics';
@@ -701,6 +702,11 @@ export function handleClientMessage(conn, msg) {
     broadcastStateToPeers();
     renderAll();
     checkAllPlayersReadyAndSubmit();
+  } else if (msg.type === 'departure_board') {
+    if (!p) return;
+    hostBoard(playerId, msg.board !== false).then((r) => {
+      if (!r.ok) safeSend(conn, { type: 'host_notice', text: r.error });
+    });
   } else if (msg.type === 'typing_state') {
     if (!p || p.alive === false || p.ready) return;
     hostSetTyping(playerId, Boolean(msg.typing));
