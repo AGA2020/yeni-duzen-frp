@@ -165,11 +165,9 @@ test('Uzun akışta rutin güncellemeler yalnız son kayıtları taşır; oyuncu
   await waitFor(() => b.latestInbox()?.eventType === 'session_end', { what: 'session_end packet' });
   assert.equal(downloads, 0, 'oturum sonunda dosya indirilmez');
 
-  // v4.30+: oturum bitince Host'ta "Operasyon Karnesi & Ekip Ödülleri" açılır; gördükten sonra kapat
-  const summary = host.page.locator('#sessionSummaryModal');
-  await summary.waitFor({ state: 'visible' });
-  await host.page.locator('#btnCloseSessionSummary').click();
-  await summary.waitFor({ state: 'hidden' });
+  // v4.61: Bitir'de herkeste "Bölüm kapanıyor" şeridi; karne kapanış cevabından sonra jeneriğin sonunda açılır
+  await Promise.all([host.page, client.page].map((page) => page.locator('#sessionClosingBanner').waitFor({ state: 'visible' })));
+  assert.equal(await host.page.locator('#sessionSummaryModal').isVisible(), false, 'karne GM kapanışını beklemeden açılmaz');
 
   // Host: Hikâye Kitabı iner ve bu oturumun anlatısını içerir
   await host.page.locator('#btnSavesHud').click();
@@ -183,8 +181,18 @@ test('Uzun akışta rutin güncellemeler yalnız son kayıtları taşır; oyuncu
   assert.match(bookHtml, /Oturum sonu/);
   await client.page.waitForFunction(() => /OTURUM SONU/.test(document.getElementById('feedList').textContent));
 
-  // GM kapanışı → rapor gönderilemez → Host'ta kalıcı uyarı + Tekrar Dene (oyuncuda yok)
+  // GM kapanışı → herkeste jenerik, "Atla" ile karne; rapor gönderilemez → Host'ta kalıcı uyarı + Tekrar Dene (oyuncuda yok)
   await b.gmReply({ feedEntries: [{ type: 'narration', text: 'Kapanış sahnesi.' }], recapPatch: { title: 'Önceki Bölümde', summary: 'Kapanış.' } });
+  for (const page of [host.page, client.page]) {
+    await page.locator('#creditsOverlay').waitFor({ state: 'visible' });
+    await page.locator('#creditsBody', { hasText: 'BÖLÜM' }).waitFor({ state: 'visible' });
+    await page.locator('#btnCreditsSkip').click();
+    await page.locator('#creditsOverlay').waitFor({ state: 'hidden' });
+    const summary = page.locator('#sessionSummaryModal');
+    await summary.waitFor({ state: 'visible' });
+    await page.locator('#btnCloseSessionSummary').click();
+    await summary.waitFor({ state: 'hidden' });
+  }
   await host.page.locator('#connBannerText', { hasText: 'Oturum raporu gönderilemedi' }).waitFor({ state: 'visible', timeout: 20_000 });
   assert.equal((await host.page.locator('#connBannerAction').textContent()).trim(), 'Tekrar Dene');
   assert.equal(await client.page.locator('#connBannerText', { hasText: 'Oturum raporu' }).count(), 0, 'oyuncu rapor uyarısı görmez');

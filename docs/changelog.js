@@ -4,6 +4,14 @@
 import { CHANGELOG_ARCHIVE } from './changelog-archive.js';
 export const CHANGELOG = [
   {
+    version: '4.63',
+    date: '2026-12-05',
+    title: 'Jenerik Düzeltmesi',
+    items: [
+      '🎬 Bölüm sonu jeneriği artık açık pencerelerin üstünde oynuyor; "⏭ Atla" ve "▶ Devam" sağ üst köşede, köşedeki bildirimler onları örtmüyor. Jenerik bitince Host’ta açık kalan Kayıtlar penceresi kapanıyor, karne öne geliyor.'
+    ]
+  },
+  {
     version: '4.62',
     date: '2026-12-05',
     title: 'Yarım Kalan Hamle',
