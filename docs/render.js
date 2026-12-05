@@ -9,6 +9,7 @@ import { ARCHETYPE_PASSIVES, ARCHETYPE_PROFICIENCIES, LATE_PUSH_STRESS, OUTCOME_
 import { resolveMediaUrl } from './p2p-media.js';
 import { renderCodex, renderMap, renderWhispers } from './panels.js';
 import { hostDecideRoll, hostResolveRoll } from './promotion.js';
+import { SCENE_CONDITIONS, conditionRollMod } from './conditions.js';
 import { renderFeed } from './reader.js';
 import { applyIncomingState, requestStateSync, sendToHost } from './session.js';
 import { soloAfterRoll } from './solo-gm.js';
@@ -660,12 +661,26 @@ export function triggerCritRollOverlay(crit) {
   }
 }
 
+// v4.59: ortam koşulları sahne başlığında; üstüne gelince zara etkileri
+const CONDITION_KIND_LABELS = { shoot: 'Ateş', stealth: 'Gizlilik', fine: 'İnce iş', athletics: 'Koşu/Tırmanma', defense: 'Savunma' };
+function renderStageConditions(conditions) {
+  const el = $('stageConditions');
+  if (!el) return;
+  const list = (Array.isArray(conditions) ? conditions : []).map((k) => SCENE_CONDITIONS[k]).filter(Boolean);
+  el.classList.toggle('hidden', !list.length);
+  el.textContent = list.map((c) => `${c.icon} ${c.label}`).join(' · ');
+  const effects = list.map((c) => `${c.label}: ${Object.entries(CONDITION_KIND_LABELS)
+    .filter(([k]) => c[k]).map(([k, name]) => `${name} ${c[k] > 0 ? '+' : '−'}${Math.abs(c[k])}`).join(', ')}`);
+  el.title = list.length ? [...effects, 'Zarlara otomatik eklenir (toplam en çok ±3).'].join('\n') : '';
+}
+
 export function renderStage() {
   const sc = app.state.scene || {};
   $('stageTitle').textContent = sc.title || 'Sektör 04';
   $('stageSubtitle').textContent = sc.subtitle || '';
   $('stageCard').className = `stage-card vn-stage atmo-${sc.atmosphere || 'rain'}`;
   $('stageMediaPending')?.classList.toggle('hidden', !sc.mediaPending);
+  renderStageConditions(sc.conditions);
 
   const resolved = resolveMediaUrl(sc.mediaUrl || 'assets/scene_opening_convoy.jpg');
   const isVideo = sc.mediaType === 'video' || /\.(mp4|webm)(\?|$)/i.test(resolved);
@@ -817,7 +832,8 @@ export function renderRollBanner() {
     const penalty = passFx.ignoreStress ? 0 : rawPenalty;
     const coverMod = coverRollMod(me?.cover, myRoll, me);
     const assist = assistBonusFor(myRoll, me, app.state.squadEffects); // v4.57: destek +2
-    const bonus = statBonus + perkBonus + passFx.bonus + penalty + coverMod + assist.bonus;
+    const cond = conditionRollMod(myRoll, app.state.scene?.conditions); // v4.59: ortam koşulları
+    const bonus = statBonus + perkBonus + passFx.bonus + penalty + coverMod + assist.bonus + cond.mod;
     const sign = (n) => (n >= 0 ? '+' : '') + n;
     const adv = rollAdvantage(myRoll, me, app.state.squadEffects);
     const tagNames = (myRoll.tags || []).map((t) => ROLL_TAGS[t] || t);
@@ -839,6 +855,7 @@ export function renderRollBanner() {
       passFx.bonus ? `<span style="color:#fde68a;">✦ ${escapeHtml(passFx.bonusSources.join(', '))}</span>` : '',
       stressIgnored ? `<span style="color:#86efac;">🩺 ${escapeHtml(passFx.passive?.name || 'Sıhhiye')} (Stres Yoksayıldı)</span>` : (penalty ? `<span style="color:#fca5a5;">Stres ${penalty}</span>` : ''),
       coverMod ? `<span style="color:${coverMod > 0 ? '#86efac' : '#fca5a5'};">${COVER_LABEL[me?.cover] || ''} ${sign(coverMod)}</span>` : '',
+      cond.sources.length ? `<span style="color:${cond.mod >= 0 ? '#86efac' : '#fca5a5'};">${escapeHtml(cond.sources.join(' · '))}</span>` : '',
       assist.bonus ? `<span style="color:#86efac;">🤝 ${escapeHtml(assist.sources.join(', '))} +${assist.bonus}</span>` : '',
       adv.mode ? `<span style="color:${adv.mode === 'advantage' ? '#86efac' : '#fca5a5'};">${adv.mode === 'advantage' ? '🎯 Avantaj' : '⛔ Dezavantaj'} (${escapeHtml(adv.sources.join(', '))})</span>` : (tagNames.length ? `Etiket: ${escapeHtml(tagNames.join(', '))}` : ''),
       weapon && typeof weapon.ammo === 'number' ? `<span style="color:${empty ? '#fca5a5' : 'var(--text-dim)'};">🔫 ${escapeHtml(weapon.name)} ${weapon.ammo}${empty ? ' (BOŞ)' : `→${weapon.ammo - cost}`}</span>` : '',
@@ -967,7 +984,7 @@ export function requestDiceRoll(rollReq, pushWillpower = false) {
     const bonus = statModOf(me, rollReq.stat) + passFx.bonus + (pushed ? PUSH_ROLL_BONUS : 0);
     const penalty = (rollReq.kind === 'breaking' || passFx.ignoreStress) ? 0 : stressPenalty(me?.stress, rollReq.stat, me);
     const coverMod = coverRollMod(me?.cover, rollReq, me);
-    const total = natural + bonus + assist.bonus + penalty + coverMod;
+    const total = natural + bonus + assist.bonus + penalty + coverMod + conditionRollMod(rollReq, app.state.scene?.conditions).mod;
     const success = rollReq.contested ? true : natural === 20 ? true : natural === 1 ? false : total >= rollReq.dc;
     const result = { natural, dice, advantageMode: adv.mode, bonus, stressPenalty: penalty, coverMod, total, success, contested: rollReq.contested, dc: rollReq.dc };
     const target = app.state.pendingRolls.find((r) => r.id === rollReq.id);

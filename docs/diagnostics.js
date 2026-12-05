@@ -39,9 +39,28 @@ const ERROR_TYPES = new Set([
 ]);
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
+/**
+ * v4.59: Köprünün 4xx/5xx cevabındaki hata metni (4 Aralık'ta 409'ların nedeni raporda görünmüyordu).
+ * Yalnız köprü kayıtlarında tutulur. Tırnak içindeki her şey (istek gövdesinden gelebilecek metin), adresler,
+ * dosya yolları ve uzun anahtar benzeri diziler atılır; 140 karakterle sınırlanır.
+ */
+export function cleanDiagnosticError(text) {
+  if (typeof text !== 'string') return null;
+  const clean = text
+    .replace(/"[^"]*"|“[^”]*”/g, '…')
+    .replace(/(^|[\s(:,])'[^']*'/g, '$1…') // tırnaklı alıntı; "Ali'nin" gibi kesme işareti kalır
+    .replace(/\b(?:https?|wss?|file):\/\/\S+/gi, '<adres>')
+    .replace(/[A-Za-z]:[\\/][^\s,;)]*|(?:^|\s)\/[\w.-]+(?:\/[\w.-]+)+/g, ' <yol>')
+    .replace(/\b[0-9a-f]{16,}\b|\b[A-Za-z0-9_-]{32,}\b/gi, '<gizli>')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 140);
+  return clean || null;
+}
+
 // Rebuild with approved fields so request bodies, arbitrary error messages and URLs are never exported.
 export function normalizeDiagnosticEvent(entry) {
-  const { source, event, at, version, phase, turn, operation, status, submissionId, peers, errorType, script, line, column } = entry ?? {};
+  const { source, event, at, version, phase, turn, operation, status, submissionId, peers, errorType, error, script, line, column } = entry ?? {};
   const events = source === 'host' ? HOST_EVENTS : source === 'bridge' ? BRIDGE_EVENTS : null;
   if (!events?.has(event) || typeof at !== 'string' || at.length > 30) return null;
   const time = Date.parse(at);
@@ -55,6 +74,10 @@ export function normalizeDiagnosticEvent(entry) {
   if (typeof submissionId === 'string' && UUID.test(submissionId)) clean.submissionId = submissionId;
   if (Number.isSafeInteger(peers) && peers >= 0) clean.peers = peers;
   if (ERROR_TYPES.has(errorType)) clean.errorType = errorType;
+  if (source === 'bridge' && clean.status >= 400) {
+    const text = cleanDiagnosticError(error);
+    if (text) clean.error = text;
+  }
   if (SCRIPTS.has(script)) {
     clean.script = script;
     if (Number.isSafeInteger(line) && line > 0) clean.line = line;

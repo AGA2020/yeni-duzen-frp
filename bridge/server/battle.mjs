@@ -1,6 +1,6 @@
 // Anlık saha krokisi (tacticalMapPatch) & çatışma inisiyatifi
 // (bridge/gm-bridge.mjs'ten bölündü; giriş noktası ve zamanlayıcılar gm-bridge.mjs'te)
-import { EXPLORE_MAX_M, STAT_KEYS, TACTICAL_M_PER_UNIT, autoPlayerSpot, cleanMoveIntent, cleanTokenInspect, exploreBlockReason, isLegacyStats, moveBudgetM, playerTacticalPos, resolveCommittedMove, statModOf, statModifier, tacticalHazardsOnPoints } from '../../docs/items.js';
+import { EXPLORE_MAX_M, STAT_KEYS, exploreBudgetM, exploreRemainingM, TACTICAL_M_PER_UNIT, autoPlayerSpot, cleanMoveIntent, cleanTokenInspect, exploreBlockReason, isLegacyStats, moveBudgetM, playerTacticalPos, resolveCommittedMove, statModOf, statModifier, tacticalHazardsOnPoints } from '../../docs/items.js';
 import { rollDie } from './rules.mjs';
 import { refreshFog } from './fog.mjs';
 import { runExploreChecks } from './triggers.mjs';
@@ -100,6 +100,7 @@ export function applyTacticalMapPatch(state, patch) {
         ...(state.tacticalMap.explore === false ? { explore: false } : {}),
         ...(state.tacticalMap.exploreNote ? { exploreNote: state.tacticalMap.exploreNote } : {}),
         ...(state.tacticalMap.stealth ? { stealth: true } : {}),
+        ...(state.tacticalMap.exploreBudgetM != null ? { exploreBudgetM: state.tacticalMap.exploreBudgetM } : {}),
         ...(state.tacticalMap.fog ? { fog: true } : {}),
         ...(state.tacticalMap.visionM ? { visionM: state.tacticalMap.visionM } : {}),
         ...(state.tacticalMap.fogSeen ? { fogSeen: { ...state.tacticalMap.fogSeen } } : {}),
@@ -132,6 +133,10 @@ export function applyTacticalMapPatch(state, patch) {
   // v4.38: gizlilik sahnesi — tehlike alanına/düşman görüşüne giren oyuncuya köprü pasif ÇEVİKLİK zarı atar
   if (patch.stealth === true) base.stealth = true;
   else if (patch.stealth === false) delete base.stealth;
+  // v4.59: tur başına yürüme bütçesi: sayı (5–200 m), false = hep sınırsız, null = otomatik (gergin sahnede 20 m)
+  if (patch.exploreBudgetM === null) delete base.exploreBudgetM;
+  else if (patch.exploreBudgetM === false) base.exploreBudgetM = false;
+  else if (Number.isFinite(Number(patch.exploreBudgetM)) && Number(patch.exploreBudgetM) > 0) base.exploreBudgetM = Math.round(clampCoord(patch.exploreBudgetM, 5, 200, 20));
   // v4.42: savaş sisi — ekip yalnız görüş menzilindeki (visionM, 4–50 m) ve görüş hattındaki düşmanları görür
   if (patch.fog === true) base.fog = true;
   else if (patch.fog === false) delete base.fog;
@@ -369,7 +374,12 @@ export function applyExploreMove(state, playerId, rawTarget) {
   if (!target) return { ok: false, error: 'Geçersiz hedef nokta.' };
   const from = playerTacticalPos(tm, playerId, Object.values(state.players || {}));
   if (!from) return { ok: false, error: 'Krokide konumun bulunamadı.' };
-  const res = resolveCommittedMove({ from, to: target, budgetM: EXPLORE_MAX_M, props: tm.props });
+  // v4.59: gergin sahnede tur başına yürüme bütçesi
+  const remainingM = exploreRemainingM(state, playerId);
+  if (remainingM != null && remainingM < 0.5) {
+    return { ok: false, error: `Bu tur yürüme hakkın bitti (${exploreBudgetM(state)} m). Hamleni yaz; sonraki turda yeniden yürüyebilirsin.` };
+  }
+  const res = resolveCommittedMove({ from, to: target, budgetM: remainingM ?? EXPLORE_MAX_M, props: tm.props });
   if (!res) return { ok: false, error: 'Geçersiz hedef nokta.' };
   if (res.distanceM < 0.5) return { ok: true, move: null };
   freezeAutoPlacedPlayers(state);
@@ -419,6 +429,7 @@ export function applyExploreMove(state, playerId, rawTarget) {
     else delete entry.endsAt;
     if (res.coverNear) entry.coverNear = res.coverNear;
     else delete entry.coverNear;
+    if (remainingM != null && res.clamped) entry.endsAt = `Tur başına ${exploreBudgetM(state)} m yürüme hakkı bitti`;
   }
   if (run.checks.length) {
     entry.checks = [...(entry.checks || []), ...run.checks.map((c) => ({ source: c.source, stat: c.stat, dc: c.dc, natural: c.natural, total: c.total, success: c.success, ...(c.cover ? { cover: c.cover } : {}) }))];

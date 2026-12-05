@@ -4,6 +4,17 @@
 import { CHANGELOG_ARCHIVE } from './changelog-archive.js';
 export const CHANGELOG = [
   {
+    version: '4.59',
+    date: '2026-12-05',
+    title: 'Sis, Gece, Nefes',
+    items: [
+      '🌫️ Sahnelerin artık havası var: sis, karanlık, yağmur, fırtına, duman, kalabalık ve kar zara kendiliğinden işliyor. Sis ateşi zorlaştırır ama gizlenmeyi kolaylaştırır. Sahne başlığında rozet, zar şeridinde etkisi görünüyor; üstüne gelince tüm etkiler yazıyor.',
+      '🚶 Gizlilik sahnesinde ya da tehlike sayacı dolarken krokide tur başına en çok 20 m yürüyebiliyorsun; kalan mesafe her adımda yazıyor. Sakin sahnede sınır yok.',
+      '⏱️ Tehlike sayacı sonuçlanmadan sahne atlanırsa GM uyarılıyor; 4 Aralık’taki kule penceresi gibi tehlikeler yarıda unutulmasın.',
+      '🎲 GM hep aynı statı isterse uyarılıyor; GÜÇ, DAYANIKLILIK ve KONTROL’e yatırım yapan da zar görsün.'
+    ]
+  },
+  {
     version: '4.58',
     date: '2026-12-05',
     title: 'Kıl Payı',

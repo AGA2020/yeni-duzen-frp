@@ -3,7 +3,7 @@
 // cevabı beklemeden jetonu oynatır, köprü reddederse durum geri gelir.
 import { escapeHtml, showToast } from './dom.js';
 import { bridgeFetch, broadcastStateToPeers } from './host.js';
-import { EXPLORE_MAX_M, INTERACT_REACH_M, SEARCH_TURNS, TACTICAL_M_PER_UNIT, autoPlayerSpot, distanceToTacticalTarget, doorVerb, exploreBlockReason, isDoor, fogVisionUnits, playerTacticalPos, resolveCommittedMove, tacticalHazardsAlong, teamViewers } from './items.js';
+import { EXPLORE_MAX_M, INTERACT_REACH_M, exploreBudgetM, exploreRemainingM, SEARCH_TURNS, TACTICAL_M_PER_UNIT, autoPlayerSpot, distanceToTacticalTarget, doorVerb, exploreBlockReason, isDoor, fogVisionUnits, playerTacticalPos, resolveCommittedMove, tacticalHazardsAlong, teamViewers } from './items.js';
 import { renderMapModal, renderTacticalMap } from './panels.js';
 import { resolveTacticalActors } from './tactical-svg.js';
 import { renderFeed } from './reader.js';
@@ -23,7 +23,8 @@ export function previewExploreMove(rawTarget) {
   const tm = app.state.tacticalMap;
   const from = playerTacticalPos(tm, app.myPlayerId, Object.values(app.state.players || {}));
   if (!from) return null;
-  const res = resolveCommittedMove({ from, to: rawTarget, budgetM: EXPLORE_MAX_M, props: tm.props });
+  const remainingM = exploreRemainingM(app.state, app.myPlayerId); // v4.59: gergin sahnede tur bütçesi
+  const res = resolveCommittedMove({ from, to: rawTarget, budgetM: remainingM ?? EXPLORE_MAX_M, props: tm.props });
   if (!res) return null;
   // Tarayıcıda düşmanlaşan NPC'ler de (güven −2, çatışma kaydı) düşman sayılır
   const { zones, watchers } = tacticalHazardsAlong(tm, from, res, resolveTacticalActors(tm));
@@ -78,6 +79,11 @@ export function exploreMyMove(rawTarget) {
     showToast(block.reason);
     return false;
   }
+  const remainingM = exploreRemainingM(app.state, app.myPlayerId);
+  if (remainingM != null && remainingM < 0.5) {
+    showToast(`🚶 Bu tur yürüme hakkın bitti (${exploreBudgetM(app.state)} m). Hamleni yaz; sonraki turda yeniden yürüyebilirsin.`);
+    return false;
+  }
   const res = previewExploreMove(rawTarget);
   if (!res || res.distanceM < 0.5) return false;
   const tm = app.state.tacticalMap;
@@ -112,6 +118,11 @@ export function exploreMyMove(rawTarget) {
     showToast(`⚠️ ${risks.join(', ')} — fark edilebilirsin; GM bu turda değerlendirecek.`);
   } else if (res.blockedBy) {
     showToast(`🚶 ${res.blockedBy} dibine vardın (~${Math.round(res.distanceM)}m).`);
+  } else if (remainingM != null) {
+    const left = Math.max(0, Math.round(remainingM - res.distanceM));
+    showToast(res.clamped
+      ? `🚶 Bu turda ancak ${Math.round(res.distanceM)} m gidebildin; yürüme hakkın bitti (gergin sahne: tur başına ${exploreBudgetM(app.state)} m).`
+      : `🚶 Kalan: ${left} m (gergin sahne: tur başına ${exploreBudgetM(app.state)} m).`);
   }
   return true;
 }

@@ -3,6 +3,7 @@
 import { enemyDamageOf, trackCombatPressure } from './combat-pressure.mjs';
 import { trackFailureCost } from './failure-cost.mjs';
 import { WORLD_MAP_FRAME } from '../../docs/world-map.js';
+import { SCENE_CONDITIONS, cleanSceneConditions } from '../../docs/conditions.js';
 import { DIFFICULTY_TIERS, ROLL_TAGS, STAT_LABELS, WILLPOWER_MAX, armorOf, bleedOutTurnsOf, cleanTokenInspect, difficultyTierOf, ensurePlayerSessionStats, maxStressOf, normalizeNpcTrust, npcMoodInfo, npcTrustInfo, tierForDc, willpowerOf, willpowerTierInfo } from '../../docs/items.js';
 import { normalizeMediaRequests, writeJobs } from '../media-jobs.mjs';
 import { VALID_STATS, secretNpcFields } from '../reply-check.mjs';
@@ -19,7 +20,7 @@ import { normalizeReplyAliases } from './reply-aliases.mjs';
 import { checkFeedPortrait } from './portraits.mjs';
 import { applyTriggersPatch, resetTurnTriggers, syncInteractables } from './triggers.mjs';
 import { broadcastSSE } from './http.mjs';
-import { COVER_DAMAGE_REDUCTION, COVER_LABEL, COVER_RANK, addStress, applyClockPatch, applyStashPatch, capCover, pushSystemFeed, queueBreakingRolls, sceneCoverMax, validCover } from './rules.mjs';
+import { COVER_DAMAGE_REDUCTION, COVER_LABEL, COVER_RANK, addStress, applyClockPatch, applyStashPatch, capCover, droppedDangerClocks, isOpenDangerClock, pushSystemFeed, queueBreakingRolls, sceneCoverMax, validCover } from './rules.mjs';
 import { DOCS_DIR, INBOX_DIR, MEDIA_DIR, MEDIA_JOBS_DIR, PUBLIC_STATE_PATH, STORY_PATH, WHISPERS_PATH, appendLog, readJsonSafe, recordBridgeDiagnostic, writeJsonAtomic } from './store.mjs';
 import { archiveInboxPacket } from './turns.mjs';
 import crypto from 'node:crypto';
@@ -78,6 +79,17 @@ export function applyOutboxReply(reply, fileName, state) {
     }
     if (hasCover && sp.coverAvailable !== 'none' && !validCover(sp.coverAvailable)) {
       noteGm('uyarı', `scenePatch.coverAvailable "${sp.coverAvailable}" geçersiz (none | half | full olmalı); "half" varsayıldı.`);
+    }
+    // v4.59: ortam koşulları köprüde zara eklenir; yeni sahne öncekinin koşullarını sessizce taşımasın
+    if (Object.hasOwn(sp, 'conditions')) {
+      const { conditions, unknown } = cleanSceneConditions(sp.conditions);
+      if (conditions.length) state.scene.conditions = conditions;
+      else delete state.scene.conditions;
+      if (unknown.length) {
+        noteGm('uyarı', `scenePatch.conditions: ${unknown.join(', ')} tanınmadı ve yok sayıldı. Geçerli koşullar: ${Object.values(SCENE_CONDITIONS).map((c) => c.label.toLowerCase()).join(', ')}.`);
+      }
+    } else if (newScene && state.scene.conditions?.length) {
+      noteGm('bilgi', `Yeni sahne "${sp.title}" önceki sahnenin koşullarını sürdürüyor: ${state.scene.conditions.map((k) => SCENE_CONDITIONS[k]?.label || k).join(', ')}. Değiştiyse scenePatch.conditions yaz ([] temizler).`);
     }
   }
 
@@ -384,7 +396,19 @@ export function applyOutboxReply(reply, fileName, state) {
   resetTurnTriggers(state);
 
   // Clocks & Shared Team Stash (HQ / Vehicle Chest)
+  const clocksBefore = (state.clocks || []).map((c) => ({ ...c }));
   applyClockPatch(state, reply.clockPatch);
+  // v4.59: tehlike sayacı sonuçlanmadan kaldırılmasın; sahne değişirken açık tehlike unutulmasın
+  for (const c of droppedDangerClocks(clocksBefore, reply.clockPatch, state.clocks)) {
+    noteGm('uyarı', `"${c.label}" tehlike sayacı ${c.filled}/${c.segments} doluyken çözülmeden kaldırıldı. Tehlike sayacı bir sonuca bağlanır: ya dolar (tehlike gerçekleşir) ya da oyuncular onu durdurur (zar, karşı hamle). Sahneyi atlayacaksan önce sayacın sonucunu anlat.`);
+  }
+  const newSceneTitle = typeof reply.scenePatch?.title === 'string' ? reply.scenePatch.title.trim() : '';
+  if (newSceneTitle && prevSceneTitle && newSceneTitle !== prevSceneTitle) {
+    const open = (state.clocks || []).filter(isOpenDangerClock);
+    if (open.length) {
+      noteGm('bilgi', `Sahne "${newSceneTitle}" oldu ama tehlike sayacı açık: ${open.map((c) => `${c.label} ${c.filled}/${c.segments}`).join(', ')}. Tehlike ekiple geliyorsa (takip, alarm) sürdür; geride kaldıysa sonucunu anlatıp kapat.`);
+    }
+  }
   applyStashPatch(state, reply.stashPatch);
   if (reply.clockPatch?.tick && typeof reply.clockPatch.tick === 'object') {
     for (const id of Object.keys(reply.clockPatch.tick)) {

@@ -833,6 +833,27 @@ function pushOutOfBlocking(blocking, raw, origin, maxU) {
 // Çatışma yokken oyuncu jetonunu krokide serbestçe yürütür; köprü konumu hemen uygular.
 // Menzil sınırı yok (yürüyerek gider), yalnız siper/engel kutusunun içine bırakılan nokta dibine iner.
 export const EXPLORE_MAX_M = 999;
+// v4.59: gergin sahnede (gizlilik, açık tehlike sayacı) tur başına yürüme bütçesi. 4 Aralık'ta tek hamlede 117 m yüründü.
+// GM tacticalMapPatch.exploreBudgetM ile sayı verir; false her sahnede sınırsız yapar, null otomatiğe döner.
+export const EXPLORE_TENSE_BUDGET_M = 20;
+
+/** Bu sahnede keşif yürüyüşünün tur başına bütçesi (m); null = sınırsız. */
+export function exploreBudgetM(state) {
+  const tm = state?.tacticalMap;
+  if (!tm || tm.exploreBudgetM === false) return null;
+  const set = Number(tm.exploreBudgetM);
+  if (tm.exploreBudgetM != null && Number.isFinite(set) && set > 0) return Math.round(set);
+  return tm.stealth || isTenseScene(state) ? EXPLORE_TENSE_BUDGET_M : null;
+}
+
+/** Oyuncunun bu turda kalan yürüme mesafesi (m); bütçe yoksa null. */
+export function exploreRemainingM(state, playerId) {
+  const budget = exploreBudgetM(state);
+  if (budget == null) return null;
+  const turn = state.turnNumber || 0;
+  const used = (state.exploreMoves || []).find((m) => m && m.playerId === playerId && m.turn === turn)?.distanceM || 0;
+  return Math.max(0, Math.round((budget - used) * 10) / 10);
+}
 export const ENEMY_CONE_HALF_DEG = 25;
 
 /**

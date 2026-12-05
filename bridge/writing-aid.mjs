@@ -30,6 +30,9 @@ const BALANCE_MIN_ROLLS = 8;
 // v4.58: hedef başarı %60–75. 4 Aralık'ta %70 başarı ve 27 zarın neredeyse hepsi DC 12–14 bandındaydı.
 const BALANCE_EASY = 0.8;
 const BALANCE_HARD = 0.45;
+const BALANCE_MONO_SHARE = 0.7; // v4.59: zarların bu kadarı aynı stattaysa (4 Aralık: 27 zarın 19'u ÇEVİKLİK)
+const STAT_NAMES = { str: 'GÜÇ', agi: 'ÇEVİKLİK', end: 'DAYANIKLILIK', int: 'ZEKÂ', cha: 'KARİZMA', ctrl: 'KONTROL' };
+const STAT_SUGGESTIONS = 'Siperi tutmak, kapıyı omuzlamak, yaralıyı taşımak GÜÇ; yorgunluğa, soğuğa, acıya dayanmak DAYANIKLILIK; ateş altında soğukkanlı kalmak, bastırma ateşi, nişanı sabit tutmak KONTROL; ilk yardım, kilit, hack ZEKÂ; blöf ve ikna KARİZMA';
 const BALANCE_NARROW_SPREAD = 3; // en yüksek ve en düşük DC arasındaki fark bu kadar ya da azsa zorluk tekdüze
 const BALANCE_REPEAT = 5;
 
@@ -547,12 +550,17 @@ export function balanceSummary(state, window = BALANCE_WINDOW) {
   if (!recent.length) return null;
   const successes = recent.filter((r) => r.success).length;
   const dcs = recent.map((r) => r.dc).filter((d) => d > 0);
+  const statCounts = {};
+  for (const r of recent) if (r.stat) statCounts[r.stat] = (statCounts[r.stat] || 0) + 1;
+  const [topStat, topCount] = Object.entries(statCounts).sort((a, b) => b[1] - a[1])[0] || [null, 0];
   return {
     rolls: recent.length,
     successRate: Math.round((successes / recent.length) * 100),
     avgDc: dcs.length ? Math.round((dcs.reduce((a, b) => a + b, 0) / dcs.length) * 10) / 10 : null,
     maxDc: dcs.length ? Math.max(...dcs) : null,
-    minDc: dcs.length ? Math.min(...dcs) : null
+    minDc: dcs.length ? Math.min(...dcs) : null,
+    topStat,
+    topStatShare: recent.length ? Math.round((topCount / recent.length) * 100) : 0
   };
 }
 
@@ -567,6 +575,8 @@ export function balanceHint(state, turn = state.turnNumber || 0) {
   else if (sum.rolls >= BALANCE_MIN_ROLLS && rate <= BALANCE_HARD) level = 'hard';
   else if (sum.rolls >= BALANCE_MIN_ROLLS && sum.maxDc != null && sum.maxDc <= 12) level = 'flat_low_dc';
   else if (sum.rolls >= BALANCE_MIN_ROLLS && sum.maxDc != null && sum.maxDc - sum.minDc <= BALANCE_NARROW_SPREAD) level = 'narrow';
+  const monoStat = sum.rolls >= BALANCE_MIN_ROLLS && sum.topStat && sum.topStatShare >= BALANCE_MONO_SHARE * 100;
+  if (!level && monoStat) level = 'mono_stat';
   if (!level) return null;
   if (mem.balance.lastHintTurn != null && turn - mem.balance.lastHintTurn < BALANCE_REPEAT) return null;
   mem.balance.lastHintTurn = turn;
@@ -577,8 +587,13 @@ export function balanceHint(state, turn = state.turnNumber || 0) {
       ? `Son ${sum.rolls} zarın yalnızca ${percentTr(sum.successRate)} başarılı (ort. zorluk ${sum.avgDc ?? '?'}): oyuncular sürekli başarısız, hedef %60–75. Zorluğu biraz düşür, avantaj fırsatı ver ya da kıl payı ıskalamaları hafif bedelle anlat; nefes aldır.`
       : level === 'flat_low_dc'
         ? `Son ${sum.rolls} zarın tamamı DC 10–12 bandına sıkışmış (maks DC ${sum.maxDc}): zorluklar tekdüze hissediliyor. Basit işlerde hiç zar isteme; gerçek tehdit, güvenlik ve çatışmada tier "orta" (DC 12–14), "zor" (15–17) ve "ölümcül" (18–20) kullan.`
-        : `Son ${sum.rolls} zarın DC'leri ${sum.minDc}–${sum.maxDc} arasına sıkışmış: her iş aynı zorlukta hissediliyor. İki yöne aç: bariz ya da sakin işte hiç zar isteme ya da tier "kolay" (DC 8–11) ver; nöbetçinin burnunun dibi, kilitli kasa, ağır ateş altı gibi anlarda "zor" (15–17) ve "ölümcül" (18–20) kullan.`;
-  return { ...sum, level, hint };
+        : level === 'narrow'
+          ? `Son ${sum.rolls} zarın DC'leri ${sum.minDc}–${sum.maxDc} arasına sıkışmış: her iş aynı zorlukta hissediliyor. İki yöne aç: bariz ya da sakin işte hiç zar isteme ya da tier "kolay" (DC 8–11) ver; nöbetçinin burnunun dibi, kilitli kasa, ağır ateş altı gibi anlarda "zor" (15–17) ve "ölümcül" (18–20) kullan.`
+          : '';
+  const monoText = monoStat
+    ? `Son ${sum.rolls} zarın ${percentTr(sum.topStatShare)} ${STAT_NAMES[sum.topStat] || sum.topStat}: hep aynı stat isteniyor, diğer statlara yatırım yapan oyuncu zar görmüyor. Hamlenin ne yaptığına bak: ${STAT_SUGGESTIONS}.`
+    : '';
+  return { ...sum, level, hint: [hint, monoText].filter(Boolean).join(' ') };
 }
 
 /** Oyuncular uzun süredir aynı hazır videoda kaldıysa özel sahne görseli (`kind: "scene"`) dürtüsü. */

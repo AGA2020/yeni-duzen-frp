@@ -2,6 +2,7 @@
 // (bridge/gm-bridge.mjs'ten bölündü; giriş noktası ve zamanlayıcılar gm-bridge.mjs'te)
 import { DIAGNOSTIC_OPERATIONS } from '../../docs/diagnostics.js';
 import { PERKS_BY_ID, PUSH_ROLL_BONUS, PUSH_WILLPOWER_COST, STAT_KEYS, STAT_LABELS, STAT_MAX, archetypeRollEffects, canFitInLoadout, canPushRoll, cleanAssistTarget, cleanMoveIntent, ensurePlayerSessionStats, hasPerk, isLegacyStats, rollAdvantage, statModOf, statModifier, willpowerOf, willpowerTierInfo, willpowerTierShift, assistBonusFor, isTenseScene, ASSIST_STRESS_COST, LATE_PUSH_STRESS, OUTCOME_LABELS, canLatePush, rollOutcomeTier } from '../../docs/items.js';
+import { conditionRollMod } from '../../docs/conditions.js';
 import { polishCharacterBio } from '../bio-polish.mjs';
 import { retryReportPublishInBackground } from '../session-report.mjs';
 import { VALID_STATS } from '../reply-check.mjs';
@@ -735,6 +736,8 @@ export const server = http.createServer(async (req, res) => {
         const penalty = passFx.ignoreStress ? 0 : rawPenalty;
         // Cover: +2/+4 on GM-flagged defense rolls, −2 on NİŞAN rolls from full cover (ignored by Sharpshooter)
         const coverMod = coverRollMod(player?.cover, targetRoll, player);
+        // v4.59: ortam koşulları (sis, karanlık, yağmur…) iki yönlü, toplam ±3
+        const cond = conditionRollMod(targetRoll, state.scene?.conditions);
 
         // Ammo: a roll linked to a weapon spends its rounds; an empty magazine means no shot at all
         let ammo = null;
@@ -791,7 +794,7 @@ export const server = http.createServer(async (req, res) => {
             dice = [natural];
           }
         }
-        const total = outOfAmmo ? null : natural + bonus + pushBonus + assist.bonus + penalty + coverMod;
+        const total = outOfAmmo ? null : natural + bonus + pushBonus + assist.bonus + penalty + coverMod + cond.mod;
         const success = outOfAmmo
           ? false
           : targetRoll.contested
@@ -823,6 +826,7 @@ export const server = http.createServer(async (req, res) => {
           stressIgnoredByPassive,
           stressPenalty: penalty,
           coverMod,
+          ...(cond.mod || cond.sources.length ? { conditionMod: cond.mod, conditionSources: cond.sources } : {}),
           cover: validCover(player?.cover) || 'open',
           dice,
           advantageMode: adv.mode,
@@ -882,7 +886,7 @@ export const server = http.createServer(async (req, res) => {
           ? `2d20${r.advantageMode === 'advantage' ? '↑' : '↓'}(${r.dice.join(', ')}→${r.natural})`
           : `d20(${r.natural})`;
         const pushMath = (r.pushBonus ? ` +${r.pushBonus} irade` : '') + (r.assistBonus ? ` +${r.assistBonus} destek` : '');
-        const math = `${diceText} ${r.bonus >= 0 ? '+' : ''}${r.bonus}${pushMath}${r.stressPenalty ? ` ${r.stressPenalty} stres` : ''}${r.coverMod ? ` ${r.coverMod > 0 ? '+' : ''}${r.coverMod} siper` : ''} = ${r.total}`;
+        const math = `${diceText} ${r.bonus >= 0 ? '+' : ''}${r.bonus}${pushMath}${r.stressPenalty ? ` ${r.stressPenalty} stres` : ''}${r.coverMod ? ` ${r.coverMod > 0 ? '+' : ''}${r.coverMod} siper` : ''}${r.conditionMod ? ` ${r.conditionMod > 0 ? '+' : ''}${r.conditionMod} ortam` : ''} = ${r.total}`;
         const advNote = r.advantageMode && r.advantageSources?.length
           ? ` [${r.advantageMode === 'advantage' ? 'Avantaj' : 'Dezavantaj'}: ${r.advantageSources.join(', ')}]`
           : '';
@@ -891,7 +895,8 @@ export const server = http.createServer(async (req, res) => {
           ...(Array.isArray(r.passiveSources) ? r.passiveSources : []),
           ...(r.stressIgnoredByPassive ? ['Stres Yoksayıldı'] : [])
         ];
-        const passiveNote = passiveTags.length ? ` [Pasif: ${passiveTags.join(' · ')}]` : '';
+        const passiveNote = (passiveTags.length ? ` [Pasif: ${passiveTags.join(' · ')}]` : '')
+          + (r.conditionSources?.length ? ` [Ortam: ${r.conditionSources.join(' · ')}]` : '');
         const ammoNote = r.ammo && !r.outOfAmmo ? ` · 🔫 ${r.ammo.name}: ${r.ammo.left} mermi kaldı` : '';
         const rollLine = r.outOfAmmo
           ? `🔫 ŞARJÖR BOŞ — ${r.ammo.name} tık diye boşa düştü (${r.ammo.left}/${r.ammo.cost} mermi) → BAŞARISIZ — "${r.reason}"`

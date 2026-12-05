@@ -120,7 +120,8 @@ export function sendJson(res, status, data, req = res?._req) {
   const operation = req?.diagnosticOperation;
   if (operation && (operation !== 'sync_players' || status >= 400)) {
     recordBridgeDiagnostic('api_response', data?.state ?? req.diagnosticState, {
-      operation, status, submissionId: req.diagnosticSubmissionId
+      operation, status, submissionId: req.diagnosticSubmissionId,
+      ...(status >= 400 && typeof data?.error === 'string' ? { error: data.error } : {})
     });
   }
   res.writeHead(status, {

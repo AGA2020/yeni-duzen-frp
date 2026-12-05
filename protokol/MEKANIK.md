@@ -108,6 +108,20 @@ Eşya kuralları `docs/items.js` dosyasında tanımlı; köprü ve oyuncu arayü
   - `fail` (3+ eksik): hedefe ulaşamaz ve tam bedeli öder. `critical_fail` (doğal 1): işler kötüleşir, köprü +1 stres verir.
 - **Her ıskalamanın bir bedeli olur.** Başarısızlık hikâyeyi ilerletir ama bir şey götürür: hasar (`hpDelta`), stres, irade, mermi ya da eşya, tehlike sayacı (`clockPatch.tick` ya da zarda `clockOnFail`), takviye (`enemiesAdd`), savunma zarı. Köprü son 6 başarısız zardan en az 4'ü görünür bir bedel getirmediyse `gmNotes` ile uyarır. Yalnız anlatıda kalan bedel ("kapı kilitli kaldı") sayılmaz; masaya yansıt.
 
+## Ortam Koşulları (`scenePatch.conditions` — Köprü Otomatik Uygular)
+- Sahnenin havasını ve ışığını yaz: `"conditions": ["sis", "karanlık"]` (en çok 3; Türkçe ya da İngilizce: fog, dark, rain, storm, smoke, crowd, snow). `[]` temizler. Yeni sahnede yazmazsan öncekiler sürer ve köprü not düşer.
+- Köprü etkiyi zara kendisi ekler, toplam ±3 ile sınırlı; zar satırında `[Ortam: 🌫️ Sis −2]` görünür. Aynı sebeple DC'yi ayrıca yükseltme, `disadvantage` da verme.
+  | Koşul | Ateş (`agi`+`weaponId`) | Gizlilik (`tags: stealth`) | İnce iş (kilit, hack, tamir, ilk yardım) | Koşu/tırmanma (silahsız `agi`/`str`) | Savunma (`defense`) |
+  |---|---|---|---|---|---|
+  | Sis | −2 | +2 | | | +1 |
+  | Karanlık | −2 | +2 | −1 | | +1 |
+  | Yağmur | −1 | +1 | | | |
+  | Fırtına | −2 | +1 | | −1 | |
+  | Duman | −2 | +2 | | | +1 |
+  | Kalabalık | −2 | +2 | | | |
+  | Kar / Buz | | −1 | | −2 | |
+- Koşullar iki yönlüdür: sis ekibin de düşmanın da işini zorlaştırır. Düşmanın ateşini anlatırken aynı koşulu hesaba kat.
+
 ## Sayaçlar (Clocks)
 Baskıyı ve uzun hedefleri görünür kılmak için sahnenin altında dilimli sayaçlar kullan.
 - `kind: "danger"` (kırmızı): dolunca kötü bir şey olur (Alarm, Takviye, Dron taraması).
@@ -121,6 +135,7 @@ Baskıyı ve uzun hedefleri görünür kılmak için sahnenin altında dilimli s
     "remove": ["eski_sayac"]
   }
   ```
+- **Tehlike sayacı bir sonuca bağlanır:** dolar (tehlike gerçekleşir) ya da oyuncular durdurur. Dolmamış bir tehlike sayacını `clockPatch.remove` ile kaldırırsan köprü uyarır; sahne değişirken açık tehlike sayacı varsa not düşer. Sahneyi atlayacaksan önce sayacın sonucunu anlat.
 - Bir zara sayaç bağla: `pendingRolls` öğesine `"clockOnFail": "alarm"` (başarısızlıkta ilerler) veya `"clockOnSuccess": "door"` (başarıda ilerler) ve isteğe bağlı `"clockTicks": 2` (varsayılan 1, en fazla 4) ekle. İkna çekişmelerinde sayaç ilerlemez.
 - Sayaç dolunca köprü akışa "SAYAÇ DOLDU / HEDEF TAMAMLANDI" yazar; sonucunu bir sonraki cevabında anlat. Inbox paketindeki `clocks` alanı güncel durumu gösterir. İşi biten sayacı `remove` ile kaldır.
 

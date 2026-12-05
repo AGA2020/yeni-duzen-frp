@@ -7,6 +7,16 @@
 // (Oyuncuya dönük yama notları docs/changelog.js'te ayrıca durur.)
 export const PROTOCOL_CHANGES = [
   {
+    version: '4.59',
+    changes: [
+      'scenePatch.conditions: sis, karanlık, yağmur, fırtına, duman, kalabalık, kar (en çok 3, [] temizler, yeni sahnede yazmazsan öncekiler sürer). Köprü etkiyi zara ekler (toplam ±3); DC’yi aynı sebeple yükseltme. Tablo MEKANIK.md › Ortam Koşulları.',
+      'Gergin sahnede yürüme bütçesi: gizlilik açıkken ya da dolmamış tehlike sayacı varken tur başına 20 m. tacticalMapPatch.exploreBudgetM: sayı (5–200), false (hep sınırsız), null (otomatik).',
+      'Dolmamış tehlike sayacını kaldırırsan köprü uyarır; sahne değişirken açık tehlike sayacı varsa not düşer. Sayacın sonucunu anlatmadan sahne atlama.',
+      'writingAid.balance yeni level: mono_stat (zarların %70’i aynı stat; topStat, topStatShare). Hamleye göre GÜÇ, DAYANIKLILIK, KONTROL kullan.'
+    ],
+    files: ['GM_PROTOCOL.md', 'protokol/MEKANIK.md', 'protokol/HARITA_MEDYA.md', 'protokol/YAZIM.md']
+  },
+  {
     version: '4.58',
     changes: [
       'pendingRolls[].tier: kolay (DC 8–11), orta (12–14), zor (15–17), ölümcül (18–20). DC yazmazsan köprü kademenin ortasını koyar; çelişirse DC kalır ve not gelir. Paketteki her zarda tier var.',

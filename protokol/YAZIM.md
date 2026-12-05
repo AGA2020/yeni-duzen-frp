@@ -76,9 +76,10 @@ Son 6 turda konuşan en fazla 3 NPC'nin son 3 repliği oyuncu turu paketlerinde 
 - **NPC Duygu / Ruh Hali (`feedEntries[].mood`, isteğe bağlı):** `npc` veya `broadcast` bloklarına tek kelimelik `mood` (`gergin` | `öfkeli` | `korkmuş` | `alaycı` | `sıcak` | `kararlı` | `yaralı`) ekleyebilirsin. Yazdığında hem VN diyalog kutusunda ve sahne konuşmacı bandında renkli duygu rozeti/portre parıltısı görünür, hem de Gemini TTS seslendirme tonu (`speechMetadata.style`) aynı duyguyla konuşur. Nötr repliklerde boş bırak.
 
 ## Zorluk Dengesi (`writingAid.balance`)
-Köprü attığı her zarı kaydeder (ikna çekişmesi ve kırılma zarları hariç). Hedef başarı %60–75. Son 12 zarda en az 8 zar varsa ve başarı oranı **%80 ve üstü** ya da **%45 ve altıysa**, ya da DC'ler tek banda sıkışmışsa pakete şu alan gelir: `{ rolls, successRate, avgDc, minDc, maxDc, level: "easy" | "hard" | "flat_low_dc" | "narrow", hint }`. Aynı uyarı 5 turda bir tekrarlanır.
+Köprü attığı her zarı kaydeder (ikna çekişmesi ve kırılma zarları hariç). Hedef başarı %60–75. Son 12 zarda en az 8 zar varsa ve başarı oranı **%80 ve üstü** ya da **%45 ve altıysa**, ya da DC'ler tek banda sıkışmışsa pakete şu alan gelir: `{ rolls, successRate, avgDc, minDc, maxDc, level: "easy" | "hard" | "flat_low_dc" | "narrow" | "mono_stat", topStat, topStatShare, hint }`. Aynı uyarı 5 turda bir tekrarlanır.
 - `easy`: Masa fazla rahat. Riskli hamlelerde zorluğu 2–3 artır, başarıya bedel bağla (gürültü sayacı, mermi, zaman, yaralanma), düşmana inisiyatif ver.
 - `hard`: Oyuncular sürekli başarısız. Zorluğu biraz düşür, `advantage` fırsatı ver ya da kısmi başarı anlat ("Kapı açıldı ama ses çıktı"). Nefes aldır.
+- `mono_stat`: Zarların en az %70'i aynı stattan (`topStat`, `topStatShare`). Hamlenin ne yaptığına bak: siperi tutmak, kapıyı omuzlamak GÜÇ; yorgunluk, soğuk, acı DAYANIKLILIK; ateş altında soğukkanlılık, bastırma ateşi KONTROL; ilk yardım, kilit, hack ZEKÂ; blöf, ikna KARİZMA. Başka bir uyarıyla birlikte gelirse metnin sonuna eklenir.
 - `flat_low_dc` / `narrow`: Her iş aynı zorlukta hissediliyor. Kademeleri iki yöne aç: bariz işte zar isteme ya da `tier: "kolay"`, gerçek tehlikede `"zor"` ve `"ölümcül"` (`protokol/MEKANIK.md` › Zorluk Kademeleri & Sonuç).
 - Bu bir ölçüdür, emir değildir. Bilinçli bir çaresizlik sahnesi kuruyorsan devam et.
 - Karne zar dengesini de gösterir.

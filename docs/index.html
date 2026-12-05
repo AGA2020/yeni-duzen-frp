@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=4.58" />
+  <link rel="stylesheet" href="style.css?v=4.59" />
   <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 </head>
 <body>
@@ -47,7 +47,7 @@
       <div style="display:flex; justify-content:space-between; align-items:center; margin-top:14px; gap:8px;">
         <button id="btnSoloPreview" class="btn-ghost btn-sm">🧪 Tek Başına Önizleme / Karakter Testi</button>
         <button id="btnVersion" type="button" class="version-btn" title="Yama notlarını aç" aria-haspopup="dialog">
-          <span id="versionLabel">v4.58</span> · Yama Notları<span id="versionNewDot" class="version-new hidden">YENİ</span>
+          <span id="versionLabel">v4.59</span> · Yama Notları<span id="versionNewDot" class="version-new hidden">YENİ</span>
         </button>
       </div>
 
@@ -361,6 +361,7 @@
               <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
                 <h2 id="stageTitle" class="stage-title">Toplanma Noktası</h2>
                 <span id="feedPhaseBadge" class="badge cyan phase-pill">HAZIR</span>
+                <span id="stageConditions" class="badge cyan stage-conditions hidden"></span>
                 <span id="stageMediaPending" class="badge amber media-pending-pill hidden" title="Görsel Ajanı yeni sahne görselini üretiyor">🎨 Görsel hazırlanıyor…</span>
               </div>
               <div id="stageSubtitle" class="stage-sub">Sektör 04 · İşgalin 20. Yılı</div>
@@ -980,42 +981,43 @@
   <script type="importmap">
   {
     "imports": {
-      "./actions.js": "./actions.js?v=4.58",
-      "./audio.js": "./audio.js?v=4.58",
-      "./boot.js": "./boot.js?v=4.58",
-      "./changelog-archive.js": "./changelog-archive.js?v=4.58",
-      "./changelog.js": "./changelog.js?v=4.58",
-      "./character.js": "./character.js?v=4.58",
-      "./client-rules.js": "./client-rules.js?v=4.58",
-      "./composer.js": "./composer.js?v=4.58",
-      "./diagnostics.js": "./diagnostics.js?v=4.58",
-      "./dom.js": "./dom.js?v=4.58",
-      "./events.js": "./events.js?v=4.58",
-      "./explore.js": "./explore.js?v=4.58",
-      "./token-motion.js": "./token-motion.js?v=4.58",
-      "./tactical-svg.js": "./tactical-svg.js?v=4.58",
-      "./walk-hint.js": "./walk-hint.js?v=4.58",
-      "./game-data.js": "./game-data.js?v=4.58",
-      "./host-tools.js": "./host-tools.js?v=4.58",
-      "./host-rules.js": "./host-rules.js?v=4.58",
-      "./host.js": "./host.js?v=4.58",
-      "./intro.js": "./intro.js?v=4.58",
-      "./items.js": "./items.js?v=4.58",
-      "./p2p-media.js": "./p2p-media.js?v=4.58",
-      "./panels.js": "./panels.js?v=4.58",
-      "./promotion.js": "./promotion.js?v=4.58",
-      "./reader.js": "./reader.js?v=4.58",
-      "./render.js": "./render.js?v=4.58",
-      "./session.js": "./session.js?v=4.58",
-      "./solo-gm.js": "./solo-gm.js?v=4.58",
-      "./squad.js": "./squad.js?v=4.58",
-      "./stage-layout.js": "./stage-layout.js?v=4.58",
-      "./state.js": "./state.js?v=4.58",
-      "./sync.js": "./sync.js?v=4.58",
-      "./world-map.js": "./world-map.js?v=4.58"
+      "./actions.js": "./actions.js?v=4.59",
+      "./audio.js": "./audio.js?v=4.59",
+      "./boot.js": "./boot.js?v=4.59",
+      "./changelog-archive.js": "./changelog-archive.js?v=4.59",
+      "./changelog.js": "./changelog.js?v=4.59",
+      "./character.js": "./character.js?v=4.59",
+      "./client-rules.js": "./client-rules.js?v=4.59",
+      "./composer.js": "./composer.js?v=4.59",
+      "./conditions.js": "./conditions.js?v=4.59",
+      "./diagnostics.js": "./diagnostics.js?v=4.59",
+      "./dom.js": "./dom.js?v=4.59",
+      "./events.js": "./events.js?v=4.59",
+      "./explore.js": "./explore.js?v=4.59",
+      "./token-motion.js": "./token-motion.js?v=4.59",
+      "./tactical-svg.js": "./tactical-svg.js?v=4.59",
+      "./walk-hint.js": "./walk-hint.js?v=4.59",
+      "./game-data.js": "./game-data.js?v=4.59",
+      "./host-tools.js": "./host-tools.js?v=4.59",
+      "./host-rules.js": "./host-rules.js?v=4.59",
+      "./host.js": "./host.js?v=4.59",
+      "./intro.js": "./intro.js?v=4.59",
+      "./items.js": "./items.js?v=4.59",
+      "./p2p-media.js": "./p2p-media.js?v=4.59",
+      "./panels.js": "./panels.js?v=4.59",
+      "./promotion.js": "./promotion.js?v=4.59",
+      "./reader.js": "./reader.js?v=4.59",
+      "./render.js": "./render.js?v=4.59",
+      "./session.js": "./session.js?v=4.59",
+      "./solo-gm.js": "./solo-gm.js?v=4.59",
+      "./squad.js": "./squad.js?v=4.59",
+      "./stage-layout.js": "./stage-layout.js?v=4.59",
+      "./state.js": "./state.js?v=4.59",
+      "./sync.js": "./sync.js?v=4.59",
+      "./world-map.js": "./world-map.js?v=4.59"
     }
   }
   </script>
-  <script type="module" src="app.js?v=4.58"></script>
+  <script type="module" src="app.js?v=4.59"></script>
 </body>
 </html>
