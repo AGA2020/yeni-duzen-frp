@@ -154,13 +154,14 @@ export function shouldCueTurnSent(prevPhase, newState, lastCuedTurn) {
 
 /** v4.61: Bölüm numarası — `state.chapter` yoksa tehdit etiketinden, özet ya da sahne başlığından ("BÖLÜM 2"). */
 export function chapterNumberOf(state) {
+  const minimum = state?.chapterThreeOpening?.startedAt ? 3 : 0;
   const direct = Number(state?.chapter);
-  if (Number.isInteger(direct) && direct > 0) return direct;
+  if (Number.isInteger(direct) && direct > 0) return Math.max(minimum, direct);
   for (const text of [state?.sector?.threatLabel, state?.recap?.title, state?.scene?.title, state?.scene?.subtitle]) {
     const m = /B[ÖO]L[ÜU]M\s*(\d{1,3})/i.exec(String(text || ''));
-    if (m) return Number(m[1]);
+    if (m) return Math.max(minimum, Number(m[1]));
   }
-  return null;
+  return minimum || null;
 }
 
 /**
@@ -273,6 +274,19 @@ export function mediaQuotaNotice(mq) {
   return {
     text: `🖼️ Görsel kotası doldu (${agents.join(', ')})${held ? ` · ${held} görsel bekliyor` : ''}${at ? ` · ${at}'e kadar` : ''}. ${backup} yedek Görsel Ajanı başlat; o işleri alınca uyarı kalkar.`,
     copy: `GORSEL_AJAN_PROTOKOLU.md'yi oku ve Görsel Ajanı ol. Bütün komutlarda --agent ${name} kullan.`
+  };
+}
+
+/**
+ * v4.77: Hiçbir Görsel Ajanı işleri almıyor (sohbet açık değil ya da sessizce durdu) → yalnız Host'ta uyarı.
+ * Döner: { text, copy } ya da null.
+ */
+export function mediaIdleNotice(mi) {
+  const n = Number(mi?.jobs) || 0;
+  if (!n) return null;
+  return {
+    text: `🖼️ Görsel Ajanı bağlı değil: ${n} görsel ${Math.max(3, Number(mi.oldestMin) || 0)} dakikadır bekliyor. Codex’te yeni bir sohbet aç ve talimatı yapıştır; işleri alınca uyarı kalkar.`,
+    copy: "GORSEL_AJAN_PROTOKOLU.md'yi oku ve Görsel Ajanı ol. Bütün komutlarda --agent codex kullan."
   };
 }
 

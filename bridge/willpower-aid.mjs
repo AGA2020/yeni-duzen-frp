@@ -3,7 +3,7 @@
 // Köprü her tur iradesi sarsılan oyuncuları GM'e verir (writingAid.willpower):
 //   - SARSILMIŞ (1–4) ve ÇÖKÜŞ (0): HER tur, mizacına göre bir anla göster.
 //   - TEREDDÜT (5–6): yalnız o kademeye indiği tur.
-//   - Kademe indiği tur (Kendini Zorla ya da GM'in willpowerDelta'sı): oyuncuya kısa bir iç ses fısıltısı iste.
+//   - İrade olayıyla kademe indiği tur oyuncuya kısa bir iç ses fısıltısı iste.
 // Cevaptan sonra istenen fısıltı yazılmadıysa GM'e bilgi notu. Hafıza: state.willpowerAid (tarayıcıya gitmez).
 import { willpowerOf, willpowerTierInfo } from '../docs/items.js';
 
@@ -59,9 +59,9 @@ export function willpowerAid(state) {
     const dropped = rank > prev;
     if (rank === 0 || p.afk || (rank === 1 && !dropped)) continue;
     const ask = rank === 3
-      ? 'Kontrol kırıldı: bu cevapta istemsiz tepkisini oynat (donma, kaçma, ağlama krizi, öfke); sonra İrade 3’e toparlanır.'
+      ? 'Kontrol kırıldı. Karakterin tepkisini bu cevapta oyuncuyla birlikte göster. Anlamlı bir toparlanma sahnesinde İrade 1 artabilir.'
       : rank === 2
-        ? 'SARSILMIŞ: bu turun anlatısında onu bir anla göster (bir cümle yeter); mizacıyla çelişen ağır hamlede zor KONTROL zarı iste.'
+        ? 'SARSILMIŞ: Bu turun anlatısında onu bir anla göster. İlkesiyle çelişen ağır hamlede zor KONTROL zarı iste.'
         : 'TEREDDÜT’e indi: bu turda bir duraksama, titreme ya da çatallanan sesle göster.';
     const entry = { playerId: p.id, name: p.name, willpower: wp, tier, sign: strainOf(p), ask };
     if (dropped) {

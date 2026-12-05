@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=4.76" />
+  <link rel="stylesheet" href="style.css?v=4.79" />
   <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 </head>
 <body>
@@ -47,7 +47,7 @@
       <div style="display:flex; justify-content:space-between; align-items:center; margin-top:14px; gap:8px;">
         <button id="btnSoloPreview" class="btn-ghost btn-sm">🧪 Tek Başına Önizleme / Karakter Testi</button>
         <button id="btnVersion" type="button" class="version-btn" title="Yama notlarını aç" aria-haspopup="dialog">
-          <span id="versionLabel">v4.76</span> · Yama Notları<span id="versionNewDot" class="version-new hidden">YENİ</span>
+          <span id="versionLabel">v4.79</span> · Yama Notları<span id="versionNewDot" class="version-new hidden">YENİ</span>
         </button>
       </div>
 
@@ -149,7 +149,7 @@
         </div>
         <div id="statsBuilder" class="stats-builder"></div>
         <div id="lobbyStatSummary" class="lobby-stat-summary"></div>
-        <div class="willpower-lobby-note mono">🧠 <strong>İRADE: 10/10</strong> — Dinamik kararlılık puanı (tüm karakterler 10 başlar; mizacınla çelişen ya da travmatik anlarda düşer, düşükken KONTROL zarı gerekir).</div>
+        <div class="willpower-lobby-note mono">🧠 <strong>İRADE: 10/10</strong> — Ağır taviz ve sarsıntılar İradeni düşürür. Anlamlı bir sahnede görev başına 1 puan toparlanabilirsin.</div>
 
         <div class="field" style="margin-bottom:10px;">
           <div class="label-with-rand">
@@ -173,6 +173,10 @@
             <button type="button" class="btn-rand-mini" data-rand-part="motive" title="Rastgele direnişe katılma amacı üret">🎲</button>
           </div>
           <input id="charMotive" type="text" maxlength="220" placeholder="Örn: Yörünge sevkiyat listesine alınan kardeşimi bulmadan durmayacağım." />
+        </div>
+        <div class="field">
+          <label for="charPrinciple">Karakter İlkesi (Opsiyonel)</label>
+          <input id="charPrinciple" type="text" maxlength="160" placeholder="Örn: Ekibimi geride bırakmam." />
         </div>
 
         <div class="lore-polish-bar">
@@ -248,7 +252,7 @@
           <ul style="margin:0; padding-left:17px; font-size:0.8rem; color:var(--text-dim); line-height:1.55; display:grid; gap:5px;">
             <li><strong style="color:var(--text);">Zar &amp; D&amp;D Modu:</strong> <span class="mono" style="color:var(--cyan);">1d20 + Mod</span> (<span class="mono">10–11: +0 · 12–13: +1 · 14–15: +2 · 16–17: +3 · 18–19: +4</span>). Zorluk: Kolay 10 · Orta 13 · Zor 16 · Ölümcül 19. Doğal 20 kritik başarı, Doğal 1 kritik hata (+1 Stres).</li>
             <li><strong style="color:var(--text);">6 Stat:</strong> Ateşli silahlar ve gizlilik <span class="mono">ÇEVİKLİK</span>; yakın dövüş <span class="mono">GÜÇ</span>; HP/direnç <span class="mono">DAYAN.</span>; hack/tıp <span class="mono">ZEKÂ</span>; ikna/blöf <span class="mono">KARİZMA</span>; inisiyatif ve kırılma <span class="mono">KONTROL</span>.</li>
-            <li><strong style="color:var(--text);">Dinamik İrade (0–10):</strong> Herkes 10 başlar. Mizacınla çelişen karar veya travmada düşer: <span class="mono">5–6 TEREDDÜT</span>, <span class="mono">1–4 SARSILMIŞ</span> (kritik anda zor <span class="mono">KONTROL</span> zarı), <span class="mono">0 ÇÖKÜŞ</span> (istemsiz tepki).</li>
+            <li><strong style="color:var(--text);">Dinamik İrade (0–10):</strong> Herkes 10 başlar. Ağır taviz veya sarsıntı İradeyi düşürür. Anlamlı bir sahnede görev başına 1 puan toparlanabilirsin.</li>
             <li><strong style="color:var(--text);">Hayatta Kalma &amp; İkna:</strong> Uzman silahlar yeterlilik ister (yoksa <span class="mono">2d20↓</span>). Maks streste (10; <span class="mono">DAYAN. 16/18/20</span>'de 11/12/13) <span class="mono">KONTROL</span> kırılma zarı açılır; 0 HP'de 2–4 turda kurtarılmazsan kalıcı ölüm. Ortak tehlikeli kararlarda <span class="mono">KARİZMA</span> çekişmesi açılır.</li>
           </ul>
         </div>
@@ -338,7 +342,7 @@
             <div style="display:flex; align-items:center; gap:5px;">
               <button id="btnOpenStash" type="button" class="btn-ghost btn-xs stash-open-btn hidden" title="Ortak Araç / HQ Kasası — görev öncesi teçhizat değiştir">🚐 Kasa</button>
               <button id="btnToggleStats" type="button" class="btn-ghost btn-xs" title="Stat kutularını gizle/göster (envantere daha fazla yer aç)" aria-expanded="true">📊 Stat ▾</button>
-              <button id="btnEditProfile" type="button" class="btn-sm" title="Oyun içinde karakter adını, biyografini ve portreni düzenle">✏️ Profil</button>
+              <button id="btnEditProfile" type="button" class="btn-sm" title="Karakter profilini ve ilkeni düzenle">✏️ Profil</button>
             </div>
           </div>
           <div id="myStatsRow" class="my-stats-row"></div>
@@ -444,7 +448,7 @@
                 <button type="button" class="quick-chip" data-style="kurnaz" aria-pressed="false">🦊 Kurnaz</button>
                 <button type="button" id="btnInsertSpeech" class="quick-chip speech-chip" title="Replik ekle: karakterinin söylediği sözü tırnak içine yaz; GM onu karakterinin sesi olarak kullanır" aria-label="Hamleye replik ekle">💬 Replik</button>
               </div>
-              <label id="campPickerWrap" class="assist-picker-wrap hidden" title="Kamp etkinliği: tur başına bir tane. Dinlen (−2 stres, +1 irade), Sohbet (NPC), Tamir, Antrenman (sonraki zara +1), İkili sahne">
+              <label id="campPickerWrap" class="assist-picker-wrap hidden" title="Kamp etkinliği: tur başına bir tane. Dinlen (−2 stres), Sohbet (NPC), Tamir, Antrenman (sonraki zara +1), İkili sahne">
                 <span class="style-chips-label mono">⛺ Kamp:</span>
                 <select id="campActivitySelect" class="assist-select" aria-label="Kamp etkinliği">
                   <option value="">Yok</option>
@@ -641,13 +645,49 @@
   </div>
 
   <!-- 57s Cinematic Chapter 1 Narrated Intro Player -->
-  <div id="introOverlay" class="intro-overlay hidden" role="dialog" aria-modal="true" aria-label="Bölüm 1 Sinematik İntro">
+  <section id="chapterThreeScreen" class="chapter-three-screen hidden" role="dialog" aria-modal="true" aria-labelledby="chapterThreeTitle" tabindex="-1">
+    <div class="chapter-three-card">
+      <p class="mono chapter-three-kicker">BÖLÜM 3</p>
+      <h1 id="chapterThreeTitle">Karakter İlkeleri</h1>
+      <p id="chapterThreeCharacter" class="mono chapter-three-character"></p>
+      <aside id="chapterThreeProfile" class="chapter-three-profile hidden" aria-label="Karakter profilin">
+        <div id="chapterThreeMotive" class="hidden">
+          <strong>Direnişe Katılma Amacın</strong>
+          <p id="chapterThreeMotiveText"></p>
+        </div>
+        <details id="chapterThreeBio" class="hidden">
+          <summary>Karakter Geçmişin</summary>
+          <p id="chapterThreeBioText"></p>
+        </details>
+      </aside>
+      <form id="chapterThreePrinciplesForm">
+        <div class="field">
+          <label for="chapterThreePrinciple1">Kimi korursun?</label>
+          <input id="chapterThreePrinciple1" maxlength="160" required placeholder="Ekibimi geride bırakmam." />
+        </div>
+        <div class="field">
+          <label for="chapterThreePrinciple2">Hangi çizgiyi aşmazsın?</label>
+          <input id="chapterThreePrinciple2" maxlength="160" required placeholder="Teslim olmuş birine zarar vermem." />
+        </div>
+        <div class="field">
+          <label for="chapterThreePrinciple3">Baskı altında neyi savunursun?</label>
+          <input id="chapterThreePrinciple3" maxlength="160" required placeholder="Ekip tehlikedeyse emre itiraz ederim." />
+        </div>
+        <button id="btnSaveChapterThreePrinciples" class="btn-primary" type="submit">İlkelerimi Kaydet</button>
+      </form>
+      <div id="chapterThreeClaimList" class="hidden"></div>
+      <p id="chapterThreeStatus" role="status" class="mono"></p>
+    </div>
+  </section>
+
+  <div id="introOverlay" class="intro-overlay hidden" role="dialog" aria-modal="true" aria-label="Sinematik İntro">
     <div class="intro-bar-top">
       <span id="introStepBadge" class="mono" style="font-size:0.74rem; color:var(--cyan);">BÖLÜM 1 İNTRO · 1/5</span>
       <span class="mono" style="font-size:0.72rem; color:var(--text-muted);">YENİ DÜZEN: İŞGALİN 20. YILI</span>
     </div>
     <div class="intro-stage">
       <video id="introVideo" playsinline preload="metadata"></video>
+      <div id="introChapterThreeTitle" class="intro-chapter-three-title hidden">BÖLÜM 3</div>
       <div class="intro-caption">
         <div id="introCapKicker" class="mono" style="font-size:0.72rem; color:var(--amber); letter-spacing:0.14em;">İŞGALİN 20. YILI · YÖRÜNGE</div>
         <div id="introCapTitle" style="font-size:1.05rem; font-weight:700; margin-top:2px;">Gökyüzündeki Gölge</div>
@@ -787,6 +827,14 @@
         <div class="field">
           <label for="profileMotiveInput">Direnişe Katılma Amacı</label>
           <input id="profileMotiveInput" type="text" maxlength="220" placeholder="Direnişe katılma amacın..." />
+        </div>
+        <div class="field">
+          <label for="profilePrincipleInput">Karakter İlkesi (Opsiyonel)</label>
+          <input id="profilePrincipleInput" type="text" maxlength="160" placeholder="Örn: Ekibimi geride bırakmam." />
+          <label for="profilePrinciple2">İkinci İlke</label>
+          <input id="profilePrinciple2" type="text" maxlength="160" />
+          <label for="profilePrinciple3">Üçüncü İlke</label>
+          <input id="profilePrinciple3" type="text" maxlength="160" />
         </div>
         <div class="lore-polish-bar">
           <button type="button" id="btnPolishProfileBio" class="btn-sm btn-polish" title="Hem Hikâye hem Direnişe Katılma Amacı kutularını ana fikrini koruyarak evren lore'una uyarla">✨ Hikâye &amp; Amacı Lore'a Uydur</button>
@@ -953,11 +1001,11 @@
             <h3>🧠 Dinamik İrade (0–10)</h3>
             <ul class="rules-list">
               <li><span class="badge cyan">7–10 KARARLI</span> Karakter tam kontrolünde.</li>
-              <li><span class="badge amber">5–6 TEREDDÜT</span> İçsel zorlanma; çelişkili hamlelerde risk artar.</li>
-              <li><span class="badge red">1–4 SARSILMIŞ</span> Mizacınla veya çıkarınla çelişen ağır eylemde zor <strong>KONTROL</strong> zarı gerekir; başarısızlıkta donma, geri adım veya ters tepki.</li>
-              <li><span class="badge red">0 ÇÖKÜŞ</span> Anlık dürtü tepkisi yaşanır, ardından İrade <span class="mono">3/10</span>'a toparlanır.</li>
+              <li><span class="badge amber">5–6 TEREDDÜT</span> Karakter içsel zorlanma yaşar.</li>
+              <li><span class="badge red">1–4 SARSILMIŞ</span> İlkenle çelişen ağır bir hamlede zor <strong>KONTROL</strong> zarı gerekir.</li>
+              <li><span class="badge red">0 ÇÖKÜŞ</span> Karakterin tepkisini GM ile birlikte oynarsın.</li>
             </ul>
-            <p class="rules-foot">Herkes 10/10 başlar; travma, ihanet veya mizacınla çelişen kararlarda düşer, dinlenme ve zaferle toparlanır.</p>
+            <p class="rules-foot">Ağır taviz 1, sarsıcı kayıp veya ihanet 2 İrade götürür. Baskı altında ilkene bağlı kalmak ya da sarsıntıyla yüzleşmek görev başına 1 İrade kazandırabilir.</p>
           </div>
 
           <div class="rules-card">
@@ -1041,50 +1089,51 @@
   <script type="importmap">
   {
     "imports": {
-      "./actions.js": "./actions.js?v=4.76",
-      "./audio.js": "./audio.js?v=4.76",
-      "./boot.js": "./boot.js?v=4.76",
-      "./changelog-archive.js": "./changelog-archive.js?v=4.76",
-      "./changelog.js": "./changelog.js?v=4.76",
-      "./character.js": "./character.js?v=4.76",
-      "./client-rules.js": "./client-rules.js?v=4.76",
-      "./credits.js": "./credits.js?v=4.76",
-      "./departure.js": "./departure.js?v=4.76",
-      "./departure-ui.js": "./departure-ui.js?v=4.76",
-      "./camp.js": "./camp.js?v=4.76",
-      "./composer.js": "./composer.js?v=4.76",
-      "./conditions.js": "./conditions.js?v=4.76",
-      "./diagnostics.js": "./diagnostics.js?v=4.76",
-      "./dom.js": "./dom.js?v=4.76",
-      "./events.js": "./events.js?v=4.76",
-      "./explore.js": "./explore.js?v=4.76",
-      "./token-motion.js": "./token-motion.js?v=4.76",
-      "./token-layout.js": "./token-layout.js?v=4.76",
-      "./tactical-svg.js": "./tactical-svg.js?v=4.76",
-      "./walk-hint.js": "./walk-hint.js?v=4.76",
-      "./game-data.js": "./game-data.js?v=4.76",
-      "./host-tools.js": "./host-tools.js?v=4.76",
-      "./host-rules.js": "./host-rules.js?v=4.76",
-      "./host.js": "./host.js?v=4.76",
-      "./intro.js": "./intro.js?v=4.76",
-      "./assist.js": "./assist.js?v=4.76",
-      "./items.js": "./items.js?v=4.76",
-      "./p2p-media.js": "./p2p-media.js?v=4.76",
-      "./panels.js": "./panels.js?v=4.76",
-      "./promotion.js": "./promotion.js?v=4.76",
-      "./reader.js": "./reader.js?v=4.76",
-      "./render.js": "./render.js?v=4.76",
-      "./session.js": "./session.js?v=4.76",
-      "./solo-gm.js": "./solo-gm.js?v=4.76",
-      "./squad.js": "./squad.js?v=4.76",
-      "./units-panel.js": "./units-panel.js?v=4.76",
-      "./stage-layout.js": "./stage-layout.js?v=4.76",
-      "./state.js": "./state.js?v=4.76",
-      "./sync.js": "./sync.js?v=4.76",
-      "./world-map.js": "./world-map.js?v=4.76"
+      "./actions.js": "./actions.js?v=4.79",
+      "./audio.js": "./audio.js?v=4.79",
+      "./boot.js": "./boot.js?v=4.79",
+      "./changelog-archive.js": "./changelog-archive.js?v=4.79",
+      "./changelog.js": "./changelog.js?v=4.79",
+      "./character.js": "./character.js?v=4.79",
+      "./client-rules.js": "./client-rules.js?v=4.79",
+      "./credits.js": "./credits.js?v=4.79",
+      "./departure.js": "./departure.js?v=4.79",
+      "./departure-ui.js": "./departure-ui.js?v=4.79",
+      "./camp.js": "./camp.js?v=4.79",
+      "./composer.js": "./composer.js?v=4.79",
+      "./conditions.js": "./conditions.js?v=4.79",
+      "./diagnostics.js": "./diagnostics.js?v=4.79",
+      "./dom.js": "./dom.js?v=4.79",
+      "./events.js": "./events.js?v=4.79",
+      "./explore.js": "./explore.js?v=4.79",
+      "./token-motion.js": "./token-motion.js?v=4.79",
+      "./token-layout.js": "./token-layout.js?v=4.79",
+      "./tactical-svg.js": "./tactical-svg.js?v=4.79",
+      "./walk-hint.js": "./walk-hint.js?v=4.79",
+      "./game-data.js": "./game-data.js?v=4.79",
+      "./host-tools.js": "./host-tools.js?v=4.79",
+      "./host-rules.js": "./host-rules.js?v=4.79",
+      "./host.js": "./host.js?v=4.79",
+      "./intro.js": "./intro.js?v=4.79",
+      "./assist.js": "./assist.js?v=4.79",
+      "./items.js": "./items.js?v=4.79",
+      "./p2p-media.js": "./p2p-media.js?v=4.79",
+      "./panels.js": "./panels.js?v=4.79",
+      "./promotion.js": "./promotion.js?v=4.79",
+      "./principles.js": "./principles.js?v=4.79",
+      "./reader.js": "./reader.js?v=4.79",
+      "./render.js": "./render.js?v=4.79",
+      "./session.js": "./session.js?v=4.79",
+      "./solo-gm.js": "./solo-gm.js?v=4.79",
+      "./squad.js": "./squad.js?v=4.79",
+      "./units-panel.js": "./units-panel.js?v=4.79",
+      "./stage-layout.js": "./stage-layout.js?v=4.79",
+      "./state.js": "./state.js?v=4.79",
+      "./sync.js": "./sync.js?v=4.79",
+      "./world-map.js": "./world-map.js?v=4.79"
     }
   }
   </script>
-  <script type="module" src="app.js?v=4.76"></script>
+  <script type="module" src="app.js?v=4.79"></script>
 </body>
 </html>

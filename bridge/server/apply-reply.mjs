@@ -4,10 +4,11 @@ import { enemyDamageOf, trackCombatPressure } from './combat-pressure.mjs';
 import { trackFailureCost } from './failure-cost.mjs';
 import { WORLD_MAP_FRAME, placeWorldSector } from '../../docs/world-map.js';
 import { SCENE_CONDITIONS, cleanSceneConditions } from '../../docs/conditions.js';
-import { DIFFICULTY_TIERS, ROLL_TAGS, STAT_LABELS, WILLPOWER_MAX, armorOf, bleedOutTurnsOf, cleanTokenInspect, difficultyTierOf, ensurePlayerSessionStats, maxStressOf, normalizeNpcTrust, npcMoodInfo, npcTrustInfo, tierForDc, willpowerOf, willpowerTierInfo } from '../../docs/items.js';
+import { DIFFICULTY_TIERS, ROLL_TAGS, STAT_LABELS, WILLPOWER_MAX, armorOf, bleedOutTurnsOf, cleanTokenInspect, difficultyTierOf, ensurePlayerSessionStats, maxStressOf, normalizeNpcTrust, npcMoodInfo, npcTrustInfo, tierForDc, willpowerTierShift } from '../../docs/items.js';
 import { listJobs, normalizeMediaRequests, writeJobs } from '../media-jobs.mjs';
 import { autoMediaRequests, rememberAutoMedia } from './auto-media.mjs';
 import { reviewWillpowerWhispers } from '../willpower-aid.mjs';
+import { planWillpowerChange, validMissionId, willpowerMissionId } from '../willpower-rules.mjs';
 import { updateSceneCast } from '../npc-cast.mjs';
 import { VALID_STATS, secretNpcFields } from '../reply-check.mjs';
 import { appendStory, storyRecordFromFeed } from '../story-book.mjs';
@@ -56,6 +57,16 @@ export function applyOutboxReply(reply, fileName, state) {
   if (aliasReport.unknown.length) {
     noteGm('uyarı', `Köprünün tanımadığı alan(lar) yok sayıldı: ${aliasReport.unknown.join(', ')}. Alan adlarını GM_PROTOCOL.md şemasından kontrol et.`);
   }
+
+  const missionId = willpowerMissionId(state, reply.missionId);
+  if (Object.hasOwn(reply, 'missionId')) {
+    if (validMissionId(reply.missionId)) {
+      state.willpowerProgress = { ...state.willpowerProgress, missionId };
+    } else {
+      noteGm('uyarı', 'missionId 1–48 küçük harf, rakam, kısa çizgi veya alt çizgi içermeli.');
+    }
+  }
+  let willpowerLost = false;
 
   // v4.55: kapanış cevabı yeni tur açmaz (oyuncunun o turun taslağı sonraki oturumda geri gelsin)
   const closingRequest = state.pendingGmRequest?.inboxFile
@@ -200,23 +211,24 @@ export function applyOutboxReply(reply, fileName, state) {
         const pStats = ensurePlayerSessionStats(state, pid);
         if (pStats) pStats.maxStress = Math.max(pStats.maxStress, p.stress || 0);
       }
-      if (typeof patch.willpowerDelta === 'number' || typeof patch.willpower === 'number') {
-        const beforeWp = willpowerOf(p);
-        const beforeTier = willpowerTierInfo(beforeWp).tier;
-        let nextWp = beforeWp;
-        if (typeof patch.willpowerDelta === 'number') {
-          nextWp = Math.max(0, Math.min(WILLPOWER_MAX, nextWp + Math.round(patch.willpowerDelta)));
-        }
-        if (typeof patch.willpower === 'number') {
-          nextWp = Math.max(0, Math.min(WILLPOWER_MAX, Math.round(patch.willpower)));
-        }
-        p.willpower = nextWp;
-        const afterInfo = willpowerTierInfo(nextWp);
-        if (nextWp === 0 && beforeWp > 0) {
-          pushSystemFeed(state, 'İRADE · ÇÖKÜŞ', `🧠 ${p.name} iradesini tüketti (0/${WILLPOWER_MAX})! Karakter içsel dürtüsüyle ters tepki veriyor, toparlanınca 3/${WILLPOWER_MAX} olacak.`);
-          recordMoment(state, { kind: 'breaking', playerIds: [p.id], text: `${p.name} irade çöküşü yaşadı (0/10)` });
-        } else if (nextWp < beforeWp && afterInfo.tier !== beforeTier && (afterInfo.tier === 'TEREDDÜT' || afterInfo.tier === 'SARSILMIŞ')) {
-          pushSystemFeed(state, `İRADE · ${afterInfo.tier}`, `🧠 ${p.name} iradesi sarsıldı (${nextWp}/${WILLPOWER_MAX} · ${afterInfo.tier}).`);
+      const wp = planWillpowerChange(state, p, patch, missionId);
+      if (wp.warning) {
+        noteGm('uyarı', `${p.name}: ${wp.warning}`);
+      } else if (wp.after !== wp.before) {
+        p.willpower = wp.after;
+        if (wp.after > wp.before) {
+          state.willpowerProgress ??= {};
+          const recovered = state.willpowerProgress.recovered ??= {};
+          const roster = recovered[`mission:${missionId}`] ??= [];
+          roster.push(p.charId || p.id);
+          pushSystemFeed(state, 'İRADE', `🧠 ${p.name} iradesini toparladı (${wp.before} → ${wp.after}/${WILLPOWER_MAX}).`);
+        } else {
+          willpowerLost = true;
+          const shift = willpowerTierShift(wp.before, wp.after);
+          pushSystemFeed(state, shift?.title || 'İRADE', `🧠 ${p.name} ${shift?.feed || 'İrade kaybetti'} (${wp.before} → ${wp.after}/${WILLPOWER_MAX}).`);
+          if (wp.after === 0) {
+            recordMoment(state, { kind: 'breaking', playerIds: [p.id], text: `${p.name} irade çöküşü yaşadı (0/10)` });
+          }
         }
       }
       if (validCover(patch.cover)) {
@@ -920,7 +932,7 @@ export function applyOutboxReply(reply, fileName, state) {
   }
   // v4.58: başarısız zarlar bir bedel getiriyor mu
   {
-    const fc = trackFailureCost({ memory: state.failureCost, answeredRolls, reply, turn: state.turnNumber || 0 });
+    const fc = trackFailureCost({ memory: state.failureCost, answeredRolls, reply, willpowerLost, turn: state.turnNumber || 0 });
     if (fc.memory?.recent) state.failureCost = fc.memory;
     if (fc.note) noteGm('uyarı', fc.note);
   }

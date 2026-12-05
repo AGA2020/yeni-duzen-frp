@@ -6,13 +6,15 @@ import { migrateWorldMap } from '../../docs/world-map.js';
 import { pendingSummary } from '../media-jobs.mjs';
 import { buildWritingAid, bumpStat, findPlanLeak, prepHint } from '../writing-aid.mjs';
 import { willpowerAid } from '../willpower-aid.mjs';
-import { tableLimitsForGm } from '../../docs/client-rules.js';
+import { chapterNumberOf, tableLimitsForGm } from '../../docs/client-rules.js';
 import { departureStatus } from '../../docs/departure.js';
 import { applyOutboxReply } from './apply-reply.mjs';
 import { GM_BRIEF, GM_BRIEF_SHORT, compactWritingAid, loadoutOf, noteGm, takeBriefMode, takeGmNotes } from './gm-feedback.mjs';
 import { sceneCoverMax, stressTier, validCover } from './rules.mjs';
 import { INBOX_DIR, MEDIA_JOBS_DIR, OUTBOX_DIR, PROCESSED_DIR, PUBLIC_STATE_PATH, STAGED_TURN_PATH, appendLog, prepStatus, readJsonSafe, recordBridgeDiagnostic, writeJsonAtomic } from './store.mjs';
 import { triggersForPacket } from './triggers.mjs';
+import { recoveredThisMission, willpowerMissionId } from '../willpower-rules.mjs';
+import { characterPrinciples } from '../../docs/principles.js';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -21,6 +23,7 @@ import path from 'node:path';
 export function buildInboxPacket(state, { eventType, actions = [], resolvedRolls = [], habits = [], callbacks = [], tempo = null, recap = null, prepTurn = false, voices = [], balance = null, npcCast = null, extra = {} }) {
   const { mode: briefMode, protocolChanges } = takeBriefMode(state, eventType);
   const prep = prepTurn ? prepHint(state, prepStatus(), { tempo, briefFull: briefMode === 'full' }) : null;
+  const missionId = willpowerMissionId(state);
   return {
     protocolVersion: CURRENT_VERSION,
     gmNotes: takeGmNotes(),
@@ -33,6 +36,8 @@ export function buildInboxPacket(state, { eventType, actions = [], resolvedRolls
     submittedAt: new Date().toISOString(),
     actions,
     resolvedRolls,
+    missionId,
+    ...(state.chapterThreeOpening?.startedAt ? { chapter: chapterNumberOf(state) } : {}),
     clocks: state.clocks || [],
     combat: state.combat || null,
     tacticalMap: state.tacticalMap || null,
@@ -89,6 +94,7 @@ export function buildInboxPacket(state, { eventType, actions = [], resolvedRolls
       willpower: willpowerOf(p),
       willpowerMax: WILLPOWER_MAX,
       willpowerTier: willpowerTierInfo(willpowerOf(p)).tier,
+      ...(recoveredThisMission(state, p, missionId) ? { willpowerRecovered: true } : {}),
       cover: p.cover,
       coverIntent: validCover(p.coverIntent),
       ...(cleanMoveIntent(p.moveIntent) ? { moveIntent: cleanMoveIntent(p.moveIntent) } : {}),
@@ -100,6 +106,7 @@ export function buildInboxPacket(state, { eventType, actions = [], resolvedRolls
       inventory: p.inventory || [],
       temperament: p.temperament || '',
       motive: p.motive || '',
+      principles: characterPrinciples(p),
       // Biyografi uzun ve değişmez: yalnız tam özetli paketlerde gönderilir
       ...(briefMode === 'full' ? { bio: p.bio || '' } : {}),
       loadout: loadoutOf(p)

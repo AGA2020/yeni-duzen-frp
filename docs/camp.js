@@ -3,17 +3,16 @@
 // metnine "[Kamp: Sohbet → Maya]" etiketi olarak işlenir (P2P protokolü değişmez); köprü ayrıştırıp
 // mekaniği uygular, GM sahnesini oynatır. Kamptan çıkış kalkış noktasıyla (departure) olur.
 // Saf modül: köprü de tarayıcı da kullanır.
-import { STAT_KEYS, STAT_LABELS, WILLPOWER_MAX, willpowerOf } from './items.js';
+import { STAT_KEYS, STAT_LABELS } from './items.js';
 
 export const CAMP_ACTIVITIES = {
-  dinlen: { label: 'Dinlen', icon: '😴', desc: '−2 stres, +1 irade' },
+  dinlen: { label: 'Dinlen', icon: '😴', desc: '−2 stres' },
   sohbet: { label: 'Sohbet', icon: '🗣️', target: 'npc', desc: 'Bir NPC ile baş başa; iyi geçerse güveni artar' },
   tamir: { label: 'Tamir', icon: '🔧', desc: 'Silah, araç ya da teçhizat elden geçer; GM bir şey kazandırır' },
   antrenman: { label: 'Antrenman', icon: '🎯', target: 'stat', desc: 'Seçtiğin statla atacağın sonraki zara +1' },
-  ikili: { label: 'İkili sahne', icon: '🤝', target: 'player', desc: 'Bir takım arkadaşınla; ikiniz de birbirinizi seçerseniz ikinize +1 irade, −1 stres' }
+  ikili: { label: 'İkili sahne', icon: '🤝', target: 'player', desc: 'Bir takım arkadaşınla; ikiniz de birbirinizi seçerseniz ikinize −1 stres' }
 };
 export const CAMP_REST_STRESS = 2;
-export const CAMP_REST_WILLPOWER = 1;
 export const CAMP_TRAIN_BONUS = 1;
 const TAG_RE = /\[Kamp:\s*([^\]\n]{1,64})\]/u;
 
@@ -73,7 +72,7 @@ export function trainBonusFor(roll, player) {
  * Kamp turunda etkinlikleri uygular (oyuncu nesnelerini yerinde değiştirir).
  * → { activities: [{ playerId, name, kind, label, targetId?, targetName?, effect }], summary }
  */
-export function applyCampActivities(state, actions = [], willpowerMax = WILLPOWER_MAX) {
+export function applyCampActivities(state, actions = []) {
   const players = state?.players || {};
   const picks = [];
   for (const a of Array.isArray(actions) ? actions : []) {
@@ -88,8 +87,7 @@ export function applyCampActivities(state, actions = [], willpowerMax = WILLPOWE
     const p = players[x.playerId];
     if (x.kind === 'dinlen') {
       p.stress = Math.max(0, (Number(p.stress) || 0) - CAMP_REST_STRESS);
-      p.willpower = Math.min(willpowerMax, willpowerOf(p) + CAMP_REST_WILLPOWER);
-      x.effect = `−${CAMP_REST_STRESS} stres, +${CAMP_REST_WILLPOWER} irade`;
+      x.effect = `−${CAMP_REST_STRESS} stres`;
     } else if (x.kind === 'antrenman' && x.targetId) {
       p.trainStat = x.targetId;
       x.effect = `sonraki ${x.targetName} zarına +${CAMP_TRAIN_BONUS}`;
@@ -100,11 +98,10 @@ export function applyCampActivities(state, actions = [], willpowerMax = WILLPOWE
           for (const id of [x.playerId, x.targetId]) {
             const q = players[id];
             q.stress = Math.max(0, (Number(q.stress) || 0) - 1);
-            q.willpower = Math.min(willpowerMax, willpowerOf(q) + 1);
             paired.add(id);
           }
         }
-        x.effect = '+1 irade, −1 stres (karşılıklı)';
+        x.effect = '−1 stres (karşılıklı)';
       } else {
         x.effect = 'tek taraflı: kısa bir an';
       }

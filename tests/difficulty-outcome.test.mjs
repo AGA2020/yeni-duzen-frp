@@ -4,10 +4,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { DIFFICULTY_TIERS, canLatePush, difficultyTierOf, rollOutcomeTier, tierForDc } from '../docs/items.js';
+import { DIFFICULTY_TIERS, difficultyTierOf, rollOutcomeTier, tierForDc } from '../docs/items.js';
 import { answeredFailures, replyCarriesCost, trackFailureCost } from '../bridge/server/failure-cost.mjs';
 import { balanceHint, recordRoll } from '../bridge/writing-aid.mjs';
-import { makePlayer, startTable } from './helpers.mjs';
+import { baseState, makePlayer, startBridge, startTable } from './helpers.mjs';
 
 const NEUTRAL = { str: 10, agi: 10, end: 10, int: 10, cha: 10, ctrl: 10 };
 const gmNotes = (b) => {
@@ -42,13 +42,6 @@ test('kademeli sonuç: güçlü başarı, kıl payı, ıskalama; ikna ve kırıl
   assert.equal(rollOutcomeTier({ outOfAmmo: true, success: false }), null);
   assert.equal(rollOutcomeTier(null), null);
 
-  const me = makePlayer('p1', 'Ali', { willpower: 10 });
-  const near = { id: 'r1', result: r(12, 12, 13, false) };
-  near.result.outcome = 'near_miss';
-  assert.equal(canLatePush(near, me), true);
-  assert.equal(canLatePush(near, { ...me, willpower: 1 }), false, '2 irade gerekir');
-  assert.equal(canLatePush({ ...near, result: { ...near.result, pushWillpower: true } }, me), false, 'zardan önce zorladıysa bir daha olmaz');
-  assert.equal(canLatePush({ id: 'r2', result: r(10, 10, 13, false) }, me), false, '3 eksik kıl payı değil');
 });
 
 test('denge: DC\'ler dar banda sıkışınca iki yöne açma uyarısı; hedef %60–75', () => {
@@ -101,7 +94,7 @@ test('ıskalamanın bedeli: bedel getiren cevaplar, bedelsiz ıskalama sayımı 
   assert.equal(same.memory, memory, 'ıskalama yoksa izleme değişmez');
 });
 
-test('köprü: tier DC\'yi doldurur, çelişkide not; kıl payı kararı (Zorla) zarı başarıya çevirir', async () => {
+test('köprü: tier DC\'yi doldurur, çelişkide not düşer ve kıl payı ıskalama hafif bedelle çözülür', async () => {
   const ali = makePlayer('p_ali', 'Ali', { stats: NEUTRAL, willpower: 10 });
   const b = await startTable([ali], { dice: [12, 12] });
   try {
@@ -119,61 +112,50 @@ test('köprü: tier DC\'yi doldurur, çelişkide not; kıl payı kararı (Zorla)
     assert.equal(st.pendingRolls[1].tier, 'zor');
     assert.ok(gmNotes(b).some((n) => /tier "Kolay" ama DC 16/.test(n)));
 
-    // d20 12 + 0 = 12, DC 13 → kıl payı; oyuncu kendi attığı için karar bekler
     let r = await b.post('/api/turn', { eventType: 'roll_request', rollId: 'r1', playerId: 'p_ali', offerLatePush: true, players: st.players });
     assert.equal(r.status, 200);
-    assert.equal(r.json.awaitingDecision, true);
+    assert.equal(r.json.awaitingDecision, undefined);
     assert.equal(r.json.roll.outcome, 'near_miss');
+    assert.equal(r.json.roll.softFail, true);
     assert.equal(r.json.state.phase, 'awaiting_roll');
-    assert.ok(r.json.state.pendingRolls[0].awaitingDecision);
+    assert.equal(r.json.state.pendingRolls[0].awaitingDecision, undefined);
 
     // başkası karar veremez; karar beklemeyen zarda karar olmaz
     assert.equal((await b.post('/api/turn', { eventType: 'roll_decision', rollId: 'r1', playerId: 'p_x', push: true, players: st.players })).status, 409);
-    assert.equal((await b.post('/api/turn', { eventType: 'roll_decision', rollId: 'r2', playerId: 'p_ali', push: true, players: st.players })).status, 409);
+    assert.equal((await b.post('/api/turn', { eventType: 'roll_decision', rollId: 'r1', playerId: 'p_ali', push: true, players: st.players })).status, 409);
 
-    // ikinci zar: 12 vs 16 → 4 eksik, karar sunulmaz; ama ilk zar karar beklediği için GM'e henüz gitmez
     r = await b.post('/api/turn', { eventType: 'roll_request', rollId: 'r2', playerId: 'p_ali', offerLatePush: true, players: r.json.state.players });
     assert.equal(r.json.roll.outcome, 'fail');
-    assert.equal(r.json.waitingMoreRolls, true);
-    assert.equal(b.latestInbox()?.eventType === 'roll_result', false);
-
-    r = await b.post('/api/turn', { eventType: 'roll_decision', rollId: 'r1', playerId: 'p_ali', push: true, players: r.json.state.players });
     assert.equal(r.status, 200);
     st = r.json.state;
     const res = st.pendingRolls[0].result;
-    assert.equal(res.latePush, true);
-    assert.equal(res.total, 14);
-    assert.equal(res.success, true);
-    assert.equal(res.outcome, 'success');
-    assert.equal(st.players.p_ali.willpower, 8);
-    assert.equal(st.players.p_ali.stress, 1);
-    assert.ok(st.feed.some((e) => /Son anda kendini zorladı: 12 → 14/.test(e.text)));
+    assert.equal(res.total, 12);
+    assert.equal(res.success, false);
+    assert.equal(st.players.p_ali.willpower, 10);
+    assert.equal(st.players.p_ali.stress, 0);
     const pkt = b.latestInbox();
     assert.equal(pkt.eventType, 'roll_result');
-    assert.equal(pkt.resolvedRolls.find((x) => x.id === 'r1').result.latePush, true);
+    assert.equal(pkt.resolvedRolls.find((x) => x.id === 'r1').result.softFail, true);
     assert.equal(pkt.resolvedRolls.find((x) => x.id === 'r2').tier, 'zor');
   } finally {
     await b.stop();
   }
 });
 
-test('köprü: Bırak yumuşak ıskalamadır; host oyuncu yerine atınca karar beklenmez; bedelsiz ıskalamalara not', async () => {
+test('köprü: kıl payı zarlar hemen tamamlanır, bedelsiz ıskalamalara not düşülür', async () => {
   const ali = makePlayer('p_ali', 'Ali', { stats: NEUTRAL, willpower: 10 });
   const b = await startTable([ali], { dice: [12, 12, 5, 5, 5, 5] });
   try {
     let st = await b.gmReply({ turnNumber: 2, pendingRolls: [{ id: 'r1', playerId: 'p_ali', stat: 'int', dc: 13, reason: 'Kilit' }] });
-    let r = await b.post('/api/turn', { eventType: 'roll_request', rollId: 'r1', playerId: 'p_ali', offerLatePush: true, players: st.players });
-    assert.equal(r.json.awaitingDecision, true);
-    r = await b.post('/api/turn', { eventType: 'roll_decision', rollId: 'r1', playerId: 'p_ali', push: false, players: r.json.state.players });
+    let r = await b.roll('r1', 'p_ali', st.players);
     assert.equal(r.status, 200);
     const res = r.json.state.pendingRolls[0].result;
     assert.equal(res.softFail, true);
     assert.equal(res.success, false);
-    assert.equal(r.json.state.players.p_ali.willpower, 10, 'bırakan irade harcamaz');
-    assert.ok(r.json.state.feed.some((e) => /Bıraktı: kıl payı ıskalama/.test(e.text)));
+    assert.equal(r.json.state.players.p_ali.willpower, 10);
+    assert.ok(r.json.state.feed.some((e) => /KIL PAYI ISKALADI/.test(e.text)));
     assert.equal(b.latestInbox().eventType, 'roll_result');
 
-    // host oyuncu yerine atar (offerLatePush yok): kıl payı da olsa hemen GM'e gider
     st = await b.gmReply({ turnNumber: 3, pendingRolls: [{ id: 'r2', playerId: 'p_ali', stat: 'int', dc: 13, reason: 'Kamera' }] });
     r = await b.roll('r2', 'p_ali', st.players);
     assert.equal(r.json.roll.outcome, 'near_miss');
@@ -189,6 +171,29 @@ test('köprü: Bırak yumuşak ıskalamadır; host oyuncu yerine atınca karar b
     st = await b.gmReply({ turnNumber: 6, feedEntries: [{ type: 'narration', text: 'Hiçbir şey olmadı.' }] });
     assert.ok(gmNotes(b).some((n) => /başarısız zarın 4 tanesi görünür bir bedel getirmedi/.test(n)), gmNotes(b).join('\n'));
     assert.equal(st.failureCost.recent.length, 4);
+  } finally {
+    await b.stop();
+  }
+});
+
+test('eski kayıttaki kıl payı kararı zar bonusu veya İrade kaybı olmadan tamamlanır', async () => {
+  const player = makePlayer('p_ali', 'Ali', { stats: NEUTRAL, willpower: 7, stress: 2 });
+  const roll = { id: 'r1', playerId: player.id, playerName: player.name, stat: 'int', statLabel: 'ZEKÂ', dc: 13, reason: 'Kilit' };
+  const b = await startBridge({
+    state: baseState({
+      phase: 'awaiting_roll', players: { [player.id]: player },
+      pendingRolls: [{ ...roll, resolved: true, awaitingDecision: true, result: { ...roll, natural: 12, bonus: 0, total: 12, success: false, outcome: 'near_miss' } }]
+    })
+  });
+  try {
+    const res = await b.post('/api/turn', { eventType: 'roll_decision', rollId: 'r1', playerId: player.id, push: true });
+    assert.equal(res.status, 200);
+    assert.equal(res.json.roll.softFail, true);
+    assert.equal(res.json.roll.total, 12);
+    assert.equal(res.json.roll.success, false);
+    assert.equal(res.json.state.players[player.id].willpower, 7);
+    assert.equal(res.json.state.players[player.id].stress, 2);
+    assert.equal(b.latestInbox().eventType, 'roll_result');
   } finally {
     await b.stop();
   }

@@ -7,10 +7,10 @@ import { startTwoPlayerGame, expectTurn, waitInbox } from './browser-helpers.mjs
 
 const lockedPlayer = (id, name, extra = {}) => makePlayer(id, name, { locked: true, temperament: 'stoic', willpower: 10, ...extra });
 
-test('🤝 Destek +2, 🔥 Kendini Zorla, 🌟 kritik rozet herkeste, 🤫 GM fısıltı şeridi yalnız alıcıda', { timeout: 120_000 }, async (t) => {
+test('🤝 Destek +2, 🌟 kritik rozet herkeste, 🤫 GM fısıltı şeridi yalnız alıcıda', { timeout: 120_000 }, async (t) => {
   const hostPlayer = lockedPlayer('p_hosta', 'Masa Host');
   const clientPlayer = lockedPlayer('p_clienta', 'Masa Oyuncu');
-  // Zar sırası: Host'un destekli zarı 17 (v4.57: destek avantaj değil, +2); oyuncunun zorladığı zar 20 (kritik)
+  // Host'un destekli zarı 17, oyuncunun zarı 20 (kritik).
   const { b, host, client } = await startTwoPlayerGame(t, { hostPlayer, clientPlayer, dice: [17, 20] });
 
   // 1) Oyuncu Host'a destek verir, ikisi de kilitler → tur paketi destek bilgisini taşır
@@ -55,25 +55,19 @@ test('🤝 Destek +2, 🔥 Kendini Zorla, 🌟 kritik rozet herkeste, 🤫 GM f�
   assert.equal(hostRoll.result.natural, 17);
   assert.equal(hostRoll.result.assistBonus, 2, 'destek +2');
 
-  // 4) Oyuncu Kendini Zorlar (−2 İrade, +2) ve doğal 20 atar → kritik rozet iki ekranda
+  // 4) Oyuncu doğal 20 atar. Kritik rozet iki ekranda görünür.
   const critSeen = (page) => page.waitForSelector('#critRollOverlay.is-nat20', { state: 'attached', timeout: 15_000 });
   const clientRollBtn = client.page.locator('#btnRollNow');
   await clientRollBtn.waitFor({ state: 'visible' });
-  const before = await clientRollBtn.textContent();
-  await client.page.locator('#chkPushWillpower').check();
-  await client.page.waitForFunction((prev) => document.getElementById('btnRollNow').textContent !== prev, before);
+  assert.equal(await client.page.locator('#chkPushWillpower, #btnLatePush').count(), 0);
   const crits = Promise.all([critSeen(host.page), critSeen(client.page)]);
   await clientRollBtn.click();
   const clientRoll = await waitFor(async () => (await b.state()).pendingRolls.find((r) => r.id === 'r_client' && r.resolved), { what: 'client roll resolved' });
   assert.equal(clientRoll.result.natural, 20);
   assert.equal(clientRoll.result.advantageMode ?? null, null, 'destek veren kendi zarında avantaj almaz');
   const s = await b.state();
-  assert.equal(s.players[clientPlayer.id].willpower, 8, 'Zorla 2 İrade harcar');
-  assert.equal(clientRoll.result.pushWillpower, true);
-  assert.equal(clientRoll.result.pushBonus, 2, 'Zorla +2 verir');
-  assert.equal(clientRoll.result.total, 20 + clientRoll.result.bonus + 2);
-  // Oyuncunun gördüğü hesap toplamla tutar: "20 +1 +2 irade = 23"
-  await client.page.waitForFunction(() => /\+2 irade = \d+/.test(document.getElementById('toast').textContent));
+  assert.equal(s.players[clientPlayer.id].willpower, 10);
+  assert.equal(clientRoll.result.pushBonus, undefined);
   await crits;
   assert.match(await host.page.locator('#critRollOverlay').textContent(), /Masa Oyuncu/);
   await waitInbox(b, 'roll_result');

@@ -15,10 +15,14 @@
     |---|---|---|
     | 7–10 | KARARLI | Normal kontrol |
     | 5–6 | TEREDDÜT | İçsel tereddüt; hikâyede zorlanma hissedilir |
-    | 1–4 | SARSILMIŞ | Mizacınla veya çıkarınla çelişen ağır eylemde zor `ctrl` zarı iste; başarısızlıkta donma, geri adım veya ters tepki oynat |
-    | 0 | ÇÖKÜŞ | Kontrol anlık kırılır; GM istemsiz dürtü tepkisini oynatır, ardından İrade `3`'e toparlanır |
-  - GM `playerPatches[id].willpowerDelta` (ör. `-2`) veya mutlak `willpower` ile değiştirir. Dinlenme, zafer veya güven anlarında `+1/+2` toparlayabilir.
-  - **Kendini Zorla (`pushWillpower` — Köprü Otomatik Uygular):** Oyuncu normal bir zarı atarken (kırılma zarı ve ikna çekişmesi hariç) kendi isteğiyle `2 İrade` harcayarak o zara `+2` bonus alabilir. Zarı 1–2 farkla ıskalarsa (kıl payı) **zardan sonra da** zorlayabilir: `2 İrade + 1 stres` öder, zar `+2` ile başarıya döner ve sonuçta `latePush: true` gelir. Köprü İrade'yi düşürür, bonusu ekler ve `resolvedRolls[].pushWillpower: true` olarak bildirir; oyuncu kendini zorlayarak bir kademe indiyse sonuçta `resolvedRolls[].willpowerTierShift` (`to`, `cue`) gelir: bunun psikolojik/fiziksel yükünü **o cevabın anlatısında** göster (titreyen eller, çatallanan ses, dolan gözler, ağlama, öfke patlaması). Sayı düşüp karakter aynı kalırsa oyuncu farkı anlamaz.
+    | 1–4 | SARSILMIŞ | İlkesine ters düşen ağır bir eylemde zor `ctrl` zarı iste. Başarısızlıkta donma, geri adım veya ters tepkiyi oyuncuyla birlikte oynat. |
+    | 0 | ÇÖKÜŞ | Kontrol anlık kırılır. Oyuncuyla o tepkiyi oynat. İlk anlamlı toparlanma İradeyi 1'e çıkarır. |
+  - **İrade olayları** `playerPatches[id].willpowerEvent` ile işaretlenir. Köprü puanı uygular. Bir sahneyi aynı olayı tekrarlayarak birkaç tura bölme. Zarlar ve kamp etkinliği seçimleri İrade puanını değiştirmez.
+    - `compromise` (−1) oyuncu kendi ilkelerinden birinden bilinçli ve ağır bir ödün verdiğinde. Örneğin ekip arkadaşını bırakmamayı ilke edinmiş biri onu kurtarabilecekken bile isteye bırakır.
+    - `shock` (−2) karakteri derinden sarsan bir kayıp, travma veya ihanette.
+    - `stand_by_principle` (+1) oyuncu önemli bir bedeli göze alıp kendi ilkesine bağlı kaldığında. `reflection` (+1) oyuncu yaşadığı sarsıntıyla anlamlı bir sahnede yüzleştiğinde. Bir kamp sahnesi bu fırsatı verebilir.
+  - **Görev başına karakter başına en fazla +1.** `rosterSnapshot[].willpowerRecovered` hakkın kullanıldığını gösterir. Paketteki `missionId` görev sürerken aynı kalır. Yeni bir görev gerçekten başladığında cevabın üst düzeyine `"missionId": "gorev-2"` gibi yeni ve benzersiz bir kimlik yaz. Sahne değişimi, dinlenme ve oturumu kapatıp açma bu hakkı yenilemez. Bir değişiklik yapılana kadar mevcut görev `mevcut` kimliğini kullanır.
+  - **Karakter ilkeleri.** Köprü `rosterSnapshot[].principles` dizisini her tur iletir. İlgili ilkeyi oyuncunun kendi yazdığı anlamıyla kullan. Niyet belirsizse masada sor. Bir karar birden çok ilkeye dokunsa bile karakter başına tek `willpowerEvent` uygula.
   - **İradenin yüzü (v4.68, `writingAid.willpower`):** Köprü iradesi sarsılan oyuncuları her tur verir: `{ name, willpower, tier, sign, ask, whisper? }`. SARSILMIŞ ve ÇÖKÜŞ **her tur** gelir: o turun anlatısında karakteri bir anla göster (bir cümle yeter). TEREDDÜT yalnız o kademeye indiği tur gelir. `sign` mizaca göre dışa vurumdur (İyicil: kendini suçlar, gözleri dolar · Pragmatik: donar, plana tutunur · İdealist: öfkeyle patlar · İntikamcı: gereksiz sertlik · Alaycı: şakası sertleşir · Kötücül: paranoya); örnektir, kalıplaştırma. `whisper` varsa kademe yeni düştü: o oyuncuya `whispers` ile 1–2 cümlelik **iç ses** yaz (`from: "İÇ SES"`, ikinci tekil, sırsız). Yazmazsan köprü bir sonraki pakette hatırlatır. Oyuncular da kademeyi portrede görür (amber/kırmızı çerçeve, titreme, gri).
 
 ## Sınıf Pasifleri & Yeni Zar Etiketleri (Köprü Otomatik Uygular)
@@ -41,7 +45,7 @@
 
 - **Kırılma zarı:** Başarılıysa stres `maks - 2`'ye iner (varsayılan 8). Başarısızsa rastgele bir etki (`KIRILMA: Donma` / `Kaçış` / `Öfke` / `Kapanma`) `statusEffects`'e eklenir ve stres `maks - 4`'e iner (varsayılan 6). Bu etkiyi anlatıda oynat; geçince `statusEffectsRemove` ile kaldır.
 - **Yüksek Dayanıklılık Ödülü (`DAYAN.` modu `+3 / +4 / +5`):** `end` skoru `16–17` (`+3`) → maks stres **11**, can çekişme **3 tur**; `18–19` (`+4`) → maks stres **12**, can çekişme **3 tur**; `20` (`+5`) → maks stres **13**, can çekişme **4 tur**. Köprü bunu otomatik uygular ve `rosterSnapshot[].maxStress` / `bleedOutTurns` içinde bildirir.
-- **Mizaç Çelişkisi (Vicdan Yükü & İrade Kaybı):** Oyuncu seçtiği `temperament` (mizaç) ile açıkça çelişen ağır bir eylem yaptığında (ör. *İyicil / Koruyucu* biri masum bir sivili feda ettiğinde) **`willpowerDelta: -1..-2`** ve gerekirse **+1/+2 Stres** uygula; İrade `4` veya altına düştüğünde zor bir **`ctrl` (KONTROL)** zarı iste.
+- **Vicdan yükü:** Ağır bir tavizin anlık baskısı varsa `compromise` olayına ek olarak +1/+2 stres uygulanabilir. İrade 4 veya altındaysa oyuncunun yeni bir ağır taviz hamlesinde zor `ctrl` zarı iste.
 - **Otomatik stres:** Doğal 1 atan oyuncu +1 stres alır. Bir oyuncu KIA olunca (`alive: false`) ayakta kalan herkes +2 stres alır.
 - Stresi `stressDelta` ile kendin de artırabilir veya azaltabilirsin (dehşet verici sahne +1/+2; dinlenme, ağrı kesici, moral −1/−2). Maks strese ulaşan herkes için Kırılma zarı otomatik açılır ve faz `awaiting_roll` olur.
 - `rosterSnapshot` içinde her oyuncunun `stressTier`, `willpower`, `willpowerTier` ve `statMods` alanları; `resolvedRolls` içinde her zarın `stressPenalty` alanı bulunur.
@@ -107,7 +111,7 @@ Eşya kuralları `docs/items.js` dosyasında tanımlı; köprü ve oyuncu arayü
 - **Kademeli sonuç (`resolvedRolls[].result.outcome`):**
   - `critical` (doğal 20) ve `strong` (DC'yi 5+ geçti): istediğini alır **ve** ekstra bir kazanç: zaman, bilgi, avantaj, düşman sendeler, sessiz kalır.
   - `success`: istediğini alır.
-  - `near_miss` (1–2 eksik): oyuncuya karar sunulur. **Son anda Zorla** (`latePush: true`): 2 irade + 1 stres öder, zar başarıya döner; bedeli anlatıda göster (titreme, nefes nefese kalma). **Bırak** (`softFail: true`): hedefe ulaşamaz ama bedel hafif (gecikme, küçük ses, sıyrık). Host oyuncu yerine bırakabilir.
+  - `near_miss` (1–2 eksik, `softFail: true`): hedefe ulaşamaz ve hafif bir bedel öder. Gecikme, küçük bir ses veya sıyrık gibi sonucu anlat.
   - `fail` (3+ eksik): hedefe ulaşamaz ve tam bedeli öder. `critical_fail` (doğal 1): işler kötüleşir, köprü +1 stres verir.
 - **Her ıskalamanın bir bedeli olur.** Başarısızlık hikâyeyi ilerletir ama bir şey götürür: hasar (`hpDelta`), stres, irade, mermi ya da eşya, tehlike sayacı (`clockPatch.tick` ya da zarda `clockOnFail`), takviye (`enemiesAdd`), savunma zarı. Köprü son 6 başarısız zardan en az 4'ü görünür bir bedel getirmediyse `gmNotes` ile uyarır. Yalnız anlatıda kalan bedel ("kapı kilitli kaldı") sayılmaz; masaya yansıt.
 
@@ -147,11 +151,11 @@ Tehlikeden uzak, güvenli bir yerde (sığınak, metro deposu, terk edilmiş çi
 - **Aç:** `campPatch: { "open": { "label": "Terk edilmiş metro deposu" } }`. Kapat: `campPatch: { "close": true }`; sahne değişince kamp kendiliğinden toplanır. Kamptan çıkış kalkış noktasıyla olur (`departurePatch.open`, `protokol/YAZIM.md`).
 - **Sayaçlar durur:** Kamp açıkken tehlike sayacının ilerlemesi (`clockPatch.tick`/`set`, zardaki `clockOnFail`) uygulanmaz; köprü uyarır. Kampı bozan bir tehlike geliyorsa önce kampı kapat.
 - **Etkinlikler:** Her oyuncu tur başına bir etkinlik seçer; köprü uygular ve `actions[].campActivity` (`kind`, `targetName`, `effect`) olarak verir:
-  - `dinlen`: −2 stres, +1 irade (köprü uygular). Kampta toparlanma budur.
+  - `dinlen`: −2 stres (köprü uygular).
   - `sohbet` (NPC): NPC'nin kartıyla baş başa bir sahne oynat. İyi geçerse `trustDelta: +1` (kamp başına NPC başına en çok bir kez); bir sırrın ucu, bir anı, bir rica.
   - `tamir`: somut bir kazanç ver: `ammoDelta`, kullanım (`uses`), araç/siper onarımı, bir eşyaya küçük bir düzeltme.
   - `antrenman` (stat): o statla atılan sonraki zara +1 (köprü uygular, tek sefer).
-  - `ikili` (oyuncu): iki karakter arasında kısa bir sahne. İkisi de birbirini seçtiyse köprü ikisine +1 irade, −1 stres verir; tek taraflıysa kısa bir an yeter.
+  - `ikili` (oyuncu): iki karakter arasında kısa bir sahne. İkisi de birbirini seçtiyse köprü ikisine −1 stres verir. Tek taraflıysa kısa bir an yeter.
 - **GM:** Pakette `camp: { label, rounds, hint }`. Her etkinliğe kısa bir sahne ver; kamp boyunca 1–2 **tehlikesiz** kamp olayı (eski bir anı, bir itiraf, bozuk telsizde bir ses, NPC'ler arası bir sürtüşme). 3 turdan sonra kampı toparla.
 
 ## Özel Kural: Bireysel Özgürlük ve Kritik Çelişkilerde İkna Çekişmesi

@@ -2,6 +2,7 @@
 // (bridge/gm-bridge.mjs'ten bölündü; giriş noktası ve zamanlayıcılar gm-bridge.mjs'te)
 import { ROLL_TAGS, hasPerk, isLegacyStats, itemRule, maxStressOf } from '../../docs/items.js';
 import { recordMoment } from '../writing-aid.mjs';
+import { chapterThreePending, characterPrinciples } from '../../docs/principles.js';
 import crypto from 'node:crypto';
 
 // ================= DICE =================
@@ -392,9 +393,10 @@ export function applyStashPatch(state, patch) {
 // not bring the dead back.
 export const HOST_OWNED_FIELDS = ['name', 'firstName', 'lastName', 'callsign', 'bio', 'motive', 'temperament', 'portrait', 'ready', 'draftAction', 'coverIntent', 'moveIntent', 'assistTarget', 'pendingUse', 'isHost', 'locked', 'afk'];
 
-export function mergeHostRoster(state, incoming) {
+export function mergeHostRoster(state, incoming, { principlePlayerId = null } = {}) {
   const current = state.players || {};
   if (!state.phase || state.phase === 'lobby') return incoming;
+  if (chapterThreePending(state)) return current;
   const merged = {};
   for (const [pid, hostCopy] of Object.entries(incoming)) {
     const ours = current[pid];
@@ -406,6 +408,13 @@ export function mergeHostRoster(state, incoming) {
     const next = { ...ours };
     for (const key of HOST_OWNED_FIELDS) {
       if (Object.prototype.hasOwnProperty.call(hostCopy, key)) next[key] = hostCopy[key];
+    }
+    const lockedPrinciples = state.chapterThreeOpening?.submittedIds.includes(pid) && principlePlayerId !== pid;
+    if (!lockedPrinciples && Array.isArray(hostCopy.principles)) {
+      next.principles = characterPrinciples(hostCopy);
+      delete next.principle;
+    } else if (!Array.isArray(ours.principles) && typeof hostCopy.principle === 'string') {
+      next.principle = hostCopy.principle.trim().slice(0, 160);
     }
     merged[pid] = next;
   }

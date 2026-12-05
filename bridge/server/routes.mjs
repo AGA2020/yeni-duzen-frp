@@ -2,7 +2,7 @@
 // (bridge/gm-bridge.mjs'ten bölündü; giriş noktası ve zamanlayıcılar gm-bridge.mjs'te)
 import { DIAGNOSTIC_OPERATIONS } from '../../docs/diagnostics.js';
 import { ASSIST_RANGE_M, ASSIST_STRESS_COST, ASSIST_TEAM, assistBonusFor, assistReach, cleanAssistTarget } from '../../docs/assist.js';
-import { PERKS_BY_ID, PUSH_ROLL_BONUS, PUSH_WILLPOWER_COST, STAT_KEYS, STAT_LABELS, STAT_MAX, archetypeRollEffects, canFitInLoadout, canPushRoll, cleanMoveIntent, ensurePlayerSessionStats, hasPerk, isLegacyStats, rollAdvantage, statModOf, statModifier, willpowerOf, willpowerTierInfo, willpowerTierShift, isTenseScene, LATE_PUSH_STRESS, OUTCOME_LABELS, canLatePush, rollOutcomeTier } from '../../docs/items.js';
+import { PERKS_BY_ID, STAT_KEYS, STAT_LABELS, STAT_MAX, archetypeRollEffects, canFitInLoadout, cleanMoveIntent, ensurePlayerSessionStats, hasPerk, isLegacyStats, rollAdvantage, statModOf, statModifier, isTenseScene, OUTCOME_LABELS, rollOutcomeTier } from '../../docs/items.js';
 import { conditionRollMod } from '../../docs/conditions.js';
 import { polishCharacterBio } from '../bio-polish.mjs';
 import { retryReportPublishInBackground } from '../session-report.mjs';
@@ -19,6 +19,7 @@ import { createSnapshot, listSnapshots, loadSnapshot, resetCampaignToTurn0 } fro
 import { castAid, readNpcCards } from '../npc-cast.mjs';
 import { noteGm } from './gm-feedback.mjs';
 import { TABLE_ROMANCE, cleanTableLimits } from '../../docs/client-rules.js';
+import { canStartChapterThree, chapterThreePending, submittedPrinciples } from '../../docs/principles.js';
 import { departureEligible, departureStatus, setBoarded } from '../../docs/departure.js';
 import { applyCampActivities, trainBonusFor } from '../../docs/camp.js';
 import { DOCS_DIR, MEDIA_DIR, NPCS_SECRET_PATH, PUBLIC_STATE_PATH, STORY_PATH, WHISPERS_PATH, appendLog, bridgeDiagnostics, readJsonSafe, recordBridgeDiagnostic, writeJsonAtomic } from './store.mjs';
@@ -120,9 +121,48 @@ export const server = http.createServer(async (req, res) => {
   if (req.method === 'POST' && pathname === '/api/session/open') {
     if (!requireHostAuth()) return;
     const state = readJsonSafe(PUBLIC_STATE_PATH, {});
+    if (chapterThreePending(state)) return sendJson(res, 409, { ok: false, error: 'Karakter ilkeleri bekleniyor.', state }, req);
     if (!state.sessionClosed && !state.sessionClosing) return sendJson(res, 200, { ok: true, state }, req);
     delete state.sessionClosed;
     delete state.sessionClosing;
+    writeJsonAtomic(PUBLIC_STATE_PATH, state);
+    broadcastSSE('state_update', { state, whispersByPlayer: readJsonSafe(WHISPERS_PATH, {}) });
+    return sendJson(res, 200, { ok: true, state }, req);
+  }
+
+  if (req.method === 'POST' && pathname === '/api/session/chapter-three') {
+    if (!requireHostAuth()) return;
+    const body = await parseBody(req).catch(() => null);
+    if (!body) return sendJson(res, 400, { ok: false, error: 'Geçersiz istek.' }, req);
+    const state = readJsonSafe(PUBLIC_STATE_PATH, {});
+    const opening = state.chapterThreeOpening;
+    if (body.action === 'begin') {
+      if (opening) return sendJson(res, 200, { ok: true, state }, req);
+      const playerIds = Object.values(state.players || {}).filter((p) => p?.alive !== false && p?.id).map((p) => p.id);
+      if (!canStartChapterThree(state) || !playerIds.length) {
+        return sendJson(res, 409, { ok: false, error: 'Bölüm 3 açılışı şu anda başlayamaz.', state }, req);
+      }
+      state.chapterThreeOpening = { playerIds, submittedIds: [] };
+    } else if (body.action === 'submit') {
+      const playerId = body.playerId;
+      const player = state.players?.[playerId];
+      if (!opening?.playerIds.includes(playerId) || !player || player.alive === false) {
+        return sendJson(res, 409, { ok: false, error: 'Bu karakter açılış listesinde yok.', state }, req);
+      }
+      if (opening.submittedIds.includes(playerId)) return sendJson(res, 200, { ok: true, state }, req);
+      const principles = submittedPrinciples(body.principles);
+      if (!principles) return sendJson(res, 400, { ok: false, error: 'Birbirinden farklı üç ilke yaz.' }, req);
+      player.principles = principles;
+      delete player.principle;
+      opening.submittedIds.push(playerId);
+      if (opening.submittedIds.length === opening.playerIds.length) {
+        opening.startedAt = Date.now() + 900;
+        delete state.sessionClosed;
+        delete state.sessionClosing;
+      }
+    } else {
+      return sendJson(res, 400, { ok: false, error: 'Geçersiz açılış işlemi.' }, req);
+    }
     writeJsonAtomic(PUBLIC_STATE_PATH, state);
     broadcastSSE('state_update', { state, whispersByPlayer: readJsonSafe(WHISPERS_PATH, {}) });
     return sendJson(res, 200, { ok: true, state }, req);
@@ -274,7 +314,7 @@ export const server = http.createServer(async (req, res) => {
       const body = await parseBody(req);
       const state = readJsonSafe(PUBLIC_STATE_PATH, {});
       if (body.players && typeof body.players === 'object') {
-        state.players = mergeHostRoster(state, body.players);
+        state.players = mergeHostRoster(state, body.players, { principlePlayerId: body.principlePlayerId });
       }
       if (body.announcement && typeof body.announcement === 'string') {
         if (!Array.isArray(state.feed)) state.feed = [];
@@ -737,6 +777,9 @@ export const server = http.createServer(async (req, res) => {
       publishStagedTurn(state);
       req.diagnosticState = { turnNumber: state.turnNumber, phase: state.phase };
       req.diagnosticSubmissionId = submissionId;
+      if (chapterThreePending(state) && body.eventType === 'player_turn') {
+        return sendJson(res, 409, { ok: false, error: 'Bölüm 3 başlamadan önce karakter ilkeleri tamamlanmalı.', state });
+      }
       if (state.sessionClosed && body.eventType === 'player_turn') {
         return sendJson(res, 409, { ok: false, error: 'Bölüm kapandı; Host yeni oturumu başlatınca tur gönderilebilir.', state });
       }
@@ -804,18 +847,6 @@ export const server = http.createServer(async (req, res) => {
           }
         }
 
-        // Active Willpower Push ("Kendini Zorla"): spend 2 Willpower for +2 roll bonus (bridge-authoritative)
-        let pushWillpower = false;
-        let pushBonus = 0;
-        let willpowerBefore = willpowerOf(player);
-        let willpowerAfter = willpowerBefore;
-        if (Boolean(body.pushWillpower) && !outOfAmmo && canPushRoll(targetRoll, player)) {
-          pushWillpower = true;
-          pushBonus = PUSH_ROLL_BONUS;
-          willpowerAfter = Math.max(0, willpowerBefore - PUSH_WILLPOWER_COST);
-          player.willpower = willpowerAfter;
-        }
-
         // Advantage: 2d20 keep high / disadvantage: keep low
         const adv = rollAdvantage(targetRoll, player, state.squadEffects);
         // v4.57: destek +2 (ek destekçi +1, en fazla +3), yalnız bu ilk zara; gergin sahnede destekçi +1 stres
@@ -847,7 +878,7 @@ export const server = http.createServer(async (req, res) => {
             dice = [natural];
           }
         }
-        const total = outOfAmmo ? null : natural + bonus + pushBonus + assist.bonus + trainBonus + penalty + coverMod + cond.mod;
+        const total = outOfAmmo ? null : natural + bonus + assist.bonus + trainBonus + penalty + coverMod + cond.mod;
         const success = outOfAmmo
           ? false
           : targetRoll.contested
@@ -869,14 +900,10 @@ export const server = http.createServer(async (req, res) => {
           perkBonus,
           passiveBonus: passFx.bonus,
           passiveSources: passFx.bonusSources,
-          pushWillpower,
-          pushBonus,
           assistBonus: assist.bonus,
           assistSources: assist.sources,
           ...(trainBonus ? { trainBonus } : {}),
           ...(assistStress.length ? { assistStress } : {}),
-          willpowerBefore,
-          willpowerAfter,
           stressIgnoredByPassive,
           stressPenalty: penalty,
           coverMod,
@@ -890,43 +917,25 @@ export const server = http.createServer(async (req, res) => {
           total,
           success,
           ...(outcome ? { outcome } : {}),
+          ...(outcome === 'near_miss' ? { softFail: true } : {}),
           rolledAt: now
         };
         targetRoll.resolved = true;
         targetRoll.result = rolled;
-        // v4.58: kıl payı ıskalamada kendi zarını atan oyuncuya karar sunulur: son anda Zorla ya da Bırak.
-        // Host'un başkası yerine attığı zarda (offerLatePush yok) karar beklenmez.
-        if (body.offerLatePush === true && canLatePush(targetRoll, player)) targetRoll.awaitingDecision = true;
         body.eventType = 'roll_result';
       }
 
-      // v4.58: kıl payı kararı. Zorla: 2 irade + 1 stres, +2 ile zar başarıya döner. Bırak: yumuşak ıskalama.
-      let decided = null;
+      // Eski bir kayıtta kıl payı kararı bekliyorsa zarı hafif bedelli ıskalama olarak tamamla.
+      let settledLegacyRoll = false;
       if (body.eventType === 'roll_decision') {
         const targetRoll = (state.pendingRolls || []).find((pr) => pr.id === body.rollId);
         if (!targetRoll?.awaitingDecision || !targetRoll.result || targetRoll.playerId !== body.playerId) {
           return sendJson(res, 409, { ok: false, error: 'Bu zarda bekleyen bir kıl payı kararı yok.', state });
         }
-        const player = state.players?.[targetRoll.playerId];
-        const r = targetRoll.result;
-        targetRoll.awaitingDecision = false;
-        if (body.push === true && canLatePush(targetRoll, player)) {
-          r.willpowerBefore = willpowerOf(player);
-          player.willpower = Math.max(0, r.willpowerBefore - PUSH_WILLPOWER_COST);
-          r.willpowerAfter = player.willpower;
-          addStress(player, LATE_PUSH_STRESS);
-          r.pushWillpower = true;
-          r.latePush = true;
-          r.pushBonus = PUSH_ROLL_BONUS;
-          r.total += PUSH_ROLL_BONUS;
-          r.success = r.total >= r.dc;
-          r.outcome = rollOutcomeTier(r);
-          decided = 'push';
-        } else {
-          r.softFail = true;
-          decided = 'let_go';
-        }
-        rolled = r;
+        delete targetRoll.awaitingDecision;
+        rolled = targetRoll.result;
+        rolled.softFail = true;
+        settledLegacyRoll = true;
         body.eventType = 'roll_result';
       }
 
@@ -939,12 +948,11 @@ export const server = http.createServer(async (req, res) => {
         const diceText = r.advantageMode
           ? `2d20${r.advantageMode === 'advantage' ? '↑' : '↓'}(${r.dice.join(', ')}→${r.natural})`
           : `d20(${r.natural})`;
-        const pushMath = (r.pushBonus ? ` +${r.pushBonus} irade` : '') + (r.assistBonus ? ` +${r.assistBonus} destek` : '') + (r.trainBonus ? ` +${r.trainBonus} antrenman` : '');
-        const math = `${diceText} ${r.bonus >= 0 ? '+' : ''}${r.bonus}${pushMath}${r.stressPenalty ? ` ${r.stressPenalty} stres` : ''}${r.coverMod ? ` ${r.coverMod > 0 ? '+' : ''}${r.coverMod} siper` : ''}${r.conditionMod ? ` ${r.conditionMod > 0 ? '+' : ''}${r.conditionMod} ortam` : ''} = ${r.total}`;
+        const extraMath = (r.assistBonus ? ` +${r.assistBonus} destek` : '') + (r.trainBonus ? ` +${r.trainBonus} antrenman` : '');
+        const math = `${diceText} ${r.bonus >= 0 ? '+' : ''}${r.bonus}${extraMath}${r.stressPenalty ? ` ${r.stressPenalty} stres` : ''}${r.coverMod ? ` ${r.coverMod > 0 ? '+' : ''}${r.coverMod} siper` : ''}${r.conditionMod ? ` ${r.conditionMod > 0 ? '+' : ''}${r.conditionMod} ortam` : ''} = ${r.total}`;
         const advNote = r.advantageMode && r.advantageSources?.length
           ? ` [${r.advantageMode === 'advantage' ? 'Avantaj' : 'Dezavantaj'}: ${r.advantageSources.join(', ')}]`
           : '';
-        const pushNote = r.pushWillpower ? ` [🔥 Kendini Zorladı · İrade ${r.willpowerBefore}→${r.willpowerAfter}]` : '';
         const passiveTags = [
           ...(Array.isArray(r.passiveSources) ? r.passiveSources : []),
           ...(r.stressIgnoredByPassive ? ['Stres Yoksayıldı'] : [])
@@ -956,29 +964,20 @@ export const server = http.createServer(async (req, res) => {
           ? `🔫 ŞARJÖR BOŞ — ${r.ammo.name} tık diye boşa düştü (${r.ammo.left}/${r.ammo.cost} mermi) → BAŞARISIZ — "${r.reason}"`
           : isContested
             ? `⚖️ İKNA ÇEKİŞMESİ: ${math}${advNote}${passiveNote} — "${r.reason}"`
-            : `${isBreaking ? '💥' : '🎲'} ${math} (Zorluk ${r.dc}) → ${badge}${advNote}${pushNote}${passiveNote} — "${r.reason}"${ammoNote}`;
+            : `${isBreaking ? '💥' : '🎲'} ${math} (Zorluk ${r.dc}) → ${badge}${advNote}${passiveNote} — "${r.reason}"${ammoNote}`;
 
-        const decisionLine = decided === 'push'
-          ? `🔥 Son anda kendini zorladı: ${r.total - r.pushBonus} → ${r.total} (Zorluk ${r.dc}) → ${r.success ? 'BAŞARILI' : 'BAŞARISIZ'} [İrade ${r.willpowerBefore}→${r.willpowerAfter} · +${LATE_PUSH_STRESS} stres] — "${r.reason}"`
-          : decided === 'let_go'
-            ? `🍃 Bıraktı: kıl payı ıskalama (${r.total} / Zorluk ${r.dc}). Hedefe ulaşamadı ama bedeli hafif. — "${r.reason}"`
-            : null;
+        const decisionLine = settledLegacyRoll
+          ? `🍃 Kıl payı ıskalama (${r.total} / Zorluk ${r.dc}). Hedefe ulaşamadı, bedeli hafif. — "${r.reason}"`
+          : null;
         state.feed.push({
           id: `roll_${Date.now()}_${crypto.randomBytes(2).toString('hex')}`,
           turn: state.turnNumber || 0,
           timestamp: now,
           type: 'roll',
-          speaker: `${r.playerName} · ${isBreaking ? 'KIRILMA' : isContested ? 'İKNA' : decided ? 'KIL PAYI' : 'ZAR'} (${r.statLabel})`,
+          speaker: `${r.playerName} · ${isBreaking ? 'KIRILMA' : isContested ? 'İKNA' : settledLegacyRoll ? 'KIL PAYI' : 'ZAR'} (${r.statLabel})`,
           portrait: state.players?.[r.playerId]?.portrait || null,
           text: decisionLine || rollLine
         });
-
-        // v4.58: karar bekleyen zarın sonuçları (sayaç, siper, istatistik) karar verilince uygulanır
-        if ((state.pendingRolls || []).find((pr) => pr.id === r.id)?.awaitingDecision) {
-          writeJsonAtomic(PUBLIC_STATE_PATH, state);
-          broadcastSSE('state_update', { state, whispersByPlayer: readJsonSafe(WHISPERS_PATH, {}) });
-          return sendJson(res, 200, { ok: true, awaitingDecision: true, waitingMoreRolls: true, roll: rolled, state });
-        }
 
         // Consequences: Breaking outcome, critical-failure stress, roll-linked clocks
         const roller = state.players?.[r.playerId];
@@ -993,16 +992,6 @@ export const server = http.createServer(async (req, res) => {
         }
         if (r.assistStress?.length) {
           pushSystemFeed(state, 'DESTEK BEDELİ', `😰 ${r.assistStress.join(', ')} ${r.playerName} için açıkta kalıp dikkatini böldü (+1 stres).`);
-        }
-        // v4.55: kademe değişince oyuncular görsün, GM pakette anlatı ipucunu alsın
-        const wpShift = r.pushWillpower ? willpowerTierShift(r.willpowerBefore, r.willpowerAfter) : null;
-        if (wpShift) {
-          r.willpowerTierShift = wpShift;
-          pushSystemFeed(state, wpShift.title, `🧠 ${r.playerName} kendini zorladı ve ${wpShift.feed} (İrade ${r.willpowerAfter}/10 · ${wpShift.to}).`);
-          if (wpShift.to !== 'TEREDDÜT') recordMoment(state, { kind: 'breaking', playerIds: [r.playerId], text: `${r.playerName} kendini zorlarken iradesi ${wpShift.to} kademesine düştü (${r.willpowerAfter}/10)` });
-        } else if (r.pushWillpower && r.willpowerAfter <= 6) {
-          const wpInfo = willpowerTierInfo(r.willpowerAfter);
-          pushSystemFeed(state, 'İRADE · KENDİNİ ZORLAMA', `🔥 ${r.playerName} kendini zorladı — İrade ${r.willpowerAfter}/10 (${wpInfo.tier}).`);
         }
         if (r.outOfAmmo) {
           recordMoment(state, { kind: 'empty_mag', playerIds: [r.playerId], text: `${r.playerName} kritik anda tetiğe bastı ama ${r.ammo?.name || 'silah'} tık diye boşa düştü — "${r.reason}"` });

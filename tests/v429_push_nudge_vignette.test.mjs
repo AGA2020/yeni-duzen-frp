@@ -2,23 +2,13 @@ import test, { describe } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { PUSH_ROLL_BONUS, PUSH_WILLPOWER_COST, canPushRoll, lastUnreadyStatus, playerHudAtmosphere } from '../docs/items.js';
+import { lastUnreadyStatus, playerHudAtmosphere } from '../docs/items.js';
 import { startBridge, baseState, makePlayer, GEAR } from './helpers.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 
-describe('v4.29 Kendini Zorla (İrade), Son Kalan Hazır Uyarısı & HUD Atmosferi', () => {
-  test('canPushRoll, lastUnreadyStatus ve playerHudAtmosphere saf kuralları doğru hesaplar', () => {
-    const p = makePlayer('p_ali', 'Ali', { willpower: 6 });
-    const lowWp = makePlayer('p_low', 'Veli', { willpower: 1 });
-
-    assert.equal(PUSH_WILLPOWER_COST, 2);
-    assert.equal(PUSH_ROLL_BONUS, 2);
-    assert.equal(canPushRoll({ stat: 'agi', dc: 14 }, p), true);
-    assert.equal(canPushRoll({ stat: 'agi', dc: 14 }, lowWp), false, 'İrade < 2 iken zorlanamaz');
-    assert.equal(canPushRoll({ kind: 'breaking', stat: 'ctrl', dc: 12 }, p), false, 'kırılma zarında zorlanamaz');
-    assert.equal(canPushRoll({ contested: true, stat: 'cha' }, p), false, 'ikna çekişmesinde zorlanamaz');
-
+describe('Zar, son kalan hazır uyarısı ve HUD atmosferi', () => {
+  test('lastUnreadyStatus ve playerHudAtmosphere saf kuralları doğru hesaplar', () => {
     // Last unready detection
     const st = {
       phase: 'playing',
@@ -42,7 +32,7 @@ describe('v4.29 Kendini Zorla (İrade), Son Kalan Hazır Uyarısı & HUD Atmosfe
     assert.equal(playerHudAtmosphere({ alive: true, hp: 3, maxHp: 12, stress: 8, willpower: 4 }), 'critical');
   });
 
-  test('Köprü E2E: roll_request pushWillpower=true ile 2 İrade düşer, +2 bonus ekler; yetersiz İrade veya boş şarjörde harcanmaz', async () => {
+  test('köprü: eski pushWillpower bayrağı bonus vermez ve İrade harcamaz', async () => {
     const p1 = makePlayer('p_ali', 'Ali', {
       willpower: 8,
       stats: { str: 10, agi: 12, end: 10, int: 10, cha: 10, ctrl: 10 }, // agi +1
@@ -66,35 +56,28 @@ describe('v4.29 Kendini Zorla (İrade), Son Kalan Hazır Uyarısı & HUD Atmosfe
       })
     });
     try {
-      // 12 + 1 (agi) + 2 (push) = 15 vs DC 15 -> SUCCESS, willpower 8 -> 6 (TEREDDÜT system feed)
       const r1 = await b.post('/api/turn', { eventType: 'roll_request', rollId: 'r_push_ok', playerId: 'p_ali', pushWillpower: true, players: { p_ali: p1, p_ayse: p2 } });
       assert.equal(r1.status, 200);
-      assert.equal(r1.json.roll.pushWillpower, true);
-      assert.equal(r1.json.roll.pushBonus, 2);
-      assert.equal(r1.json.roll.total, 15);
-      assert.equal(r1.json.roll.success, true);
-      assert.equal(r1.json.state.players.p_ali.willpower, 6);
-      assert.ok(r1.json.state.feed.some((e) => e.type === 'system' && e.text.includes('TEREDDÜT')));
+      assert.equal(r1.json.roll.total, 13);
+      assert.equal(r1.json.roll.success, false);
+      assert.equal(r1.json.state.players.p_ali.willpower, 8);
 
       // Empty magazine must NOT deduct willpower
       const r2 = await b.post('/api/turn', { eventType: 'roll_request', rollId: 'r_push_empty', playerId: 'p_ali', pushWillpower: true, players: r1.json.state.players });
       assert.equal(r2.status, 200);
       assert.equal(r2.json.roll.outOfAmmo, true);
-      assert.equal(r2.json.roll.pushWillpower, false);
-      assert.equal(r2.json.state.players.p_ali.willpower, 6, 'boş şarjörde İrade düşmemeli');
+      assert.equal(r2.json.state.players.p_ali.willpower, 8);
 
-      // Insufficient willpower (1 < 2) must NOT grant bonus or go negative
       const r3 = await b.post('/api/turn', { eventType: 'roll_request', rollId: 'r_push_low', playerId: 'p_ayse', pushWillpower: true, players: r2.json.state.players });
       assert.equal(r3.status, 200);
-      assert.equal(r3.json.roll.pushWillpower, false);
-      assert.equal(r3.json.roll.pushBonus, 0);
+      assert.equal(r3.json.roll.pushBonus, undefined);
       assert.equal(r3.json.state.players.p_ayse.willpower, 1);
     } finally {
       await b.stop();
     }
   });
 
-  test('UI kablolaması: #hudVignette, #chkPushWillpower, playReadyNudge ve is-last-unready mevcut', () => {
+  test('HUD uyarıları bulunur, İrade harcama düğmeleri kaldırılmıştır', () => {
     const html = fs.readFileSync(path.join(ROOT, 'docs/index.html'), 'utf8');
     const render = fs.readFileSync(path.join(ROOT, 'docs/render.js'), 'utf8');
     const composer = fs.readFileSync(path.join(ROOT, 'docs/composer.js'), 'utf8');
@@ -102,7 +85,7 @@ describe('v4.29 Kendini Zorla (İrade), Son Kalan Hazır Uyarısı & HUD Atmosfe
     const css = fs.readFileSync(path.join(ROOT, 'docs/style.css'), 'utf8');
 
     assert.ok(html.includes('id="hudVignette"'));
-    assert.ok(render.includes('id="chkPushWillpower"'));
+    assert.doesNotMatch(render, /id="(?:chkPushWillpower|btnLatePush)"/);
     assert.ok(composer.includes('is-last-unready'));
     assert.ok(audio.includes('playReadyNudge('));
     assert.ok(css.includes('.hud-vignette[data-state="wounded"]'));

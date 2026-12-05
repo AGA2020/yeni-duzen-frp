@@ -1,6 +1,6 @@
 // Görsel Ajanı teslimatlarını izleme
 // (bridge/gm-bridge.mjs'ten bölündü; giriş noktası ve zamanlayıcılar gm-bridge.mjs'te)
-import { JOB_TIMEOUT_MS, QUOTA_COOLDOWN_MS, applyMediaResult, archiveJob, clearMediaPending, listJobs, markAgentQuota, requeueAfterQuota, resolveMediaFile } from '../media-jobs.mjs';
+import { JOB_TIMEOUT_MS, QUOTA_COOLDOWN_MS, applyMediaResult, archiveJob, clearMediaPending, listJobs, markAgentQuota, requeueAfterQuota, resolveMediaFile, unclaimedJobs } from '../media-jobs.mjs';
 import { noteGm } from './gm-feedback.mjs';
 import { broadcastSSE } from './http.mjs';
 import { MEDIA_DIR, MEDIA_JOBS_DIR, PUBLIC_STATE_PATH, WHISPERS_PATH, readJsonSafe, writeJsonAtomic } from './store.mjs';
@@ -9,13 +9,16 @@ import { MEDIA_DIR, MEDIA_JOBS_DIR, PUBLIC_STATE_PATH, WHISPERS_PATH, readJsonSa
 // v4.66: kota uyarısı açıkken (ya da köprü yeni açıldıysa) durum en çok 5 sn'de bir okunur
 let quotaWatch = null;
 let quotaCheckedAt = 0;
+// v4.77: ~3 dk hiçbir Görsel Ajanının almadığı iş → Host'ta "Görsel Ajanı bağlı değil" bandı
+export const MEDIA_IDLE_MS = Number(process.env.YD_MEDIA_IDLE_MS) > 0 ? Number(process.env.YD_MEDIA_IDLE_MS) : 3 * 60 * 1000;
+let idleKey = null; // son bakılan sahipsiz iş listesi: değişmedikçe durum dosyası yeniden okunmaz
 
 export function pollMediaJobs() {
   try {
     const jobs = listJobs(MEDIA_JOBS_DIR);
     const now = Date.now();
     const watchNow = quotaWatch !== false && now - quotaCheckedAt > 5000;
-    if (!jobs.length && !watchNow) return;
+    if (!jobs.length && !watchNow && idleKey === '') return;
     let state = null;
     let changed = false;
     if (watchNow) {
@@ -73,10 +76,17 @@ export function pollMediaJobs() {
       clearMediaPending(state, job.id);
       archiveJob(MEDIA_JOBS_DIR, job.id, 'failed_');
     }
+    const key = unclaimedJobs(jobs, { now, idleMs: MEDIA_IDLE_MS }).map((j) => j.id).join(',');
+    if (key !== idleKey) state ??= readJsonSafe(PUBLIC_STATE_PATH, {});
     if (state?.mediaQuota && !jobs.some((j) => j.quotaHeld && !j.result) && Date.parse(state.mediaQuota.until) <= now) {
       changed = clearMediaQuota(state, 'kota bekleme süresi doldu, bekleyen iş kalmadı') || changed;
     }
-    if (state) quotaWatch = Boolean(state.mediaQuota);
+    // Aynı iş beklemeye devam ediyorsa kota uyarısı bitince sahipsiz iş uyarısını göster.
+    if (state) {
+      changed = updateMediaIdle(state, unclaimedJobs(jobs, { now, idleMs: MEDIA_IDLE_MS, sessionId: state.gmSessionId })) || changed;
+      idleKey = key;
+      quotaWatch = Boolean(state.mediaQuota);
+    }
     if (changed && state) {
       writeJsonAtomic(PUBLIC_STATE_PATH, state);
       broadcastSSE('state_update', { state, whispersByPlayer: readJsonSafe(WHISPERS_PATH, {}) });
@@ -106,6 +116,22 @@ function noteMediaQuota(state, agent, job, now) {
   if (!prev || !quotaAgentsOf({ mediaQuota: prev }).includes(agent)) {
     noteGm('uyarı', `Görsel Ajanı (${agent}) kotası doldu (${job.id}). İş kuyrukta bekliyor; başka bir Görsel Ajanı gelince üretilecek. Kota açılana kadar YENİ görsel isteme (mediaRequests yazma), sahneyi eldeki görsellerle ve anlatıyla sür. Host'a yedek ajan başlatması söylendi.`);
   }
+}
+
+/** v4.77: sahipsiz iş uyarısını kurar / kaldırır; değiştiyse true. Kota uyarısı varken ayrıca gösterilmez. */
+function updateMediaIdle(state, idle) {
+  const prev = state.mediaIdle;
+  if (!idle.length || state.mediaQuota) {
+    if (!prev) return false;
+    delete state.mediaIdle;
+    if (!state.mediaQuota) noteGm('bilgi', 'Bir Görsel Ajanı bekleyen görsel işlerini aldı; "bağlı değil" uyarısı kalktı.');
+    return true;
+  }
+  const next = { since: prev?.since || new Date().toISOString(), jobs: idle.length, oldestMin: Math.max(...idle.map((j) => j.ageMin)) };
+  if (prev && prev.jobs === next.jobs) return false;
+  state.mediaIdle = next;
+  if (!prev) noteGm('uyarı', `Görsel Ajanı bağlı değil: ${idle.map((j) => j.id).join(', ')} ${Math.round(MEDIA_IDLE_MS / 60000)} dakikadır alınmadı. Host'a yedek Görsel Ajanı (Codex) başlatması söylendi; protokol gereği görsel alt ajanı da çıkarabilirsin. Bu arada yeni görsel isteme, anlatıyı sür.`);
+  return true;
 }
 
 /** Uyarıyı kaldırır; değiştiyse true. */

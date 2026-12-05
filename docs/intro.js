@@ -40,6 +40,7 @@ export const INTRO_CHAPTERS = [
 ];
 
 export const RECAP_CH2_SRC = 'assets/recap_chapter2.mp4?v=4.28';
+export const INTRO_CH3_SRC = 'assets/intro_chapter3.mp4';
 export const RECAP_CH2_CHAPTERS = [
   {
     start: 0.0,
@@ -62,6 +63,7 @@ export const RECAP_CH2_CHAPTERS = [
 ];
 
 export let introIdx = 0;
+let chapterThreeCleanup = null;
 let activeSequence = {
   badgePrefix: 'BÖLÜM 1 İNTRO',
   src: INTRO_MASTER_SRC,
@@ -154,6 +156,50 @@ export function openRecapVideoSequence({ autoTriggered = false, src = RECAP_CH2_
   }, autoTriggered);
 }
 
+export function openChapterThreeSequence(startedAt) {
+  const video = $('introVideo');
+  const title = $('introChapterThreeTitle');
+  title.classList.remove('hidden');
+  $('introOverlay').dataset.chapterThree = 'true';
+  const listeners = new AbortController();
+  const options = { once: true, signal: listeners.signal };
+  let titleTimer;
+  const fallback = () => {
+    if (titleTimer) return;
+    clearTimeout(loadTimer);
+    listeners.abort();
+    video.pause();
+    video.removeAttribute('src');
+    title.classList.remove('hidden');
+    titleTimer = setTimeout(closeIntroSequence, 2400);
+  };
+  const loadTimer = setTimeout(fallback, 5000);
+  video.addEventListener('error', fallback, options);
+  video.addEventListener('playing', () => {
+    clearTimeout(loadTimer);
+    title.classList.add('hidden');
+    if (Number.isFinite(video.duration)) {
+      const elapsed = Math.max(0, (Date.now() - startedAt) / 1000);
+      if (elapsed > 0.5 && elapsed < video.duration - 0.25) video.currentTime = elapsed;
+    }
+  }, options);
+  chapterThreeCleanup = () => {
+    listeners.abort();
+    clearTimeout(loadTimer);
+    clearTimeout(titleTimer);
+    title.classList.add('hidden');
+    delete $('introOverlay').dataset.chapterThree;
+    $('gameScreen').inert = false;
+  };
+  launchCinemaOverlay({
+    badgePrefix: 'BÖLÜM 3 İNTRO',
+    src: INTRO_CH3_SRC,
+    chapters: [{ start: 0, kicker: '', title: '', subtitle: '' }],
+    defaultDur: 1
+  });
+  $('btnIntroNext').focus();
+}
+
 export function hostStartWatchPartyVideo(mode = 'recap_ch2') {
   if (app.role !== 'host') {
     openRecapVideoSequence({ autoTriggered: false });
@@ -180,6 +226,8 @@ export function hostStartWatchPartyVideo(mode = 'recap_ch2') {
 export function closeIntroSequence() {
   const overlay = $('introOverlay');
   const vid = $('introVideo');
+  chapterThreeCleanup?.();
+  chapterThreeCleanup = null;
   if (vid) {
     try { vid.pause(); } catch { /* ignore */ }
     vid.removeAttribute('src');

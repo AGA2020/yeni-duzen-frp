@@ -42,12 +42,12 @@ test('kamp etkinlikleri: dinlenme, karşılıklı / tek taraflı ikili sahne, an
     { playerId: 'yok', text: '[Kamp: Dinlen]' }
   ]);
   assert.equal(activities.length, 3, 'ölü ve bilinmeyen sayılmaz');
-  assert.deepEqual([s.players.a.stress, s.players.a.willpower], [2, 7]);
-  assert.deepEqual([s.players.b.stress, s.players.b.willpower], [0, 10], 'irade tavanı aşılmaz');
-  assert.deepEqual([s.players.c.stress, s.players.c.willpower], [0, 5]);
+  assert.deepEqual([s.players.a.stress, s.players.a.willpower], [2, 6]);
+  assert.deepEqual([s.players.b.stress, s.players.b.willpower], [0, 10]);
+  assert.deepEqual([s.players.c.stress, s.players.c.willpower], [0, 4]);
   assert.equal(s.players.d.stress, 5);
-  assert.match(summary, /Ada: 🤝 İkili sahne → Bora \(\+1 irade, −1 stres \(karşılıklı\)\)/);
-  assert.match(summary, /Cem: 😴 Dinlen \(−2 stres, \+1 irade\)/);
+  assert.match(summary, /Ada: 🤝 İkili sahne → Bora \(−1 stres \(karşılıklı\)\)/);
+  assert.match(summary, /Cem: 😴 Dinlen \(−2 stres\)/);
 
   const t = state();
   const r = applyCampActivities(t, [
@@ -99,7 +99,7 @@ test('köprü: kamp kurulur, sayaç donar, etkinlikler uygulanır, antrenman zar
 
     await turn('Uyuyorum. [Kamp: Dinlen]', 'Bıçakla çalışıyorum. [Kamp: Antrenman → ÇEVİKLİK]');
     s = await b.state();
-    assert.deepEqual([s.players.p_ali.stress, s.players.p_ali.willpower], [2, 6]);
+    assert.deepEqual([s.players.p_ali.stress, s.players.p_ali.willpower], [2, 5]);
     assert.equal(s.camp.rounds, 1);
     assert.ok(s.feed.some((e) => e.speaker === '⛺ KAMP' && /Ali: 😴 Dinlen.*Ayşe: 🎯 Antrenman → ÇEVİKLİK/.test(e.text)));
     let pkt = b.latestInbox();
@@ -112,7 +112,7 @@ test('köprü: kamp kurulur, sayaç donar, etkinlikler uygulanır, antrenman zar
     await turn('[Kamp: İkili sahne → Ayşe]', '[Kamp: İkili sahne → Ali]');
     assert.match(notes(), /uyarı:Kamptayken tehlike sayacı ilerlemez: Alarm ilerlemedi/);
     s = await b.state();
-    assert.deepEqual([s.players.p_ali.willpower, s.players.p_ayse.stress], [7, 1], 'karşılıklı ikili sahne');
+    assert.deepEqual([s.players.p_ali.willpower, s.players.p_ayse.stress], [5, 1], 'karşılıklı ikili sahne stresi azaltır');
 
     // Antrenman: ÇEVİKLİK zarına +1, tek sefer
     await turn('[Kamp: Dinlen]', 'Çatıya tırmanıyorum. [Kamp: Tamir]');

@@ -41,7 +41,7 @@ test('paket: SARSILMIŞ her tur, TEREDDÜT yalnız indiği tur; kademe inince i�
   assert.deepEqual(aid.map((e) => [e.tier, Boolean(e.whisper)]), [['SARSILMIŞ', false]], 'SARSILMIŞ her tur, fısıltı bir kez');
 
   state.players.b.willpower = 0;
-  assert.match(willpowerAid(state)[0].ask, /istemsiz tepkisini oynat/);
+  assert.match(willpowerAid(state)[0].ask, /tepkisini bu cevapta oyuncuyla birlikte göster/);
   state.players.b.willpower = 8;
   assert.deepEqual(willpowerAid(state), [], 'toparlandı');
   state.players.b.willpower = 6;
@@ -61,16 +61,16 @@ test('portre izi: kademe başına sınıf, ölü ve KARARLI izsiz', () => {
 
 test('köprü: GM iradeyi düşürünce paket ipucu verir, fısıltı yazılmazsa hatırlatır; hafıza tarayıcıya gitmez', async () => {
   const b = await startBridge({ state: baseState({ phase: 'playing', turnNumber: 1, players: {
-    p_ali: makePlayer('p_ali', 'Ali', { temperament: 'İyicil / Koruyucu' }),
+    p_ali: makePlayer('p_ali', 'Ali', { temperament: 'İyicil / Koruyucu', willpower: 5 }),
     p_ayse: makePlayer('p_ayse', 'Ayşe')
   } }) });
   const turn = (text) => b.post('/api/turn', { eventType: 'player_turn', actions: [{ playerId: 'p_ali', playerName: 'Ali', text }, { playerId: 'p_ayse', playerName: 'Ayşe', text: 'Bekliyorum.' }] });
   const notes = () => b.latestInbox().gmNotes.map((x) => x.text).join('\n');
   try {
     await turn('Sivili bırakıp kaçıyorum.');
-    assert.equal(b.latestInbox().writingAid?.willpower, undefined, 'herkes KARARLI');
+    assert.equal(b.latestInbox().writingAid.willpower[0].tier, 'TEREDDÜT');
 
-    await b.gmReply({ feedEntries: [{ type: 'narration', text: 'Arkanda bir çığlık kalıyor.' }], playerPatches: { p_ali: { willpowerDelta: -7 } } });
+    await b.gmReply({ feedEntries: [{ type: 'narration', text: 'Arkanda bir çığlık kalıyor.' }], playerPatches: { p_ali: { willpowerEvent: 'shock' } } });
     await turn('Koşuyorum.');
     let wp = b.latestInbox().writingAid.willpower;
     assert.deepEqual(wp.map((e) => [e.name, e.willpower, e.tier]), [['Ali', 3, 'SARSILMIŞ']]);

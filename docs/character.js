@@ -5,6 +5,7 @@ import { ARCHETYPES, GENERATIONS, MAX_FREE_POINTS, PORTRAIT_PRESETS, STATS_META,
 import { STAT_MAX_LOBBY, STAT_MIN_LOBBY, WILLPOWER_MAX, hasPerk, isLegacyStats, maxStressOf, statModifier } from './items.js';
 import { app } from './state.js';
 import { VALID_COVERS } from './host-rules.js';
+import { characterPrinciples } from './principles.js';
 
 // ================= CHARACTER RULES (HOST-AUTHORITATIVE) =================
 
@@ -91,6 +92,7 @@ export function applyCharacterRules(playerId, incoming, state) {
     || `Direnişçi-${playerId.slice(-3).toUpperCase()}`;
   const bio = String(incoming?.bio ?? '').trim().slice(0, 600);
   const motive = String(incoming?.motive ?? '').trim().slice(0, 220);
+  const principles = characterPrinciples(Array.isArray(incoming?.principles) || canRebuild ? incoming : (existing || incoming));
   const temperament = String(incoming?.temperament ?? '').trim().slice(0, 48);
 
   if (!canRebuild) {
@@ -105,6 +107,7 @@ export function applyCharacterRules(playerId, incoming, state) {
         callsign: callsign || existing.callsign || '',
         bio,
         motive,
+        principles,
         temperament,
         portrait: cleanPortrait(incoming?.portrait, existing.portrait)
       }
@@ -158,6 +161,7 @@ export function applyCharacterRules(playerId, incoming, state) {
       temperament,
       bio,
       motive,
+      principles,
       // A dead player's slot stays "dead" until the replacement recruit is locked in
       locked,
       ready: false,

@@ -4,6 +4,33 @@
 import { CHANGELOG_ARCHIVE } from './changelog-archive.js';
 export const CHANGELOG = [
   {
+    version: '4.79',
+    date: '2026-12-05',
+    title: 'Bölüm 3 Açılışı',
+    items: [
+      'Bölüm 3 ilk kez açılırken, toplanma lobisinden sonra her oyuncu üç karakter ilkesi yazar. Herkes kaydedince ortak intro başlar.',
+      'İlke ekranında karakterinin mizacını, Direnişe katılma amacını ve geçmişini görebilirsin.',
+      'İlkeler profilde saklanır ve GM paketine otomatik eklenir. Sonraki oturumlarda ilke ekranı tekrar açılmaz.'
+    ]
+  },
+  {
+    version: '4.78',
+    date: '2026-12-05',
+    title: 'Karakter İlkesi ve İrade',
+    items: [
+      '🧠 İrade zar bonusu olarak harcanmaz. Ağır taviz 1, sarsıcı bir kayıp veya ihanet 2 İrade götürür. Anlamlı bir sahnede görev başına en fazla 1 İrade kazanabilirsin.',
+      '✏️ Karakter profiline kendi ilkeni yazabilirsin. Dinlenme ve karşılıklı ikili sahneler stresi azaltır. Kıl payı ıskalamalar hafif bedelle çözülür.'
+    ]
+  },
+  {
+    version: '4.77',
+    date: '2026-12-05',
+    title: 'Görsel Ajanı Bağlı Değil Uyarısı',
+    items: [
+      '🖼️ GM bir görsel istedi ama yaklaşık 3 dakika hiçbir Görsel Ajanı almadıysa Host’un ekranında uyarı çıkıyor: “Görsel Ajanı bağlı değil · Codex’te yeni bir sohbet aç”. Talimat tek tıkla kopyalanıyor; Codex işi alınca uyarı kendiliğinden kalkıyor.'
+    ]
+  },
+  {
     version: '4.76',
     date: '2026-12-05',
     title: 'Masanın Sabit Kuralı',

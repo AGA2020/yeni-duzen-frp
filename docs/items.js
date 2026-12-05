@@ -382,8 +382,6 @@ export const STAT_MIN_LOBBY = 6;
 export const STAT_MAX_LOBBY = 18;
 export const STAT_MAX = 20;
 export const WILLPOWER_MAX = 10;
-export const PUSH_WILLPOWER_COST = 2;
-export const PUSH_ROLL_BONUS = 2;
 
 /**
  * Converts a 0–20 stat score to its D&D-style roll modifier:
@@ -488,13 +486,6 @@ export function willpowerOf(player) {
   return Math.max(0, Math.min(WILLPOWER_MAX, Math.round(v)));
 }
 
-/** Whether a player can actively spend 2 Willpower ("Kendini Zorla") for +2 on this roll. */
-export function canPushRoll(roll, player) {
-  if (!roll || roll.kind === 'breaking' || roll.contested) return false;
-  if (!player || player.alive === false) return false;
-  return willpowerOf(player) >= PUSH_WILLPOWER_COST;
-}
-
 // v4.58: Zorluk kademeleri. 4 Aralık gecesi 27 zarın neredeyse hepsi DC 12–14 bandındaydı ve başarı %70'ti.
 // GM zara `tier` yazabilir; köprü DC'yi kademeden doldurur, ikisi çelişirse GM'e not yazar.
 export const DIFFICULTY_TIERS = {
@@ -529,8 +520,6 @@ export function tierForDc(dc) {
 // kıl payı (1–2 eksik) yumuşak ıskalamadır, güçlü başarı (5+ fazla) ekstra kazanç getirir.
 export const NEAR_MISS_MARGIN = 2;
 export const STRONG_SUCCESS_MARGIN = 5;
-/** Zardan sonra Kendini Zorla: aynı 2 irade ve +2, ama son anda toparlanmanın bedeli +1 stres. */
-export const LATE_PUSH_STRESS = 1;
 export const OUTCOME_LABELS = {
   critical: 'KRİTİK BAŞARI',
   strong: 'GÜÇLÜ BAŞARI',
@@ -549,13 +538,6 @@ export function rollOutcomeTier(r) {
   if (!Number.isFinite(margin)) return null;
   if (r.success) return margin >= STRONG_SUCCESS_MARGIN ? 'strong' : 'success';
   return -margin <= NEAR_MISS_MARGIN ? 'near_miss' : 'fail';
-}
-
-/** Kıl payı ıskalanan zarda oyuncu son anda kendini zorlayabilir mi (zardan önce zorlamadıysa ve 2 iradesi varsa). */
-export function canLatePush(roll, player) {
-  const r = roll?.result || roll;
-  if (!r || rollOutcomeTier(r) !== 'near_miss' || r.pushWillpower) return false;
-  return canPushRoll(roll, player);
 }
 
 /** Detects whether `myPlayerId` is the single remaining unready active player in a 2+ squad. */
@@ -590,26 +572,25 @@ export function playerHudAtmosphere(player) {
 export function willpowerTierInfo(wp) {
   const w = Math.max(0, Math.min(WILLPOWER_MAX, Math.round(Number(wp ?? WILLPOWER_MAX))));
   if (w <= 0) {
-    return { tier: 'ÇÖKÜŞ', cls: 'red', tip: 'İrade tükendi! Bu sahnede karakter içsel dürtüsüyle ters tepki verir, ardından 3\'e toparlanır.' };
+    return { tier: 'ÇÖKÜŞ', cls: 'red', tip: 'İrade tükendi. Karakter, anlamlı bir sahnede ilk adımını atarak toparlanabilir.' };
   }
   if (w <= 4) {
-    return { tier: 'SARSILMIŞ', cls: 'red', tip: 'Mizacınla çelişen hamlede zor KONTROL zarı — başarısızlıkta donma, geri çekilme veya ters tepki.' };
+    return { tier: 'SARSILMIŞ', cls: 'red', tip: 'İlkenle çelişen ağır bir hamlede zor KONTROL zarı gerekir.' };
   }
   if (w <= 6) {
-    return { tier: 'TEREDDÜT', cls: 'amber', tip: 'Mizacınla çelişen hamlelerde dezavantaj veya ek stres riski.' };
+    return { tier: 'TEREDDÜT', cls: 'amber', tip: 'Karakter karar verirken içsel zorlanma yaşayabilir.' };
   }
   return { tier: 'KARARLI', cls: 'cyan', tip: 'İraden sağlam; karakterin tam kontrolünde.' };
 }
 
 /**
  * v4.55: İrade bir kademe aşağı indi mi? İndiyse GM'e anlatı ipucu ve akış satırı.
- * 4 Aralık: bir karakter "Kendini Zorla" ile 10'dan 4'e indi, anlatıda hiç hissedilmedi.
  * → null | { from, to, willpower, title, feed, cue }
  */
 export const WILLPOWER_TIER_CUES = {
   'TEREDDÜT': 'Elleri titriyor, sesi çatallanıyor, kararlarından önce bir an duraksıyor. Bu turun anlatısında bunu en az bir cümleyle göster.',
-  'SARSILMIŞ': 'Sınırda: nefesi kesik, gözleri dolabilir, ağlamaklı ya da öfkeli patlayabilir. Bunu bir anlatı anıyla göster; mizacıyla çelişen ağır bir hamlede zor KONTROL zarı iste.',
-  'ÇÖKÜŞ': 'Kontrol kırıldı: içsel dürtüsüyle istemsiz bir tepki veriyor (donma, kaçma, ağlama krizi, öfke). Bunu oynat; ardından İrade 3’e toparlanır.'
+  'SARSILMIŞ': 'Sınırda: nefesi kesik, gözleri dolabilir, ağlamaklı ya da öfkeli patlayabilir. Bunu bir anlatı anıyla göster. İlkesiyle çelişen ağır bir hamlede zor KONTROL zarı iste.',
+  'ÇÖKÜŞ': 'Kontrol kırıldı: karakter donabilir, ağlayabilir ya da öfkeye kapılabilir. O anı oyuncuyla birlikte oynat.'
 };
 
 export function willpowerTierShift(before, after) {

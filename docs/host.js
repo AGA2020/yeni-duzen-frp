@@ -11,7 +11,8 @@ import { hostClaimPromotion, hostDecideRoll, hostResolveRoll } from './promotion
 import { hostPolishBio } from './reader.js';
 import { renderAll, renderSquadAndSheet } from './render.js';
 import { hostExploreMove, hostInteract, hostThrow } from './explore.js';
-import { applyIncomingState, sendToHost } from './session.js';
+import { applyIncomingState, sendToHost, submitChapterThreePrinciples } from './session.js';
+import { chapterThreePending } from './principles.js';
 import { soloSubmitTurn } from './solo-gm.js';
 import { applyMapPing, hostDropItem, hostSetTyping, hostStashPut, hostStashTake, hostTransferItem } from './squad.js';
 import { APP_VERSION_QS, app, audio, saveHostPlayerSecrets } from './state.js';
@@ -374,13 +375,13 @@ export function broadcastStateToPeers({ forceState = false } = {}) {
   ensureAndBroadcastDynamicMedia(app.state);
 }
 
-export async function hostPersistPlayers(announcement = null) {
+export async function hostPersistPlayers(announcement = null, { principlePlayerId = null } = {}) {
   if (app.role !== 'host' || !app.bridgeAvailable) return;
   try {
     await bridgeFetch('/api/sync-players', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ players: app.state.players, announcement })
+      body: JSON.stringify({ players: app.state.players, announcement, principlePlayerId })
     });
   } catch (err) {
     console.warn('sync-players failed:', err);
@@ -561,7 +562,7 @@ export function hostApplyCharacter(playerId, incoming) {
   const announcement = result.recruited
     ? `🪖 TAKVİYE HAZIR: ${result.player.name} yeni direnişçi olarak sıradaki uygun anda ekibe katılacak.`
     : null;
-  hostPersistPlayers(announcement);
+  hostPersistPlayers(announcement, { principlePlayerId: playerId });
   return result;
 }
 
@@ -604,6 +605,14 @@ export function handleClientMessage(conn, msg) {
   const playerId = app.peerToPlayer.get(conn.peer);
   if (!playerId) return;
   const p = app.state.players?.[playerId];
+
+  if (msg.type === 'chapter_three_principles') {
+    submitChapterThreePrinciples(msg.principles, playerId).then((error) => {
+      if (error) safeSend(conn, { type: 'chapter_three_error', error });
+    });
+    return;
+  }
+  if (chapterThreePending(app.state) && msg.type !== 'claim_character') return;
 
   if (msg.type === 'gathering_ready') {
     if (!app.gathering?.active || !p || p.alive === false) return;
@@ -797,7 +806,7 @@ export function handleClientMessage(conn, msg) {
       if (!r.ok) safeSend(conn, { type: 'host_notice', text: `🪨 ${r.error}` });
     });
   } else if (msg.type === 'roll_request') {
-    hostResolveRoll(playerId, String(msg.rollId || ''), { pushWillpower: Boolean(msg.pushWillpower), offerLatePush: msg.offerLatePush === true }).then(({ state, ...outcome }) => {
+    hostResolveRoll(playerId, String(msg.rollId || '')).then(({ state, ...outcome }) => {
       safeSend(conn, { type: 'roll_outcome', rollId: msg.rollId, ...outcome });
       if (state) {
         applyIncomingState(state, app.whispersByPlayer);
@@ -806,7 +815,7 @@ export function handleClientMessage(conn, msg) {
     });
   } else if (msg.type === 'roll_decision') {
     // v4.58 kıl payı: son anda Zorla ya da Bırak
-    hostDecideRoll(playerId, String(msg.rollId || ''), msg.push === true).then(({ state, ...outcome }) => {
+    hostDecideRoll(playerId, String(msg.rollId || '')).then(({ state, ...outcome }) => {
       if (!outcome.ok) safeSend(conn, { type: 'host_notice', text: `🎲 ${outcome.error}` });
       if (state) {
         applyIncomingState(state, app.whispersByPlayer);

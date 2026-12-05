@@ -6,7 +6,7 @@ import { renderComposer } from './composer.js';
 import { $, computeStats, escapeHtml, showToast } from './dom.js';
 import { ARCHETYPES, ARCH_BIO_HINTS, GENERATIONS, MAX_FREE_POINTS, PORTRAIT_PRESETS, STATS_META, TEMPERAMENTS, portraitForArchetype } from './game-data.js';
 import { broadcastStateToPeers } from './host.js';
-import { ARCHETYPE_PASSIVES, ARCHETYPE_PROFICIENCIES, LATE_PUSH_STRESS, OUTCOME_LABELS, PERKS_BY_ID, PUSH_ROLL_BONUS, PUSH_WILLPOWER_COST, ROLL_TAGS, STAT_MAX_LOBBY, STAT_MIN_LOBBY, WEAPON_PROFICIENCIES, WILLPOWER_MAX, archetypePassiveOf, archetypeRollEffects, assignLoadoutSlots, bleedOutTurnsOf, canPushRoll, describeRule, formatMod, giveTargetOptions, hasPerk, isProficientWithWeapon, isUsable, itemRule, maxStressOf, playerHudAtmosphere, rollAdvantage, statModOf, statModifier, statScoreOf, weaponTierOf, willpowerOf, willpowerTierInfo } from './items.js';
+import { ARCHETYPE_PASSIVES, ARCHETYPE_PROFICIENCIES, OUTCOME_LABELS, PERKS_BY_ID, ROLL_TAGS, STAT_MAX_LOBBY, STAT_MIN_LOBBY, WEAPON_PROFICIENCIES, WILLPOWER_MAX, archetypePassiveOf, archetypeRollEffects, assignLoadoutSlots, bleedOutTurnsOf, describeRule, formatMod, giveTargetOptions, hasPerk, isProficientWithWeapon, isUsable, itemRule, maxStressOf, playerHudAtmosphere, rollAdvantage, statModOf, statModifier, statScoreOf, weaponTierOf, willpowerOf, willpowerTierInfo } from './items.js';
 import { resolveMediaUrl } from './p2p-media.js';
 import { renderCodex, renderMap, renderWhispers } from './panels.js';
 import { hostDecideRoll, hostResolveRoll } from './promotion.js';
@@ -15,7 +15,9 @@ import { renderFeed } from './reader.js';
 import { shouldCueTurnSent, willpowerPortraitTrace } from './client-rules.js';
 import { renderClosingBanner } from './credits.js';
 import { renderMediaQuotaBanner } from './host-tools.js';
-import { applyIncomingState, requestStateSync, sendToHost } from './session.js';
+import { applyIncomingState, requestStateSync, sendToHost, syncChapterThreeOpening } from './session.js';
+import { canStartChapterThree } from './principles.js';
+import { gatheringLaunchSummary } from './host-rules.js';
 import { soloAfterRoll } from './solo-gm.js';
 import { renderStashModal, renderTeammateModal } from './squad.js';
 import { app, audio } from './state.js';
@@ -70,6 +72,7 @@ export function renderAll() {
   renderCodex();
   renderTeammateModal();
   renderStashModal();
+  syncChapterThreeOpening();
 }
 
 /** v4.60: herkes hazır olup tur GM'e gidince "📡 GM'e iletildi" — tur başına bir kez, ses ayarına bağlı. */
@@ -108,6 +111,7 @@ export function renderLobby() {
   if (document.activeElement !== $('charAge')) $('charAge').value = app.draft.age;
   if (document.activeElement !== $('charBio')) $('charBio').value = app.draft.bio;
   if ($('charMotive') && document.activeElement !== $('charMotive')) $('charMotive').value = app.draft.motive || '';
+  if ($('charPrinciple') && document.activeElement !== $('charPrinciple')) $('charPrinciple').value = app.draft.principles?.[0] || '';
 
   const curArch = ARCHETYPES.find((a) => a.id === app.draft.archetype) || ARCHETYPES[0];
   if ($('charBio')) {
@@ -133,6 +137,7 @@ export function renderLobby() {
   $('charAge').disabled = isLocked;
   $('charBio').disabled = isLocked;
   if ($('charMotive')) $('charMotive').disabled = isLocked;
+  if ($('charPrinciple')) $('charPrinciple').disabled = isLocked;
   renderSavedProfilesModal();
 
   if ($('temperamentChips')) {
@@ -345,6 +350,12 @@ export function renderLobby() {
     const isHost = app.role === 'host';
     $('lobbyGatheringHostActions')?.classList.toggle('hidden', !isHost);
     $('lobbyGatheringWaitNote')?.classList.toggle('hidden', isHost);
+    const chapterThree = canStartChapterThree(app.state);
+    const launch = $('btnLaunchWithIntro');
+    const { total, readyCount } = gatheringLaunchSummary(app.state.players, app.gathering);
+    launch.disabled = chapterThree && (!total || readyCount !== total);
+    launch.textContent = chapterThree ? 'Bölüm 3’ü Başlat' : '🎬 Özet İntroyu Başlat & Oyuna Devam Et';
+    $('btnLaunchDirect').classList.toggle('hidden', chapterThree);
   }
 
   // Host launch button (Tur 0)
@@ -831,7 +842,7 @@ export function renderClocks() {
 
 export function renderRollBanner() {
   if (app.rollingNow) return; // keep the live dice animation on screen until it lands
-  // v4.58: kıl payı kararı bekleyen zar da bekleyen sayılır
+  // Eski bir kayıtta kıl payı kararı bekleyen zar hâlâ tamamlanabilir.
   const pending = (app.state.pendingRolls || []).filter((r) => !r.resolved || r.awaitingDecision);
   if (app.decidingRollId && !pending.some((r) => r.id === app.decidingRollId && r.awaitingDecision)) app.decidingRollId = null;
   const banner = $('rollBanner');
@@ -846,7 +857,6 @@ export function renderRollBanner() {
 
   if (myRoll?.awaitingDecision && myRoll.result) {
     const r = myRoll.result;
-    const wp = willpowerOf(me);
     const busy = app.decidingRollId ? 'disabled' : '';
     banner.classList.remove('breaking');
     banner.innerHTML = `
@@ -857,16 +867,14 @@ export function renderRollBanner() {
             <span class="mono" style="font-size:0.7rem; color:var(--amber); font-weight:700;">🎯 ${OUTCOME_LABELS.near_miss} · ${escapeHtml(String(r.total))} / ZORLUK ${escapeHtml(String(r.dc))}</span>
             <span class="roll-banner-reason">${escapeHtml(myRoll.reason)}</span>
           </div>
-          <div class="mono roll-banner-meta">Son anda kendini zorlarsan zar başarıya döner ama bedeli var. Bırakırsan hedefe ulaşamazsın, bedeli hafif olur.</div>
+          <div class="mono roll-banner-meta">Kıl payı ıskalama hafif bir bedelle sonuçlanır.</div>
         </div>
       </div>
       <div class="roll-banner-actions">
         <button id="btnLetGo" class="btn-ghost btn-sm" ${busy} title="Yumuşak ıskalama: başarısız, ama bedeli hafif">🍃 Bırak</button>
-        <button id="btnLatePush" class="btn-amber btn-sm" ${busy} title="İrade ${wp}/${WILLPOWER_MAX} → ${wp - PUSH_WILLPOWER_COST}/${WILLPOWER_MAX}, +${LATE_PUSH_STRESS} stres">🔥 Son Anda Zorla (−${PUSH_WILLPOWER_COST} İrd, +${LATE_PUSH_STRESS} stres → ${escapeHtml(String(r.total + PUSH_ROLL_BONUS))})</button>
       </div>
     `;
-    $('btnLatePush').onclick = () => requestRollDecision(myRoll, true);
-    $('btnLetGo').onclick = () => requestRollDecision(myRoll, false);
+    $('btnLetGo').onclick = () => requestRollDecision(myRoll);
   } else if (myRoll) {
     const isBreaking = myRoll.kind === 'breaking';
     const statBonus = statModOf(me, myRoll.stat);
@@ -910,18 +918,7 @@ export function renderRollBanner() {
       myRoll.coverOnSuccess ? `🛡️ Başarı→${COVER_LABEL[myRoll.coverOnSuccess]}` : ''
     ].filter(Boolean).join(' · ');
     const diceLabel = adv.mode ? `2d20${adv.mode === 'advantage' ? '↑' : '↓'}` : '1d20';
-    const canPush = !empty && canPushRoll(myRoll, me);
-    if (!canPush && app.pushRollId === myRoll.id) app.pushRollId = null;
-    const isPushed = canPush && app.pushRollId === myRoll.id;
-    const displayBonus = bonus + (isPushed ? PUSH_ROLL_BONUS : 0);
-    const myWp = willpowerOf(me);
-    const rollBtnText = empty ? '🔫 BOŞ TETİK' : `🎲 ZARI AT (${diceLabel} ${sign(displayBonus)})`;
-    const pushControl = canPush
-      ? `<label class="roll-push-toggle ${isPushed ? 'active' : ''}" title="${PUSH_WILLPOWER_COST} İrade harcayarak bu zara +${PUSH_ROLL_BONUS} bonus al (İrade: ${myWp}/${WILLPOWER_MAX} → ${myWp - PUSH_WILLPOWER_COST}/${WILLPOWER_MAX})">
-          <input id="chkPushWillpower" type="checkbox" ${isPushed ? 'checked' : ''} ${app.rollingNow ? 'disabled' : ''} />
-          <span>🔥 Zorla (−${PUSH_WILLPOWER_COST} İrd → +${PUSH_ROLL_BONUS})</span>
-        </label>`
-      : '';
+    const rollBtnText = empty ? '🔫 BOŞ TETİK' : `🎲 ZARI AT (${diceLabel} ${sign(bonus)})`;
     banner.classList.toggle('breaking', isBreaking);
     banner.innerHTML = `
       <div class="roll-banner-main">
@@ -935,18 +932,10 @@ export function renderRollBanner() {
         </div>
       </div>
       <div class="roll-banner-actions">
-        ${pushControl}
         <button id="btnRollNow" class="btn-amber btn-sm" ${app.rollingNow ? 'disabled' : ''}>${rollBtnText}</button>
       </div>
     `;
-    const pushChk = $('chkPushWillpower');
-    if (pushChk) {
-      pushChk.onchange = () => {
-        app.pushRollId = pushChk.checked ? myRoll.id : null;
-        renderRollBanner();
-      };
-    }
-    $('btnRollNow').onclick = () => requestDiceRoll(myRoll, app.pushRollId === myRoll.id);
+    $('btnRollNow').onclick = () => requestDiceRoll(myRoll);
   } else {
     banner.classList.remove('breaking');
     const names = pending.map((r) => `${r.playerName} (${r.awaitingDecision ? 'kıl payı kararı' : r.statLabel})`).join(', ');
@@ -970,7 +959,7 @@ export function renderRollBanner() {
     banner.querySelectorAll('[data-let-go-for]').forEach((btn) => {
       btn.onclick = async () => {
         btn.disabled = true;
-        const { state, ...outcome } = await hostDecideRoll(btn.dataset.rollPlayer, btn.dataset.letGoFor, false);
+        const { state, ...outcome } = await hostDecideRoll(btn.dataset.rollPlayer, btn.dataset.letGoFor);
         if (!outcome.ok) { showToast(outcome.error || 'Karar gönderilemedi.'); btn.disabled = false; }
         if (state) {
           applyIncomingState(state, app.whispersByPlayer);
@@ -1001,14 +990,13 @@ export async function hostRollFor(playerId, rollId, btn) {
 // Dice are never rolled in a player's browser: the client asks the host, the host asks the
 // local GM bridge (crypto RNG + stats from the host's state), and the result comes back here
 // only to land the animation.
-export function requestDiceRoll(rollReq, pushWillpower = false) {
+export function requestDiceRoll(rollReq) {
   if (app.rollingNow) return;
   app.rollingRollId = rollReq.id;
-  app.pushRollId = null;
   startDiceSpin();
 
   if (app.role === 'host') {
-    hostResolveRoll(app.myPlayerId, rollReq.id, { pushWillpower: Boolean(pushWillpower), offerLatePush: true }).then(({ state, ...outcome }) => {
+    hostResolveRoll(app.myPlayerId, rollReq.id).then(({ state, ...outcome }) => {
       finishDiceSpin(outcome);
       if (state) {
         applyIncomingState(state, app.whispersByPlayer);
@@ -1016,7 +1004,7 @@ export function requestDiceRoll(rollReq, pushWillpower = false) {
       }
     });
   } else if (app.role === 'client' && app.hostConn?.open) {
-    sendToHost({ type: 'roll_request', rollId: rollReq.id, pushWillpower: Boolean(pushWillpower), offerLatePush: true });
+    sendToHost({ type: 'roll_request', rollId: rollReq.id });
   } else if (app.role === 'solo') {
     // Offline preview only: nothing is at stake, roll locally
     const me = app.state.players?.[app.myPlayerId];
@@ -1026,9 +1014,7 @@ export function requestDiceRoll(rollReq, pushWillpower = false) {
     const dice = adv.mode ? [d20(), d20()] : [d20()];
     const natural = adv.mode === 'advantage' ? Math.max(...dice) : Math.min(...dice);
     const passFx = archetypeRollEffects(rollReq, me);
-    const pushed = Boolean(pushWillpower) && canPushRoll(rollReq, me);
-    if (pushed) me.willpower = Math.max(0, willpowerOf(me) - PUSH_WILLPOWER_COST);
-    const bonus = statModOf(me, rollReq.stat) + passFx.bonus + (pushed ? PUSH_ROLL_BONUS : 0);
+    const bonus = statModOf(me, rollReq.stat) + passFx.bonus;
     const penalty = (rollReq.kind === 'breaking' || passFx.ignoreStress) ? 0 : stressPenalty(me?.stress, rollReq.stat, me);
     const coverMod = coverRollMod(me?.cover, rollReq, me);
     const total = natural + bonus + assist.bonus + penalty + coverMod + conditionRollMod(rollReq, app.state.scene?.conditions).mod;
@@ -1050,8 +1036,8 @@ export function requestDiceRoll(rollReq, pushWillpower = false) {
   }
 }
 
-// v4.58: kıl payı ıskalanan zarda oyuncunun kararı. Host köprüye iletir; yeni durum gelince şerit kapanır.
-export function requestRollDecision(roll, push) {
+// Eski kayıttaki bekleyen kararı köprüye ilet.
+function requestRollDecision(roll) {
   if (app.decidingRollId) return;
   app.decidingRollId = roll.id;
   renderRollBanner();
@@ -1061,7 +1047,7 @@ export function requestRollDecision(roll, push) {
     renderRollBanner();
   };
   if (app.role === 'host') {
-    hostDecideRoll(app.myPlayerId, roll.id, push === true).then(({ state, ...outcome }) => {
+    hostDecideRoll(app.myPlayerId, roll.id).then(({ state, ...outcome }) => {
       if (state) {
         applyIncomingState(state, app.whispersByPlayer);
         broadcastStateToPeers();
@@ -1069,7 +1055,7 @@ export function requestRollDecision(roll, push) {
       done(outcome);
     });
   } else if (app.role === 'client' && app.hostConn?.open) {
-    sendToHost({ type: 'roll_decision', rollId: roll.id, push: push === true });
+    sendToHost({ type: 'roll_decision', rollId: roll.id });
     setTimeout(() => { if (app.decidingRollId === roll.id) done(); }, 8000);
   } else {
     done({ ok: false, error: 'Host bağlantısı yok — karar gönderilemedi.' });
@@ -1122,12 +1108,12 @@ export function finishDiceSpin(outcome) {
     const diceText = r.advantageMode && r.dice?.length === 2
       ? `2d20${r.advantageMode === 'advantage' ? '↑' : '↓'} (${r.dice.join(', ')}) → ${r.natural}`
       : `${r.natural}`;
-    const math = `${diceText} ${r.bonus >= 0 ? '+' : ''}${r.bonus}${r.pushBonus ? ` +${r.pushBonus} irade` : ''}${r.stressPenalty ? ` ${r.stressPenalty} stres` : ''}${r.coverMod ? ` ${r.coverMod > 0 ? '+' : ''}${r.coverMod} siper` : ''} = ${r.total}`;
+    const math = `${diceText} ${r.bonus >= 0 ? '+' : ''}${r.bonus}${r.assistBonus ? ` +${r.assistBonus} destek` : ''}${r.trainBonus ? ` +${r.trainBonus} antrenman` : ''}${r.stressPenalty ? ` ${r.stressPenalty} stres` : ''}${r.coverMod ? ` ${r.coverMod > 0 ? '+' : ''}${r.coverMod} siper` : ''} = ${r.total}`;
     showToast(r.breakEffect
       ? `💥 ${math} → ${r.breakEffect}`
       : r.contested
         ? `🎲 ${math}`
-        : `🎲 ${math} (Zorluk ${r.dc}) → ${OUTCOME_LABELS[r.outcome] || (r.success ? 'BAŞARILI' : 'BAŞARISIZ')}${outcome.awaitingDecision ? ' · Zorla ya da Bırak' : ''}`);
+        : `🎲 ${math} (Zorluk ${r.dc}) → ${OUTCOME_LABELS[r.outcome] || (r.success ? 'BAŞARILI' : 'BAŞARISIZ')}`);
   }
   setTimeout(() => {
     app.rollingNow = false;

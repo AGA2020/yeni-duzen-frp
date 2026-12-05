@@ -192,8 +192,8 @@ describe('v4.0 köprü mekaniği (zar, siper, kırılma, inisiyatif, irade, terf
     }
   });
 
-  test('dinamik İrade willpowerDelta ile düşer, eşik bildirimi yazar ve 0\'da ÇÖKÜŞ tetikler', async () => {
-    const p1 = makeV4Player('p1', 'Cem', { willpower: 10 });
+  test('İrade sarsıntıyla 0’a iner, ÇÖKÜŞ bildirilir ve yüzleşme 1 puan toparlar', async () => {
+    const p1 = makeV4Player('p1', 'Cem', { willpower: 2 });
     const b = await startBridge({
       state: baseState({ phase: 'playing', turnNumber: 1, players: { p1 } })
     });
@@ -205,28 +205,27 @@ describe('v4.0 köprü mekaniği (zar, siper, kırılma, inisiyatif, irade, terf
       await b.gmReply({
         phase: 'playing',
         feedEntries: [{ type: 'narration', text: 'Cem kapıyı arkadan kilitliyor.' }],
-        playerPatches: { p1: { willpowerDelta: -6 } } // 10 -> 4 (SARSILMIŞ)
+        playerPatches: { p1: { willpowerEvent: 'shock' } }
       });
       let st = await b.state();
-      assert.equal(st.players.p1.willpower, 4);
-      assert.ok(st.feed.some((e) => e.text.includes('SARSILMIŞ') && e.text.includes('4/10')));
+      assert.equal(st.players.p1.willpower, 0);
+      assert.ok(st.feed.some((e) => e.speaker === 'İRADE · ÇÖKÜŞ' && e.text.includes('0/10')));
 
       await b.post('/api/turn', {
         eventType: 'player_turn',
-        actions: [{ playerId: 'p1', playerName: 'Cem', text: 'İkinci ağır karar.' }]
+        actions: [{ playerId: 'p1', playerName: 'Cem', text: 'Kaybımı ekibe anlatıyorum.' }]
       });
       const pkt = b.latestInbox();
-      assert.equal(pkt.rosterSnapshot[0].willpower, 4);
-      assert.equal(pkt.rosterSnapshot[0].willpowerTier, 'SARSILMIŞ');
+      assert.equal(pkt.rosterSnapshot[0].willpower, 0);
+      assert.equal(pkt.rosterSnapshot[0].willpowerTier, 'ÇÖKÜŞ');
 
       await b.gmReply({
         phase: 'playing',
-        feedEntries: [{ type: 'narration', text: 'Cem dizlerinin üstüne çöküyor.' }],
-        playerPatches: { p1: { willpowerDelta: -4 } } // 4 -> 0 (ÇÖKÜŞ)
+        feedEntries: [{ type: 'narration', text: 'Ekip Cem’i dinliyor.' }],
+        playerPatches: { p1: { willpowerEvent: 'reflection' } }
       });
       st = await b.state();
-      assert.equal(st.players.p1.willpower, 0);
-      assert.ok(st.feed.some((e) => e.speaker === 'İRADE · ÇÖKÜŞ' && e.text.includes('0/10')));
+      assert.equal(st.players.p1.willpower, 1);
     } finally {
       await b.stop();
     }

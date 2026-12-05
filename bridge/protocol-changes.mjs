@@ -7,6 +7,29 @@
 // (Oyuncuya dönük yama notları docs/changelog.js'te ayrıca durur.)
 export const PROTOCOL_CHANGES = [
   {
+    version: '4.79',
+    changes: [
+      'Bölüm 3’ün tek seferlik açılışında oyuncular üç ilke yazar. Köprü rosterSnapshot[].principles dizisini tur paketine ekler. İlgili ilkeyi masada kullan. Bir karar birden çok ilkeye dokunsa bile karaktere tek willpowerEvent uygula. Niyet belirsizse oyuncuya sor.'
+    ],
+    files: ['protokol/MEKANIK.md']
+  },
+  {
+    version: '4.78',
+    changes: [
+      'İrade zara harcanmaz. Kıl payı ıskalama (softFail) hafif bedelle hemen çözülür. Kampın dinlenme ve ikili sahnesi stresi azaltır.',
+      'playerPatches[id].willpowerEvent: compromise (oyuncunun yazdığı ilkeye ağır taviz, −1), shock (sarsıcı kayıp/ihanet, −2), stand_by_principle (baskıda ilkeye bağlılık, +1), reflection (sarsıntıyla anlamlı yüzleşme, +1).',
+      'Köprü görev başına her karaktere en fazla +1 verir. Pakette missionId, rosterSnapshot[].principle ve willpowerRecovered gelir. Yeni görev gerçekten başlarken cevaba yeni missionId yaz.'
+    ],
+    files: ['protokol/MEKANIK.md']
+  },
+  {
+    version: '4.77',
+    changes: [
+      'Görsel Ajanı bağlı değil: bir işi ~3 dk hiçbir ajan almazsa Host’a Codex talimatlı bant, sana uyarı notu gider. Görsel alt ajanı çıkarabilirsin; yeni görsel isteme. Ayrıntı: protokol/AJANLAR.md › Görsel Ajanı.'
+    ],
+    files: ['protokol/AJANLAR.md']
+  },
+  {
     version: '4.76',
     changes: [
       'Sabit masa kuralı (ayar değil, her pakette tableLimits.hint): romantik/cinsel yakınlık yalnızca erkek–kadın ya da kadın–kadın; erkek–erkek arasında asla yok (NPC’ler dahil: flört, ima, kıskançlık da yok). Erkekler arası bağ yoldaşlık, kardeşlik, güven; kamptaki ikili sahne de öyle. Ayrıntı: protokol/YAZIM.md › Masa sınırları.'

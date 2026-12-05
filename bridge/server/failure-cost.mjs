@@ -22,7 +22,7 @@ export function answeredFailures(rolls) {
 /** Cevapta ekibin hissedeceği bir bedel var mı: can, stres, irade, mermi, eşya, durum, tehlike sayacı, yeni düşman, savunma zarı. */
 export function replyCarriesCost(reply) {
   const patches = Object.values(reply?.playerPatches || {});
-  if (patches.some((p) => p && (num(p.hpDelta) < 0 || num(p.stressDelta) > 0 || num(p.willpowerDelta) < 0
+  if (patches.some((p) => p && (num(p.hpDelta) < 0 || num(p.stressDelta) > 0
     || num(p.ammoDelta) < 0 || nonEmpty(p.statusEffectsAdd) || nonEmpty(p.inventoryRemove) || p.alive === false))) return true;
   const tick = reply?.clockPatch?.tick;
   if (tick && typeof tick === 'object' && Object.values(tick).some((v) => num(Number(v)) > 0)) return true;
@@ -36,11 +36,11 @@ export function replyCarriesCost(reply) {
  * answeredRolls: cevaptan önceki state.pendingRolls (çözülmüş zarlar) · memory: önceki izleme (state.failureCost)
  * → { memory: yeni izleme, note: GM notu | null }
  */
-export function trackFailureCost({ memory = null, answeredRolls = [], reply = {}, turn = 0 } = {}) {
+export function trackFailureCost({ memory = null, answeredRolls = [], reply = {}, willpowerLost = false, turn = 0 } = {}) {
   const prev = memory && typeof memory === 'object' ? memory : {};
   const failures = answeredFailures(answeredRolls);
   if (!failures.length) return { memory: prev, note: null };
-  const replyCost = replyCarriesCost(reply);
+  const replyCost = willpowerLost || replyCarriesCost(reply);
   const recent = [
     ...(Array.isArray(prev.recent) ? prev.recent : []),
     ...failures.map((f) => ({ turn, costed: replyCost || Boolean(f.clockOnFail), nearMiss: f.result.outcome === 'near_miss' }))

@@ -1,5 +1,4 @@
-// v4.55: İrade kademe değiştirince oyuncu görür, GM anlatı ipucu alır
-// (4 Aralık: "Kendini Zorla" ile 10 → 4; 10/10 yazsa fark anlaşılmazdı)
+// İrade değişiminde kademe bildirimi ve göreve bağlı toparlanma.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { willpowerTierShift } from '../docs/items.js';
@@ -17,27 +16,64 @@ test('kademe düşüşü ipucu verir; aynı kademede ya da yükselişte vermez',
   assert.equal(willpowerTierShift(2, 0).to, 'ÇÖKÜŞ');
 });
 
-test('köprü: kendini zorlayıp SARSILMIŞ kademesine inen oyuncu → akış satırı, anı ve pakette ipucu', async () => {
-  const kael = makePlayer('p_kael', 'Kael', { willpower: 6 });
+test('köprü: ağır olaylar İradeyi düşürür, toparlanma sınırı görev ve karakter bazında uygulanır', async () => {
+  const principle = 'Takım arkadaşımı geride bırakmam.';
+  const kael = makePlayer('p_kael', 'Kael', { willpower: 6, principle });
+  const ada = makePlayer('p_ada', 'Ada', { willpower: 8 });
   const b = await startBridge({
-    dice: [12],
     state: baseState({
-      phase: 'awaiting_roll',
-      turnNumber: 5,
-      players: { p_kael: kael },
-      pendingRolls: [{ id: 'r1', playerId: 'p_kael', playerName: 'Kael', stat: 'agi', statLabel: 'ÇEVİKLİK', dc: 14, reason: 'Projektörden kaç', resolved: false, result: null }]
+      phase: 'playing', turnNumber: 5, players: { p_kael: kael, p_ada: ada }
     })
   });
+  const turn = async () => {
+    const res = await b.post('/api/turn', {
+      eventType: 'player_turn', actions: [{ playerId: 'p_kael', playerName: 'Kael', text: 'Konuşuyorum.' }]
+    });
+    assert.equal(res.status, 200);
+    return b.latestInbox();
+  };
+  const reply = (willpowerEvent, extra = {}) => b.gmReply({
+    playerPatches: { p_kael: { willpowerEvent } }, ...extra
+  });
   try {
-    const r = await b.post('/api/turn', { eventType: 'roll_request', rollId: 'r1', playerId: 'p_kael', pushWillpower: true });
-    assert.equal(r.status, 200);
-    assert.equal(r.json.state.players.p_kael.willpower, 4);
-    assert.equal(r.json.roll.willpowerTierShift.to, 'SARSILMIŞ');
-    const line = r.json.state.feed.find((e) => e.speaker === 'İRADE · SARSILMIŞ' || e.title === 'İRADE · SARSILMIŞ' || String(e.text).includes('sınırda'));
-    assert.ok(line, 'oyuncular kademe değişimini akışta görür');
-    const pkt = b.latestInbox();
-    const rolled = (pkt.resolvedRolls || []).find((x) => x.id === 'r1');
-    assert.match(rolled.result.willpowerTierShift.cue, /ağlamaklı/);
+    assert.deepEqual((await turn()).rosterSnapshot.find((p) => p.id === kael.id).principles, [principle]);
+    let state = await reply('shock', { missionId: 'gorev-1' });
+    assert.equal(state.players.p_kael.willpower, 4);
+    assert.ok(state.feed.some((e) => e.speaker === 'İRADE · SARSILMIŞ'));
+
+    let packet = await turn();
+    assert.equal(packet.missionId, 'gorev-1');
+    assert.equal(packet.writingAid.willpower.find((p) => p.playerId === kael.id).tier, 'SARSILMIŞ');
+    state = await reply('compromise');
+    assert.equal(state.players.p_kael.willpower, 3);
+
+    await turn();
+    state = await reply('stand_by_principle');
+    assert.equal(state.players.p_kael.willpower, 4);
+    assert.equal((await b.state()).willpowerProgress, undefined);
+
+    packet = await turn();
+    assert.equal(packet.rosterSnapshot.find((p) => p.id === kael.id).willpowerRecovered, true);
+    state = await reply('reflection', {
+      missionId: 'gorev-1',
+      scenePatch: { title: 'Yeni sahne' },
+      playerPatches: { p_kael: { willpowerEvent: 'reflection' }, p_ada: { willpowerEvent: 'reflection' } }
+    });
+    assert.equal(state.players.p_kael.willpower, 4);
+    assert.equal(state.players.p_ada.willpower, 9);
+
+    await turn();
+    state = await reply('reflection', { missionId: 'gorev-2' });
+    assert.equal(state.players.p_kael.willpower, 5);
+
+    await turn();
+    state = await reply('reflection', { missionId: 'gorev-1' });
+    assert.equal(state.players.p_kael.willpower, 5, 'aynı görev kimliğine dönmek hakkı yenilemez');
+
+    await turn();
+    state = await b.gmReply({ playerPatches: { p_kael: { willpowerDelta: 9 }, p_ada: { willpowerEvent: 'compromise' } } });
+    assert.equal(state.players.p_kael.willpower, 5, 'eski mutlak/delta yamaları uygulanmaz');
+    assert.equal(state.players.p_ada.willpower, 9, 'ilke oyuncu tarafından belirlenir');
   } finally {
     await b.stop();
   }

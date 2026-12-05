@@ -1,6 +1,6 @@
 # ANTIGRAVITY GM PROTOKOLÜ — ÇEKİRDEK (UZUN KAMPANYA & SIFIR SPOILER)
 
-**Protokol sürümü: 4.76** — Her tur paketinin `protocolVersion` alanı bu sayıyla eşleşmeli.
+**Protokol sürümü: 4.79** — Her tur paketinin `protocolVersion` alanı bu sayıyla eşleşmeli.
 - **Yeni bir sohbette:** Bu çekirdek dosyayı baştan sona oku, ardından aşağıdaki kampanya dosyalarını ve `protokol/KAMPANYA.md` dosyasını oku. Diğer ekleri (`protokol/*.md`) yalnızca **Ekler Dizini**'ndeki durumlar oluşunca oku.
 - **Aynı sohbette sürüm değişirse:** Her şeyi baştan okuma. Paketteki `protocolChanges` alanı neyin değiştiğini ve **hangi dosyaları** yeniden okuman gerektiğini söyler; yalnızca onları oku.
 
@@ -90,10 +90,11 @@ Köprü zarları atar ve stres, siper, zırh, avantaj, mermi ile sayaçları **k
   - `advantage` / `disadvantage`, `defense: true` (siper bonusu), `coverOnSuccess: "half"|"full"`,
   - `clockOnFail` / `clockOnSuccess` (+ `clockTicks`).
   Doğal 20 her zaman başarı, doğal 1 her zaman başarısız ve +1 stres.
-  **Kademeli sonuç** (`result.outcome`): `critical` · `strong` (DC+5: ekstra kazanç) · `success` · `near_miss` (1–2 eksik: `latePush` = son anda 2 irade + 1 stresle başarı, bedelini anlat; `softFail` = hafif bedel) · `fail` · `critical_fail`. **Her ıskalama bir şey götürür**; bedelsizse köprü uyarır (`protokol/MEKANIK.md` › Zorluk Kademeleri & Sonuç).
+  **Kademeli sonuç** (`result.outcome`): `critical` · `strong` (DC+5: ekstra kazanç) · `success` · `near_miss` (1–2 eksik, `softFail: true`: hafif bedel) · `fail` · `critical_fail`. **Her ıskalama bir şey götürür.** Bedelsizse köprü uyarır (`protokol/MEKANIK.md` › Zorluk Kademeleri & Sonuç).
 - **Siper:** Her yeni sahnede `scenePatch.coverAvailable` (`none|half|full`) + `coverNote` yaz. Etkileri: yarım siper hasar −1 / savunma +2; tam siper hasar −2 / savunma +4 / ateşli silah (`agi`+`weaponId`) −2. Kuşatma/patlama gibi durumlarda `playerPatches[id].ignoreCover`; zırhı delen durumlarda `ignoreArmor`.
 - **Ortam koşulları:** `scenePatch.conditions` (sis, karanlık, yağmur, fırtına, duman, kalabalık, kar; en çok 3, `[]` temizler). Köprü etkiyi zara ekler (toplam ±3); DC'yi aynı sebeple yükseltme (`protokol/MEKANIK.md` › Ortam Koşulları).
-- **Hasar, stres ve dinamik İrade (0–10):** `playerPatches[id].hpDelta`, `stressDelta`, `willpowerDelta` (veya `willpower`), `statusEffectsAdd/Remove`, `inventoryAdd`, `ammoDelta`, `cover`. Stres eşikleri: 5–7 GERGİN (`ctrl` dışı −1), 8–9 PANİK (−2), maks (10; DAYAN. 16+/18+/20 → 11/12/13) → `ctrl` Kırılma zarı otomatik açılır. KIA (`alive: false`) olunca diğerleri +2 stres alır. **İrade (0–10, 10'dan başlar):** mizaçla çelişen karar, travma veya ihanette `willpowerDelta: -1..-3`; 5–6 TEREDDÜT, 1–4 SARSILMIŞ, 0 ÇÖKÜŞ (tablo ve "Kendini Zorla": `protokol/MEKANIK.md`).
+- **Hasar ve stres:** `playerPatches[id].hpDelta`, `stressDelta`, `statusEffectsAdd/Remove`, `inventoryAdd`, `ammoDelta`, `cover`. Stres eşikleri: 5–7 GERGİN (`ctrl` dışı −1), 8–9 PANİK (−2), maks (10, DAYAN. 16+/18+/20 → 11/12/13) → `ctrl` Kırılma zarı otomatik açılır. KIA (`alive: false`) olunca diğerleri +2 stres alır.
+- **İrade (0–10).** Dönüm noktalarında `playerPatches[id].willpowerEvent` kullan. Toparlanma görev başına +1. Yeni görevde yeni `missionId` yaz. Olaylar ve koşullar `protokol/MEKANIK.md` dosyasında.
 - **Eşya, kasa, destek:** Eşya kullanımları tur gönderilirken uygulanır (`actions[].itemUse`); tekrar ekleme. Ortak kasa `stashPatch` (sahaya çıkınca `accessible: false`); `actions[].assistTarget` gelirse köprü desteklenen arkadaşın ilk zarına +2 verir (en çok +3, ≤10 m; `"team"`: istediğin ilk yakın zar), gergin sahnede destek veren +1 stres öder. Ayrıntı: `protokol/MEKANIK.md` › Ekip Kasası & Destek.
 - **Sayaç:** `clockPatch: { add: [{ id, label, kind: danger|progress, segments }], tick: { id: n }, set, remove }`. Dolunca köprü akışa yazar.
 - **İkna çekişmesi:** Ortak kararlarda ya da ekibi geri dönülmez tehlikeye atan çelişkili hamlelerde ilgili herkese `contested: true, stat: "cha", statLabel: "KARİZMA"`. Bireysel hamleler serbesttir.

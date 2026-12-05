@@ -9,7 +9,7 @@ export const KNOWN_REPLY_KEYS = new Set([
   'sessionId', 'requestId', 'turnNumber', 'phase', 'sectorPatch', 'scenePatch', 'feedEntries',
   'pendingRolls', 'clearPendingRolls', 'playerPatches', 'whispers', 'codexAdd', 'combatPatch',
   'clockPatch', 'mapPatch', 'worldMapPatch', 'tacticalMapPatch', 'triggersPatch', 'stashPatch',
-  'promotionPatch', 'recapPatch', 'mediaRequests', 'autoMedia', 'departurePatch', 'campPatch', 'memoryAdd', 'usedCallbacks', 'noises', 'sfx',
+  'promotionPatch', 'recapPatch', 'mediaRequests', 'autoMedia', 'departurePatch', 'campPatch', 'missionId', 'memoryAdd', 'usedCallbacks', 'noises', 'sfx',
   'tts', 'keepReady', 'needBrief'
 ]);
 

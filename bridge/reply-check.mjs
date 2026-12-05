@@ -7,6 +7,7 @@ import { normalizeMediaRequests } from './media-jobs.mjs';
 import { normalizeTrigger } from './server/triggers.mjs';
 import { normalizePatrol } from './server/battle.mjs';
 import { normalizeReplyAliases } from './server/reply-aliases.mjs';
+import { planWillpowerChange, validMissionId, willpowerMissionId } from './willpower-rules.mjs';
 
 export const VALID_STATS = ALL_STAT_KEYS;
 const VALID_COVER = ['none', 'half', 'full'];
@@ -70,9 +71,19 @@ export function checkReply(reply, state, packet = null) {
   }
 
   // Oyuncu yamaları
+  const missionId = willpowerMissionId(state || {}, reply.missionId);
+  if (Object.hasOwn(reply, 'missionId') && !validMissionId(reply.missionId)) {
+    warnings.push('missionId 1–48 küçük harf, rakam, kısa çizgi veya alt çizgi içermeli.');
+  }
   if (reply.playerPatches && typeof reply.playerPatches === 'object') {
-    for (const pid of Object.keys(reply.playerPatches)) {
-      if (!players[pid]) warnings.push(`playerPatches: bilinmeyen oyuncu id'si "${pid}" (yama uygulanmaz).`);
+    for (const [pid, patch] of Object.entries(reply.playerPatches)) {
+      const player = players[pid];
+      if (!player) {
+        warnings.push(`playerPatches: bilinmeyen oyuncu id'si "${pid}" (yama uygulanmaz).`);
+      } else if (patch) {
+        const { warning } = planWillpowerChange(state || {}, player, patch, missionId);
+        if (warning) warnings.push(`${player.name}: ${warning}`);
+      }
     }
   }
 

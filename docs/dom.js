@@ -3,6 +3,7 @@
 import { ARCHETYPES, GENERATIONS, STATS_META, formatCharacterName, portraitForArchetype } from './game-data.js';
 import { STAT_BASE, WILLPOWER_MAX, statModifier } from './items.js';
 import { app } from './state.js';
+import { characterPrinciples } from './principles.js';
 
 // ================= DOM HELPERS =================
 export const $ = (id) => document.getElementById(id);
@@ -76,6 +77,7 @@ export function buildCharacterObject() {
     temperament: (app.draft.temperament || '').trim().slice(0, 48),
     bio: (app.draft.bio || '').trim(),
     motive: (app.draft.motive || '').trim().slice(0, 220),
+    principles: characterPrinciples(app.draft),
     locked: Boolean(app.draft.locked),
     ready: app.respawning ? false : (existing?.ready || false),
     draftAction: app.respawning ? '' : (existing?.draftAction || ''),

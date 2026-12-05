@@ -1,6 +1,6 @@
 // Host araçları: AFK, özet, kayıtlar, karne, hikâye kitabı, oturum sonu, dışa aktarım
 // (docs/app.js'ten bölündü; ortak durum: state.js › app, DOM yardımcıları: dom.js)
-import { TABLE_ROMANCE, cleanTableLimits, mediaQuotaNotice, playersWithPendingActions } from './client-rules.js';
+import { TABLE_ROMANCE, cleanTableLimits, mediaIdleNotice, mediaQuotaNotice, playersWithPendingActions } from './client-rules.js';
 import { diagnosticHistory } from './diagnostics.js';
 import { $, buildCharacterObject, escapeHtml, showToast } from './dom.js';
 import { bridgeFetch, broadcastStateToPeers, checkAllPlayersReadyAndSubmit, hostDiagnostics, hostPersistPlayers } from './host.js';
@@ -175,11 +175,14 @@ export async function endSession() {
   }
 }
 
-/** v4.66: görsel kotası doldu uyarısı (yalnız Host; köprü ajan işi alınca ya da teslim edince kaldırır). */
+/**
+ * v4.66: görsel kotası doldu uyarısı (yalnız Host; köprü ajan işi alınca ya da teslim edince kaldırır).
+ * v4.77: kota yoksa "Görsel Ajanı bağlı değil" uyarısı (iş ~3 dk kimse almadı).
+ */
 export function renderMediaQuotaBanner() {
   const el = $('mediaQuotaBanner');
   if (!el) return;
-  const notice = app.role === 'host' ? mediaQuotaNotice(app.state?.mediaQuota) : null;
+  const notice = app.role === 'host' ? (mediaQuotaNotice(app.state?.mediaQuota) || mediaIdleNotice(app.state?.mediaIdle)) : null;
   el.classList.toggle('hidden', !notice);
   if (!notice) return;
   $('mediaQuotaText').textContent = notice.text;

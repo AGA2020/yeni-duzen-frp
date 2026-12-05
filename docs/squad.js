@@ -12,6 +12,7 @@ import { applyIncomingState, sendToHost } from './session.js';
 import { soloDropItem, soloStashPut, soloStashTake, soloTransferItem } from './solo-gm.js';
 import { app, audio } from './state.js';
 import { willpowerPortraitTrace } from './client-rules.js';
+import { characterPrinciples } from './principles.js';
 
 // ================= EPHEMERAL TYPING INDICATOR =================
 export function broadcastTypingSync() {
@@ -225,9 +226,10 @@ export function renderTeammateModal() {
         </div>
       </div>
     </div>
-    ${(p.bio || p.motive) ? `<div class="tm-bio">
+    ${(p.bio || p.motive || characterPrinciples(p).length) ? `<div class="tm-bio">
       ${p.bio ? `<div>${escapeHtml(p.bio)}</div>` : ''}
       ${p.motive ? `<div style="margin-top:4px; color:var(--amber);"><strong>Amaç:</strong> ${escapeHtml(p.motive)}</div>` : ''}
+      ${characterPrinciples(p).map((principle) => `<div style="margin-top:4px;"><strong>İlke</strong> · ${escapeHtml(principle)}</div>`).join('')}
     </div>` : ''}
     <div class="my-stats-row" style="margin-bottom:8px;">
       ${STATS_META.map((s) => {

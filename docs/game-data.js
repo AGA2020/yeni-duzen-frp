@@ -1,6 +1,7 @@
 // Oyun verisi: kuşaklar, arketipler, statlar
 // (docs/app.js'ten bölündü; ortak durum: state.js › app, DOM yardımcıları: dom.js)
 import { STAT_BASE, STAT_MAX_LOBBY, STAT_MIN_LOBBY } from './items.js';
+import { characterPrinciples } from './principles.js';
 // ================= GAME DATA DEFINITIONS =================
 export const GENERATIONS = [
   {
@@ -302,6 +303,7 @@ export function normalizeSavedProfile(raw) {
     temperament: String(raw.temperament || '').trim().slice(0, 48),
     bio: String(raw.bio || '').trim().slice(0, 600),
     motive: String(raw.motive || '').trim().slice(0, 220),
+    principles: characterPrinciples(raw),
     savedAt: typeof raw.savedAt === 'string' && raw.savedAt ? raw.savedAt : new Date().toISOString()
   };
 }
@@ -368,6 +370,7 @@ export function draftFromSavedProfile(profile) {
     temperament: clean.temperament,
     bio: clean.bio,
     motive: clean.motive,
+    principles: clean.principles,
     locked: false
   };
 }

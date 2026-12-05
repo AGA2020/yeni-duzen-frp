@@ -10,6 +10,7 @@ import { ARCHETYPES, GENERATIONS, MAX_FREE_POINTS, PORTRAIT_PRESETS, STATS_META,
 import { closeRecapModal, closeSavesModal, closeSessionSummaryModal, copySessionSummaryDiscord, createCampaignSave, downloadStoryBook, endSession, exportCampaignLogMarkdown, exportHostDiagnostics, hostBroadcastSessionSummary, loadCampaignSave, openRecapModal, openSavesModal, openSessionSummaryModal, refreshWritingReport, renderRecapModal, resetCampaign, describeTableRomance, saveTableLimits, togglePlayerAfk } from './host-tools.js';
 import { hostSubmitTurnToBridge, queueItemUse, syncHostGatheringState } from './host.js';
 import { gatheringLaunchSummary } from './host-rules.js';
+import { canStartChapterThree, characterPrinciples, submittedPrinciples } from './principles.js';
 import { closeIntroSequence, hostStartWatchPartyVideo, jumpIntroNextChapter, openIntroSequence, openRecapVideoSequence, syncIntroOverlays } from './intro.js';
 import { STAT_MAX_LOBBY, STAT_MIN_LOBBY, cleanMoveIntent } from './items.js';
 import { isAudioPlayable, requestMediaFromHost, resolveMediaUrl } from './p2p-media.js';
@@ -18,7 +19,7 @@ import { resolveTacticalActors } from './tactical-svg.js';
 import { closePromotionModal, openPromotionModal, renderPromotionModal, submitPromotionClaim } from './promotion.js';
 import { closeLogModal, closeNpcModal, getStoryEntries, jumpVnLatest, openLogModal, openNpcModal, renderFeed, renderSpeakingBanner, renderVnDialogue, requestBioPolish, stepVn, syncVnToNarrationProgress } from './reader.js';
 import { renderAll, renderLobby, renderSavedProfilesModal, renderSquadAndSheet, showGameScreen, showLobbyScreen } from './render.js';
-import { closeHostLaunchModal, hostLaunchResumedSession, hostStartFreshFromLaunchModal, leaveOrCloseRoom, sendToHost, startClientMode, startHostMode, startSoloPreview } from './session.js';
+import { closeHostLaunchModal, hostLaunchResumedSession, hostStartFreshFromLaunchModal, leaveOrCloseRoom, sendToHost, startClientMode, startHostMode, startSoloPreview, submitChapterThreePrinciples } from './session.js';
 import { soloStartCampaign } from './solo-gm.js';
 import { buildDragMovePreviewSvg, buildRangeRulerSvg, closeStashModal, closeTeammateModal, dropInventoryItem, notifyMyTyping, openStashModal, openTeammateModal, putItemInStash, sendMapPing, takeItemFromStash, transferItemToTeammate } from './squad.js';
 import { isTacticalStage, previewMyCommittedMove } from './stage-layout.js';
@@ -150,6 +151,7 @@ export function bindEvents() {
   });
   $('charBio').addEventListener('input', (e) => { app.draft.bio = e.target.value; });
   $('charMotive')?.addEventListener('input', (e) => { app.draft.motive = e.target.value; });
+  $('charPrinciple')?.addEventListener('input', (e) => { app.draft.principles[0] = e.target.value; });
   $('temperamentChips')?.addEventListener('click', (e) => {
     if (app.draft.locked) return;
     const chip = e.target.closest('[data-temp]');
@@ -276,6 +278,7 @@ export function bindEvents() {
       temperament: '',
       bio: '',
       motive: '',
+      principles: [],
       locked: false
     };
     showLobbyScreen();
@@ -504,6 +507,10 @@ export function bindEvents() {
   const confirmAndLaunchResumed = (withIntro) => {
     if (app.role !== 'host' || !app.state) return;
     const sum = gatheringLaunchSummary(app.state.players, app.gathering);
+    if (canStartChapterThree(app.state)) {
+      hostLaunchResumedSession();
+      return;
+    }
     const notes = [];
     if (sum.missingNames.length > 0) notes.push(`⏳ Henüz bağlanmayan (${sum.missingNames.length}): ${sum.missingNames.join(', ')}`);
     if (sum.unreadyNames.length > 0) notes.push(`⌛ Bağlı ama hazır demeyen (${sum.unreadyNames.length}): ${sum.unreadyNames.join(', ')}`);
@@ -516,6 +523,20 @@ export function bindEvents() {
   };
   $('btnLaunchWithIntro')?.addEventListener('click', () => confirmAndLaunchResumed(true));
   $('btnLaunchDirect')?.addEventListener('click', () => confirmAndLaunchResumed(false));
+  $('chapterThreePrinciplesForm')?.addEventListener('submit', (event) => {
+    event.preventDefault();
+    const values = [...event.currentTarget.querySelectorAll('input')].map((input) => input.value);
+    const principles = submittedPrinciples(values);
+    if (!principles) {
+      $('chapterThreeStatus').textContent = 'Birbirinden farklı üç ilke yaz.';
+      return;
+    }
+    submitChapterThreePrinciples(principles);
+  });
+  $('chapterThreeClaimList')?.addEventListener('click', (event) => {
+    const button = event.target.closest('[data-claim-three]');
+    if (button) sendToHost({ type: 'claim_character', targetPlayerId: button.dataset.claimThree });
+  });
 
   $('btnStartCampaign').addEventListener('click', () => {
     const allPlayers = Object.values(app.state?.players || {});
@@ -743,6 +764,8 @@ export function bindEvents() {
     if ($('profileTemperamentInput')) $('profileTemperamentInput').value = me.temperament || app.draft.temperament || '';
     $('profileBioInput').value = me.bio || app.draft.bio || '';
     if ($('profileMotiveInput')) $('profileMotiveInput').value = me.motive || app.draft.motive || '';
+    const principles = characterPrinciples(me);
+    ['profilePrincipleInput', 'profilePrinciple2', 'profilePrinciple3'].forEach((id, i) => { $(id).value = principles[i] || ''; });
     app.profilePortraitDraft = me.portrait || portraitForArchetype(me.archetypeId);
     renderProfilePortraitStrip();
     $('profileModal')?.classList.remove('hidden');
@@ -764,6 +787,7 @@ export function bindEvents() {
     const bio = ($('profileBioInput')?.value || '').trim().slice(0, 600);
     const temperament = ($('profileTemperamentInput')?.value || '').trim().slice(0, 48);
     const motive = ($('profileMotiveInput')?.value || '').trim().slice(0, 220);
+    const principles = characterPrinciples({ principles: ['profilePrincipleInput', 'profilePrinciple2', 'profilePrinciple3'].map((id) => $(id).value) });
     app.draft.name = name;
     app.draft.firstName = split.firstName;
     app.draft.lastName = split.lastName;
@@ -771,6 +795,7 @@ export function bindEvents() {
     app.draft.temperament = temperament;
     app.draft.bio = bio;
     app.draft.motive = motive;
+    app.draft.principles = principles;
     if (app.profilePortraitDraft) {
       app.draft.portrait = app.profilePortraitDraft;
       app.draft.portraitManual = true;
@@ -1050,7 +1075,7 @@ export function bindEvents() {
     const tag = document.activeElement?.tagName;
     if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
     if ($('gameScreen')?.classList.contains('hidden')) return;
-    const anyModalOpen = ['logModal', 'npcModal', 'tacticalInspectModal', 'promotionModal', 'teammateModal', 'stashModal', 'mapModal', 'profileModal', 'recapModal', 'sessionSummaryModal', 'savesModal', 'savedProfilesModal', 'hostLaunchModal', 'patchNotes', 'rulesModal', 'lightbox', 'introOverlay', 'creditsOverlay']
+    const anyModalOpen = ['logModal', 'npcModal', 'tacticalInspectModal', 'promotionModal', 'teammateModal', 'stashModal', 'mapModal', 'profileModal', 'recapModal', 'sessionSummaryModal', 'savesModal', 'savedProfilesModal', 'hostLaunchModal', 'patchNotes', 'rulesModal', 'lightbox', 'introOverlay', 'creditsOverlay', 'chapterThreeScreen']
       .some((id) => $(id) && !$(id).classList.contains('hidden'));
     if (anyModalOpen) return;
     if (e.key === 'ArrowRight' || e.key === ' ') {

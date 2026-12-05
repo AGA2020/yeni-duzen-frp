@@ -186,6 +186,20 @@ export function parsePlainProps(raw) {
   }));
 }
 
+/**
+ * v4.77: Hiçbir Görsel Ajanının almadığı işler (Görsel Ajanı açık değil ya da sessizce durdu).
+ * Hazırlık işleri (oturum öncesi), kotaya takılıp bekleyenler ve başka GM oturumunun işleri sayılmaz;
+ * sahibi 10 dk'dır ses vermeyen iş yeniden sahipsiz sayılır. → [{ id, kind, ageMin }]
+ */
+export function unclaimedJobs(jobs, { now = Date.now(), idleMs, sessionId = null } = {}) {
+  return (Array.isArray(jobs) ? jobs : [])
+    .filter((j) => j && !j.result && !j.prep && !j.quotaHeld
+      && (!sessionId || !j.sessionId || j.sessionId === sessionId)
+      && (!j.claimedAt || now - Number(j.claimedAt) > CLAIM_STALE_MS)
+      && now - Date.parse(j.createdAt) > idleMs)
+    .map((j) => ({ id: j.id, kind: j.kind, ageMin: Math.round((now - Date.parse(j.createdAt)) / 60000) }));
+}
+
 export function writeJobs(dir, jobs) {
   fs.mkdirSync(dir, { recursive: true });
   for (const job of jobs) writeJsonAtomic(jobFile(dir, job.id), job);

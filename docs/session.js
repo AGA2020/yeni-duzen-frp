@@ -5,9 +5,10 @@ import { $, buildCharacterObject, escapeHtml, generateRoomCode, showToast } from
 import { PEER_PREFIX, formatCharacterName, splitCharacterName } from './game-data.js';
 import { closeSessionSummaryModal, openSessionSummaryModal, renderRecapModal } from './host-tools.js';
 import { playCredits } from './credits.js';
-import { bridgeFetch, bumpHostStateRev, defaultOfflineState, handleClientMessage, hostGatheringPayload, hostPersistPlayers, readHostToken, recordHostDiagnostic, syncHostGatheringState } from './host.js';
-import { findExistingHostPlayer, isResumedCampaign } from './host-rules.js';
-import { closeIntroSequence, openIntroSequence, openRecapVideoSequence } from './intro.js';
+import { bridgeFetch, broadcastStateToPeers, bumpHostStateRev, defaultOfflineState, handleClientMessage, hostGatheringPayload, hostPersistPlayers, readHostToken, recordHostDiagnostic, syncHostGatheringState } from './host.js';
+import { findExistingHostPlayer, gatheringLaunchSummary, isResumedCampaign } from './host-rules.js';
+import { closeIntroSequence, openChapterThreeSequence, openIntroSequence, openRecapVideoSequence } from './intro.js';
+import { canStartChapterThree, chapterThreePending, characterPrinciples } from './principles.js';
 import { hostMaybeCompleteAudioCue, isAudioMediaKey, isAudioPlayable, isNarrationBlocked, resolveMediaUrl, safeSend, tryAutoPlayLatestNarration } from './p2p-media.js';
 import { clearWhisperAlert, renderCodex, renderWhispers, syncMyWhispers } from './panels.js';
 import { closePromotionModal, connectHostSSE } from './promotion.js';
@@ -204,7 +205,7 @@ export async function startHostMode(opts = {}) {
       await hostPersistPlayers();
     }
   }
-  const wantGathering = resumed && opts.gathering !== false;
+  const wantGathering = chapterThreePending(app.state) || (resumed && opts.gathering !== false);
   app.gathering = {
     active: wantGathering,
     onlineIds: new Set(app.state.players?.[app.myPlayerId] ? [app.myPlayerId] : []),
@@ -366,6 +367,13 @@ export async function reopenClosedSession() {
 
 export function hostLaunchResumedSession({ withIntro = true } = {}) {
   if (app.role !== 'host' || !app.state) return;
+  if (chapterThreePending(app.state)) return;
+  if (canStartChapterThree(app.state)) {
+    const { total, readyCount } = gatheringLaunchSummary(app.state.players, app.gathering);
+    if (!total || total !== readyCount) return;
+    requestChapterThree({ action: 'begin' }).then((error) => { if (error) showToast(error); });
+    return;
+  }
   reopenClosedSession();
   const introMode = (app.state.turnNumber || 0) <= 1 ? 'intro_ch1' : 'recap_ch2';
   app.gathering.active = false;
@@ -394,6 +402,118 @@ export function hostLaunchResumedSession({ withIntro = true } = {}) {
   } else {
     showToast('▶ Oturuma devam ediliyor.');
   }
+}
+
+async function requestChapterThree(body) {
+  if (!app.bridgeAvailable) return 'GM köprüsüne bağlanınca tekrar dene.';
+  try {
+    const res = await bridgeFetch('/api/session/chapter-three', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
+    });
+    const data = await res.json();
+    if (data.state) {
+      applyIncomingState(data.state, app.whispersByPlayer);
+      broadcastStateToPeers();
+    }
+    return res.ok && data.ok ? '' : (data.error || 'Bölüm 3 açılışı kaydedilemedi.');
+  } catch {
+    return 'Köprüye ulaşılamadı. Tekrar dene.';
+  }
+}
+
+export async function submitChapterThreePrinciples(principles, playerId = app.myPlayerId) {
+  if (!chapterThreePending(app.state)) return '';
+  if (app.role === 'host' && playerId !== app.myPlayerId) {
+    return requestChapterThree({ action: 'submit', playerId, principles });
+  }
+  const button = $('btnSaveChapterThreePrinciples');
+  if (button.disabled) return '';
+  if (app.role === 'client') {
+    if (sendToHost({ type: 'chapter_three_principles', principles })) {
+      button.disabled = true;
+      $('chapterThreeStatus').textContent = 'Kaydediliyor…';
+      setTimeout(() => { if (chapterThreePending(app.state) && !app.state.chapterThreeOpening.submittedIds.includes(app.myPlayerId)) button.disabled = false; }, 6000);
+    }
+  } else if (app.role === 'host') {
+    button.disabled = true;
+    const error = await requestChapterThree({ action: 'submit', playerId, principles });
+    if (error) {
+      $('chapterThreeStatus').textContent = error;
+      button.disabled = false;
+    }
+  }
+  return '';
+}
+
+export function syncChapterThreeOpening() {
+  const screen = $('chapterThreeScreen');
+  if (!screen) return;
+  const opening = app.state?.chapterThreeOpening;
+  const active = app.role && app.role !== 'solo' && chapterThreePending(app.state);
+  const timeUntilIntro = Number(opening?.startedAt) - Date.now();
+  const introKey = `yd_chapter_three_${opening?.startedAt}`;
+  let introSeen = app.chapterThreeSeen === opening?.startedAt;
+  try { introSeen ||= sessionStorage.getItem(introKey) === '1'; } catch { /* storage unavailable */ }
+  const showIntro = app.role && app.role !== 'solo' && timeUntilIntro > -120000 && !introSeen;
+  const firstView = screen.classList.contains('hidden');
+  screen.classList.toggle('hidden', !(active || showIntro));
+  for (const id of ['entryScreen', 'lobbyScreen']) $(id).inert = Boolean(active || showIntro);
+  if (!active && !showIntro) return;
+  $('gameScreen').inert = true;
+
+  const me = app.state.players?.[app.myPlayerId];
+  const isParticipant = active && opening.playerIds.includes(app.myPlayerId);
+  const needsPrinciples = isParticipant && !opening.submittedIds.includes(app.myPlayerId);
+  const motive = typeof me?.motive === 'string' ? me.motive.trim() : '';
+  const bio = typeof me?.bio === 'string' ? me.bio.trim() : '';
+  $('chapterThreeProfile').classList.toggle('hidden', !needsPrinciples || !(motive || bio));
+  $('chapterThreeMotive').classList.toggle('hidden', !motive);
+  $('chapterThreeMotiveText').textContent = motive;
+  $('chapterThreeBio').classList.toggle('hidden', !bio);
+  $('chapterThreeBioText').textContent = bio;
+  const form = $('chapterThreePrinciplesForm');
+  form.classList.toggle('hidden', !needsPrinciples);
+  const newForm = needsPrinciples && form.dataset.player !== app.myPlayerId;
+  if (newForm) {
+    form.dataset.player = app.myPlayerId;
+    $('chapterThreeBio').open = false;
+    const existing = characterPrinciples(me);
+    [...form.querySelectorAll('input')].forEach((input, index) => { input.value = existing[index] || ''; });
+    $('btnSaveChapterThreePrinciples').disabled = false;
+  }
+  const claimList = $('chapterThreeClaimList');
+  const canClaim = active && !isParticipant && app.role === 'client';
+  claimList.classList.toggle('hidden', !canClaim);
+  if (canClaim) {
+    claimList.innerHTML = opening.playerIds.filter((id) => !app.gathering.onlineIds.has(id) && app.state.players[id] && !app.state.players[id].isHost)
+      .map((id) => `<button type="button" class="btn-sm" data-claim-three="${escapeHtml(id)}">${escapeHtml(app.state.players[id].name || id)} · Bu Benim</button>`).join('');
+  }
+  $('chapterThreeCharacter').textContent = me ? [me.name, me.temperament].filter(Boolean).join(' · ') : '';
+  $('chapterThreeStatus').textContent = active
+    ? `${opening.submittedIds.length}/${opening.playerIds.length} oyuncu kaydetti.${needsPrinciples ? '' : ' Ekip bekleniyor.'}`
+    : 'Bölüm 3 başlıyor…';
+  if (firstView || newForm) (needsPrinciples ? form.querySelector('input') : screen).focus();
+  if (!showIntro || timeUntilIntro > 0) {
+    if (showIntro && !app.chapterThreeTimer) {
+      app.chapterThreeTimer = setTimeout(() => { app.chapterThreeTimer = null; syncChapterThreeOpening(); }, timeUntilIntro + 10);
+    }
+    return;
+  }
+
+  app.chapterThreeSeen = opening.startedAt;
+  try { sessionStorage.setItem(introKey, '1'); } catch { /* storage unavailable */ }
+  app.draft.principles = characterPrinciples(me);
+  app.gathering.active = false;
+  app.gathering.readyIds.clear();
+  if (app.role === 'host') {
+    saveNetSession({ role: 'host', gathering: false });
+    syncHostGatheringState();
+  }
+  screen.classList.add('hidden');
+  $('entryScreen').inert = false;
+  $('lobbyScreen').inert = false;
+  showGameScreen();
+  openChapterThreeSequence(opening.startedAt);
 }
 
 export function hostSwitchToFreshCode() {
@@ -682,6 +802,9 @@ export function handleHostMessage(msg) {
       showLobbyScreen();
     }
     if (app.state) renderAll();
+  } else if (msg.type === 'chapter_three_error') {
+    $('chapterThreeStatus').textContent = String(msg.error || 'İlkeler kaydedilemedi.');
+    $('btnSaveChapterThreePrinciples').disabled = false;
   } else if (msg.type === 'identity_assigned' && typeof msg.playerId === 'string' && msg.playerId) {
     app.myPlayerId = msg.playerId;
     try { localStorage.setItem('yd_player_id', msg.playerId); } catch { /* ignore */ }
@@ -815,6 +938,12 @@ export function exitToEntryScreen(statusMessage = '') {
   app.peerToPlayer.clear();
   app.peerSecrets.clear();
   app.gathering = { active: false, onlineIds: new Set(), readyIds: new Set() };
+  clearTimeout(app.chapterThreeTimer);
+  app.chapterThreeTimer = null;
+  app.chapterThreeSeen = null;
+  $('chapterThreeScreen')?.classList.add('hidden');
+  delete $('chapterThreePrinciplesForm').dataset.player;
+  for (const id of ['entryScreen', 'lobbyScreen', 'gameScreen']) $(id).inert = false;
   app.requestedMedia.clear();
   app.incomingChunks.clear();
   app.pendingPlayAudio = null;
@@ -834,7 +963,6 @@ export function exitToEntryScreen(statusMessage = '') {
   app.playedSfxIds.clear();
   app.seenCodexUnlockIds.clear();
   app.seenCritRollIds.clear();
-  app.pushRollId = null;
   app.lastUnreadyAlertKey = '';
   const vig = $('hudVignette');
   if (vig) vig.dataset.state = 'none';
@@ -914,6 +1042,7 @@ export function hydrateDraftFromPlayer(p) {
   app.draft.temperament = p.temperament || '';
   app.draft.bio = p.bio || '';
   app.draft.motive = p.motive || '';
+  app.draft.principles = characterPrinciples(p);
   app.draft.locked = Boolean(p.locked);
 }
 
