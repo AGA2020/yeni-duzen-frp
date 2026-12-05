@@ -116,6 +116,28 @@ export async function expectTurn(page, turn) {
   await page.waitForFunction((number) => document.getElementById('hudTurnBadge').textContent === `TUR #${number}`, turn);
 }
 
+/**
+ * v4.53+: kayıtlı bir oturum (tur > 0) önce "Oturum Toplanma Lobisi"nde açılır. Bağlanan herkes
+ * "✋ Oturuma Hazırım" der; Host "🎬 Özet İntroyu Başlat & Oyuna Devam Et" ile (onay penceresini
+ * `newPlayerPage` kabul eder) introyu bütün masada başlatır. Her ekran introyu "✕ Geç" ile kapatır.
+ * `pages`: Host dahil bağlı bütün sayfalar ({ page } nesneleri); ilk eleman Host olmalı.
+ */
+export async function launchGathering(pages, { withIntro = true } = {}) {
+  const [host] = pages;
+  await Promise.all(pages.map((p) => p.page.locator('#lobbyGatheringBox').waitFor({ state: 'visible' })));
+  // Oyuncunun düğmesi Host'un onayladığı listeyi gösterir: "HAZIRSIN" yazısı Host'un hazırı aldığı anlamına gelir
+  await Promise.all(pages.map(async (p) => {
+    const ready = p.page.locator('#btnGatheringReady');
+    await ready.waitFor({ state: 'visible' });
+    await ready.click();
+    await p.page.waitForFunction(() => /HAZIRSIN/.test(document.getElementById('btnGatheringReady').textContent));
+  }));
+  await host.page.waitForFunction((count) => new RegExp(`· ${count}/\\d+ HAZIR`)
+    .test(document.getElementById('lobbyCountBadge').textContent), pages.length);
+  await host.page.locator(withIntro ? '#btnLaunchWithIntro' : '#btnLaunchDirect').click();
+  if (withIntro) await Promise.all(pages.map((p) => skipIntroIfOpen(p.page, { expectOpen: true })));
+}
+
 /** Host odayı kurar, oyuncu katılır. Henüz kampanya başlamamıştır (lobi). */
 export async function joinRoom(host, client) {
   await host.page.locator('#btnHostRoom').click();
