@@ -1,6 +1,6 @@
 // Anlık saha krokisi (tacticalMapPatch) & çatışma inisiyatifi
 // (bridge/gm-bridge.mjs'ten bölündü; giriş noktası ve zamanlayıcılar gm-bridge.mjs'te)
-import { EXPLORE_MAX_M, STAT_KEYS, TACTICAL_M_PER_UNIT, autoPlayerSpot, cleanMoveIntent, cleanTokenInspect, exploreBlockReason, isLegacyStats, moveBudgetM, playerTacticalPos, resolveCommittedMove, statModOf, statModifier, tacticalHazardsOnPoints } from '../../docs/items.js';
+import { EXPLORE_MAX_M, STAT_KEYS, exploreBudgetM, exploreRemainingM, TACTICAL_M_PER_UNIT, autoPlayerSpot, cleanMoveIntent, cleanTokenInspect, exploreBlockReason, isLegacyStats, moveBudgetM, playerTacticalPos, resolveCommittedMove, segmentWalkable, statModOf, statModifier, tacticalHazardsOnPoints } from '../../docs/items.js';
 import { rollDie } from './rules.mjs';
 import { refreshFog } from './fog.mjs';
 import { runExploreChecks } from './triggers.mjs';
@@ -100,6 +100,7 @@ export function applyTacticalMapPatch(state, patch) {
         ...(state.tacticalMap.explore === false ? { explore: false } : {}),
         ...(state.tacticalMap.exploreNote ? { exploreNote: state.tacticalMap.exploreNote } : {}),
         ...(state.tacticalMap.stealth ? { stealth: true } : {}),
+        ...(state.tacticalMap.exploreBudgetM != null ? { exploreBudgetM: state.tacticalMap.exploreBudgetM } : {}),
         ...(state.tacticalMap.fog ? { fog: true } : {}),
         ...(state.tacticalMap.visionM ? { visionM: state.tacticalMap.visionM } : {}),
         ...(state.tacticalMap.fogSeen ? { fogSeen: { ...state.tacticalMap.fogSeen } } : {}),
@@ -132,6 +133,10 @@ export function applyTacticalMapPatch(state, patch) {
   // v4.38: gizlilik sahnesi — tehlike alanına/düşman görüşüne giren oyuncuya köprü pasif ÇEVİKLİK zarı atar
   if (patch.stealth === true) base.stealth = true;
   else if (patch.stealth === false) delete base.stealth;
+  // v4.59: tur başına yürüme bütçesi: sayı (5–200 m), false = hep sınırsız, null = otomatik (gergin sahnede 20 m)
+  if (patch.exploreBudgetM === null) delete base.exploreBudgetM;
+  else if (patch.exploreBudgetM === false) base.exploreBudgetM = false;
+  else if (Number.isFinite(Number(patch.exploreBudgetM)) && Number(patch.exploreBudgetM) > 0) base.exploreBudgetM = Math.round(clampCoord(patch.exploreBudgetM, 5, 200, 20));
   // v4.42: savaş sisi — ekip yalnız görüş menzilindeki (visionM, 4–50 m) ve görüş hattındaki düşmanları görür
   if (patch.fog === true) base.fog = true;
   else if (patch.fog === false) delete base.fog;
@@ -353,6 +358,43 @@ export function commitCombatMove(state, playerId, rawIntent) {
   return move;
 }
 
+/** v4.60: jetonlar arası en az uzaklık (kroki birimi; 3 ≈ 1,5 m). */
+export const TOKEN_SPACING_U = 3;
+
+/**
+ * Yürüyüşün bittiği nokta başka bir ekip/NPC jetonunun üstündeyse geri çekilip ya da yanına kayarak boş yer bulur.
+ * Düşman jetonları sayılmaz (sisteki düşmanın yeri ele verilmesin; düşmanla çakışma GM'in işi). Boş yer yoksa nokta aynen kalır.
+ */
+export function settleBesideOthers(tm, playerId, end, from) {
+  const others = (Array.isArray(tm?.tokens) ? tm.tokens : []).filter((t) => t && t.id !== playerId && t.side !== 'enemy'
+    && t.alive !== false && Number.isFinite(Number(t.x)) && Number.isFinite(Number(t.y)));
+  const clear = (p) => others.every((t) => Math.hypot(Number(t.x) - p.x, Number(t.y) - p.y) >= TOKEN_SPACING_U);
+  if (clear(end)) return end;
+  const dx = from.x - end.x;
+  const dy = from.y - end.y;
+  const len = Math.hypot(dx, dy);
+  const ux = len > 0 ? dx / len : -1;
+  const uy = len > 0 ? dy / len : 0;
+  const cands = [];
+  for (const d of [1, 1.5, 2]) {
+    if (TOKEN_SPACING_U * d <= len + 0.01) cands.push({ x: end.x + ux * TOKEN_SPACING_U * d, y: end.y + uy * TOKEN_SPACING_U * d });
+  }
+  for (const r of [TOKEN_SPACING_U, TOKEN_SPACING_U * 1.6]) {
+    for (const deg of [90, -90, 45, -45, 135, -135, 180]) {
+      const a = (deg * Math.PI) / 180;
+      cands.push({ x: end.x + (ux * Math.cos(a) - uy * Math.sin(a)) * r, y: end.y + (ux * Math.sin(a) + uy * Math.cos(a)) * r });
+    }
+  }
+  const round = (v) => Math.round(v * 10) / 10;
+  for (const c of cands) {
+    const p = { x: round(c.x), y: round(c.y) };
+    if (p.x < 2 || p.x > 98 || p.y < 2 || p.y > 64) continue;
+    if (!clear(p) || !segmentWalkable(tm?.props, end, p)) continue;
+    return p;
+  }
+  return end;
+}
+
 // ================= EXPLORATION MOVE (v4.37 — çatışma dışında serbest gezme) =================
 /**
  * Çatışma dışında oyuncuyu krokide hemen yürütür. Siper/engel içine bırakılan nokta dibine iner.
@@ -369,7 +411,12 @@ export function applyExploreMove(state, playerId, rawTarget) {
   if (!target) return { ok: false, error: 'Geçersiz hedef nokta.' };
   const from = playerTacticalPos(tm, playerId, Object.values(state.players || {}));
   if (!from) return { ok: false, error: 'Krokide konumun bulunamadı.' };
-  const res = resolveCommittedMove({ from, to: target, budgetM: EXPLORE_MAX_M, props: tm.props });
+  // v4.59: gergin sahnede tur başına yürüme bütçesi
+  const remainingM = exploreRemainingM(state, playerId);
+  if (remainingM != null && remainingM < 0.5) {
+    return { ok: false, error: `Bu tur yürüme hakkın bitti (${exploreBudgetM(state)} m). Hamleni yaz; sonraki turda yeniden yürüyebilirsin.` };
+  }
+  const res = resolveCommittedMove({ from, to: target, budgetM: remainingM ?? EXPLORE_MAX_M, props: tm.props });
   if (!res) return { ok: false, error: 'Geçersiz hedef nokta.' };
   if (res.distanceM < 0.5) return { ok: true, move: null };
   freezeAutoPlacedPlayers(state);
@@ -387,8 +434,10 @@ export function applyExploreMove(state, playerId, rawTarget) {
     return b;
   }, from);
   const stepM = run.stopAt ? Math.round(walkedU * TACTICAL_M_PER_UNIT * 10) / 10 : res.distanceM;
-  tok.x = end.x;
-  tok.y = end.y;
+  // v4.60: dolu noktaya yürüyen (ekip arkadaşı/NPC'nin üstü) yanına bırakılır — jetonlar üst üste binmez
+  const settled = settleBesideOthers(tm, playerId, end, from);
+  tok.x = settled.x;
+  tok.y = settled.y;
   // Yol boyunca girilen tehlike alanları ve görüş konileri (hızlı koşu da yoldakinden geçer)
   const { zones, watchers } = tacticalHazardsOnPoints(tm, run.walked);
   const turn = state.turnNumber || 0;
@@ -407,7 +456,7 @@ export function applyExploreMove(state, playerId, rawTarget) {
     state.exploreMoves.push(entry);
     if (state.exploreMoves.length > 12) state.exploreMoves.splice(0, state.exploreMoves.length - 12);
   }
-  entry.to = { x: end.x, y: end.y };
+  entry.to = { x: settled.x, y: settled.y };
   entry.distanceM = Math.round((entry.distanceM + stepM) * 10) / 10;
   entry.steps += 1;
   if (run.stopAt) {
@@ -419,6 +468,7 @@ export function applyExploreMove(state, playerId, rawTarget) {
     else delete entry.endsAt;
     if (res.coverNear) entry.coverNear = res.coverNear;
     else delete entry.coverNear;
+    if (remainingM != null && res.clamped) entry.endsAt = `Tur başına ${exploreBudgetM(state)} m yürüme hakkı bitti`;
   }
   if (run.checks.length) {
     entry.checks = [...(entry.checks || []), ...run.checks.map((c) => ({ source: c.source, stat: c.stat, dc: c.dc, natural: c.natural, total: c.total, success: c.success, ...(c.cover ? { cover: c.cover } : {}) }))];
@@ -434,8 +484,8 @@ export function applyExploreMove(state, playerId, rawTarget) {
   return {
     ok: true,
     move: {
-      x: end.x,
-      y: end.y,
+      x: settled.x,
+      y: settled.y,
       distanceM: stepM,
       blockedBy: run.stopAt ? null : (res.blockedBy || null),
       zones,

@@ -4,6 +4,7 @@ import { validateAlloc } from './character.js';
 import { $, buildCharacterObject, escapeHtml, generateRoomCode, showToast } from './dom.js';
 import { PEER_PREFIX, formatCharacterName, splitCharacterName } from './game-data.js';
 import { closeSessionSummaryModal, openSessionSummaryModal, renderRecapModal } from './host-tools.js';
+import { playCredits } from './credits.js';
 import { bridgeFetch, bumpHostStateRev, defaultOfflineState, handleClientMessage, hostGatheringPayload, hostPersistPlayers, readHostToken, recordHostDiagnostic, syncHostGatheringState } from './host.js';
 import { findExistingHostPlayer, isResumedCampaign } from './host-rules.js';
 import { closeIntroSequence, openIntroSequence, openRecapVideoSequence } from './intro.js';
@@ -17,7 +18,7 @@ import { applyMapPing, closeStashModal, closeTeammateModal, hostSetTyping } from
 import { app, audio, loadHostPlayerSecrets } from './state.js';
 import { isStaleState, pendingReadyAction } from './sync.js';
 import {
-  CLIENT_FIRST_JOIN_TRIES, addMediaChunk, alreadyHeardAudioIds, audioCueDecision, cleanGatheringPayload, cleanTypingIds, freshOneShots, hostSilent, isValidMediaChunk, nextVnIndex,
+  CLIENT_FIRST_JOIN_TRIES, addMediaChunk, alreadyHeardAudioIds, audioCueDecision, cleanGatheringPayload, cleanTypingIds, creditsPlan, freshOneShots, hostSilent, isValidMediaChunk, nextVnIndex,
   pingNeedsResync, planStateSync, retryPlan, rollSpinResolution, shouldNotifyTurn, turnSubmissionStillPending
 } from './client-rules.js';
 
@@ -353,7 +354,7 @@ export function hostStartPeer(code) {
 
 /** v4.55: Yeni oturum başlarken köprüdeki "bölüm kapandı" kilidini kaldırır (kapalı değilse bir şey yapmaz). */
 export async function reopenClosedSession() {
-  if (app.role !== 'host' || !app.bridgeAvailable || !app.state?.sessionClosed) return;
+  if (app.role !== 'host' || !app.bridgeAvailable || !(app.state?.sessionClosed || app.state?.sessionClosing)) return;
   try {
     const res = await bridgeFetch('/api/session/open', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
     const data = await res.json();
@@ -927,6 +928,7 @@ export function applyIncomingState(newState, whispersMap) {
   const prevFeedLen = app.state?.feed?.length || 0;
   const prevStoryCount = isFirstSnapshot ? 0 : getStoryEntries(app.state).length;
   const prevTacticalTitle = app.state?.tacticalMap?.title || null;
+  const credits = creditsPlan(app.state, newState);
   app.state = newState;
   if (!isFirstSnapshot && newState.tacticalMap && newState.tacticalMap.title !== prevTacticalTitle) {
     app.tacticalCollapsed = null;
@@ -998,4 +1000,6 @@ export function applyIncomingState(newState, whispersMap) {
 
   renderAll();
   tryAutoPlayLatestNarration();
+  // v4.61: kapanış cevabı geldi → herkeste jenerik (sayfa yeni açıldıysa oynamaz)
+  if (credits) playCredits(credits);
 }

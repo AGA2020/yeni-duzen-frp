@@ -278,6 +278,27 @@ export function applyClockPatch(state, patch) {
   }
 }
 
+/** Dolmamış ve sonuçlanmamış tehlike sayacı. */
+export const isOpenDangerClock = (c) => Boolean(c && c.kind === 'danger' && c.completedTurn == null && Number(c.filled) < Number(c.segments));
+
+/**
+ * v4.59: 4 Aralık'ta "tower_window" sayacı 5/6'dayken sahne atlanırken sessizce kaldırıldı; tehlike hiç sonuçlanmadı.
+ * Cevaptan önce açık olan ve bu cevapta dolmadan kaldırılan tehlike sayaçları. Aynı cevapta doldurulup
+ * kaldırılan (tick/set ile segments'e ulaşan) sayılmaz. → [{ id, label, filled, segments }]
+ */
+export function droppedDangerClocks(beforeClocks, patch, afterClocks) {
+  const after = new Set((Array.isArray(afterClocks) ? afterClocks : []).map((c) => c?.id));
+  const tick = patch?.tick && typeof patch.tick === 'object' ? patch.tick : {};
+  const set = patch?.set && typeof patch.set === 'object' ? patch.set : {};
+  return (Array.isArray(beforeClocks) ? beforeClocks : [])
+    .filter((c) => isOpenDangerClock(c) && !after.has(c.id))
+    .map((c) => {
+      const filled = Object.hasOwn(set, c.id) ? Math.round(Number(set[c.id]) || 0) : Number(c.filled) + Math.round(Number(tick[c.id]) || 0);
+      return { id: c.id, label: c.label || c.id, filled, segments: Number(c.segments) };
+    })
+    .filter((c) => c.filled < c.segments);
+}
+
 // ================= v4.55: OTURUM SONUNDA TAŞINAN HAMLELER =================
 /** Oturum kapanırken yazılmış (hazır) hamleler: { playerId: metin }. Ölü ya da boş taslaklar alınmaz. */
 export function carriedDraftsOf(players) {

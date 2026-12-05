@@ -18,7 +18,7 @@
     | 1–4 | SARSILMIŞ | Mizacınla veya çıkarınla çelişen ağır eylemde zor `ctrl` zarı iste; başarısızlıkta donma, geri adım veya ters tepki oynat |
     | 0 | ÇÖKÜŞ | Kontrol anlık kırılır; GM istemsiz dürtü tepkisini oynatır, ardından İrade `3`'e toparlanır |
   - GM `playerPatches[id].willpowerDelta` (ör. `-2`) veya mutlak `willpower` ile değiştirir. Dinlenme, zafer veya güven anlarında `+1/+2` toparlayabilir.
-  - **Kendini Zorla (`pushWillpower` — Köprü Otomatik Uygular):** Oyuncu normal bir zarı atarken (kırılma zarı ve ikna çekişmesi hariç) kendi isteğiyle `2 İrade` harcayarak o zara `+2` bonus alabilir. Köprü İrade'yi düşürür, bonusu ekler ve `resolvedRolls[].pushWillpower: true` olarak bildirir; oyuncu kendini zorlayarak bir kademe indiyse sonuçta `resolvedRolls[].willpowerTierShift` (`to`, `cue`) gelir: bunun psikolojik/fiziksel yükünü **o cevabın anlatısında** göster (titreyen eller, çatallanan ses, dolan gözler, ağlama, öfke patlaması). Sayı düşüp karakter aynı kalırsa oyuncu farkı anlamaz.
+  - **Kendini Zorla (`pushWillpower` — Köprü Otomatik Uygular):** Oyuncu normal bir zarı atarken (kırılma zarı ve ikna çekişmesi hariç) kendi isteğiyle `2 İrade` harcayarak o zara `+2` bonus alabilir. Zarı 1–2 farkla ıskalarsa (kıl payı) **zardan sonra da** zorlayabilir: `2 İrade + 1 stres` öder, zar `+2` ile başarıya döner ve sonuçta `latePush: true` gelir. Köprü İrade'yi düşürür, bonusu ekler ve `resolvedRolls[].pushWillpower: true` olarak bildirir; oyuncu kendini zorlayarak bir kademe indiyse sonuçta `resolvedRolls[].willpowerTierShift` (`to`, `cue`) gelir: bunun psikolojik/fiziksel yükünü **o cevabın anlatısında** göster (titreyen eller, çatallanan ses, dolan gözler, ağlama, öfke patlaması). Sayı düşüp karakter aynı kalırsa oyuncu farkı anlamaz.
 
 ## Sınıf Pasifleri & Yeni Zar Etiketleri (Köprü Otomatik Uygular)
 - Her sınıfın 1 imza pasifi vardır (`rosterSnapshot[].classPassive`) ve köprü zar çözümlerken bunları **kendisi** uygular — GM yalnızca doğru `tags` (ve savunma zarında `defense: true`) eklemelidir:
@@ -77,7 +77,7 @@ Eşya kuralları `docs/items.js` dosyasında tanımlı; köprü ve oyuncu arayü
   - `lockpick` (kilit): Maymuncuk, Bypass Kiti
   - `hack`, `repair` (tamir): Bypass Kiti
   - `stealth` (gizlilik), `escape` (kaçış): o tur kullanılan Sinyal Bozucu / Duman
-- **Destek Ver (Yardım Et / Assist — Köprü Otomatik Uygular):** Bir oyuncu hamle kutusundaki `🤝 Destek` seçicisiyle hayattaki bir takım arkadaşına destek olmayı seçebilir (`actions[].assistTarget` / `assistTargetName`). Köprü destek alan oyuncuya bu tur boyunca **otomatik Avantaj (`2d20↑`)** verir (kırılma zarı ve ikna çekişmesi hariç; avantaj/dezavantaj iptali geçerlidir). GM ayrıca `"advantage": true` yazmak zorunda değildir; yalnızca iki karakterin eşgüdümlü hamlesini anlatıya yedirir.
+- **Destek Ver (Yardım Et / Assist — Köprü Otomatik Uygular):** Bir oyuncu hamle kutusundaki `🤝 Destek` seçicisiyle hayattaki bir takım arkadaşına destek olmayı seçebilir (`actions[].assistTarget` / `assistTargetName`). Köprü destek alan oyuncunun bu turdaki **ilk zarına +2** ekler (her ek destekçi +1, en çok +3; kırılma zarı ve ikna çekişmesi hariç). Destek artık Avantaj değildir; avantajı yalnız eşya ve durum verir. **Gergin sahnede** (çatışma sürüyor ya da dolmamış bir tehlike sayacı var) destek veren oyuncu dikkatini böldüğü için **+1 stres** öder; köprü bunu zar çözülürken uygular ve akışa `DESTEK BEDELİ` yazar. GM destek için ayrıca bonus ya da `"advantage": true` yazmaz; yalnızca iki karakterin eşgüdümlü hamlesini anlatıya yedirir.
 - **Ortak Araç / HQ Kasası (`stashPatch`):** Ekibin HQ cephaneliğinde veya Marek'in minibüsünde ortak bıraktığı/paylaştığı teçhizat deposudur (`state.stash` ve inbox paketindeki `stash` özeti).
   - Şema: `"stashPatch": { "label": "İstasyon 9 Cephaneliği", "accessible": true, "add": [{ "id": "smoke", "name": "Duman Bombası", "type": "tool", "uses": 2 }], "remove": ["eski_esya"] }`.
   - **Erişim Kuralı (Sihirli Sandık Yasağı):** Ekip HQ'da, güvenli evde veya aracın yanındayken `accessible: true` tut — oyuncular 5 slotluk teçhizatlarını görev rotasına göre `🚐 Kasaya` / `📤 Al` ile değiştirebilir (köprü 5 slot sınırını korur; çok kullanımlı sarf eşyalarından tek seferde 1 adet alınır). Ekip yaya olarak düşman bölgesine/tünele girdiğinde **`accessible: false`** yap; kasa yalnız görüntülenir, sahadan eşya çekilemez.
@@ -90,6 +90,37 @@ Eşya kuralları `docs/items.js` dosyasında tanımlı; köprü ve oyuncu arayü
   - `rosterSnapshot[].loadout.weapons` içinde her silahın `tier` ve `proficient` bilgisi görünür.
 - **Yeni eşya verirken** kendi kuralını ekleyebilirsin: `inventoryAdd: [{ "id": "adrenalin", "name": "Adrenalin İğnesi", "type": "med", "uses": 1, "rules": { "use": { "stress": -3 }, "target": "any" } }]`. `rules` şeması `docs/items.js` dosyasının başındaki açıklamada yer alıyor.
 - **Masadan kalkan oyuncu:** Host, bekleyen bir zarı o oyuncunun yerine atabilir. Zarı yine köprü attığı için sonuç adil kalır.
+
+## Zorluk Kademeleri & Sonuç (Köprü İzler)
+- **Kademe (`pendingRolls[].tier`):** Her zara `dc` ya da `tier` yaz. Kademe DC'nin anlamıdır; aynı sahnede bile işin riskine göre değişir:
+  | Kademe | DC | Ne zaman | Örnek |
+  |---|---|---|---|
+  | `kolay` | 8–11 | Baskı var ama iş tanıdık | Sakin bir kapıyı maymuncukla açmak, yaralıyı siper arkasına sürüklemek |
+  | `orta` | 12–14 | Gerçek risk, olağan beceri | Devriye geçerken gölgede durmak, Asayiş subayına sahte kart göstermek |
+  | `zor` | 15–17 | Tehlikeli, uzmanlık ister | Ateş altında koşarak sipere geçmek, alarm sayacı dolarken terminali kırmak |
+  | `ölümcül` | 18–20 | Neredeyse imkânsız, bedeli ağır | Gözetmenin görüş alanında sızmak, çöken köprüden atlamak |
+  Bariz ya da sakin işte **zar isteme**. DC yazmazsan köprü kademenin ortasını koyar; ikisi çelişirse DC'n kalır ve not gelir. Pakette her zar `tier` ile gelir.
+- **Denge (`writingAid.balance`):** Hedef başarı %60–75. Köprü son 12 zarda en az 8 zar varsa şu durumlarda uyarır: başarı %80 ve üstü (`easy`), %45 ve altı (`hard`), tüm DC'ler 12 ve altı (`flat_low_dc`), DC'ler 3 puanlık banda sıkışmış (`narrow`: iki yöne aç, kolayı da ölümcülü de kullan).
+- **Kademeli sonuç (`resolvedRolls[].result.outcome`):**
+  - `critical` (doğal 20) ve `strong` (DC'yi 5+ geçti): istediğini alır **ve** ekstra bir kazanç: zaman, bilgi, avantaj, düşman sendeler, sessiz kalır.
+  - `success`: istediğini alır.
+  - `near_miss` (1–2 eksik): oyuncuya karar sunulur. **Son anda Zorla** (`latePush: true`): 2 irade + 1 stres öder, zar başarıya döner; bedeli anlatıda göster (titreme, nefes nefese kalma). **Bırak** (`softFail: true`): hedefe ulaşamaz ama bedel hafif (gecikme, küçük ses, sıyrık). Host oyuncu yerine bırakabilir.
+  - `fail` (3+ eksik): hedefe ulaşamaz ve tam bedeli öder. `critical_fail` (doğal 1): işler kötüleşir, köprü +1 stres verir.
+- **Her ıskalamanın bir bedeli olur.** Başarısızlık hikâyeyi ilerletir ama bir şey götürür: hasar (`hpDelta`), stres, irade, mermi ya da eşya, tehlike sayacı (`clockPatch.tick` ya da zarda `clockOnFail`), takviye (`enemiesAdd`), savunma zarı. Köprü son 6 başarısız zardan en az 4'ü görünür bir bedel getirmediyse `gmNotes` ile uyarır. Yalnız anlatıda kalan bedel ("kapı kilitli kaldı") sayılmaz; masaya yansıt.
+
+## Ortam Koşulları (`scenePatch.conditions` — Köprü Otomatik Uygular)
+- Sahnenin havasını ve ışığını yaz: `"conditions": ["sis", "karanlık"]` (en çok 3; Türkçe ya da İngilizce: fog, dark, rain, storm, smoke, crowd, snow). `[]` temizler. Yeni sahnede yazmazsan öncekiler sürer ve köprü not düşer.
+- Köprü etkiyi zara kendisi ekler, toplam ±3 ile sınırlı; zar satırında `[Ortam: 🌫️ Sis −2]` görünür. Aynı sebeple DC'yi ayrıca yükseltme, `disadvantage` da verme.
+  | Koşul | Ateş (`agi`+`weaponId`) | Gizlilik (`tags: stealth`) | İnce iş (kilit, hack, tamir, ilk yardım) | Koşu/tırmanma (silahsız `agi`/`str`) | Savunma (`defense`) |
+  |---|---|---|---|---|---|
+  | Sis | −2 | +2 | | | +1 |
+  | Karanlık | −2 | +2 | −1 | | +1 |
+  | Yağmur | −1 | +1 | | | |
+  | Fırtına | −2 | +1 | | −1 | |
+  | Duman | −2 | +2 | | | +1 |
+  | Kalabalık | −2 | +2 | | | |
+  | Kar / Buz | | −1 | | −2 | |
+- Koşullar iki yönlüdür: sis ekibin de düşmanın da işini zorlaştırır. Düşmanın ateşini anlatırken aynı koşulu hesaba kat.
 
 ## Sayaçlar (Clocks)
 Baskıyı ve uzun hedefleri görünür kılmak için sahnenin altında dilimli sayaçlar kullan.
@@ -104,6 +135,7 @@ Baskıyı ve uzun hedefleri görünür kılmak için sahnenin altında dilimli s
     "remove": ["eski_sayac"]
   }
   ```
+- **Tehlike sayacı bir sonuca bağlanır:** dolar (tehlike gerçekleşir) ya da oyuncular durdurur. Dolmamış bir tehlike sayacını `clockPatch.remove` ile kaldırırsan köprü uyarır; sahne değişirken açık tehlike sayacı varsa not düşer. Sahneyi atlayacaksan önce sayacın sonucunu anlat.
 - Bir zara sayaç bağla: `pendingRolls` öğesine `"clockOnFail": "alarm"` (başarısızlıkta ilerler) veya `"clockOnSuccess": "door"` (başarıda ilerler) ve isteğe bağlı `"clockTicks": 2` (varsayılan 1, en fazla 4) ekle. İkna çekişmelerinde sayaç ilerlemez.
 - Sayaç dolunca köprü akışa "SAYAÇ DOLDU / HEDEF TAMAMLANDI" yazar; sonucunu bir sonraki cevabında anlat. Inbox paketindeki `clocks` alanı güncel durumu gösterir. İşi biten sayacı `remove` ile kaldır.
 
@@ -144,10 +176,24 @@ Baskıyı ve uzun hedefleri görünür kılmak için sahnenin altında dilimli s
     - Paketteki `combat.surprise` bu raundu gösterir. GM 1. raundu çözünce köprü sürprizi kaldırır, sıra normale döner.
   - Düşman düşünce `enemiesRemove: ["pk_1"]`, yeni düşman girince `enemiesAdd: [...]`, çatışma bitince `"combatPatch": { "active": false }` yaz.
 
+## Düşman Saldırısı, Hasar & Çatışma Ölçeği (Köprü İzler)
+- **Hasar değeri:** Her düşmana `damage` (isabet başına can kaybı, siper ve yelekten önce) yazabilirsin: `{ "id": "pk_1", "name": "Asayiş Çavuşu", "ctrl": 14, "hp": 10, "damage": 4 }`. Yazmazsan köprü türüne göre doldurur ve paketteki `combat.enemies[].damage` alanında gösterir:
+  | Düşman | Hasar |
+  |---|---|
+  | Tabanca, bıçak, çete, muhbir, dron | 3 |
+  | Tüfek, Asayiş, devriye, nöbetçi, asker | 4 |
+  | Çifte/pompalı, komando, şok birliği, ağır, mech | 5 |
+  | Gözetmen, uzaylı, plazma, keskin nişancı | 6 |
+  | Patlama, el bombası, çökme | 6–8 (tek seferlik, `hpDelta` ile) |
+  Tanınmayan düşman 4 alır. İsabette bu değeri değiştirmeden `hpDelta` olarak yaz; siper ve yelek indirimini köprü yapar.
+- **Her çatışma turunda düşman saldırır:** Ayaktaki her düşman, çözdüğün her çatışma turunda birini hedef alır (gafil avlandığı sürpriz raundu hariç). Hedeften `"defense": true` savunma zarı iste ya da isabeti doğrudan `hpDelta` ile yaz. Savunma zarı başarısızsa düşmanın hasarını uygula. Ateşi açıkta duran, siperden çıkan ya da ona en çok zarar veren oyuncuya yoğunlaştır; düşmanlar aptal değildir.
+- **Masaya göre ölçek:** Çatışma en az `ceil(oyuncu/2)` düşman ve oyuncu başına 6 toplam düşman canıyla açılır (5 oyuncu → en az 3 düşman, 30 can). Az düşmanla başlayacaksan ikinci dalgayı `enemiesAdd` ile getir (takviye, keskin nişancı, dron).
+- **Köprü notları (`gmNotes`):** Çatışma zayıf kurulursa, bir çatışma turu düşman saldırısı olmadan kapanırsa ya da çatışma ekibe hiç hasar vermeden biterse köprü sonraki pakete uyarı yazar. Bu notlar ekibin canını yarıya indirebilecek bir baskı içindir: savaş bir bedelle kazanılsın.
+
 ## Ekip Kasası & Destek
 (çekirdekten taşındı)
 
-- **Eşya kullanımı, Ekip Kasası & Destek (Yardım Et):** Eşya kullanımları tur gönderilirken uygulanır (`actions[].itemUse`); sonuçlarını tekrar ekleme. HQ, güvenli ev veya Marek'in minibüsünde ortak teçhizat kasasını `stashPatch: { label, accessible: true|false, add: [...], remove: [...] }` ile yönet (sahaya çıkınca `accessible: false` yap ki sihirli ışınlanan sandık olmasın). Bir oyuncu canlı takım arkadaşına destek seçtiyse (`actions[].assistTarget`), köprü o arkadaşın zarlarına otomatik **Avantaj (`2d20↑`)** ekler.
+- **Eşya kullanımı, Ekip Kasası & Destek (Yardım Et):** Eşya kullanımları tur gönderilirken uygulanır (`actions[].itemUse`); sonuçlarını tekrar ekleme. HQ, güvenli ev veya Marek'in minibüsünde ortak teçhizat kasasını `stashPatch: { label, accessible: true|false, add: [...], remove: [...] }` ile yönet (sahaya çıkınca `accessible: false` yap ki sihirli ışınlanan sandık olmasın). Bir oyuncu canlı takım arkadaşına destek seçtiyse (`actions[].assistTarget`), köprü o arkadaşın bu turdaki ilk zarına otomatik **+2** ekler (her ek destekçi +1, en çok +3); gergin sahnede destek veren +1 stres öder.
 
 ## Adil Oyun: Zarlar ve Karakterler Köprüde/Host'ta Belirlenir
 (çekirdekten taşındı)

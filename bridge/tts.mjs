@@ -206,6 +206,8 @@ function applyMoodStyle(profile, entry) {
 export function pickVoiceForEntry(entry) {
   const type = entry?.type || 'narration';
   if (type === 'narration') return NARRATOR_PROFILE;
+  // v4.61: köprü NPC'nin sabit sesini bağladıysa (npc-identity.mjs) etiket ne olursa olsun o ses
+  if (entry?.voiceProfile?.voiceName) return applyMoodStyle({ ...entry.voiceProfile }, entry);
 
   const speaker = String(entry?.speaker || '').toLowerCase().replace(/\u0307/g, '');
   let base;
@@ -221,7 +223,7 @@ export function pickVoiceForEntry(entry) {
       filter: 'clean',
       style: 'stern battle-hardened 51-year-old female resistance commander, resolute and controlled'
     };
-  } else if (/(maya|kad[ıi]n|zeynep|selin|ece|nehir|defne|doktor)/i.test(speaker)) {
+  } else if (/(maya|kad[ıi]n|zeynep|selin|ece|nehir|defne|doktor|k[ıi]z\b|anne|abla|teyze|hem[şs]ire)/i.test(speaker)) {
     base = {
       voiceName: 'Aoede',
       filter: 'clean',

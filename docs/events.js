@@ -21,6 +21,8 @@ import { closeHostLaunchModal, hostLaunchResumedSession, hostStartFreshFromLaunc
 import { soloStartCampaign } from './solo-gm.js';
 import { buildDragMovePreviewSvg, buildRangeRulerSvg, closeStashModal, closeTeammateModal, dropInventoryItem, notifyMyTyping, openStashModal, openTeammateModal, putItemInStash, sendMapPing, takeItemFromStash, transferItemToTeammate } from './squad.js';
 import { isTacticalStage, previewMyCommittedMove } from './stage-layout.js';
+import { renderUnitsPanel } from './units-panel.js';
+import { finishCredits, nextCreditStep } from './credits.js';
 import { interactWith, toggleThrowMode, tryThrowFromClick, previewExploreMove } from './explore.js';
 import { app, audio, persistSavedProfiles } from './state.js';
 
@@ -1043,7 +1045,7 @@ export function bindEvents() {
     const tag = document.activeElement?.tagName;
     if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
     if ($('gameScreen')?.classList.contains('hidden')) return;
-    const anyModalOpen = ['logModal', 'npcModal', 'tacticalInspectModal', 'promotionModal', 'teammateModal', 'stashModal', 'mapModal', 'profileModal', 'recapModal', 'sessionSummaryModal', 'savesModal', 'savedProfilesModal', 'hostLaunchModal', 'patchNotes', 'rulesModal', 'lightbox', 'introOverlay']
+    const anyModalOpen = ['logModal', 'npcModal', 'tacticalInspectModal', 'promotionModal', 'teammateModal', 'stashModal', 'mapModal', 'profileModal', 'recapModal', 'sessionSummaryModal', 'savesModal', 'savedProfilesModal', 'hostLaunchModal', 'patchNotes', 'rulesModal', 'lightbox', 'introOverlay', 'creditsOverlay']
       .some((id) => $(id) && !$(id).classList.contains('hidden'));
     if (anyModalOpen) return;
     if (e.key === 'ArrowRight' || e.key === ' ') {
@@ -1136,6 +1138,7 @@ export function bindEvents() {
     $('tabWhispers').classList.toggle('hidden', app.activeTab !== 'whispers');
     $('tabMap').classList.toggle('hidden', app.activeTab !== 'map');
     $('tabCodex').classList.toggle('hidden', app.activeTab !== 'codex');
+    $('tabUnits')?.classList.toggle('hidden', app.activeTab !== 'units');
     if (app.activeTab === 'whispers') {
       app.unreadWhispers = 0;
       clearWhisperAlert();
@@ -1146,8 +1149,29 @@ export function bindEvents() {
     } else if (app.activeTab === 'codex') {
       app.unreadCodex = false;
       renderCodex();
+    } else if (app.activeTab === 'units') {
+      renderUnitsPanel();
     }
   };
+  // v4.60: takım kartının üstüne gelince krokideki jetonu (araçtaysa araç rozetini) parlat
+  const linkSquadToken = (id) => {
+    document.querySelectorAll('.tac-token.is-linked, .vehicle-crew-badge.is-linked').forEach((el) => el.classList.remove('is-linked'));
+    if (!id) return;
+    document.querySelectorAll('.tac-token[data-tac-id], .vehicle-crew-badge[data-crew-ids]').forEach((el) => {
+      const ids = el.dataset.crewIds ? el.dataset.crewIds.split(' ') : [el.dataset.tacId];
+      if (ids.includes(id)) el.classList.add('is-linked');
+    });
+  };
+  $('hudSquadList')?.addEventListener('mouseover', (e) => linkSquadToken(e.target.closest('[data-squad-id]')?.dataset.squadId || null));
+  $('hudSquadList')?.addEventListener('mouseleave', () => linkSquadToken(null));
+  // v4.60: Birlikler listesinde satıra tıklamak jetonu krokide seçer (küçük kart açılır, sekme değişmez)
+  $('unitsList')?.addEventListener('click', (e) => {
+    const row = e.target.closest('[data-unit-id]');
+    if (!row) return;
+    app.selectedTacticalItem = row.dataset.unitId;
+    renderTacticalMap();
+    renderMapModal();
+  });
   document.querySelectorAll('.tab-btn').forEach((btn) => {
     btn.addEventListener('click', () => activateRightTab(btn.dataset.tab));
   });
@@ -1173,7 +1197,6 @@ export function bindEvents() {
     app.stageLayoutPref = isTacticalStage() ? 'scene' : 'map';
     renderTacticalMap();
   });
-  $('sceneThumbCard')?.addEventListener('click', () => $('btnExpandMedia')?.click());
   $('btnToggleTactical')?.addEventListener('click', () => {
     const tm = app.state?.tacticalMap || null;
     const currentlyCollapsed = app.tacticalCollapsed !== null ? app.tacticalCollapsed : !tm;
@@ -1618,6 +1641,11 @@ export function bindEvents() {
 
   // Session Summary & Awards Modal
   $('btnCloseSessionSummary')?.addEventListener('click', () => closeSessionSummaryModal());
+  // v4.61: bölüm sonu jeneriği — ekrana tıklamak ya da ▶ sonraki satıra geçer; Atla/karne düğmesi karneyi açar
+  $('creditsOverlay')?.addEventListener('click', (e) => {
+    if (e.target.closest('#btnCreditsSkip, #btnCreditsSummary')) finishCredits();
+    else nextCreditStep();
+  });
   $('sessionSummaryModal')?.addEventListener('click', (e) => {
     if (e.target === $('sessionSummaryModal')) closeSessionSummaryModal();
   });
@@ -1703,7 +1731,8 @@ export function bindEvents() {
   });
 
   // Lightbox
-  $('btnExpandMedia').addEventListener('click', () => {
+  // v4.60: 🔍 düğmesi kalktı — ortadaki sahne görseline (ya da kroki modunda sağdaki küçük karta) tıklamak büyütür
+  const openSceneLightbox = () => {
     const sc = app.state?.scene || {};
     const resolved = resolveMediaUrl(sc.mediaUrl || 'assets/scene_opening_convoy.jpg');
     const isVideo = sc.mediaType === 'video' || /\.(mp4|webm)(\?|$)/i.test(resolved);
@@ -1728,7 +1757,13 @@ export function bindEvents() {
       $('lightboxImg').src = resolved;
     }
     $('lightbox').classList.remove('hidden');
+  };
+  $('stageCard')?.addEventListener('click', (e) => {
+    if (isTacticalStage()) return;
+    if (e.target !== $('stageImage') && e.target !== $('stageVideo') && e.target !== $('stageCard')) return;
+    openSceneLightbox();
   });
+  $('sceneThumbCard')?.addEventListener('click', openSceneLightbox);
   $('lightbox').addEventListener('click', (e) => {
     if ($('lightboxVideo')?.controls && e.target === $('lightboxVideo')) return;
     $('lightbox').classList.add('hidden');
@@ -1754,6 +1789,9 @@ export function bindEvents() {
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && $('introOverlay') && !$('introOverlay').classList.contains('hidden')) {
       closeIntroSequence();
+    }
+    if (e.key === 'Escape' && $('creditsOverlay') && !$('creditsOverlay').classList.contains('hidden')) {
+      finishCredits();
     }
   });
 }

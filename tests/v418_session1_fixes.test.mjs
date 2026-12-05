@@ -27,11 +27,11 @@ test('v4.18 #1: balanceHint detects flat_low_dc clustering when all DCs stay <= 
   const hint = balanceHint(flatState, 8);
   assert.ok(hint, 'should emit a flat_low_dc balance hint');
   assert.equal(hint.level, 'flat_low_dc');
-  assert.match(hint.hint, /16–17|13–14/);
+  assert.match(hint.hint, /15–17/); // v4.58: kademe bantları (zor 15–17)
 
   const variedState = { turnNumber: 8 };
   for (let i = 0; i < 6; i++) {
-    recordRoll(variedState, { dc: 11, success: i < 4, stat: 'agi' }, i + 1);
+    recordRoll(variedState, { dc: 11, success: i < 4, stat: ['agi', 'str', 'agi', 'end', 'agi', 'ctrl'][i] }, i + 1); // v4.59: statlar da çeşitli
   }
   recordRoll(variedState, { dc: 15, success: false, stat: 'int' }, 7);
   recordRoll(variedState, { dc: 16, success: true, stat: 'cha' }, 8);

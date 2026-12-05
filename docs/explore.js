@@ -3,7 +3,7 @@
 // cevabı beklemeden jetonu oynatır, köprü reddederse durum geri gelir.
 import { escapeHtml, showToast } from './dom.js';
 import { bridgeFetch, broadcastStateToPeers } from './host.js';
-import { EXPLORE_MAX_M, INTERACT_REACH_M, SEARCH_TURNS, TACTICAL_M_PER_UNIT, autoPlayerSpot, distanceToTacticalTarget, doorVerb, exploreBlockReason, isDoor, fogVisionUnits, playerTacticalPos, resolveCommittedMove, tacticalHazardsAlong, teamViewers } from './items.js';
+import { EXPLORE_MAX_M, INTERACT_REACH_M, exploreBudgetM, exploreRemainingM, SEARCH_TURNS, TACTICAL_M_PER_UNIT, autoPlayerSpot, distanceToTacticalTarget, doorVerb, exploreBlockReason, isDoor, fogVisionUnits, playerTacticalPos, resolveCommittedMove, tacticalHazardsAlong, teamViewers } from './items.js';
 import { renderMapModal, renderTacticalMap } from './panels.js';
 import { resolveTacticalActors } from './tactical-svg.js';
 import { renderFeed } from './reader.js';
@@ -23,7 +23,8 @@ export function previewExploreMove(rawTarget) {
   const tm = app.state.tacticalMap;
   const from = playerTacticalPos(tm, app.myPlayerId, Object.values(app.state.players || {}));
   if (!from) return null;
-  const res = resolveCommittedMove({ from, to: rawTarget, budgetM: EXPLORE_MAX_M, props: tm.props });
+  const remainingM = exploreRemainingM(app.state, app.myPlayerId); // v4.59: gergin sahnede tur bütçesi
+  const res = resolveCommittedMove({ from, to: rawTarget, budgetM: remainingM ?? EXPLORE_MAX_M, props: tm.props });
   if (!res) return null;
   // Tarayıcıda düşmanlaşan NPC'ler de (güven −2, çatışma kaydı) düşman sayılır
   const { zones, watchers } = tacticalHazardsAlong(tm, from, res, resolveTacticalActors(tm));
@@ -78,6 +79,11 @@ export function exploreMyMove(rawTarget) {
     showToast(block.reason);
     return false;
   }
+  const remainingM = exploreRemainingM(app.state, app.myPlayerId);
+  if (remainingM != null && remainingM < 0.5) {
+    showToast(`🚶 Bu tur yürüme hakkın bitti (${exploreBudgetM(app.state)} m). Hamleni yaz; sonraki turda yeniden yürüyebilirsin.`);
+    return false;
+  }
   const res = previewExploreMove(rawTarget);
   if (!res || res.distanceM < 0.5) return false;
   const tm = app.state.tacticalMap;
@@ -112,6 +118,11 @@ export function exploreMyMove(rawTarget) {
     showToast(`⚠️ ${risks.join(', ')} — fark edilebilirsin; GM bu turda değerlendirecek.`);
   } else if (res.blockedBy) {
     showToast(`🚶 ${res.blockedBy} dibine vardın (~${Math.round(res.distanceM)}m).`);
+  } else if (remainingM != null) {
+    const left = Math.max(0, Math.round(remainingM - res.distanceM));
+    showToast(res.clamped
+      ? `🚶 Bu turda ancak ${Math.round(res.distanceM)} m gidebildin; yürüme hakkın bitti (gergin sahne: tur başına ${exploreBudgetM(app.state)} m).`
+      : `🚶 Kalan: ${left} m (gergin sahne: tur başına ${exploreBudgetM(app.state)} m).`);
   }
   return true;
 }
@@ -435,19 +446,10 @@ export function markWalkTipDone() {
   }
 }
 
-export function buildWalkTipSvg(tm, large = false) {
-  if (!tm || walkTipDone() || exploreBlockReason(app.state, app.myPlayerId) !== null) return '';
+/** v4.60: "Sürükle" ipucu kroki başlığında rozet olarak durur (jetonların üstüne binmez). */
+export function walkTipVisible(tm) {
+  if (!tm || walkTipDone() || exploreBlockReason(app.state, app.myPlayerId) !== null) return false;
   const me = app.state?.players?.[app.myPlayerId];
-  if (!me || me.ready) return '';
-  const pos = playerTacticalPos(tm, app.myPlayerId, Object.values(app.state.players || {}));
-  if (!pos) return '';
-  const text = '👆 Sürükle: jetonun yürür';
-  const fs = large ? 1.8 : 2.2;
-  const w = text.length * fs * 0.64 + 4;
-  const h = fs + 1.8;
-  const x = Math.max(w / 2 + 1, Math.min(99 - w / 2, pos.x));
-  const above = pos.y - 8 - h;
-  const y = above >= 2 ? above : Math.min(64 - h, pos.y + 7);
-  const f = (v) => v.toFixed(1);
-  return `<g class="walk-tip" pointer-events="none"><rect x="${f(x - w / 2)}" y="${f(y)}" width="${f(w)}" height="${f(h)}" rx="1" fill="rgba(245,158,11,0.95)" stroke="#fde68a" stroke-width="0.3" /><text x="${f(x)}" y="${f(y + h - 0.65)}" text-anchor="middle" fill="#1c1917" font-size="${f(fs)}" font-weight="700" font-family="JetBrains Mono, monospace">${escapeHtml(text)}</text></g>`;
+  if (!me || me.ready) return false;
+  return Boolean(playerTacticalPos(tm, app.myPlayerId, Object.values(app.state.players || {})));
 }

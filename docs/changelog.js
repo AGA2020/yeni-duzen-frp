@@ -4,6 +4,70 @@
 import { CHANGELOG_ARCHIVE } from './changelog-archive.js';
 export const CHANGELOG = [
   {
+    version: '4.62',
+    date: '2026-12-05',
+    title: 'Yarım Kalan Hamle',
+    items: [
+      '📝 Host oturumu bitirdiğinde yazı kutunda kalan hamle artık kaybolmuyor: Hazır demesen bile yeni oturum açılınca yazı kutuna geri geliyor. Host’un Bitir uyarısı da bunu söylüyor.'
+    ]
+  },
+  {
+    version: '4.61',
+    date: '2026-12-05',
+    title: 'Bölüm Sonu',
+    items: [
+      '🎬 Host oturumu bitirince herkesin ekranında "Bölüm kapanıyor" şeridi çıkıyor. GM kapanışı yazınca herkes için jenerik oynuyor: "BÖLÜM N SONU", kapanış sahnesi altyazı gibi satır satır, "Önceki Bölümde" özeti ve sonunda herkese açılan Operasyon Karnesi. Tıklayınca ilerliyor, "Atla" ya da Esc ile doğrudan karneye geçiliyor.',
+      '🗣️ NPC’ler artık kimlikleriyle konuşuyor: aynı kişi "Asayiş Subayı Kael" de olsa "Subay Kael (Esir)" de olsa portresi, kodeks kaydı ve sesi aynı kalıyor. Bir NPC’nin ilk aldığı ses hep onun sesi; "genç kız", "abla", "anne" gibi etiketler kadın sesiyle okunuyor.',
+      '🧠 GM’e giden "eski anı" önerileri seyreldi: tur başına en çok bir, en az üç turda bir, çatışmada hiç. Önce o tur hamle yapanların anıları geliyor, iki kez kullanılmayan anı bir daha önerilmiyor.'
+    ]
+  },
+  {
+    version: '4.60',
+    date: '2026-12-05',
+    title: 'Geniş Kroki',
+    items: [
+      '🗺️ Kroki ortadayken ekranın büyük kısmı artık krokinin: anlatı ve hamle kutusu altta yan yana duruyor, sayaçlar ve renk açıklaması kroki başlığına çıktı. 1920×925 ekranda kroki orta sütunun %44’ünden %73’üne büyüdü.',
+      '👥 Sağ panelde yeni BİRLİK sekmesi: krokideki ekip, dostlar ve düşmanlar uzaklıklarıyla listeleniyor. Satıra tıklayınca jeton krokide seçiliyor; sekme yerinde kalıyor.',
+      '🚐 Araçtaki ekip krokide tek "🚐 N" rozeti olarak görünüyor; aynı noktadaki jetonlar yelpaze gibi açılıyor, kalabalıkta yalnız senin ve seçtiğinin adı yazıyor (diğerleri üstüne gelince). Arkadaşının üstüne yürürsen yanına duruyorsun.',
+      '🪪 Takım kartları sabit boyda: siper, niyet ve eşya tek satırda simge; yazan arkadaşın portresinin köşesinde ✍️ baloncuğu. Karta gelince krokideki jetonu parlıyor.',
+      '📡 Herkes hazır olup tur GM’e gidince telsiz sesi ve "📡 GM’e iletildi" parlaması (tur başına bir kez). Gergin sahnede kroki başlığında kalıcı "🚶 Kalan: X m" göstergesi.',
+      '🔍 Sahne görselini büyütmek için artık görsele tıklaman yeterli. Kroki modunda yeni fısıltılar FISILTI sekmesinde sayıyla görünüyor.'
+    ]
+  },
+  {
+    version: '4.59',
+    date: '2026-12-05',
+    title: 'Sis, Gece, Nefes',
+    items: [
+      '🌫️ Sahnelerin artık havası var: sis, karanlık, yağmur, fırtına, duman, kalabalık ve kar zara kendiliğinden işliyor. Sis ateşi zorlaştırır ama gizlenmeyi kolaylaştırır. Sahne başlığında rozet, zar şeridinde etkisi görünüyor; üstüne gelince tüm etkiler yazıyor.',
+      '🚶 Gizlilik sahnesinde ya da tehlike sayacı dolarken krokide tur başına en çok 20 m yürüyebiliyorsun; kalan mesafe her adımda yazıyor. Sakin sahnede sınır yok.',
+      '⏱️ Tehlike sayacı sonuçlanmadan sahne atlanırsa GM uyarılıyor; 4 Aralık’taki kule penceresi gibi tehlikeler yarıda unutulmasın.',
+      '🎲 GM hep aynı statı isterse uyarılıyor; GÜÇ, DAYANIKLILIK ve KONTROL’e yatırım yapan da zar görsün.'
+    ]
+  },
+  {
+    version: '4.58',
+    date: '2026-12-05',
+    title: 'Kıl Payı',
+    items: [
+      '🎯 Zarı 1–2 farkla ıskalarsan "Kıl Payı" şeridi açılıyor: 🔥 Son Anda Zorla (2 irade + 1 stres, zar başarıya döner) ya da 🍃 Bırak (başarısız ama bedeli hafif). Host, karar vermeyen oyuncu yerine bırakabilir.',
+      '💥 Zorluğu 5 ve üstü farkla geçen zar "GÜÇLÜ BAŞARI" sayılıyor ve GM’e ekstra kazanç vermesi söyleniyor.',
+      '🎚️ Zorluklar artık dört kademede: Kolay (8–11), Orta (12–14), Zor (15–17), Ölümcül (18–20). Her iş aynı zorlukta hissettirmesin diye GM’e uyarı gidiyor; hedef başarı %60–75.',
+      '🩸 Her ıskalamanın bir bedeli olmalı: başarısız zarların çoğu hiçbir şey götürmeden geçerse GM uyarılıyor.'
+    ]
+  },
+  {
+    version: '4.57',
+    date: '2026-12-05',
+    title: 'Çatışma Diş Gösteriyor',
+    items: [
+      '⚔️ Düşmanların artık isabet başına hasar değeri var: tabanca ve dron 3, tüfek ve Asayiş 4, çifte, komando ve ağır birlikler 5, Gözetmen, plazma ve keskin nişancı 6. Siper ve yelek bu hasarı yine düşürüyor.',
+      '🎯 Ayaktaki her düşman her çatışma turunda birini hedef alıyor; açıkta kalan oyuncu ateşi üstüne çeker. Savunma zarını ıskalayan can kaybeder.',
+      '👥 Çatışmalar masadaki oyuncu sayısına göre kuruluyor: kalabalık ekip daha çok ya da daha güçlü düşmanla karşılaşır, ikinci dalga gelebilir.',
+      '🤝 Destek artık Avantaj vermiyor: desteklenen arkadaşın bu turdaki ilk zarına +2 ekliyor (her ek destekçi +1, en çok +3). Çatışmada ya da tehlike sayacı dolarken destek veren dikkatini böldüğü için +1 stres alıyor. Zar şeridinde 🤝 rozeti desteği gösteriyor.'
+    ]
+  },
+  {
     version: '4.56',
     date: '2026-12-05',
     title: 'Kaybolmayan Kayıt',

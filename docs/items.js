@@ -495,6 +495,69 @@ export function canPushRoll(roll, player) {
   return willpowerOf(player) >= PUSH_WILLPOWER_COST;
 }
 
+// v4.58: Zorluk kademeleri. 4 Aralık gecesi 27 zarın neredeyse hepsi DC 12–14 bandındaydı ve başarı %70'ti.
+// GM zara `tier` yazabilir; köprü DC'yi kademeden doldurur, ikisi çelişirse GM'e not yazar.
+export const DIFFICULTY_TIERS = {
+  kolay: { label: 'Kolay', min: 8, max: 11, dc: 10 },
+  orta: { label: 'Orta', min: 12, max: 14, dc: 13 },
+  zor: { label: 'Zor', min: 15, max: 17, dc: 16 },
+  olumcul: { label: 'Ölümcül', min: 18, max: 20, dc: 19 }
+};
+const TIER_ALIASES = {
+  kolay: 'kolay', easy: 'kolay', orta: 'orta', medium: 'orta', normal: 'orta', zor: 'zor', hard: 'zor',
+  olumcul: 'olumcul', deadly: 'olumcul', lethal: 'olumcul'
+};
+const foldTr = (s) => String(s || '').trim().toLocaleLowerCase('tr-TR')
+  .replace(/ı/g, 'i').replace(/ö/g, 'o').replace(/ü/g, 'u').replace(/ş/g, 's').replace(/ç/g, 'c').replace(/ğ/g, 'g');
+
+/** "Zor", "hard", "ÖLÜMCÜL" → kademe anahtarı; tanınmazsa null. */
+export function difficultyTierOf(value) {
+  return TIER_ALIASES[foldTr(value)] || null;
+}
+
+/** DC hangi kademeye düşer (8'in altı kolay, 20'nin üstü ölümcül sayılır). */
+export function tierForDc(dc) {
+  const n = Number(dc);
+  if (!Number.isFinite(n) || n <= 0) return null;
+  if (n <= DIFFICULTY_TIERS.kolay.max) return 'kolay';
+  if (n <= DIFFICULTY_TIERS.orta.max) return 'orta';
+  if (n <= DIFFICULTY_TIERS.zor.max) return 'zor';
+  return 'olumcul';
+}
+
+// v4.58: Kademeli sonuç. Iskalama ile başarı arasında ton farkı GM'e gider:
+// kıl payı (1–2 eksik) yumuşak ıskalamadır, güçlü başarı (5+ fazla) ekstra kazanç getirir.
+export const NEAR_MISS_MARGIN = 2;
+export const STRONG_SUCCESS_MARGIN = 5;
+/** Zardan sonra Kendini Zorla: aynı 2 irade ve +2, ama son anda toparlanmanın bedeli +1 stres. */
+export const LATE_PUSH_STRESS = 1;
+export const OUTCOME_LABELS = {
+  critical: 'KRİTİK BAŞARI',
+  strong: 'GÜÇLÜ BAŞARI',
+  success: 'BAŞARILI',
+  near_miss: 'KIL PAYI',
+  fail: 'BAŞARISIZ',
+  critical_fail: 'KRİTİK HATA'
+};
+
+/** Çözülmüş zarın sonucu: critical|strong|success|near_miss|fail|critical_fail; ikna, kırılma ve boş şarjörde null. */
+export function rollOutcomeTier(r) {
+  if (!r || r.contested || r.kind === 'breaking' || r.outOfAmmo) return null;
+  if (r.natural === 20) return 'critical';
+  if (r.natural === 1) return 'critical_fail';
+  const margin = Number(r.total) - Number(r.dc);
+  if (!Number.isFinite(margin)) return null;
+  if (r.success) return margin >= STRONG_SUCCESS_MARGIN ? 'strong' : 'success';
+  return -margin <= NEAR_MISS_MARGIN ? 'near_miss' : 'fail';
+}
+
+/** Kıl payı ıskalanan zarda oyuncu son anda kendini zorlayabilir mi (zardan önce zorlamadıysa ve 2 iradesi varsa). */
+export function canLatePush(roll, player) {
+  const r = roll?.result || roll;
+  if (!r || rollOutcomeTier(r) !== 'near_miss' || r.pushWillpower) return false;
+  return canPushRoll(roll, player);
+}
+
 /** Detects whether `myPlayerId` is the single remaining unready active player in a 2+ squad. */
 export function lastUnreadyStatus(state, myPlayerId) {
   if (!state || state.phase !== 'playing' || !myPlayerId) {
@@ -770,6 +833,27 @@ function pushOutOfBlocking(blocking, raw, origin, maxU) {
 // Çatışma yokken oyuncu jetonunu krokide serbestçe yürütür; köprü konumu hemen uygular.
 // Menzil sınırı yok (yürüyerek gider), yalnız siper/engel kutusunun içine bırakılan nokta dibine iner.
 export const EXPLORE_MAX_M = 999;
+// v4.59: gergin sahnede (gizlilik, açık tehlike sayacı) tur başına yürüme bütçesi. 4 Aralık'ta tek hamlede 117 m yüründü.
+// GM tacticalMapPatch.exploreBudgetM ile sayı verir; false her sahnede sınırsız yapar, null otomatiğe döner.
+export const EXPLORE_TENSE_BUDGET_M = 20;
+
+/** Bu sahnede keşif yürüyüşünün tur başına bütçesi (m); null = sınırsız. */
+export function exploreBudgetM(state) {
+  const tm = state?.tacticalMap;
+  if (!tm || tm.exploreBudgetM === false) return null;
+  const set = Number(tm.exploreBudgetM);
+  if (tm.exploreBudgetM != null && Number.isFinite(set) && set > 0) return Math.round(set);
+  return tm.stealth || isTenseScene(state) ? EXPLORE_TENSE_BUDGET_M : null;
+}
+
+/** Oyuncunun bu turda kalan yürüme mesafesi (m); bütçe yoksa null. */
+export function exploreRemainingM(state, playerId) {
+  const budget = exploreBudgetM(state);
+  if (budget == null) return null;
+  const turn = state.turnNumber || 0;
+  const used = (state.exploreMoves || []).find((m) => m && m.playerId === playerId && m.turn === turn)?.distanceM || 0;
+  return Math.max(0, Math.round((budget - used) * 10) / 10);
+}
 export const ENEMY_CONE_HALF_DEG = 25;
 
 /**
@@ -1782,6 +1866,39 @@ export function describeRule(item) {
  * (jammer/smoke) active this turn, and lack of proficiency with an expert weapon.
  * Advantage and disadvantage cancel out.
  */
+/**
+ * v4.57: Destek bonusu. Avantaj yerine düz bonus: ilk destekçi +2, her ek destekçi +1 (en fazla +3).
+ * Destek, desteklenen oyuncunun o turki İLK zarına işler (efekt usedRollId ile tüketilir); ikna
+ * çekişmesi ve kırılma zarında işlemez. 4 Aralık: 27 zarın 16'sı avantajlıydı, 8 başarı yalnız
+ * avantaj sayesindeydi. → { bonus, sources, effects }
+ */
+export const ASSIST_BONUS = 2;
+export const ASSIST_BONUS_MAX = 3;
+export function assistBonusFor(roll, player, squadEffects = []) {
+  const none = { bonus: 0, sources: [], effects: [] };
+  if (!roll || roll.contested || roll.kind === 'breaking' || !player?.id) return none;
+  const effects = (Array.isArray(squadEffects) ? squadEffects : []).filter((eff) => eff?.kind === 'assist'
+    && eff.targetPlayerId === player.id
+    && (!eff.usedRollId || eff.usedRollId === roll.id));
+  if (!effects.length) return none;
+  return {
+    bonus: Math.min(ASSIST_BONUS_MAX, ASSIST_BONUS + (effects.length - 1)),
+    sources: effects.map((eff) => eff.source || (eff.by ? `Destek (${eff.by})` : 'Destek')),
+    effects
+  };
+}
+
+/**
+ * v4.57: Gergin sahne mi? Çatışma sürüyor ya da dolmamış bir tehlike sayacı var. Gergin sahnede destek
+ * veren oyuncu +1 stres öder (açıkta kalıp dikkatini bölüyor).
+ */
+export function isTenseScene(state) {
+  if (state?.combat?.active) return true;
+  return (Array.isArray(state?.clocks) ? state.clocks : [])
+    .some((c) => c && c.kind === 'danger' && c.completedTurn == null && (Number(c.filled) || 0) < (Number(c.segments) || 0));
+}
+export const ASSIST_STRESS_COST = 1;
+
 export function rollAdvantage(roll, player, squadEffects = []) {
   if (!roll || roll.kind === 'breaking') return { mode: null, sources: [] };
   const tags = Array.isArray(roll.tags) ? roll.tags : [];
@@ -1807,9 +1924,7 @@ export function rollAdvantage(roll, player, squadEffects = []) {
   for (const src of archFx.advantageSources) adv.push(src);
   for (const eff of squadEffects || []) {
     if (eff?.tag && tags.includes(eff.tag)) adv.push(eff.source || 'Ekip');
-    if (eff?.kind === 'assist' && eff.targetPlayerId && player?.id && eff.targetPlayerId === player.id && !roll.contested) {
-      adv.push(eff.source || (eff.by ? `Destek (${eff.by})` : 'Destek'));
-    }
+    // v4.57: Destek artık avantaj değil, assistBonusFor ile +2 (4 Aralık: 16/27 zar avantajlıydı)
   }
   const uniq = (a) => [...new Set(a)];
   if (adv.length && !dis.length) return { mode: 'advantage', sources: uniq(adv) };

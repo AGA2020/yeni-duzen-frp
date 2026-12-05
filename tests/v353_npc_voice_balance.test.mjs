@@ -50,9 +50,10 @@ describe('zorluk dengesi', () => {
 
   test('dengeli masada uyarı yok', () => {
     const state = { turnNumber: 4 };
-    for (let i = 0; i < 12; i++) recordRoll(state, { dc: 13, success: i % 2 === 0 });
+    // v4.58: dengeli = başarı %60–75 ve DC'ler kolaydan zora yayılmış
+    for (let i = 0; i < 12; i++) recordRoll(state, { dc: [10, 13, 16][i % 3], success: i % 3 !== 2 });
     assert.equal(balanceHint(state, 4), null);
-    assert.equal(balanceSummary(state).successRate, 50);
+    assert.equal(balanceSummary(state).successRate, 67);
   });
 });
 

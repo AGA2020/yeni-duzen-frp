@@ -1,11 +1,15 @@
 // GM cevabını oyun durumuna uygulama
 // (bridge/gm-bridge.mjs'ten bölündü; giriş noktası ve zamanlayıcılar gm-bridge.mjs'te)
+import { enemyDamageOf, trackCombatPressure } from './combat-pressure.mjs';
+import { trackFailureCost } from './failure-cost.mjs';
 import { WORLD_MAP_FRAME } from '../../docs/world-map.js';
-import { ROLL_TAGS, STAT_LABELS, WILLPOWER_MAX, armorOf, bleedOutTurnsOf, cleanTokenInspect, ensurePlayerSessionStats, maxStressOf, normalizeNpcTrust, npcMoodInfo, npcTrustInfo, willpowerOf, willpowerTierInfo } from '../../docs/items.js';
+import { SCENE_CONDITIONS, cleanSceneConditions } from '../../docs/conditions.js';
+import { DIFFICULTY_TIERS, ROLL_TAGS, STAT_LABELS, WILLPOWER_MAX, armorOf, bleedOutTurnsOf, cleanTokenInspect, difficultyTierOf, ensurePlayerSessionStats, maxStressOf, normalizeNpcTrust, npcMoodInfo, npcTrustInfo, tierForDc, willpowerOf, willpowerTierInfo } from '../../docs/items.js';
 import { normalizeMediaRequests, writeJobs } from '../media-jobs.mjs';
 import { VALID_STATS, secretNpcFields } from '../reply-check.mjs';
 import { appendStory, storyRecordFromFeed } from '../story-book.mjs';
 import { getTtsConfig, synthesizeTurnAudio } from '../tts.mjs';
+import { bindNpcVoices, voiceProfileFor } from './npc-identity.mjs';
 import { bumpStat, recordMoment, recordTiming, reviewReply } from '../writing-aid.mjs';
 import { applySurpriseOrder, applyTacticalMapPatch, gmPlacedTokenIds, resolveSurprise, rollCombatInitiative, stealthOutcome } from './battle.mjs';
 import { checkTacticalMap } from './map-check.mjs';
@@ -17,7 +21,7 @@ import { normalizeReplyAliases } from './reply-aliases.mjs';
 import { checkFeedPortrait } from './portraits.mjs';
 import { applyTriggersPatch, resetTurnTriggers, syncInteractables } from './triggers.mjs';
 import { broadcastSSE } from './http.mjs';
-import { COVER_DAMAGE_REDUCTION, COVER_LABEL, COVER_RANK, addStress, applyClockPatch, applyStashPatch, capCover, pushSystemFeed, queueBreakingRolls, sceneCoverMax, validCover } from './rules.mjs';
+import { COVER_DAMAGE_REDUCTION, COVER_LABEL, COVER_RANK, addStress, applyClockPatch, applyStashPatch, capCover, droppedDangerClocks, isOpenDangerClock, pushSystemFeed, queueBreakingRolls, sceneCoverMax, validCover } from './rules.mjs';
 import { DOCS_DIR, INBOX_DIR, MEDIA_DIR, MEDIA_JOBS_DIR, PUBLIC_STATE_PATH, STORY_PATH, WHISPERS_PATH, appendLog, readJsonSafe, recordBridgeDiagnostic, writeJsonAtomic } from './store.mjs';
 import { archiveInboxPacket } from './turns.mjs';
 import crypto from 'node:crypto';
@@ -28,6 +32,8 @@ export function applyOutboxReply(reply, fileName, state) {
   const whispersMap = readJsonSafe(WHISPERS_PATH, {});
   const now = new Date().toISOString();
   const prevSceneTitle = state.scene?.title;
+  // v4.58: bu cevabın yanıtladığı zarlar (aşağıda yeni zarlarla değişmeden önce)
+  const answeredRolls = (state.pendingRolls || []).filter((r) => r?.resolved && r.result);
 
   const planKeys = ['plan', 'gmPlan', 'writingPlan', 'draft', 'checklist'].filter((k) => Object.hasOwn(reply, k));
   if (reply.needBrief === true) {
@@ -74,6 +80,17 @@ export function applyOutboxReply(reply, fileName, state) {
     }
     if (hasCover && sp.coverAvailable !== 'none' && !validCover(sp.coverAvailable)) {
       noteGm('uyarı', `scenePatch.coverAvailable "${sp.coverAvailable}" geçersiz (none | half | full olmalı); "half" varsayıldı.`);
+    }
+    // v4.59: ortam koşulları köprüde zara eklenir; yeni sahne öncekinin koşullarını sessizce taşımasın
+    if (Object.hasOwn(sp, 'conditions')) {
+      const { conditions, unknown } = cleanSceneConditions(sp.conditions);
+      if (conditions.length) state.scene.conditions = conditions;
+      else delete state.scene.conditions;
+      if (unknown.length) {
+        noteGm('uyarı', `scenePatch.conditions: ${unknown.join(', ')} tanınmadı ve yok sayıldı. Geçerli koşullar: ${Object.values(SCENE_CONDITIONS).map((c) => c.label.toLowerCase()).join(', ')}.`);
+      }
+    } else if (newScene && state.scene.conditions?.length) {
+      noteGm('bilgi', `Yeni sahne "${sp.title}" önceki sahnenin koşullarını sürdürüyor: ${state.scene.conditions.map((k) => SCENE_CONDITIONS[k]?.label || k).join(', ')}. Değiştiyse scenePatch.conditions yaz ([] temizler).`);
     }
   }
 
@@ -280,9 +297,20 @@ export function applyOutboxReply(reply, fileName, state) {
       if (!VALID_STATS.includes(r.stat)) {
         noteGm('uyarı', `${label}: stat "${r.stat}" geçersiz (${VALID_STATS.join(', ')}); stat bonusu 0 sayılacak.`);
       }
-      if (!r.contested && !(Number(r.dc) > 0)) {
-        noteGm('uyarı', `${label}: "dc" (zorluk) yazılmadı; 13 varsayıldı.`);
+      // v4.58: zorluk kademesi; DC yoksa kademeden dolar, ikisi çelişirse GM'in DC'si kalır ve not düşülür
+      const tierKey = r.contested ? null : difficultyTierOf(r.tier);
+      if (!r.contested && r.tier != null && !tierKey) {
+        noteGm('uyarı', `${label}: tier "${r.tier}" tanınmadı (kolay, orta, zor, ölümcül); DC'ye göre kademe seçildi.`);
       }
+      let rollDc = r.contested ? 0 : Number(r.dc) > 0 ? Number(r.dc) : tierKey ? DIFFICULTY_TIERS[tierKey].dc : 13;
+      if (!r.contested && !(Number(r.dc) > 0) && !tierKey) {
+        noteGm('uyarı', `${label}: "dc" (zorluk) yazılmadı; 13 varsayıldı. Ya DC ya da tier (kolay, orta, zor, ölümcül) yaz.`);
+      }
+      if (tierKey && Number(r.dc) > 0 && tierForDc(rollDc) !== tierKey) {
+        const t = DIFFICULTY_TIERS[tierKey];
+        noteGm('uyarı', `${label}: tier "${t.label}" ama DC ${rollDc} (${t.label} = DC ${t.min}–${t.max}). DC ${rollDc} kullanıldı; kademeyi ya da DC'yi tutarlı yaz.`);
+      }
+      rollDc = Math.max(0, Math.min(30, Math.round(rollDc)));
       let tags = Array.isArray(r.tags) ? r.tags.filter((t) => typeof t === 'string').slice(0, 6) : [];
       const badTags = tags.filter((t) => !ROLL_TAGS[t]);
       if (badTags.length) {
@@ -315,7 +343,8 @@ export function applyOutboxReply(reply, fileName, state) {
         playerName: r.playerName || target.name || r.playerId,
         stat: rollStat,
         statLabel: r.statLabel || STAT_LABELS[rollStat] || String(rollStat || 'STAT').toUpperCase(),
-        dc: r.contested ? 0 : Number(r.dc || 13),
+        dc: rollDc,
+        tier: r.contested ? null : tierForDc(rollDc),
         contested: Boolean(r.contested),
         reason: r.reason || 'Kritik kontrol',
         clockOnFail: typeof r.clockOnFail === 'string' ? r.clockOnFail : null,
@@ -368,7 +397,19 @@ export function applyOutboxReply(reply, fileName, state) {
   resetTurnTriggers(state);
 
   // Clocks & Shared Team Stash (HQ / Vehicle Chest)
+  const clocksBefore = (state.clocks || []).map((c) => ({ ...c }));
   applyClockPatch(state, reply.clockPatch);
+  // v4.59: tehlike sayacı sonuçlanmadan kaldırılmasın; sahne değişirken açık tehlike unutulmasın
+  for (const c of droppedDangerClocks(clocksBefore, reply.clockPatch, state.clocks)) {
+    noteGm('uyarı', `"${c.label}" tehlike sayacı ${c.filled}/${c.segments} doluyken çözülmeden kaldırıldı. Tehlike sayacı bir sonuca bağlanır: ya dolar (tehlike gerçekleşir) ya da oyuncular onu durdurur (zar, karşı hamle). Sahneyi atlayacaksan önce sayacın sonucunu anlat.`);
+  }
+  const newSceneTitle = typeof reply.scenePatch?.title === 'string' ? reply.scenePatch.title.trim() : '';
+  if (newSceneTitle && prevSceneTitle && newSceneTitle !== prevSceneTitle) {
+    const open = (state.clocks || []).filter(isOpenDangerClock);
+    if (open.length) {
+      noteGm('bilgi', `Sahne "${newSceneTitle}" oldu ama tehlike sayacı açık: ${open.map((c) => `${c.label} ${c.filled}/${c.segments}`).join(', ')}. Tehlike ekiple geliyorsa (takip, alarm) sürdür; geride kaldıysa sonucunu anlatıp kapat.`);
+    }
+  }
   applyStashPatch(state, reply.stashPatch);
   if (reply.clockPatch?.tick && typeof reply.clockPatch.tick === 'object') {
     for (const id of Object.keys(reply.clockPatch.tick)) {
@@ -652,6 +693,8 @@ export function applyOutboxReply(reply, fileName, state) {
     }
   }
 
+  // v4.57: çatışma baskısı için cevaptan önceki çatışma
+  const combatBefore = state.combat ? { ...state.combat } : null;
   // Combat Initiative tracker (bridge-rolled 1d20 + AGI with automatic tiebreakers)
   const cp = reply.combatPatch && typeof reply.combatPatch === 'object' ? reply.combatPatch : null;
   if (cp && cp.active === false) {
@@ -676,7 +719,8 @@ export function applyOutboxReply(reply, fileName, state) {
           name: String(e.name || prev?.name || eid).slice(0, 48),
           ...(e.ctrl !== undefined ? { ctrl: Number(e.ctrl) || 0 } : (prev?.ctrl !== undefined ? { ctrl: prev.ctrl } : {})),
           agi: e.agi !== undefined ? (Number(e.agi) || 0) : (prev?.agi || 0),
-          alive: e.alive !== undefined ? e.alive !== false : (prev?.alive !== false)
+          alive: e.alive !== undefined ? e.alive !== false : (prev?.alive !== false),
+          damage: enemyDamageOf(e, prev) // v4.57: isabet başına hasar (GM yazmazsa türüne göre)
         };
         if (Number.isFinite(Number(e.hp))) out.hp = Math.max(0, Math.round(Number(e.hp)));
         else if (prev?.hp !== undefined) out.hp = prev.hp;
@@ -779,6 +823,20 @@ export function applyOutboxReply(reply, fileName, state) {
     }
   }
 
+  // v4.57: düşmanlar her turda saldırıyor mu, çatışma masaya göre güçlü mü, ekip bedel ödedi mi
+  {
+    const livingPlayers = Object.values(state.players || {}).filter((p) => p && p.alive !== false).length;
+    const pressure = trackCombatPressure({ before: combatBefore, after: state.combat, reply, livingPlayers });
+    if (state.combat && pressure.carry) state.combat.pressure = pressure.carry;
+    for (const note of pressure.notes) noteGm('uyarı', note);
+  }
+  // v4.58: başarısız zarlar bir bedel getiriyor mu
+  {
+    const fc = trackFailureCost({ memory: state.failureCost, answeredRolls, reply, turn: state.turnNumber || 0 });
+    if (fc.memory?.recent) state.failureCost = fc.memory;
+    if (fc.note) noteGm('uyarı', fc.note);
+  }
+
   // v4.41: a new player turn begins outside combat; patrols take their next step (GM-placed tokens stay put)
   advancePatrols(state, gmPlacedTokenIds(reply.tacticalMapPatch));
   // v4.43: noises the GM narrated this reply; guards that hear them walk there next turn
@@ -830,6 +888,9 @@ export function applyOutboxReply(reply, fileName, state) {
   const request = state.pendingGmRequest;
   // Writing review: style notes for the GM's next packet + spotlight/opening memory
   const requestPacket = request?.inboxFile ? readJsonSafe(path.join(INBOX_DIR, request.inboxFile), null) : null;
+  // v4.61: NPC repliğini kodeks kimliğine bağla, sesini sabitle (etiket değişse de aynı ses).
+  // codexAdd'den sonra: aynı cevapta eklenen NPC'nin ilk repliği de bağlanır.
+  for (const note of bindNpcVoices(state, addedFeedEntries, Array.isArray(reply.feedEntries) ? reply.feedEntries : [])) noteGm('uyarı', note);
   for (const note of reviewReply(state, reply, addedFeedEntries, {
     actions: Array.isArray(requestPacket?.actions) ? requestPacket.actions : [],
     eventType: requestPacket?.eventType
@@ -844,7 +905,12 @@ export function applyOutboxReply(reply, fileName, state) {
   }
   delete state.pendingGmRequest;
   // v4.55: kapanış cevabı uygulandı → bölüm kapandı (Host yeni oturumu başlatana dek tur gönderilmez)
-  if (closingRequest) state.sessionClosed = { turn: state.turnNumber || 0, at: now };
+  if (closingRequest) {
+    // v4.61: jenerik kapanış sahnesini altyazı olarak gösterir (yalnız anlatı ve NPC satırları)
+    const feedIds = addedFeedEntries.filter((e) => e.type === 'narration' || e.type === 'npc').map((e) => e.id).slice(0, 12);
+    state.sessionClosed = { turn: state.turnNumber || 0, at: now, ...(feedIds.length ? { feedIds } : {}) };
+    delete state.sessionClosing;
+  }
   writeJsonAtomic(PUBLIC_STATE_PATH, state);
   writeJsonAtomic(WHISPERS_PATH, whispersMap);
 
@@ -885,7 +951,10 @@ export function applyOutboxReply(reply, fileName, state) {
   if (speakable.length > 0 && reply.tts !== false && getTtsConfig().enabled) {
     const anchorId = speakable[0].id;
     const stem = `tts_t${String(state.turnNumber || 0).padStart(3, '0')}_${Date.now()}`;
-    synthesizeTurnAudio(speakable, MEDIA_DIR, stem)
+    synthesizeTurnAudio(speakable.map((e) => {
+      const voiceProfile = voiceProfileFor(state, e);
+      return voiceProfile ? { ...e, voiceProfile } : e;
+    }), MEDIA_DIR, stem)
       .then((res) => {
         if (!res) return;
         const freshState = readJsonSafe(PUBLIC_STATE_PATH, null);

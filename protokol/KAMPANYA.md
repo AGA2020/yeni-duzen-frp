@@ -61,6 +61,7 @@ Host "🏁 Oturumu Bitir" dediğinde köprü önce tarihli bir yedek alır (`ses
 - **Kapanış sahnesi (`feedEntries`):** Kısa ve akılda kalan bir son yaz. Mümkünse merak uyandıran bir kanca bırak: bir telsiz anonsu, beklenmedik bir yüz, yarım kalmış bir tehdit. Yeni bir çatışma açma.
 - **`recapPatch`:** "Önceki Bölümde" için 4–6 cümle, anlatıcı üslubunda, **sırsız**. `beats` listesinden yararlan ama olduğu gibi kopyalama. `speak: true` yaz; bir sonraki oturumda seslendirilerek açılır.
 - **Yasak:** `pendingRolls` isteme, `combatPatch` açma. Masa kapanıyor.
+- **Oyuncular ne görür (v4.61):** Host Bitir dediği anda herkeste "Bölüm kapanıyor" şeridi çıkar. Kapanış cevabın gelince herkeste jenerik oynar: "BÖLÜM N SONU" → bu cevaptaki anlatı ve NPC satırları altyazı gibi tek tek (en çok 12) → `recapPatch` özeti → Operasyon Karnesi. Bu yüzden kapanışı 3–6 kısa blokla yaz; her blok tek başına okunabilsin. Bölüm numarası `sector.threatLabel`/özet başlığındaki "BÖLÜM N"den okunur.
 - **Gönderimden sonra:**
   - arşivci alt ajanıyla `story_ledger.md` ve `npcs.json`'u güncelle,
   - hazırlık alt ajanını `tam` modda çalıştırıp sonraki oturumun defterini hazırla (`HAZIRLIK_AJANI_PROTOKOLU.md`).

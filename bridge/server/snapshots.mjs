@@ -204,7 +204,7 @@ export function loadSnapshot(id) {
   // Never leave a restored session deadlocked in gm_thinking after clearing stale inbox files
   if (restoredState.phase === 'gm_thinking') {
     const hasUnresolvedRolls = Array.isArray(restoredState.pendingRolls)
-      && restoredState.pendingRolls.some((r) => !r.resolved);
+      && restoredState.pendingRolls.some((r) => !r.resolved || r.awaitingDecision);
     if (hasUnresolvedRolls) {
       restoredState.phase = 'awaiting_roll';
     } else {

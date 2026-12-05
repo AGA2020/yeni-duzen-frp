@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=4.56" />
+  <link rel="stylesheet" href="style.css?v=4.62" />
   <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 </head>
 <body>
@@ -47,7 +47,7 @@
       <div style="display:flex; justify-content:space-between; align-items:center; margin-top:14px; gap:8px;">
         <button id="btnSoloPreview" class="btn-ghost btn-sm">🧪 Tek Başına Önizleme / Karakter Testi</button>
         <button id="btnVersion" type="button" class="version-btn" title="Yama notlarını aç" aria-haspopup="dialog">
-          <span id="versionLabel">v4.56</span> · Yama Notları<span id="versionNewDot" class="version-new hidden">YENİ</span>
+          <span id="versionLabel">v4.62</span> · Yama Notları<span id="versionNewDot" class="version-new hidden">YENİ</span>
         </button>
       </div>
 
@@ -352,7 +352,7 @@
       <!-- CENTER: Visual Novel Cinematic Stage + Compact Roll Bar + Action -->
       <section class="hud-col hud-col-center">
         <div id="stageCard" class="stage-card vn-stage">
-          <img id="stageImage" class="stage-media" src="assets/scene_opening_convoy.jpg" alt="Sahne" />
+          <img id="stageImage" class="stage-media" src="assets/scene_opening_convoy.jpg" alt="Sahne" title="Görseli büyütmek için tıkla" />
           <video id="stageVideo" class="stage-media hidden" poster="assets/scene_opening_convoy.jpg" autoplay loop muted playsinline></video>
           <div class="stage-vignette vn-vignette"></div>
 
@@ -361,6 +361,7 @@
               <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
                 <h2 id="stageTitle" class="stage-title">Toplanma Noktası</h2>
                 <span id="feedPhaseBadge" class="badge cyan phase-pill">HAZIR</span>
+                <span id="stageConditions" class="badge cyan stage-conditions hidden"></span>
                 <span id="stageMediaPending" class="badge amber media-pending-pill hidden" title="Görsel Ajanı yeni sahne görselini üretiyor">🎨 Görsel hazırlanıyor…</span>
               </div>
               <div id="stageSubtitle" class="stage-sub">Sektör 04 · İşgalin 20. Yılı</div>
@@ -369,10 +370,10 @@
               <button id="btnStagePlayPause" class="btn-sm hidden" title="Klibi duraklat/oynat">⏸️</button>
               <button id="btnStageMute" class="btn-sm hidden" title="Video klibin sesini aç/kapat">🔇 Klip Sesi</button>
               <button id="btnOpenLog" class="btn-sm" title="Tüm geçmiş konuşmalar, hamleler ve zar dökümü">📜 Log</button>
-              <button id="btnExpandMedia" class="btn-sm" title="Görseli tam ekran büyüt">🔍</button>
             </div>
           </div>
 
+          <div id="turnSentFlash" class="turn-sent-flash hidden" role="status" aria-live="polite">📡 GM'e iletildi</div>
           <div id="stageSpeakerBanner" class="stage-speaker-banner hidden" role="status" aria-live="polite"></div>
           <div id="critRollOverlay" class="crit-roll-overlay hidden" role="status" aria-live="assertive"></div>
 
@@ -479,7 +480,8 @@
         <button type="button" id="sceneThumbCard" class="panel scene-thumb-card hidden" title="Sahne görseli — büyütmek için tıkla">
           <img id="sceneThumbImg" class="scene-thumb-media" alt="Sahne görseli" />
           <video id="sceneThumbVideo" class="scene-thumb-media hidden" muted loop autoplay playsinline></video>
-          <span class="scene-thumb-cap"><span id="sceneThumbTitle">Sahne</span><span class="mono">🔍</span></span>
+          <span id="sceneThumbPending" class="badge amber media-pending-pill scene-thumb-pending hidden">🎨 Görsel hazırlanıyor…</span>
+          <span class="scene-thumb-cap"><span id="sceneThumbTitle">Sahne</span><span class="mono">⤢</span></span>
         </button>
         <div id="pinnedTacticalPanel" class="panel pinned-tactical-panel">
           <div class="pinned-tactical-head">
@@ -490,6 +492,8 @@
               <span id="tacticalFogPill" class="badge hidden" title="Savaş sisi: yalnız ekipten birinin görüş menzilinde ve görüş hattında olan düşmanları görürsünüz; görüşten çıkan düşmanın yalnız son görüldüğü yer kalır">🌫️ Sis</span>
               <span id="tacticalStealthPill" class="badge cyan hidden" title="Gizlilik sahnesi: bir tehlike alanına ya da düşmanın görüş alanına girersen köprü Çeviklik zarı atar; başarısızsa fark edilirsin">🤫 Gizlilik</span>
               <span id="tacticalHaltPill" class="badge red hidden">⏸️ Keşif durdu</span>
+              <span id="tacticalWalkBudget" class="badge cyan hidden"></span>
+              <span id="tacticalWalkTip" class="badge amber tactical-walk-pill hidden" title="Krokide kendi jetonunu sürükle: karakterin oraya yürür">👆 Sürükle: yürü</span>
               <span id="tacticalBackdropPending" class="badge amber media-pending-pill hidden" title="Görsel Ajanı bu sahnenin kuşbakışı zeminini çiziyor; hazır olunca otomatik yerleşir">🎨 Çiziliyor…</span>
             </div>
             <div class="pinned-tactical-btns">
@@ -529,6 +533,9 @@
             <button class="tab-btn" data-tab="codex">
               📁 DOSYA
               <span id="codexDot" class="tab-dot hidden"></span>
+            </button>
+            <button class="tab-btn hidden" data-tab="units" title="Krokideki birlikler: ekip, dostlar, düşmanlar ve uzaklıkları">
+              👥 BİRLİK
             </button>
           </div>
 
@@ -580,6 +587,10 @@
             </div>
           </div>
 
+          <div id="tabUnits" class="scroll-box hidden">
+            <div id="unitsList" class="units-list"></div>
+          </div>
+
           <div id="tabCodex" class="scroll-box hidden">
             <section id="personalNotesCard" class="field-notes-card" aria-label="Kişisel Saha Notlarım">
               <div class="field-notes-head">
@@ -596,6 +607,16 @@
       </aside>
     </main>
   </section>
+
+  <!-- v4.61: Bölüm sonu — kapanış sürerken şerit, kapanış gelince jenerik -->
+  <div id="sessionClosingBanner" class="session-closing-banner hidden" role="status" aria-live="polite">🏁 Bölüm kapanıyor — GM son sahneyi ve "Önceki Bölümde" özetini yazıyor…</div>
+  <div id="creditsOverlay" class="credits-overlay hidden" role="dialog" aria-modal="true" aria-label="Bölüm sonu jeneriği">
+    <div id="creditsBody" class="credits-body"></div>
+    <div class="credits-controls">
+      <button type="button" id="btnCreditsNext" class="btn-ghost btn-sm" title="Sonraki satır">▶ Devam</button>
+      <button type="button" id="btnCreditsSkip" class="btn-ghost btn-sm" title="Jeneriği atla, karneyi aç">⏭ Atla</button>
+    </div>
+  </div>
 
   <!-- 57s Cinematic Chapter 1 Narrated Intro Player -->
   <div id="introOverlay" class="intro-overlay hidden" role="dialog" aria-modal="true" aria-label="Bölüm 1 Sinematik İntro">
@@ -980,42 +1001,46 @@
   <script type="importmap">
   {
     "imports": {
-      "./actions.js": "./actions.js?v=4.56",
-      "./audio.js": "./audio.js?v=4.56",
-      "./boot.js": "./boot.js?v=4.56",
-      "./changelog-archive.js": "./changelog-archive.js?v=4.56",
-      "./changelog.js": "./changelog.js?v=4.56",
-      "./character.js": "./character.js?v=4.56",
-      "./client-rules.js": "./client-rules.js?v=4.56",
-      "./composer.js": "./composer.js?v=4.56",
-      "./diagnostics.js": "./diagnostics.js?v=4.56",
-      "./dom.js": "./dom.js?v=4.56",
-      "./events.js": "./events.js?v=4.56",
-      "./explore.js": "./explore.js?v=4.56",
-      "./token-motion.js": "./token-motion.js?v=4.56",
-      "./tactical-svg.js": "./tactical-svg.js?v=4.56",
-      "./walk-hint.js": "./walk-hint.js?v=4.56",
-      "./game-data.js": "./game-data.js?v=4.56",
-      "./host-tools.js": "./host-tools.js?v=4.56",
-      "./host-rules.js": "./host-rules.js?v=4.56",
-      "./host.js": "./host.js?v=4.56",
-      "./intro.js": "./intro.js?v=4.56",
-      "./items.js": "./items.js?v=4.56",
-      "./p2p-media.js": "./p2p-media.js?v=4.56",
-      "./panels.js": "./panels.js?v=4.56",
-      "./promotion.js": "./promotion.js?v=4.56",
-      "./reader.js": "./reader.js?v=4.56",
-      "./render.js": "./render.js?v=4.56",
-      "./session.js": "./session.js?v=4.56",
-      "./solo-gm.js": "./solo-gm.js?v=4.56",
-      "./squad.js": "./squad.js?v=4.56",
-      "./stage-layout.js": "./stage-layout.js?v=4.56",
-      "./state.js": "./state.js?v=4.56",
-      "./sync.js": "./sync.js?v=4.56",
-      "./world-map.js": "./world-map.js?v=4.56"
+      "./actions.js": "./actions.js?v=4.62",
+      "./audio.js": "./audio.js?v=4.62",
+      "./boot.js": "./boot.js?v=4.62",
+      "./changelog-archive.js": "./changelog-archive.js?v=4.62",
+      "./changelog.js": "./changelog.js?v=4.62",
+      "./character.js": "./character.js?v=4.62",
+      "./client-rules.js": "./client-rules.js?v=4.62",
+      "./credits.js": "./credits.js?v=4.62",
+      "./composer.js": "./composer.js?v=4.62",
+      "./conditions.js": "./conditions.js?v=4.62",
+      "./diagnostics.js": "./diagnostics.js?v=4.62",
+      "./dom.js": "./dom.js?v=4.62",
+      "./events.js": "./events.js?v=4.62",
+      "./explore.js": "./explore.js?v=4.62",
+      "./token-motion.js": "./token-motion.js?v=4.62",
+      "./token-layout.js": "./token-layout.js?v=4.62",
+      "./tactical-svg.js": "./tactical-svg.js?v=4.62",
+      "./walk-hint.js": "./walk-hint.js?v=4.62",
+      "./game-data.js": "./game-data.js?v=4.62",
+      "./host-tools.js": "./host-tools.js?v=4.62",
+      "./host-rules.js": "./host-rules.js?v=4.62",
+      "./host.js": "./host.js?v=4.62",
+      "./intro.js": "./intro.js?v=4.62",
+      "./items.js": "./items.js?v=4.62",
+      "./p2p-media.js": "./p2p-media.js?v=4.62",
+      "./panels.js": "./panels.js?v=4.62",
+      "./promotion.js": "./promotion.js?v=4.62",
+      "./reader.js": "./reader.js?v=4.62",
+      "./render.js": "./render.js?v=4.62",
+      "./session.js": "./session.js?v=4.62",
+      "./solo-gm.js": "./solo-gm.js?v=4.62",
+      "./squad.js": "./squad.js?v=4.62",
+      "./units-panel.js": "./units-panel.js?v=4.62",
+      "./stage-layout.js": "./stage-layout.js?v=4.62",
+      "./state.js": "./state.js?v=4.62",
+      "./sync.js": "./sync.js?v=4.62",
+      "./world-map.js": "./world-map.js?v=4.62"
     }
   }
   </script>
-  <script type="module" src="app.js?v=4.56"></script>
+  <script type="module" src="app.js?v=4.62"></script>
 </body>
 </html>

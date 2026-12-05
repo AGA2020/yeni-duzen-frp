@@ -7,6 +7,59 @@
 // (Oyuncuya dönük yama notları docs/changelog.js'te ayrıca durur.)
 export const PROTOCOL_CHANGES = [
   {
+    version: '4.62',
+    changes: ['Oyuncu ekranı: kapanışta yazı kutusunda kalan (Hazır verilmemiş) taslak yeni oturumda geri gelir. GM tarafında değişiklik yok.'],
+    files: []
+  },
+  {
+    version: '4.61',
+    changes: [
+      'NPC kimliği: köprü her npc/broadcast repliğini kodeks NPC’sine bağlar (feedEntries[].npcId; etiketteki ayırt edici ad, unvanlar sayılmaz). Emin değilsen "npcId" yaz.',
+      'Sabit TTS sesi: NPC’nin ilk aldığı ses etiket değişse de kalır. feedEntries[].voice ya da codexAdd.npcs[].voice: hazır Gemini sesi (Kore, Aoede, Leda, Fenrir, Orus…) ya da "kadın"/"erkek".',
+      'writingAid.callbacks seyrekleşti: tur başına en çok 1 anı, en az 3 turda bir, çatışmada hiç; 2 kez önerilip kullanılmayan anı emekli olur.',
+      'Oturum sonu: Bitir’de herkeste "Bölüm kapanıyor" şeridi; kapanış cevabın herkeste jenerik olarak oynar (anlatı/NPC satırları tek tek, sonra recapPatch). Kapanışı 3–6 kısa blokla yaz.'
+    ],
+    files: ['GM_PROTOCOL.md', 'protokol/YAZIM.md', 'protokol/KAMPANYA.md']
+  },
+  {
+    version: '4.60',
+    changes: [
+      'Keşifte ekip arkadaşının ya da NPC’nin üstüne yürüyen oyuncuyu köprü ~1,5 m yanına bırakır; exploreMoves[].to gerçek yeri verir. Düşman jetonuna dokunulmaz.',
+      'Oyuncu ekranı: kroki ortada büyük, aynı noktadaki jetonlar yelpaze açar, araçtaki ekip "🚐 N" rozeti olur (yalnız çizim; konumlar değişmez).'
+    ],
+    files: ['GM_PROTOCOL.md', 'protokol/HARITA_MEDYA.md']
+  },
+  {
+    version: '4.59',
+    changes: [
+      'scenePatch.conditions: sis, karanlık, yağmur, fırtına, duman, kalabalık, kar (en çok 3, [] temizler, yeni sahnede yazmazsan öncekiler sürer). Köprü etkiyi zara ekler (toplam ±3); DC’yi aynı sebeple yükseltme. Tablo MEKANIK.md › Ortam Koşulları.',
+      'Gergin sahnede yürüme bütçesi: gizlilik açıkken ya da dolmamış tehlike sayacı varken tur başına 20 m. tacticalMapPatch.exploreBudgetM: sayı (5–200), false (hep sınırsız), null (otomatik).',
+      'Dolmamış tehlike sayacını kaldırırsan köprü uyarır; sahne değişirken açık tehlike sayacı varsa not düşer. Sayacın sonucunu anlatmadan sahne atlama.',
+      'writingAid.balance yeni level: mono_stat (zarların %70’i aynı stat; topStat, topStatShare). Hamleye göre GÜÇ, DAYANIKLILIK, KONTROL kullan.'
+    ],
+    files: ['GM_PROTOCOL.md', 'protokol/MEKANIK.md', 'protokol/HARITA_MEDYA.md', 'protokol/YAZIM.md']
+  },
+  {
+    version: '4.58',
+    changes: [
+      'pendingRolls[].tier: kolay (DC 8–11), orta (12–14), zor (15–17), ölümcül (18–20). DC yazmazsan köprü kademenin ortasını koyar; çelişirse DC kalır ve not gelir. Paketteki her zarda tier var.',
+      'resolvedRolls[].result.outcome: critical | strong (DC+5: ekstra kazanç) | success | near_miss (1–2 eksik) | fail | critical_fail. near_miss zarda oyuncu karar verir: latePush: true (2 irade + 1 stres, zar başarıya döndü; bedeli anlat) ya da softFail: true (başarısız ama bedel hafif).',
+      'Denge uyarısı: hedef başarı %60–75; eşikler %80 (easy) ve %45 (hard); yeni level "narrow" (DC’ler 3 puanlık banda sıkışmış).',
+      'Her ıskalama bir şey götürür: son 6 başarısız zardan en az 4’ü görünür bedel getirmediyse köprü gmNotes ile uyarır (hasar, stres, irade, mermi, eşya, tehlike sayacı, takviye, savunma zarı sayılır).'
+    ],
+    files: ['GM_PROTOCOL.md', 'protokol/MEKANIK.md', 'protokol/YAZIM.md']
+  },
+  {
+    version: '4.57',
+    changes: [
+      'Düşmanlara isabet başına hasar: combatPatch.enemies[].damage. Yazmazsan köprü türüne göre doldurur (tabanca/dron 3, tüfek/Asayiş 4, çifte/komando/ağır 5, Gözetmen/plazma/keskin 6); paketteki combat.enemies[].damage değerini isabette hpDelta olarak kullan.',
+      'Ayaktaki her düşman her çatışma turunda birini hedef alır: defense: true zarı iste, başarısızsa hasarını uygula. Ateşi açıktaki oyuncuya yoğunlaştır.',
+      'Çatışma ölçeği: en az ceil(oyuncu/2) düşman ve oyuncu başına 6 toplam can; azsa enemiesAdd ile takviye. Köprü zayıf çatışmayı, saldırısız turu ve hasarsız biten çatışmayı gmNotes ile bildirir.',
+      'Destek artık Avantaj değil: desteklenen oyuncunun o turdaki ilk zarına +2 (her ek destekçi +1, en çok +3). Gergin sahnede (çatışma ya da dolmamış tehlike sayacı) destek veren +1 stres öder; köprü uygular, resolvedRolls[].assistBonus / assistStress olarak gelir.'
+    ],
+    files: ['GM_PROTOCOL.md', 'protokol/MEKANIK.md']
+  },
+  {
     version: '4.56',
     changes: ['Yalnız köprü içi düzeltmeler (kilitli dosyaya yazımda yeniden deneme, konuşmacı adında ı/i eşleşmesi); protokolde değişiklik yok.'],
     files: []

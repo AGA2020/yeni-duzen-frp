@@ -2223,6 +2223,7 @@ input:focus, textarea:focus, select:focus {
   width: 100%;
   height: 100%;
   object-fit: cover;
+  cursor: zoom-in;
 }
 
 .stage-card.vn-stage .vn-vignette {
@@ -4866,6 +4867,137 @@ input:focus, textarea:focus, select:focus {
   max-height: none;
 }
 .hud-grid.tactical-stage .vn-text { max-height: 84px; }
+/* v4.60: kroki ortadayken orta sütun ızgara olur — kroki üstte büyük; anlatı ve hamle kutusu altta yan yana.
+   Saatler kroki başlığına taşınır (stage-layout.js), lejant ve nesne bilgisi kroki üstüne biner. */
+.hud-grid.tactical-stage .hud-col-center {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  grid-auto-rows: auto;
+  gap: 8px;
+}
+.hud-grid.tactical-stage .hud-col-center > * { grid-column: 1 / -1; min-width: 0; }
+.hud-grid.tactical-stage .hud-col-center > .pinned-tactical-panel { order: 0; }
+.hud-grid.tactical-stage .hud-col-center > .initiative-strip { order: 2; }
+.hud-grid.tactical-stage .hud-col-center > .clock-strip { order: 3; }
+.hud-grid.tactical-stage .hud-col-center > .roll-banner { order: 4; }
+.hud-grid.tactical-stage .hud-col-center > .stage-card { order: 5; grid-column: 1; }
+.hud-grid.tactical-stage .hud-col-center > .action-composer { order: 6; grid-column: 2; display: flex; flex-direction: column; }
+/* Fısıltı şeridi kroki modunda yer kaplamaz: FISILTI sekmesindeki sayaç rozeti haber verir */
+.hud-grid.tactical-stage .hud-col-center > .whisper-alert-banner { display: none; }
+.hud-grid.tactical-stage .stage-card.vn-stage { min-height: 0; justify-content: flex-start; }
+.hud-grid.tactical-stage .stage-card.vn-stage .stage-overlay-top { padding: 5px 10px 0; }
+.hud-grid.tactical-stage .stage-card.vn-stage .vn-dialogue-box { flex: 1 1 auto; min-height: 0; margin: 4px 8px 6px; }
+.hud-grid.tactical-stage .stage-card.vn-stage .vn-text { max-height: 96px; }
+/* Konuşan bandı anlatı başlığına iner (sahne görseli yokken üstte boş şerit bırakmaz) */
+.hud-grid.tactical-stage .stage-card.vn-stage .stage-speaker-banner {
+  position: absolute;
+  top: 4px;
+  right: 118px;
+  margin: 0;
+  max-width: calc(100% - 300px);
+  padding: 2px 9px 2px 3px;
+  font-size: 0.72rem;
+}
+.hud-grid.tactical-stage .stage-speaker-banner .sp-avatar { width: 22px; height: 22px; }
+.hud-grid.tactical-stage .stage-speaker-banner .sp-status,
+.hud-grid.tactical-stage .stage-speaker-banner .sp-extra { display: none; }
+/* "Görsel hazırlanıyor" kroki modunda sağdaki küçük sahne kartında görünür */
+.hud-grid.tactical-stage .stage-card .media-pending-pill { display: none; }
+.scene-thumb-pending {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  font-size: 0.62rem;
+}
+/* Kroki gövdesi: harita alanı tüm yüksekliği alır; lejant ve nesne bilgisi üstüne biner */
+.hud-grid.tactical-stage .hud-col-center .pinned-tactical-body { position: relative; }
+.hud-grid.tactical-stage .pinned-tactical-title { flex-shrink: 0; max-width: 280px; }
+.pinned-tactical-title-wrap { flex-wrap: wrap; row-gap: 3px; }
+.pinned-tactical-head .pinned-map-legend {
+  flex-wrap: nowrap;
+  flex-shrink: 1;
+  min-width: 0;
+  overflow: hidden;
+  gap: 8px;
+  margin: 0 4px;
+  white-space: nowrap;
+}
+.hud-grid.tactical-stage .hud-col-center .pinned-tactical-info {
+  position: absolute;
+  left: 6px;
+  bottom: 6px;
+  max-width: min(440px, 48%);
+  max-height: 42%;
+  background: rgba(7, 13, 22, 0.9);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  z-index: 2;
+}
+/* Saatler kroki başlığında tek satırlık küçük kartlar */
+.pinned-tactical-head .clock-strip {
+  flex-wrap: nowrap;
+  gap: 5px;
+  min-width: 0;
+  overflow: hidden;
+  flex-shrink: 1;
+}
+.pinned-tactical-head .clock-card { gap: 5px; padding: 1px 7px 1px 3px; border-radius: 999px; }
+.pinned-tactical-head .clock-pie { width: 18px; height: 18px; }
+.pinned-tactical-head .clock-kind { display: none; }
+.pinned-tactical-head .clock-card > div { display: flex; align-items: baseline; gap: 5px; }
+.pinned-tactical-head .clock-label { font-size: 0.7rem; max-width: 170px; }
+.pinned-tactical-head .clock-count { font-size: 0.64rem; }
+/* v4.60: BİRLİKLER sekmesi (kroki varken dördüncü sekme) */
+.tabs-bar.has-units { grid-template-columns: repeat(4, 1fr); gap: 4px; }
+.tabs-bar.has-units .tab-btn { padding: 7px 3px; font-size: 0.68rem; }
+.units-list { display: flex; flex-direction: column; gap: 10px; }
+.unit-group { display: flex; flex-direction: column; gap: 4px; }
+.unit-group-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 0.64rem;
+  color: var(--text-dim);
+}
+.unit-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 5px 8px;
+  border-radius: 7px;
+  border: 1px solid var(--border);
+  background: var(--bg-2);
+  font-size: 0.76rem;
+  text-align: left;
+  cursor: pointer;
+}
+.unit-row:hover { border-color: rgba(56, 189, 248, 0.5); }
+.unit-row.is-selected { border-color: var(--amber); background: rgba(245, 158, 11, 0.12); }
+.unit-row.is-down { opacity: 0.5; }
+.unit-row.is-suspicious { border-color: rgba(245, 158, 11, 0.45); }
+.unit-row.is-ghost { cursor: default; opacity: 0.65; border-style: dashed; }
+.unit-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.unit-meta { display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0; font-size: 0.68rem; color: var(--text-dim); }
+.unit-hp { font-family: var(--font-mono); color: #fca5a5; }
+.unit-down { color: #fca5a5; }
+.unit-empty { font-size: 0.76rem; color: var(--text-dim); padding: 8px 2px; }
+@keyframes tabCountBlink { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.25); } }
+.tab-dot.tab-count:not(.hidden) { animation: tabCountBlink 1.2s ease-in-out 3; }
+.tab-dot.tab-count {
+  width: auto;
+  height: auto;
+  min-width: 15px;
+  padding: 0 4px;
+  border-radius: 999px;
+  font-family: var(--font-mono);
+  font-size: 0.6rem;
+  line-height: 15px;
+  color: #04070b;
+  text-align: center;
+}
 #btnToggleStageLayout[aria-pressed='true'] {
   border-color: rgba(245, 158, 11, 0.6);
   color: #fde68a;
@@ -4925,3 +5057,148 @@ input:focus, textarea:focus, select:focus {
 .walk-tip { animation: walkTipPulse 1.8s ease-in-out infinite; }
 @keyframes walkTipPulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.55; } }
 @media (prefers-reduced-motion: reduce) { .walk-tip { animation: none; } }
+
+/* ================= v4.60: SABİT YÜKSEKLİKLİ TAKIM KARTI ================= */
+.squad-member {
+  height: 104px;
+  overflow: hidden;
+  padding: 7px 9px;
+}
+.avatar-squad-wrap { position: relative; flex-shrink: 0; display: inline-block; }
+.typing-bubble {
+  position: absolute;
+  right: -6px;
+  top: -6px;
+  width: 20px;
+  height: 20px;
+  display: grid;
+  place-items: center;
+  font-size: 0.66rem;
+  border-radius: 999px 999px 999px 3px;
+  border: 1px solid rgba(56, 189, 248, 0.7);
+  background: rgba(8, 47, 73, 0.96);
+  box-shadow: 0 0 8px rgba(56, 189, 248, 0.45);
+  animation: typingPulse 1.4s ease-in-out infinite;
+}
+.squad-member .sm-head { margin-bottom: 3px; flex-wrap: nowrap; }
+.squad-member .sm-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sm-status { flex-shrink: 0; }
+.sm-icons {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  height: 20px;
+  margin-bottom: 4px;
+  white-space: nowrap;
+  overflow: hidden;
+  font-size: 0.74rem;
+}
+.sm-icon { display: inline-flex; align-items: center; gap: 2px; flex-shrink: 0; cursor: default; }
+.sm-icon small { font-family: var(--font-mono); font-size: 0.6rem; color: var(--text-dim); }
+.sm-icon.cover-half small { color: #7dd3fc; }
+.sm-icon.cover-full small { color: #86efac; }
+.sm-icons-actions { margin-left: auto; display: inline-flex; gap: 4px; flex-shrink: 0; }
+.squad-member .bars-row { margin-bottom: 3px; }
+.sm-effects {
+  height: 18px;
+  display: flex;
+  gap: 4px;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.sm-effects .badge { flex-shrink: 0; }
+/* Takım kartının üstüne gelince krokideki jetonu parlar (data-squad-id ↔ data-tac-id) */
+.squad-member[data-squad-id] { cursor: default; }
+.tac-token.is-linked, .vehicle-crew-badge.is-linked { filter: drop-shadow(0 0 1.6px #fde68a) drop-shadow(0 0 3px #f59e0b); }
+.tac-token .pill-hover-only { opacity: 0; transition: opacity 0.12s; }
+.tac-token:hover .pill-hover-only,
+.tac-token.is-linked .pill-hover-only { opacity: 1; }
+.vehicle-crew-badge { cursor: pointer; }
+.tactical-walk-pill { animation: walkTipPulse 1.8s ease-in-out infinite; }
+/* v4.60: tur GM'e gidince sahnenin üstünde kısa parlama */
+.turn-sent-flash {
+  position: absolute;
+  top: 44px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 6;
+  padding: 6px 16px;
+  border-radius: 999px;
+  border: 1px solid rgba(56, 189, 248, 0.8);
+  background: rgba(8, 47, 73, 0.94);
+  color: #e0f2fe;
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  pointer-events: none;
+  box-shadow: 0 0 22px rgba(56, 189, 248, 0.55);
+}
+.turn-sent-flash.is-on { animation: turnSentFlash 2.4s ease-out forwards; }
+@keyframes turnSentFlash {
+  0% { opacity: 0; transform: translate(-50%, -6px) scale(0.96); }
+  10% { opacity: 1; transform: translate(-50%, 0) scale(1.04); }
+  20% { transform: translate(-50%, 0) scale(1); }
+  75% { opacity: 1; }
+  100% { opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) { .turn-sent-flash.is-on { animation: none; } }
+
+/* ================= v4.61: BÖLÜM SONU — kapanış şeridi ve jenerik ================= */
+.session-closing-banner {
+  position: fixed;
+  top: 52px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 60;
+  padding: 7px 18px;
+  border-radius: 999px;
+  border: 1px solid rgba(245, 158, 11, 0.7);
+  background: rgba(28, 18, 4, 0.94);
+  color: #fde68a;
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.55);
+  animation: walkTipPulse 2.4s ease-in-out infinite;
+  pointer-events: none;
+}
+.credits-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 40px 12vw 90px;
+  background: radial-gradient(ellipse at center, rgba(6, 10, 16, 0.94), #000 75%);
+  animation: creditsDarken 1.6s ease-out;
+  cursor: pointer;
+  text-align: center;
+}
+@keyframes creditsDarken { from { background-color: transparent; opacity: 0; } to { opacity: 1; } }
+.credits-body { max-width: 980px; }
+.credits-body.credits-fade { animation: creditsFade 0.9s ease-out; }
+@keyframes creditsFade { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+.credits-title {
+  font-size: clamp(2rem, 5vw, 3.6rem);
+  font-weight: 700;
+  letter-spacing: 0.22em;
+  color: #f8fafc;
+  text-shadow: 0 0 28px rgba(245, 158, 11, 0.35);
+}
+.credits-title.small { font-size: 1.5rem; margin-bottom: 22px; }
+.credits-sub { margin-top: 12px; font-size: 0.8rem; letter-spacing: 0.3em; color: var(--text-dim); }
+.credits-speaker { font-size: 0.78rem; letter-spacing: 0.14em; color: #c4b5fd; margin-bottom: 10px; }
+.credits-line {
+  font-size: clamp(1.05rem, 1.9vw, 1.45rem);
+  line-height: 1.6;
+  color: #e2e8f0;
+  margin: 0;
+}
+.credits-kicker { font-size: 0.82rem; letter-spacing: 0.18em; color: var(--amber); margin-bottom: 14px; }
+.credits-recap { font-size: clamp(0.98rem, 1.5vw, 1.2rem); line-height: 1.65; color: #cbd5e1; margin: 0; }
+.credits-controls { position: absolute; right: 24px; bottom: 22px; display: flex; gap: 8px; }
+@media (prefers-reduced-motion: reduce) {
+  .credits-overlay, .credits-body.credits-fade, .session-closing-banner { animation: none; }
+}

@@ -1,7 +1,8 @@
 // Çatışmada kroki ana sahnede (v4.36): düzen değişimi, sahne küçük kartı ve taahhütlü hareket önizlemesi
 // (panels.js'ten bölündü; ortak durum: state.js › app, kurallar: items.js)
 import { $ } from './dom.js';
-import { exploreBlockReason, moveBudgetM, playerTacticalPos, resolveCommittedMove } from './items.js';
+import { exploreBlockReason, exploreBudgetM, exploreRemainingM, moveBudgetM, playerTacticalPos, resolveCommittedMove } from './items.js';
+import { walkTipVisible } from './explore.js';
 import { resolveMediaUrl } from './p2p-media.js';
 import { app } from './state.js';
 
@@ -49,6 +50,21 @@ export function syncStageLayout() {
   } else if (!onStage && panel.parentElement !== right) {
     right.insertBefore(panel, thumb ? thumb.nextSibling : right.firstElementChild);
   }
+  // v4.60: kroki ortadayken saatler kroki başlığında küçük kartlar olur (orta sütunda ayrı şerit kaplamaz)
+  const clocks = $('clockStrip');
+  const head = panel.querySelector('.pinned-tactical-head');
+  const btns = head?.querySelector('.pinned-tactical-btns');
+  if (clocks && head && btns) {
+    if (onStage && clocks.parentElement !== head) head.insertBefore(clocks, btns);
+    else if (!onStage && clocks.parentElement !== center) center.insertBefore(clocks, $('rollBanner'));
+  }
+  // Renk açıklaması da kroki başlığına çıkar (kroki alanından yer yemez)
+  const legend = panel.querySelector('.pinned-map-legend');
+  const body = $('pinnedTacticalBody');
+  if (legend && head && btns && body) {
+    if (onStage && legend.parentElement !== head) head.insertBefore(legend, clocks?.parentElement === head ? clocks : btns);
+    else if (!onStage && legend.parentElement !== body) body.insertBefore(legend, $('tacticalItemInfo'));
+  }
   // v4.38: gizlilik sahnesi ve keşif durdurması göstergeleri
   const tm = app.state?.tacticalMap || null;
   $('tacticalStealthPill')?.classList.toggle('hidden', !(tm?.stealth && !app.state?.combat?.active));
@@ -66,6 +82,20 @@ export function syncStageLayout() {
   }
   $('tacticalMapSvg')?.classList.toggle('throw-mode-active', Boolean(app.throwMode));
   $('mapModalSvg')?.classList.toggle('throw-mode-active', Boolean(app.throwMode));
+  $('tacticalWalkTip')?.classList.toggle('hidden', !walkTipVisible(tm));
+  // v4.60: kalıcı "🚶 Kalan" göstergesi — gergin/gizli sahnede bu tur kalan yürüme hakkı (çatışmada hareket menzili ayrı)
+  const budgetPill = $('tacticalWalkBudget');
+  if (budgetPill) {
+    const budget = tm && !app.state?.combat?.active && app.state?.phase === 'playing' ? exploreBudgetM(app.state) : null;
+    const left = budget == null ? null : exploreRemainingM(app.state, app.myPlayerId);
+    budgetPill.classList.toggle('hidden', left == null);
+    if (left != null) {
+      budgetPill.textContent = `🚶 Kalan: ${Math.round(left)} m`;
+      budgetPill.classList.toggle('red', left < 1);
+      budgetPill.classList.toggle('cyan', left >= 1);
+      budgetPill.title = `Bu tur yürüme hakkı ${budget} m; ${Math.round(left)} m kaldı. Yeni turda yenilenir.`;
+    }
+  }
   const haltPill = $('tacticalHaltPill');
   if (haltPill) {
     const halt = app.state?.exploreHalt;
