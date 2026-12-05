@@ -16,7 +16,8 @@ import { applyThrow } from './noise.mjs';
 import { broadcastSSE, corsHeaders, isAuthorizedHost, isOriginAllowed, parseBody, sendJson, serveStaticFile, sseClients, sseEvent } from './http.mjs';
 import { COVER_LABEL, addItemToStash, carriedDraftsOf, addStress, applyItemUse, capCover, coverRollMod, ensureStash, mergeHostRoster, pushSystemFeed, queueBreakingRolls, resolveBreakingRoll, rollDie, sceneCoverMax, stressPenalty, tickClock, validCover } from './rules.mjs';
 import { createSnapshot, listSnapshots, loadSnapshot, resetCampaignToTurn0 } from './snapshots.mjs';
-import { DOCS_DIR, MEDIA_DIR, PUBLIC_STATE_PATH, STORY_PATH, WHISPERS_PATH, appendLog, bridgeDiagnostics, readJsonSafe, recordBridgeDiagnostic, writeJsonAtomic } from './store.mjs';
+import { castAid, readNpcCards } from '../npc-cast.mjs';
+import { DOCS_DIR, MEDIA_DIR, NPCS_SECRET_PATH, PUBLIC_STATE_PATH, STORY_PATH, WHISPERS_PATH, appendLog, bridgeDiagnostics, readJsonSafe, recordBridgeDiagnostic, writeJsonAtomic } from './store.mjs';
 import { publishStagedTurn, queueInboxPacket } from './turns.mjs';
 import crypto from 'node:crypto';
 import http from 'node:http';
@@ -1169,6 +1170,7 @@ export const server = http.createServer(async (req, res) => {
       let recap = null;
       let voices = [];
       let balance = null;
+      let npcCast = null;
       if ((body.eventType || 'player_turn') === 'player_turn' && Array.isArray(body.actions)) {
         const turnNo = state.turnNumber || 0;
         recordActions(state, body.actions, turnNo);
@@ -1179,6 +1181,8 @@ export const server = http.createServer(async (req, res) => {
         // (4 Aralık Tur 26→27). Oturum sonu paketi anları zaten sessionEnd.beats ile taşır.
         voices = npcVoices(state, turnNo);
         balance = balanceHint(state, turnNo);
+        // v4.69: sahnedekiler (kart, tepki ipucu) ve tıkanan ilişki iplikleri
+        npcCast = castAid(state, body.actions, readNpcCards(NPCS_SECRET_PATH), turnNo);
       }
 
       const { inboxFile, inboxPacket } = queueInboxPacket(state, {
@@ -1190,6 +1194,7 @@ export const server = http.createServer(async (req, res) => {
         recap,
         voices,
         balance,
+        npcCast,
         prepTurn: ['player_turn', 'start_campaign'].includes(body.eventType || 'player_turn'),
         resolvedRolls: body.eventType === 'roll_result' ? state.pendingRolls : [],
         extra

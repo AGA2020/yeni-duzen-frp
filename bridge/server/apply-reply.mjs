@@ -8,6 +8,7 @@ import { DIFFICULTY_TIERS, ROLL_TAGS, STAT_LABELS, WILLPOWER_MAX, armorOf, bleed
 import { listJobs, normalizeMediaRequests, writeJobs } from '../media-jobs.mjs';
 import { autoMediaRequests, rememberAutoMedia } from './auto-media.mjs';
 import { reviewWillpowerWhispers } from '../willpower-aid.mjs';
+import { updateSceneCast } from '../npc-cast.mjs';
 import { VALID_STATS, secretNpcFields } from '../reply-check.mjs';
 import { appendStory, storyRecordFromFeed } from '../story-book.mjs';
 import { getTtsConfig, synthesizeTurnAudio } from '../tts.mjs';
@@ -75,6 +76,7 @@ export function applyOutboxReply(reply, fileName, state) {
     const newScene = typeof sp.title === 'string' && sp.title !== state.scene?.title;
     const hasCover = Object.prototype.hasOwnProperty.call(sp, 'coverAvailable');
     state.scene = { ...(state.scene || {}), ...sp };
+    delete state.scene.cast; // v4.69: sahnedekiler köprüde kalır (state.sceneCast)
     // A new location must not silently inherit the previous scene's cover
     if (newScene && !hasCover) {
       delete state.scene.coverAvailable;
@@ -903,6 +905,9 @@ export function applyOutboxReply(reply, fileName, state) {
   // v4.61: NPC repliğini kodeks kimliğine bağla, sesini sabitle (etiket değişse de aynı ses).
   // codexAdd'den sonra: aynı cevapta eklenen NPC'nin ilk repliği de bağlanır.
   for (const note of bindNpcVoices(state, addedFeedEntries, Array.isArray(reply.feedEntries) ? reply.feedEntries : [])) noteGm('uyarı', note);
+  // v4.69: sahnedekiler (mekân değişince sıfırlanır; scenePatch.cast + bu cevapta konuşanlar)
+  const unknownCast = updateSceneCast(state, reply, addedFeedEntries);
+  if (unknownCast.length) noteGm('uyarı', `scenePatch.cast: ${unknownCast.join(', ')} kodekste yok; sahnedekilere eklenmedi. Önce codexAdd.npcs ile ekle ya da kodeks id'sini yaz.`);
   // v4.67: portresiz konuşan NPC'ye ve görselsiz yeni mekâna köprü kendisi görsel ısmarlar (yalnız açık bilgiden)
   const autoReqs = autoMediaRequests(state, reply, { pending: listJobs(MEDIA_JOBS_DIR), prevSceneTitle });
   if (autoReqs.length) {

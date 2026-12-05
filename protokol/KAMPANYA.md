@@ -19,6 +19,9 @@
 
 ## Kademeli NPC Geçmişi & Dosya Sistemi (`codexAdd.npcs`)
 - Önemli NPC'lerin ayrıntılı geçmişleri yalnızca `campaign/gm_secret/npcs.json` içinde saklanır; oyunculara **oyunda gerçekten öğrendikleri** kadar açılır.
+- **NPC kartı (`npcs.json › npcs[].card`, v4.69):** Önemli her NPC'ye sabit bir kart (köprü sahnedekilerin kartını her tur pakete koyar; oyunculara gitmez):
+  `"card": { "temperament": "huysuz ama sadık", "voice": "kısa cümle, argo, 'lan'", "want": "kardeşini Sektör dışına çıkarmak", "fear": "yeniden hapse düşmek", "quirk": "sürekli sigara sarar, yakmaz", "softensTo": "dürüstlük, araç bilgisi", "angeredBy": "emir verilmesi, Asayiş'e yumuşaklık", "relations": [{ "to": "maya", "kind": "abi", "note": "korumacı" }], "romance": "kapalı" }`
+  Hepsi isteğe bağlı, her alan ≤160 karakter, en çok 6 ilişki (`to`: kodeks id'si, oyuncu adı ya da NPC adı). Arşivci alt ajanı yeni NPC'de kartı da yazar; Hazırlık Ajanı defterde eksik kartları önerir.
 - **`codexAdd.npcs` oyunculara gider.** Oraya `secret`, `gizli…`, `hidden…`, `agenda`, `plan`, `truth`, `gerçek…`, `gm…` gibi gizli bilgi taşıyan alan **yazma**: köprü bunları atar ve seni uyarır, `check-reply` de önceden uyarır. Gizli katman `gm_secret/npcs.json`'da durur; oyuncular öğrendikçe `factsAdd` ile açılır.
 - **Ünlü figürler (ör. Chairman Henrik Solberg):** Herkesin bildiği kamuya açık geçmiş maddeleri en baştan `public: true` olarak açık olabilir; ancak gizli katmanlar için `unknownSlots` (ör. `2`) bırakılır.
 - **Yeraltı / direniş NPC'leri:** İlk tanışmada yalnızca kısa ilk izlenim (`notes`) ve `unknownSlots: 2–3` ile eklenir; oyuncular sohbet, sorgu, güven veya belge yoluyla yeni bir geçmiş detayı öğrendiğinde `factsAdd` ile o maddeyi aç:

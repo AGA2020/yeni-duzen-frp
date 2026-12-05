@@ -32,6 +32,7 @@ export const PROCESSED_DIR = path.join(LOGS_DIR, 'processed');
 export const SAVES_DIR = path.join(CAMPAIGN_DIR, 'saves');
 export const GM_SECRET_DIR = path.join(CAMPAIGN_DIR, 'gm_secret');
 export const PREP_PATH = path.join(GM_SECRET_DIR, 'hazirlik.md');
+export const NPCS_SECRET_PATH = path.join(GM_SECRET_DIR, 'npcs.json');
 
 // Hazırlık defterinin yalnız dosya bilgisi (içerik ASLA okunmaz)
 export function prepStatus() {

@@ -4,6 +4,16 @@
 import { CHANGELOG_ARCHIVE } from './changelog-archive.js';
 export const CHANGELOG = [
   {
+    version: '4.69',
+    date: '2026-12-05',
+    title: 'Odadakiler',
+    items: [
+      '👥 GM artık sahnede kimlerin durduğunu unutmuyor: bir NPC birkaç tur susunca sahneden silinmiyor; bakıyor, tepki veriyor, araya giriyor.',
+      '🎭 Önemli NPC’lerin sabit bir karakter kartı var: mizacı, konuşma biçimi, istediği, korktuğu, onu yumuşatan ve kızdıran şeyler, kimlerle bağı olduğu. Bir NPC’ye yaklaştığında yanındaki abisi ya da patronu da tepki veriyor.',
+      '🧵 Bir NPC ile kurduğun bağ beş hamle boyunca hiçbir yere varmadıysa GM’e hatırlatma gidiyor: ya ilerliyor ya da NPC net bir cevap veriyor; “sonra konuşuruz” döngüsü yok. Yakınlık sahneleri kapalı kapı ardında kalıyor.'
+    ]
+  },
+  {
     version: '4.68',
     date: '2026-12-05',
     title: 'İradenin Yüzü',

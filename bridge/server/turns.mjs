@@ -16,7 +16,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 // Brief + notes go first: wait-for-turn prints this packet to the GM agent every turn
-export function buildInboxPacket(state, { eventType, actions = [], resolvedRolls = [], habits = [], callbacks = [], tempo = null, recap = null, prepTurn = false, voices = [], balance = null, extra = {} }) {
+export function buildInboxPacket(state, { eventType, actions = [], resolvedRolls = [], habits = [], callbacks = [], tempo = null, recap = null, prepTurn = false, voices = [], balance = null, npcCast = null, extra = {} }) {
   const { mode: briefMode, protocolChanges } = takeBriefMode(state, eventType);
   const prep = prepTurn ? prepHint(state, prepStatus(), { tempo, briefFull: briefMode === 'full' }) : null;
   return {
@@ -63,7 +63,7 @@ export function buildInboxPacket(state, { eventType, actions = [], resolvedRolls
     // v4.66: görsel kotası doluyken: hangi ajanlar, kaç iş bekliyor → yeni görsel isteme
     ...(state.mediaQuota ? { mediaQuota: { ...state.mediaQuota, hint: 'Görsel kotası dolu: yeni mediaRequests yazma; bekleyen işler başka Görsel Ajanı gelince üretilir. Sahneyi eldeki görsellerle sür.' } } : {}),
     // v4.68: iradesi sarsılanlar (her tur bir an; kademe inince iç ses fısıltısı)
-    writingAid: compactWritingAid({ ...buildWritingAid(state, { habits, callbacks, tempo, recap, prep, voices, balance }), willpower: willpowerAid(state) }),
+    writingAid: compactWritingAid({ ...buildWritingAid(state, { habits, callbacks, tempo, recap, prep, voices, balance }), willpower: willpowerAid(state), cast: npcCast?.cast, npcThreads: npcCast?.threads }),
     rosterSnapshot: Object.values(state.players || {}).map((p) => ({
       id: p.id,
       name: p.name,

@@ -7,6 +7,15 @@
 // (Oyuncuya dönük yama notları docs/changelog.js'te ayrıca durur.)
 export const PROTOCOL_CHANGES = [
   {
+    version: '4.69',
+    changes: [
+      'Sahnedekiler: scenePatch.cast ["id"|"ad", …] sahnedeki NPC listesini baştan yazar; konuşan kodeks NPC kendiliğinden eklenir, mekân değişince sıfırlanır (oyunculara gitmez). writingAid.cast her oyuncu turunda { id, name, trust, card | needsCard, lastLine, reaction? } verir; susan NPC düşmez.',
+      'NPC kartı: gm_secret/npcs.json › npcs[].card (temperament, voice, want, fear, quirk, softensTo, angeredBy, relations[{to,kind,note}], romance). needsCard ise arşivciye yazdır. reaction: o NPC’yi anan oyuncu, onu yumuşatan/kızdıran şey ve sahnedeki yakınının bakışı: yakın araya girer.',
+      'writingAid.npcThreads: aynı oyuncu aynı NPC’yi 5+ hamlede andı, güven değişmedi → o cevapta ilerlet ya da net kapat. Oda kuralı (kapalı kapı), erteleme döngüsü yok, rekabet → drama: protokol/YAZIM.md.'
+    ],
+    files: ['protokol/YAZIM.md', 'protokol/KAMPANYA.md', 'protokol/AJANLAR.md']
+  },
+  {
     version: '4.68',
     changes: [
       'İradenin yüzü: writingAid.willpower = iradesi sarsılan oyuncular { name, willpower, tier, sign, ask, whisper? }. SARSILMIŞ/ÇÖKÜŞ her tur gelir: o turda karakteri bir anla göster; TEREDDÜT yalnız indiği tur. sign mizaca göre dışa vurum örneğidir. whisper varsa kademe yeni düştü: o oyuncuya whispers ile 1–2 cümlelik iç ses yaz (from: "İÇ SES"); yazmazsan köprü bir kez hatırlatır.'

@@ -63,6 +63,9 @@ _Son güncelleme: Tur <N> · Sahne: "<başlık>" · Mod: tam|sahne_
 - [ ] <komplikasyon> — tetik: … · sonuç: … · sayaç: <bağlanabilecek clock>
 (6 tane; en az 2'si mekândan bağımsız, her yerde kullanılabilir)
 
+## Eksik NPC Kartları
+- <npcId>: card önerisi (temperament, voice, want, fear, quirk, softensTo, angeredBy, relations, romance — şema: protokol/KAMPANYA.md). Yalnız gelecek oturumda sahneye çıkması olası ve `npcs.json`'da kartı olmayan NPC'ler; GM arşivciye yazdırır.
+
 ## NPC Replik Bankası
 - <NPC>: "<replik>" (<ne zaman>)
 (5–8 replik; NPC'nin kendi sesiyle, kısa ve doğal — ASLA "birincisi/ikincisi, karar sizin" tarzı seçenek menüsü veya uzun brifing nutku yazma)

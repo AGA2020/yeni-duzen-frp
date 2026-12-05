@@ -19,7 +19,7 @@ const TOLERATED_REPLY_KEYS = new Set(['status', 'promptHint', 'plan', 'gmPlan', 
 /** Arayüzün ve köprünün okuduğu sahne alanları. */
 export const KNOWN_SCENE_KEYS = new Set([
   'title', 'subtitle', 'summary', 'atmosphere', 'mediaType', 'mediaUrl', 'mediaPending',
-  'coverAvailable', 'coverNote', 'sfx', 'conditions'
+  'coverAvailable', 'coverNote', 'sfx', 'conditions', 'cast'
 ]);
 
 const VIDEO_RE = /\.(mp4|webm)(\?|$)/i;
