@@ -1,0 +1,15 @@
+# GİZLİ GM DOSYALARI VE API ANAHTARLARI ASLA GITHUB'A GİTMEMELİ
+.env
+.env.*
+!.env.example
+campaign/gm_secret/
+campaign/whispers.json
+campaign/inbox/
+campaign/outbox/
+campaign/logs/
+campaign/media/
+campaign/media_jobs/
+campaign/saves/
+*.tmp.*
+.DS_Store
+node_modules/
