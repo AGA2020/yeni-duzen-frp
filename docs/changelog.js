@@ -4,6 +4,16 @@
 import { CHANGELOG_ARCHIVE } from './changelog-archive.js';
 export const CHANGELOG = [
   {
+    version: '4.73',
+    date: '2026-12-05',
+    title: 'Harita ile Görsel Aynı Yerde',
+    items: [
+      '🗺️ Yeni bir battlemap geldiğinde konteyner, rampa ve siperler artık görseldeki yerlerine oturuyor. Görsel Ajanı nesnelerin nerede durduğunu bildiriyor, köprü krokiyi hizalıyor. Siperin arkasındaki jeton da siperle birlikte geliyor; duvarın içinde kalan kimse olmuyor.',
+      '🎨 GM bir kroki kurup arka plan seçmeyi unutursa köprü krokideki yerleşime göre bir battlemap kendisi ısmarlıyor.',
+      '🏷️ Jetonların ad etiketleri artık her şeyin üstünde: kalabalıkta komşu jeton adını örtmüyor. Etiket jetonla birlikte kayıyor; gizli etiketler üstüne gelince ya da takım kartına dokununca açılıyor.'
+    ]
+  },
+  {
     version: '4.72',
     date: '2026-12-05',
     title: 'Kamp',

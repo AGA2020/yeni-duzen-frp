@@ -986,10 +986,15 @@ export function applyOutboxReply(reply, fileName, state) {
     const { jobs: autoJobs } = normalizeMediaRequests(autoReqs, state);
     writeJobs(MEDIA_JOBS_DIR, autoJobs);
     rememberAutoMedia(state, autoReqs);
-    for (const job of autoJobs) if (job.kind === 'scene' && state.scene) state.scene.mediaPending = job.id;
+    for (const job of autoJobs) {
+      if (job.kind === 'scene' && state.scene) state.scene.mediaPending = job.id;
+      if (job.kind === 'battlemap' && state.tacticalMap) state.tacticalMap.backdropPending = job.id;
+    }
     const what = autoReqs.map((r) => (r.auto === 'portrait'
       ? `${(state.codex?.npcs || []).find((n) => n.id === r.npcId)?.name || r.npcId} portresi (${r.lines} repliği var, portresi yoktu)`
-      : `"${r.title}" sahne görseli (yeni mekân, görsel seçilmemişti)`)).join(' · ');
+      : r.auto === 'battlemap'
+        ? `"${r.title}" battlemap'i (yeni kroki, arka plan seçilmemişti; nesne yerleşimi işe eklendi)`
+        : `"${r.title}" sahne görseli (yeni mekân, görsel seçilmemişti)`)).join(' · ');
     noteGm('bilgi', `🤖 Köprü otomatik görsel ısmarladı: ${what}. Prompt yalnız kodeks/sahne bilgisinden; daha iyisini istersen mediaRequests ile kendin iste, istemediğin cevapta "autoMedia": false yaz.`);
   }
   for (const note of reviewReply(state, reply, addedFeedEntries, {

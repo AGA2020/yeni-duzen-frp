@@ -1,5 +1,6 @@
 // Görsel Ajanı teslim aracı.
-//   node bridge/media-job.mjs done <jobId> campaign/media/<dosya>.jpg [--agent <ad>]
+//   node bridge/media-job.mjs done <jobId> campaign/media/<dosya>.jpg [--agent <ad>] [--props '<json>' | --props <dosya.json>]
+//     (v4.73, battlemap: işin layout listesindeki nesnelerin görselde gerçekte durduğu yer → köprü krokiyi hizalar)
 //   node bridge/media-job.mjs fail <jobId> "kısa sebep" [--agent <ad>] [--quota]
 //   node bridge/media-job.mjs list
 //   node bridge/media-job.mjs request <scene|battlemap|portrait> "prompt" [--npc <npcId>] [--id <kısa-ad>]
@@ -9,7 +10,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { agentQuotaUntil, cleanAgentName, isQuotaReason, jobFile, listJobs, normalizeMediaRequests, readAgents, resolveMediaFile, writeJobs, writeResult } from './media-jobs.mjs';
+import { agentQuotaUntil, cleanAgentName, cleanPropPositions, isQuotaReason, jobFile, listJobs, normalizeMediaRequests, readAgents, resolveMediaFile, writeJobs, writeResult } from './media-jobs.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const CAMPAIGN_DIR = process.env.YD_CAMPAIGN_DIR ? path.resolve(process.env.YD_CAMPAIGN_DIR) : path.resolve(__dirname, '..', 'campaign');
@@ -18,7 +19,7 @@ const MEDIA_DIR = path.join(CAMPAIGN_DIR, 'media');
 
 const argv = process.argv.slice(2);
 const flagValue = (name) => { const i = argv.indexOf(name); return i >= 0 ? argv[i + 1] : undefined; };
-const VALUE_FLAGS = ['--agent', '--npc', '--id'];
+const VALUE_FLAGS = ['--agent', '--npc', '--id', '--props'];
 const positional = argv.filter((a, i) => !a.startsWith('--') && !VALUE_FLAGS.includes(argv[i - 1]));
 const [cmd, id, arg] = positional;
 const agent = cleanAgentName(flagValue('--agent') || process.env.YD_MEDIA_AGENT);
@@ -43,8 +44,20 @@ try {
     if (!id || !arg) die('Kullanım: node bridge/media-job.mjs done <jobId> campaign/media/<dosya>.jpg');
     const file = resolveMediaFile(MEDIA_DIR, arg);
     if (!file) die(`Görsel bulunamadı: "${arg}". Dosya campaign/media/ içinde olmalı ve .jpg/.png/.webp uzantılı olmalı.`);
-    writeResult(JOBS_DIR, id, { status: 'done', url: file.url, agent });
-    console.log(`✅ Teslim edildi: ${id} → ${file.url}`);
+    let props;
+    const rawProps = flagValue('--props');
+    if (rawProps) {
+      let parsed;
+      try {
+        parsed = JSON.parse(/^\s*[[{]/.test(rawProps) ? rawProps : fs.readFileSync(path.resolve(rawProps), 'utf8'));
+      } catch (err) {
+        die(`--props okunamadı: ${err.message}. Biçim: '{"konteyner": {"x": 42, "y": 30}, "rampa": [12, 55]}'`);
+      }
+      props = cleanPropPositions(parsed);
+      if (!Object.keys(props).length) die('--props içinde geçerli konum yok (id → { x, y }; x 0..100, y 0..66).');
+    }
+    writeResult(JOBS_DIR, id, { status: 'done', url: file.url, agent, ...(props ? { props } : {}) });
+    console.log(`✅ Teslim edildi: ${id} → ${file.url}${props ? ` · ${Object.keys(props).length} nesne konumu bildirildi` : ''}`);
   } else if (cmd === 'fail') {
     if (!id) die('Kullanım: node bridge/media-job.mjs fail <jobId> "kısa sebep"');
     const reason = String(arg || 'sebep belirtilmedi').slice(0, 300);
@@ -63,6 +76,7 @@ try {
     if (!jobs.length) die(problems.join(' ') || 'İstek geçersiz.');
     // Oturum öncesi iş: GM oturumu değişse de düşmesin (sessionId yok)
     const job = { ...jobs[0], sessionId: null, prep: true, ...(kind === 'portrait' ? {} : { target: {} }) };
+    delete job.layout; // oturum öncesi: şu anki kroki o mekânın krokisi değil
     if (fs.existsSync(jobFile(JOBS_DIR, job.id))) die(`"${job.id}" adında bir iş zaten var; --id ile başka bir kısa ad ver.`);
     writeJobs(JOBS_DIR, [job]);
     console.log(`🗂️ Ismarlandı: ${job.id} → hazır olunca /media/${job.fileName}${kind === 'portrait' ? ' (NPC dosyasına kendiliğinden eklenir)' : ' (kendiliğinden yerleşmez; deftere bu adı yaz, GM oraya geçince kullanır)'}`);

@@ -7,6 +7,14 @@
 // (Oyuncuya dönük yama notları docs/changelog.js'te ayrıca durur.)
 export const PROTOCOL_CHANGES = [
   {
+    version: '4.73',
+    changes: [
+      'Battlemap hizalama: battlemap işi krokideki sabit nesnelerin yerleşimini (layout) Görsel Ajanına taşır; ajan gerçek konumları bildirirse köprü props ve üstlerindeki jetonları hizalar, gmNotes neyin kaydığını yazar: yeni konumlara göre anlat. Ayrıntı: protokol/HARITA_MEDYA.md.',
+      'Otomatik battlemap: tacticalMapPatch ile kurduğun kroki arka plansız kaldıysa ve battlemap istemediysen köprü başlık + nesne yerleşiminden ısmarlar (autoMedia: false kapatır). Ayrıntı: protokol/AJANLAR.md.'
+    ],
+    files: ['protokol/HARITA_MEDYA.md', 'protokol/AJANLAR.md']
+  },
+  {
     version: '4.72',
     changes: [
       'Kamp aşaması: campPatch.open { label } kamp kurar, close: true (ya da sahne değişimi) toplar. Kamptayken tehlike sayacı ilerlemez (clockPatch tick/set ve clockOnFail düşer, uyarı).',

@@ -56,6 +56,10 @@ Ortamın uzun süre bekleyen bir komutu kesiyorsa (komut süre sınırı), 1. ad
   - **ASLA çizme:** İnsan, karakter, hareketli araç (minibüs, kamyonet, devriye arabası), dron, yazı, etiket, ızgara, arayüz ya da pusula — tüm hareketli araç ve birimleri oyun motoru canlı vektör/jeton olarak üzerine çizer! (Yalnızca kalıcı yanmış hurda enkaz sabit dekor olabilir.)
   - Sabit zemin ve siper nesneleri net okunur: asfalt, duvar, çöp konteyneri, beton bariyer, merdiven, servis rampası, ray, masa.
   - Prompt'taki **yerleşime harfiyen uy** ("sol altta rampa, ortada konteynerler"). GM oyun nesnelerini bu yerleşime göre konumlandırdı.
+  - **`layout` (v4.73):** İşte `layout` listesi varsa krokideki sabit nesnelerin yeridir: `{ id, label, kind, x, y, w, h }`. `x, y` nesnenin merkezi; `x` 0 (sol kenar)..100 (sağ kenar), `y` 0 (üst kenar)..66 (alt kenar); `w, h` aynı birimle genişlik/yükseklik. Görsel kırpılmadan bu ızgaraya oturur. Her nesneyi o yere, o büyüklükte çizmeye çalış.
+  - **Konumları geri bildir:** Görseli bitirince her nesnenin görselde **gerçekte** durduğu merkezi aynı ızgarayla ölç ve teslimde `--props` ile ver (birebir tuttuysa da ver). Köprü krokideki nesneleri ve üstlerindeki jetonları oraya çeker, GM'e hangi nesnenin kaydığını söyler:
+    `node bridge/media-job.mjs done <jobId> campaign/media/<dosya>.jpg --agent codex --props '{"konteyner": {"x": 44, "y": 30}, "rampa": [12, 55]}'`
+    (`[x, y]` ya da `{ "x", "y", "w"?, "h"? }`; JSON bir dosyadaysa `--props campaign/media/<dosya>.props.json`.) `layout`'ta olmayan id'leri yazma.
 - **Portre kuralları:** Tek kişi, nötr ve karanlık arka plan, dramatik yan ışık. Prompt'taki yaş, kıyafet ve ayırt edici ayrıntılar mutlaka görünür.
 - **Hiçbir görselde:** okunabilir yazı, filigran, gerçek kişi, gerçek marka ya da logo, aşırı vahşet (gore) olmaz.
 
@@ -70,7 +74,7 @@ Ortamın uzun süre bekleyen bir komutu kesiyorsa (komut süre sınırı), 1. ad
   "fileName": "battlemap_t007_depo.jpg"
 }
 ```
-→ Görseli üret, `campaign/media/battlemap_t007_depo.jpg` olarak kaydet, ardından:
+→ Görseli üret, `campaign/media/battlemap_t007_depo.jpg` olarak kaydet, ardından (işte `layout` varsa konumlarla):
 ```
-node bridge/media-job.mjs done battlemap_t007_depo campaign/media/battlemap_t007_depo.jpg --agent codex
+node bridge/media-job.mjs done battlemap_t007_depo campaign/media/battlemap_t007_depo.jpg --agent codex --props '{"rampa": [14, 54], "konteyner_a": [46, 30]}'
 ```

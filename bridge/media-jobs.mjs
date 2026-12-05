@@ -80,7 +80,9 @@ export function normalizeMediaRequests(list, state, { turn = state?.turnNumber |
       kindLabel: MEDIA_KINDS[kind].label,
       prompt: prompt.slice(0, 1500),
       ...(kind === 'battlemap' ? {
-        constraints: '90 derece tam kuşbakışı YALNIZCA sabit mekân çiz (yol, bina, duvar, sabit barikat, rampa, enkaz). Hareketli oyuncu minibüsü, devriye araçları, insanlar, dronlar, yazı ve ızgara ASLA arka plana boyanmasın — onlar üst katmanda hareketli SVG olarak çizilir.'
+        constraints: '90 derece tam kuşbakışı YALNIZCA sabit mekân çiz (yol, bina, duvar, sabit barikat, rampa, enkaz). Hareketli oyuncu minibüsü, devriye araçları, insanlar, dronlar, yazı ve ızgara ASLA arka plana boyanmasın — onlar üst katmanda hareketli SVG olarak çizilir.',
+        // v4.73: krokideki sabit nesneler (x,y merkez; x 0..100 soldan sağa, y 0..66 yukarıdan aşağıya)
+        ...(battlemapLayout(state?.tacticalMap).length ? { layout: battlemapLayout(state?.tacticalMap) } : {})
       } : {}),
       aspect: !MEDIA_KINDS[kind].fixedAspect && typeof raw.aspect === 'string' && /^\d{1,2}:\d{1,2}$/.test(raw.aspect) ? raw.aspect : MEDIA_KINDS[kind].aspect,
       fileName: `${id}.jpg`,
@@ -91,6 +93,76 @@ export function normalizeMediaRequests(list, state, { turn = state?.turnNumber |
     });
   }
   return { jobs, problems };
+}
+
+// v4.73: battlemap hizalama (4 Aralık incelemesi 16c). İş, krokideki sabit nesnelerin yerleşimini taşır;
+// Görsel Ajanı teslimde nesnelerin görseldeki gerçek konumlarını bildirebilir (--props), köprü hizalar.
+const LAYOUT_SKIP_KINDS = new Set(['vehicle', 'smoke']); // hareketli/geçici: arka plana boyanmaz
+const LAYOUT_MAX = 24;
+const r1 = (v) => Math.round(Number(v) * 10) / 10;
+const clampN = (v, lo, hi) => Math.max(lo, Math.min(hi, Number(v)));
+
+/** Krokideki sabit nesneler: [{ id, label, kind, x, y, w, h }] (x,y merkez; 100×66 ızgara). */
+export function battlemapLayout(tm) {
+  return (Array.isArray(tm?.props) ? tm.props : [])
+    .filter((p) => p?.id && !LAYOUT_SKIP_KINDS.has(p.kind) && Number.isFinite(Number(p.x)) && Number.isFinite(Number(p.y)))
+    .slice(0, LAYOUT_MAX)
+    .map((p) => ({ id: p.id, label: p.label || p.id, kind: p.kind || 'cover', x: r1(p.x), y: r1(p.y), w: r1(p.w ?? 14), h: r1(p.h ?? 10) }));
+}
+
+/**
+ * Görsel Ajanının bildirdiği konumlar → { id: { x, y, w?, h? } }. Kabul: { id: {x,y} }, { id: [x,y] } ya da [{ id, x, y }].
+ * Geçersiz kayıtlar atılır; değerler ızgaraya kırpılır.
+ */
+export function cleanPropPositions(raw) {
+  const out = {};
+  const entries = Array.isArray(raw) ? raw.map((e) => [e?.id, e]) : (raw && typeof raw === 'object' ? Object.entries(raw) : []);
+  for (const [rawId, v] of entries.slice(0, 60)) {
+    const id = String(rawId || '').trim().slice(0, 48);
+    const pt = Array.isArray(v) ? { x: v[0], y: v[1], w: v[2], h: v[3] } : v;
+    if (!id || !pt || !Number.isFinite(Number(pt.x)) || !Number.isFinite(Number(pt.y))) continue;
+    out[id] = { x: r1(clampN(pt.x, 2, 98)), y: r1(clampN(pt.y, 4, 62)) };
+    if (Number.isFinite(Number(pt.w)) && Number(pt.w) > 0) out[id].w = r1(clampN(pt.w, 1, 96));
+    if (Number.isFinite(Number(pt.h)) && Number(pt.h) > 0) out[id].h = r1(clampN(pt.h, 1, 58));
+  }
+  return out;
+}
+
+/**
+ * Nesneleri görseldeki yerlerine çeker; nesnenin üstünde/arkasında duran jetonlar da aynı kadar kayar.
+ * → { moved: [{ id, label, from:{x,y}, to:{x,y} }], unknown: [id] }
+ */
+export function alignPropsToBackdrop(tm, positions) {
+  const moved = [];
+  const unknown = [];
+  const props = Array.isArray(tm?.props) ? tm.props : [];
+  const tokens = Array.isArray(tm?.tokens) ? tm.tokens : [];
+  const shifted = new Set();
+  for (const [id, pos] of Object.entries(positions || {})) {
+    const p = props.find((x) => x.id === id);
+    if (!p) { unknown.push(id); continue; }
+    const from = { x: Number(p.x), y: Number(p.y) };
+    const w = Number(p.w ?? 14);
+    const h = Number(p.h ?? 10);
+    const dx = pos.x - from.x;
+    const dy = pos.y - from.y;
+    const resized = (pos.w != null && pos.w !== w) || (pos.h != null && pos.h !== h);
+    if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5 && !resized) continue;
+    for (const t of tokens) {
+      if (shifted.has(t.id) || !Number.isFinite(Number(t.x)) || !Number.isFinite(Number(t.y))) continue;
+      if (Math.abs(t.x - from.x) <= w / 2 + 2 && Math.abs(t.y - from.y) <= h / 2 + 2) {
+        t.x = r1(clampN(t.x + dx, 4, 96));
+        t.y = r1(clampN(t.y + dy, 5, 61));
+        shifted.add(t.id);
+      }
+    }
+    p.x = pos.x;
+    p.y = pos.y;
+    if (pos.w != null) p.w = pos.w;
+    if (pos.h != null) p.h = pos.h;
+    moved.push({ id, label: p.label || id, from, to: { x: pos.x, y: pos.y } });
+  }
+  return { moved, unknown, shiftedTokens: [...shifted] };
 }
 
 export function writeJobs(dir, jobs) {
@@ -234,6 +306,17 @@ export function applyMediaResult(state, job, url) {
     if (state.tacticalMap && (job.target?.mapTitle == null || state.tacticalMap.title === job.target.mapTitle)) {
       state.tacticalMap.backdropUrl = url;
       const localRel = `campaign${url}`;
+      // v4.73: Görsel Ajanı nesnelerin görseldeki yerini bildirdiyse köprü hizalar
+      const positions = cleanPropPositions(job.result?.props);
+      if (Object.keys(positions).length) {
+        const { moved, unknown, shiftedTokens } = alignPropsToBackdrop(state.tacticalMap, positions);
+        const list = moved.map((m) => `${m.label} (${m.from.x},${m.from.y}→${m.to.x},${m.to.y})`).join(', ');
+        return {
+          applied: true,
+          aligned: moved.length,
+          note: `🗺️ Battlemap hazır ve saha krokisine yerleştirildi: ${url}. Görsel Ajanı nesne konumlarını bildirdi; köprü hizaladı: ${moved.length ? list : 'hepsi zaten yerindeydi'}${shiftedTokens.length ? `; üstlerindeki ${shiftedTokens.length} jeton da kaydırıldı` : ''}.${unknown.length ? ` Krokide olmayan: ${unknown.join(', ')}.` : ''} Yeni konumlara göre anlat.`
+        };
+      }
       return {
         applied: true,
         note: `🗺️ Battlemap hazır ve saha krokisine yerleştirildi: ${url}. HİZALAMA: ${localRel} dosyasını read_file ile incele (görselin tamamı kırpılmadan 100×66 ızgaraya oturur: x=0 sol kenar..100 sağ kenar, y=0 üst kenar..66 alt kenar) ve kayık kalan props/tokens konumlarını bu turdaki tacticalMapPatch ile tam nesnelerin üstüne çek.`

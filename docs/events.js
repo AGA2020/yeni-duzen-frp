@@ -1160,11 +1160,14 @@ export function bindEvents() {
   };
   // v4.60: takım kartının üstüne gelince krokideki jetonu (araçtaysa araç rozetini) parlat
   const linkSquadToken = (id) => {
-    document.querySelectorAll('.tac-token.is-linked, .vehicle-crew-badge.is-linked').forEach((el) => el.classList.remove('is-linked'));
+    document.querySelectorAll('.tac-token.is-linked, .vehicle-crew-badge.is-linked, .tac-pill.is-linked').forEach((el) => el.classList.remove('is-linked'));
     if (!id) return;
     document.querySelectorAll('.tac-token[data-tac-id], .vehicle-crew-badge[data-crew-ids]').forEach((el) => {
       const ids = el.dataset.crewIds ? el.dataset.crewIds.split(' ') : [el.dataset.tacId];
       if (ids.includes(id)) el.classList.add('is-linked');
+    });
+    document.querySelectorAll('.tac-pill[data-label-of]').forEach((el) => {
+      if (el.dataset.labelOf === id) el.classList.add('is-linked');
     });
   };
   $('hudSquadList')?.addEventListener('mouseover', (e) => linkSquadToken(e.target.closest('[data-squad-id]')?.dataset.squadId || null));
@@ -1309,7 +1312,13 @@ export function bindEvents() {
       if (g) g.innerHTML = '';
     };
 
+    // v4.73: etiket ayrı katmanda: üstüne gelinen jetonun gizli etiketini aç
+    const hoverLabel = (id) => {
+      svg.querySelectorAll('.tac-pill.is-hover').forEach((el) => el.classList.remove('is-hover'));
+      if (id) svg.querySelectorAll('.tac-pill[data-label-of]').forEach((el) => { if (el.dataset.labelOf === id) el.classList.add('is-hover'); });
+    };
     svg.addEventListener('pointerover', (e) => {
+      hoverLabel(e.target.closest?.('.tac-token[data-tac-id]')?.dataset.tacId || null);
       if (tacDrag) return;
       if (isLarge && app.modalMapMode !== 'tactical') return;
       const el = e.target.closest?.('[data-tac-id]');
@@ -1329,6 +1338,7 @@ export function bindEvents() {
     });
 
     svg.addEventListener('pointerleave', () => {
+      hoverLabel(null);
       clearHover();
     });
 

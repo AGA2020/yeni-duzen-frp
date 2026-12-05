@@ -490,6 +490,7 @@ export function buildTacticalMapSvgContent(tm, selectedId, large = false, idPref
     box.x < p.x + p.w + 0.6 && box.x + box.w + 0.6 > p.x
     && box.y < p.y + p.h + 0.4 && box.y + box.h + 0.4 > p.y
   ));
+  const labelsSvg = [];
   const tokensSvg = actorMeta.map(({ a, cx, cy, crowded, hasNeighborBelow, hasNeighborAbove, tokR }) => {
     const isSel = a.id === selectedId;
     const isPinged = activePing?.targetId === a.id;
@@ -531,6 +532,10 @@ export function buildTacticalMapSvgContent(tm, selectedId, large = false, idPref
     const pingW = Math.min(30, Math.max(12, pingTag.length * (fontSize * 0.56) + 3.0));
     const pingY = Math.max(1.5, cy - tokR - (fontSize + 2.6));
 
+    // v4.73: ad etiketi ve işaret rozeti jetonların ÜSTÜNDE ayrı katmanda (komşu jeton etiketi örtmez);
+    // token-motion etiketi data-label-of ile jetonla birlikte kaydırır
+    labelsSvg.push(`${isPinged ? `<g class="tac-ping-tag" data-label-of="${escapeHtml(a.id)}" pointer-events="none"><rect x="${(lx - pingW / 2).toFixed(1)}" y="${pingY.toFixed(1)}" width="${pingW.toFixed(1)}" height="${(fontSize + 1.4).toFixed(1)}" rx="0.9" fill="rgba(14,116,144,0.95)" stroke="#7dd3fc" stroke-width="0.3" /><text x="${lx.toFixed(1)}" y="${(pingY + fontSize + 0.45).toFixed(1)}" text-anchor="middle" fill="#f0f9ff" font-size="${(fontSize * 0.82).toFixed(2)}" font-weight="700" font-family="JetBrains Mono, monospace">${escapeHtml(pingTag)}</text></g>` : ''}
+        <g class="${showPill ? 'tac-pill' : 'tac-pill pill-hover-only'}" data-label-of="${escapeHtml(a.id)}"${a.alive === false ? ' opacity="0.45"' : ''} pointer-events="none"><rect x="${(lx - pillW / 2).toFixed(1)}" y="${ly.toFixed(1)}" width="${pillW.toFixed(1)}" height="${pillH.toFixed(1)}" rx="0.85" fill="rgba(4,9,16,0.92)" stroke="${isSel ? '#ffffff' : col}" stroke-width="0.32" /><text x="${lx.toFixed(1)}" y="${(ly + pillH - 0.78).toFixed(1)}" text-anchor="middle" fill="${a.isMe ? '#fde68a' : '#f1f5f9'}" font-size="${labelFs.toFixed(2)}" font-weight="${a.isMe || isSel ? '700' : '600'}" font-family="JetBrains Mono, monospace">${escapeHtml(shortName)}</text></g>`);
     return `
       <g class="tac-token" data-tac-id="${escapeHtml(a.id)}" data-tac-label="${escapeHtml(a.label || a.id)}" data-tac-x="${cx.toFixed(1)}" data-tac-y="${cy.toFixed(1)}" style="cursor:${a.isMe ? 'grab' : 'pointer'};" opacity="${a.alive === false ? '0.45' : '1'}">
         <title>${escapeHtml(a.label || a.id)}${a.note ? ` — ${escapeHtml(a.note)}` : ''}</title>
@@ -542,8 +547,6 @@ export function buildTacticalMapSvgContent(tm, selectedId, large = false, idPref
         ${a.portrait
           ? `<image href="${escapeHtml(a.portrait)}" x="${(cx - tokR).toFixed(1)}" y="${(cy - tokR).toFixed(1)}" width="${(tokR * 2).toFixed(1)}" height="${(tokR * 2).toFixed(1)}" preserveAspectRatio="xMidYMid slice" clip-path="url(#${safeId})" />`
           : renderTacticalTokenIconSvg(a, cx, cy, tokR, col, fontSize)}
-        ${isPinged ? `<rect x="${(lx - pingW / 2).toFixed(1)}" y="${pingY.toFixed(1)}" width="${pingW.toFixed(1)}" height="${(fontSize + 1.4).toFixed(1)}" rx="0.9" fill="rgba(14,116,144,0.95)" stroke="#7dd3fc" stroke-width="0.3" /><text x="${lx.toFixed(1)}" y="${(pingY + fontSize + 0.45).toFixed(1)}" text-anchor="middle" fill="#f0f9ff" font-size="${(fontSize * 0.82).toFixed(2)}" font-weight="700" font-family="JetBrains Mono, monospace">${escapeHtml(pingTag)}</text>` : ''}
-        <g class="${showPill ? 'tac-pill' : 'tac-pill pill-hover-only'}" pointer-events="none"><rect x="${(lx - pillW / 2).toFixed(1)}" y="${ly.toFixed(1)}" width="${pillW.toFixed(1)}" height="${pillH.toFixed(1)}" rx="0.85" fill="rgba(4,9,16,0.92)" stroke="${isSel ? '#ffffff' : col}" stroke-width="0.32" /><text x="${lx.toFixed(1)}" y="${(ly + pillH - 0.78).toFixed(1)}" text-anchor="middle" fill="${a.isMe ? '#fde68a' : '#f1f5f9'}" font-size="${labelFs.toFixed(2)}" font-weight="${a.isMe || isSel ? '700' : '600'}" font-family="JetBrains Mono, monospace">${escapeHtml(shortName)}</text></g>
       </g>
     `;
   }).join('');
@@ -616,5 +619,5 @@ export function buildTacticalMapSvgContent(tm, selectedId, large = false, idPref
       `;
     }).join('');
 
-  return `<defs>${sharedDefs}</defs>${bgSvg}${propsSvg}${zonesSvg}${buildFogSvg(tm, large)}${buildNoiseSvg(large)}${conesSvg}${buildPatrolSvg(tm, large)}${moveRangeSvg}${moveArrowsSvg}${tokensSvg}${crewBadgesSvg}${buildInteractMarkersSvg(tm, large)}<g class="tac-hover-ruler" pointer-events="none"></g><g class="tac-drag-preview" pointer-events="none"></g>`;
+  return `<defs>${sharedDefs}</defs>${bgSvg}${propsSvg}${zonesSvg}${buildFogSvg(tm, large)}${buildNoiseSvg(large)}${conesSvg}${buildPatrolSvg(tm, large)}${moveRangeSvg}${moveArrowsSvg}${tokensSvg}${crewBadgesSvg}${buildInteractMarkersSvg(tm, large)}<g class="tac-labels">${labelsSvg.join('')}</g><g class="tac-hover-ruler" pointer-events="none"></g><g class="tac-drag-preview" pointer-events="none"></g>`;
 }

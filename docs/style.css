@@ -5110,9 +5110,10 @@ input:focus, textarea:focus, select:focus {
 /* Takım kartının üstüne gelince krokideki jetonu parlar (data-squad-id ↔ data-tac-id) */
 .squad-member[data-squad-id] { cursor: default; }
 .tac-token.is-linked, .vehicle-crew-badge.is-linked { filter: drop-shadow(0 0 1.6px #fde68a) drop-shadow(0 0 3px #f59e0b); }
-.tac-token .pill-hover-only { opacity: 0; transition: opacity 0.12s; }
-.tac-token:hover .pill-hover-only,
-.tac-token.is-linked .pill-hover-only { opacity: 1; }
+.tac-pill.pill-hover-only { opacity: 0; transition: opacity 0.12s; }
+/* v4.73: etiketler ayrı katmanda; üstüne gelinen / takım kartından bağlanan jetonun etiketi açılır */
+.tac-pill.pill-hover-only.is-hover,
+.tac-pill.pill-hover-only.is-linked { opacity: 1; }
 .vehicle-crew-badge { cursor: pointer; }
 .tactical-walk-pill { animation: walkTipPulse 1.8s ease-in-out infinite; }
 /* v4.60: tur GM'e gidince sahnenin üstünde kısa parlama */

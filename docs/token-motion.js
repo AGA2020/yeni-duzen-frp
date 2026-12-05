@@ -228,6 +228,8 @@ export function paintTacticalSvg(svg, html, tm, key) {
   for (const [id, an] of run.anims) {
     an.el = els.get(id);
     an.cones = [...svg.querySelectorAll('[data-cone-of]')].filter((c) => c.getAttribute('data-cone-of') === id);
+    // v4.73: ad etiketi ayrı katmanda; jetonla birlikte kayar / belirir
+    an.labels = [...svg.querySelectorAll('[data-label-of]')].filter((l) => l.getAttribute('data-label-of') === id);
   }
   frame(svg, run);
 }
@@ -241,9 +243,10 @@ function frame(svg, run) {
       const dx = p.x - an.to.x;
       const dy = p.y - an.to.y;
       const moving = t - an.start < an.ms;
-      if (g) {
-        if (moving) g.setAttribute('transform', `translate(${dx.toFixed(2)} ${dy.toFixed(2)})`);
-        else g.removeAttribute('transform');
+      for (const el of [g, ...(an.labels || [])]) {
+        if (!el) continue;
+        if (moving) el.setAttribute('transform', `translate(${dx.toFixed(2)} ${dy.toFixed(2)})`);
+        else el.removeAttribute('transform');
       }
       // Görüş konisi jetonla kaymaz: kayma bitene kadar gizli, sonra belirir
       const coneP = clamp01((t - an.start - an.ms) / CONE_FADE_MS);
@@ -254,9 +257,11 @@ function frame(svg, run) {
       if (t - an.start >= an.ms + CONE_FADE_MS) run.anims.delete(id);
     } else {
       const p = clamp01((t - an.start) / an.ms);
-      if (g) {
-        if (p >= 1) g.style.removeProperty('opacity');
-        else g.style.opacity = String(baseOpacity(g) * p);
+      // gizli (üstüne gelince açılan) etikete satır içi opaklık yazılmaz: CSS gizliliğini ezerdi
+      for (const el of [g, ...(an.labels || []).filter((l) => !l.classList?.contains('pill-hover-only'))]) {
+        if (!el) continue;
+        if (p >= 1) el.style.removeProperty('opacity');
+        else el.style.opacity = String(baseOpacity(el) * p);
       }
       if (p >= 1) run.anims.delete(id);
     }

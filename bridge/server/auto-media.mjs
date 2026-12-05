@@ -3,7 +3,7 @@
 // videoda geçti. Köprü bunları GM'in yerine ısmarlar, ama yalnız oyuncuların zaten gördüğü bilgiden:
 // kodeksteki ad/rol/not ve sahnenin başlığı/özeti. Gizli dosya okunmaz, sır prompt'a giremez.
 // GM bir cevapta `autoMedia: false` yazarsa o cevapta otomatik istek yok. Kota doluyken hiç yok.
-import { MAX_REQUESTS_PER_REPLY } from '../media-jobs.mjs';
+import { MAX_REQUESTS_PER_REPLY, battlemapLayout } from '../media-jobs.mjs';
 
 export const AUTO_PORTRAIT_MIN_LINES = 2;
 const clip = (s, n) => String(s || '').replace(/\s+/g, ' ').trim().slice(0, n);
@@ -29,6 +29,27 @@ export function scenePrompt(scene) {
   const body = clip(scene?.summary || scene?.atmosphere, 500);
   if (!head || !body) return '';
   return clip(`${head}. ${body} Oyuncuların gözünden, insan ölçeğinde sinematik an.`, 700);
+}
+
+const AREA_X = (x) => (x < 34 ? 'sol' : x > 66 ? 'sağ' : '');
+const AREA_Y = (y) => (y < 22 ? 'üst' : y > 44 ? 'alt' : '');
+/** Nesnenin krokideki yeri: "sol üstte", "ortada", "sağda"… */
+export function areaOf(x, y) {
+  const a = [AREA_X(x), AREA_Y(y)].filter(Boolean).join(' ');
+  if (!a) return 'ortada';
+  // bulunma eki: sert ünsüzden sonra -t-, ünlü uyumu (sol→solda, sağ→sağda, üst→üstte, alt→altta)
+  const cons = /[çfhkpsşt]$/.test(a) ? 't' : 'd';
+  const vowel = /[aıou][^aeıioöuü]*$/.test(a) ? 'a' : 'e';
+  return `${a}${cons}${vowel}`;
+}
+
+/** v4.73: Krokinin başlığı ve sabit nesnelerinin yerleşiminden battlemap prompt'u (yalnız krokide görünen bilgi). */
+export function battlemapPrompt(tm) {
+  const layout = battlemapLayout(tm).slice(0, 10);
+  const title = clip(tm?.title, 80);
+  if (!title || layout.length < 2) return '';
+  const where = layout.map((p) => `${areaOf(p.x, p.y)} ${clip(p.label, 40)}`).join('; ');
+  return clip(`${title} (${clip(tm.environment || 'sokak', 24)}). Yerleşim: ${where}.`, 900);
 }
 
 /**
@@ -58,6 +79,20 @@ export function autoMediaRequests(state, reply, { pending = [], prevSceneTitle =
     }
   }
 
+  // v4.73: Yeni saha krokisi battlemap'siz kaldı: GM bu cevapta krokiyi kurdu/değiştirdi, görsel seçmedi, istemedi
+  const tm = state.tacticalMap;
+  const tp = reply?.tacticalMapPatch;
+  if (room > 0 && tm && tp && typeof tp === 'object' && !tm.backdropUrl && !tm.backdropPending
+    && !asked.some((r) => r.kind === 'battlemap')
+    && !pending.some((j) => j.kind === 'battlemap' && !j.result && j.target?.mapTitle === tm.title)
+    && !(memo.battlemaps || []).includes(tm.title)) {
+    const prompt = battlemapPrompt(tm);
+    if (prompt) {
+      out.push({ id: `auto${Date.now().toString(36).slice(-4)}`, kind: 'battlemap', prompt, auto: 'battlemap', title: tm.title });
+      room -= 1;
+    }
+  }
+
   // Portresiz ama en az iki kez konuşmuş kodeks NPC'si (en çok konuşan önce)
   if (room > 0) {
     const counts = npcLineCounts(state.feed);
@@ -80,9 +115,11 @@ export function rememberAutoMedia(state, requests) {
   const memo = state.autoMedia && typeof state.autoMedia === 'object' ? state.autoMedia : {};
   const portraits = new Set(memo.portraits || []);
   const scenes = new Set(memo.scenes || []);
+  const maps = new Set(memo.battlemaps || []);
   for (const r of requests) {
     if (r.auto === 'portrait') portraits.add(r.npcId);
     if (r.auto === 'scene') scenes.add(r.title);
+    if (r.auto === 'battlemap') maps.add(r.title);
   }
-  state.autoMedia = { portraits: [...portraits].slice(-80), scenes: [...scenes].slice(-40) };
+  state.autoMedia = { portraits: [...portraits].slice(-80), scenes: [...scenes].slice(-40), ...(maps.size ? { battlemaps: [...maps].slice(-40) } : {}) };
 }
