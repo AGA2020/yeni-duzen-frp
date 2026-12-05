@@ -7,6 +7,14 @@
 // (Oyuncuya dönük yama notları docs/changelog.js'te ayrıca durur.)
 export const PROTOCOL_CHANGES = [
   {
+    version: '4.74',
+    changes: [
+      'Dünya haritası: yeni sektörü lat/lon ile yaz ({ "lat": 59.9, "lon": 30.3, "place": "…" }); köprü x/y’yi görselin izdüşümünden hesaplar, konumsuz sektörde uyarır. place oyuncunun sektör kartında 📍 satırıdır.',
+      'Sabit coğrafya: S-04 = İstanbul’un kuzeybatı sanayi çeperi, KULE = Berlin (diğerleri: Kaçkar Dağları, Norilsk, Tokyo Körfezi, Detroit, Orta Sahra). Anlatıda bununla çelişme. Ayrıntı: protokol/HARITA_MEDYA.md › Küresel Harita.'
+    ],
+    files: ['protokol/HARITA_MEDYA.md']
+  },
+  {
     version: '4.73',
     changes: [
       'Battlemap hizalama: battlemap işi krokideki sabit nesnelerin yerleşimini (layout) Görsel Ajanına taşır; ajan gerçek konumları bildirirse köprü props ve üstlerindeki jetonları hizalar, gmNotes neyin kaydığını yazar: yeni konumlara göre anlat. Ayrıntı: protokol/HARITA_MEDYA.md.',

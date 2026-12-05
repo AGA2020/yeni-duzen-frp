@@ -246,15 +246,15 @@ export function defaultOfflineState() {
       ]
     },
     worldMap: {
-      frame: 2, // v4.55: 100×56, görselle aynı oran (docs/world-map.js)
+      frame: 3, // v4.74: 100×56, görselle aynı oran; başlangıç yerleri enlem/boylamdan (docs/world-map.js)
       sectors: [
-        { id: 'sector_04', name: 'Sektör 04 — Avrasya Çeperi', short: 'S-04', x: 55.6, y: 20.1, status: 'current', kind: 'MEGAPOLİS ÇEPERİ', control: 78, resistance: 'İstasyon 9 (Aktif)', desc: 'Ekibin bulunduğu başlangıç sektörü. 3. Bulvar kontrol noktası ve yeraltı metro deposu HQ burada.' },
-        { id: 'citadel_prime', name: 'Merkez Kule — Kuzey Megapolisi', short: 'KULE', x: 51.7, y: 15.2, status: 'hostile', kind: 'YÖNETİM MERKEZİ', control: 98, resistance: 'Karartma', desc: 'Chairman Henrik Solberg\'in dev ekranlardan yayın yaptığı ana İmparatorluk Kulesi.' },
-        { id: 'anatolia_rural', name: 'Anadolu & Karadeniz Kırsalı', short: 'KIRSAL', x: 59.2, y: 20.4, status: 'rumor', kind: 'KIRSAL BÖLGE', control: 36, resistance: 'Zayıf Radyo Sinyali', desc: 'Nüfusu boşaltılmış dağlık kırsal hat; eski dünya silah depoları söylentisi var.' },
-        { id: 'siberia_deadzone', name: 'Kuzey Bozkırları (Maden Hattı)', short: 'S-06', x: 72.7, y: 10.2, status: 'locked', kind: 'KIRSAL / ÖLÜ BÖLGE', control: 28, resistance: 'Sinyal Yok', desc: '20 yıldır kaynak çekimi yapılan soğuk maden bölgesi.' },
-        { id: 'east_asia_mega', name: 'Doğu Pasifik Megapolisi (Sektör 09)', short: 'S-09', x: 85.4, y: 21.2, status: 'locked', kind: 'MEGAPOLİS', control: 93, resistance: 'Şifreli Yankı', desc: 'Devasa yörünge üretim tersaneleri ve uzay cephesi lojistik merkezi.' },
-        { id: 'americas_rust', name: 'Kuzey Amerika Pas Kuşağı (Sektör 02)', short: 'S-02', x: 24.7, y: 18.5, status: 'locked', kind: 'MEGAPOLİS & KIRSAL', control: 84, resistance: 'Bağlantı Kopuk', desc: 'İşgalin ilk günlerinde en uzun direnen kıta; bağlantı yıllardır kesik.' },
-        { id: 'sahara_array', name: 'Güney Çöl Aktarma Hattı (Sektör 07)', short: 'S-07', x: 50.1, y: 25.1, status: 'locked', kind: 'ENERJİ TESİSİ', control: 67, resistance: 'Bilinmiyor', desc: 'Gökyüzüne enerji ileten dev İmparatorluk aktarma kuleleri.' }
+        { id: 'sector_04', name: 'Sektör 04 — Avrasya Çeperi', short: 'S-04', x: 55.6, y: 20.2, lat: 41.1, lon: 28.6, place: 'İstanbul · kuzeybatı sanayi çeperi', status: 'current', kind: 'MEGAPOLİS ÇEPERİ', control: 78, resistance: 'İstasyon 9 (Aktif)', desc: 'Ekibin bulunduğu başlangıç sektörü. 3. Bulvar kontrol noktası ve yeraltı metro deposu HQ burada.' },
+        { id: 'citadel_prime', name: 'Merkez Kule — Kuzey Megapolisi', short: 'KULE', x: 51.4, y: 16, lat: 52.52, lon: 13.4, place: 'Berlin', status: 'hostile', kind: 'YÖNETİM MERKEZİ', control: 98, resistance: 'Karartma', desc: 'Chairman Henrik Solberg\'in dev ekranlardan yayın yaptığı ana İmparatorluk Kulesi.' },
+        { id: 'anatolia_rural', name: 'Anadolu & Karadeniz Kırsalı', short: 'KIRSAL', x: 59, y: 20.3, lat: 40.83, lon: 41.16, place: 'Kaçkar Dağları · Doğu Karadeniz', status: 'rumor', kind: 'KIRSAL BÖLGE', control: 36, resistance: 'Zayıf Radyo Sinyali', desc: 'Nüfusu boşaltılmış dağlık kırsal hat; eski dünya silah depoları söylentisi var.' },
+        { id: 'siberia_deadzone', name: 'Kuzey Bozkırları (Maden Hattı)', short: 'S-06', x: 71.8, y: 8.5, lat: 69.35, lon: 88.2, place: 'Norilsk maden hattı', status: 'locked', kind: 'KIRSAL / ÖLÜ BÖLGE', control: 28, resistance: 'Sinyal Yok', desc: '20 yıldır kaynak çekimi yapılan soğuk maden bölgesi.' },
+        { id: 'east_asia_mega', name: 'Doğu Pasifik Megapolisi (Sektör 09)', short: 'S-09', x: 85.9, y: 22, lat: 35.68, lon: 139.77, place: 'Tokyo Körfezi', status: 'locked', kind: 'MEGAPOLİS', control: 93, resistance: 'Şifreli Yankı', desc: 'Devasa yörünge üretim tersaneleri ve uzay cephesi lojistik merkezi.' },
+        { id: 'americas_rust', name: 'Kuzey Amerika Pas Kuşağı (Sektör 02)', short: 'S-02', x: 25.1, y: 19.8, lat: 42.33, lon: -83.05, place: 'Detroit · Büyük Göller', status: 'locked', kind: 'MEGAPOLİS & KIRSAL', control: 84, resistance: 'Bağlantı Kopuk', desc: 'İşgalin ilk günlerinde en uzun direnen kıta; bağlantı yıllardır kesik.' },
+        { id: 'sahara_array', name: 'Güney Çöl Aktarma Hattı (Sektör 07)', short: 'S-07', x: 50.2, y: 25.8, lat: 24, lon: 9, place: 'Orta Sahra', status: 'locked', kind: 'ENERJİ TESİSİ', control: 67, resistance: 'Bilinmiyor', desc: 'Gökyüzüne enerji ileten dev İmparatorluk aktarma kuleleri.' }
       ],
       links: [
         ['sector_04', 'citadel_prime'],

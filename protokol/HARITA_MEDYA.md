@@ -33,7 +33,8 @@
 
 ## Küresel Harita (`worldMapPatch`)
 - Çerçeve `100×56`, dünya görseliyle aynı oranda ve kırpılmadan (x=0 sol kenar, 100 sağ kenar; y=0 üst, 56 alt). Pakette gördüğün koordinatlar bu çerçevededir.
-- Yeni sektörü gerçek coğrafyasına koy. Referans noktaları: İstanbul ≈ (55.6, 20.1), Trabzon ≈ (59.2, 20.4), Berlin ≈ (51.7, 15.2), Moskova ≈ (58.5, 13), Kahire ≈ (56, 23.5), Sahra ≈ (50.1, 25.1), Sibirya ≈ (72.7, 10.2), Şanghay ≈ (80.8, 23.1), Tokyo ≈ (85.6, 21.1), Büyük Göller ≈ (24.7, 18.5), Sao Paulo ≈ (34.5, 40.5), Sidney ≈ (89.2, 43.9).
+- **Yeni sektörü gerçek yerinin enlem/boylamıyla yaz (v4.74):** `{ "id": "s11", "name": "…", "lat": 59.9, "lon": 30.3, "place": "St. Petersburg limanı", … }`. Köprü x/y'yi görselin izdüşümünden hesaplar; x/y yazmana gerek yok (yazarsan lat/lon önceliklidir). Konumu olmayan sektör haritada görünmez, köprü uyarır. `place` oyuncunun sektör kartında 📍 satırı olur.
+- **Dünyanın sabit yerleri:** S-04 (Avrasya Çeperi) = **İstanbul'un kuzeybatı sanayi çeperi** (41.1, 28.6); KULE (Merkez Kule) = **Berlin** (52.52, 13.4); KIRSAL = Kaçkar Dağları (Doğu Karadeniz); S-06 = Norilsk maden hattı; S-09 = Tokyo Körfezi; S-02 = Detroit · Büyük Göller; S-07 = Orta Sahra. Anlatıda bu coğrafyayla çelişme.
 - `sectorUpdates: [{ id, status, control, desc }]` ile durumu güncelle; tüm listeyi (`sectors`) yeniden yazacaksan var olan koordinatları koru.
 
 ## Prosedürel Sahne Ses Efekti (`sfx`)

@@ -4,6 +4,15 @@
 import { CHANGELOG_ARCHIVE } from './changelog-archive.js';
 export const CHANGELOG = [
   {
+    version: '4.74',
+    date: '2026-12-05',
+    title: 'Dünya Haritasında Gerçek Yerler',
+    items: [
+      '🌍 Dünya haritasındaki sektörler artık gerçek yerlerinde: Sektör 04 İstanbul’un kuzeybatı sanayi çeperinde, Merkez Kule Berlin’de. Sektör kartında 📍 ile yer adı yazıyor.',
+      '🛰️ GM yeni bir sektör açarken gerçek enlem/boylamını yazıyor, harita onu görselde doğru noktaya koyuyor; Kırsal Etiyopya’ya, liman çölün ortasına düşmüyor.'
+    ]
+  },
+  {
     version: '4.73',
     date: '2026-12-05',
     title: 'Harita ile Görsel Aynı Yerde',

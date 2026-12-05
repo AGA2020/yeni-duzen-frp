@@ -314,6 +314,7 @@ export function formatWorldSectorDetailHtml(sel) {
     <div class="mono" style="font-size:0.68rem; color:var(--cyan); margin-bottom:6px;">
       ${escapeHtml(sel.kind || '')} · Direniş: ${escapeHtml(sel.resistance || 'Bilinmiyor')}
     </div>
+    ${sel.place ? `<div class="mono sector-place">📍 ${escapeHtml(sel.place)}</div>` : ''}
     <div class="control-bar-wrap">
       <div class="mini-bar-label"><span>İMPARATORLUK KONTROLÜ</span><span>%${ctrl}</span></div>
       <div class="mini-bar"><div class="mini-bar-fill ${ctrlCls}" style="width:${ctrl}%"></div></div>

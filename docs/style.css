@@ -5276,3 +5276,5 @@ input:focus, textarea:focus, select:focus {
 @media (prefers-reduced-motion: reduce) { .scene-transition-card.is-on { animation: none; opacity: 1; } }
 .camp-banner { border-color: rgba(251, 191, 36, 0.5); background: rgba(69, 47, 8, 0.5); }
 
+/* v4.74: dünya haritası sektör kartında gerçek yer */
+.sector-place { font-size: 0.68rem; color: var(--text-dim); margin: -3px 0 6px; }

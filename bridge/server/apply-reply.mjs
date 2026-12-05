@@ -2,7 +2,7 @@
 // (bridge/gm-bridge.mjs'ten bölündü; giriş noktası ve zamanlayıcılar gm-bridge.mjs'te)
 import { enemyDamageOf, trackCombatPressure } from './combat-pressure.mjs';
 import { trackFailureCost } from './failure-cost.mjs';
-import { WORLD_MAP_FRAME } from '../../docs/world-map.js';
+import { WORLD_MAP_FRAME, placeWorldSector } from '../../docs/world-map.js';
 import { SCENE_CONDITIONS, cleanSceneConditions } from '../../docs/conditions.js';
 import { DIFFICULTY_TIERS, ROLL_TAGS, STAT_LABELS, WILLPOWER_MAX, armorOf, bleedOutTurnsOf, cleanTokenInspect, difficultyTierOf, ensurePlayerSessionStats, maxStressOf, normalizeNpcTrust, npcMoodInfo, npcTrustInfo, tierForDc, willpowerOf, willpowerTierInfo } from '../../docs/items.js';
 import { listJobs, normalizeMediaRequests, writeJobs } from '../media-jobs.mjs';
@@ -548,8 +548,12 @@ export function applyOutboxReply(reply, fileName, state) {
   // Global World Map patch
   if (reply.worldMapPatch) {
     if (!state.worldMap) state.worldMap = { sectors: [], links: [] };
+    // v4.74: sektör lat/lon ile yazılırsa köprü x/y'yi hesaplar; konumsuz sektör haritaya düşmez
+    const unplaced = [];
     if (Array.isArray(reply.worldMapPatch.sectors)) {
-      state.worldMap.sectors = reply.worldMapPatch.sectors;
+      const list = reply.worldMapPatch.sectors.filter((x) => x && typeof x === 'object');
+      for (const sec of list) if (!placeWorldSector(sec)) unplaced.push(sec.id || sec.name || '?');
+      state.worldMap.sectors = list;
       state.worldMap.frame = WORLD_MAP_FRAME; // GM paketteki (taşınmış) çerçeveyle yazar
     }
     if (Array.isArray(reply.worldMapPatch.links)) {
@@ -557,11 +561,18 @@ export function applyOutboxReply(reply, fileName, state) {
     }
     if (Array.isArray(reply.worldMapPatch.sectorUpdates)) {
       for (const upd of reply.worldMapPatch.sectorUpdates) {
+        if (!upd || typeof upd !== 'object') continue;
         const existing = (state.worldMap.sectors || []).find((s) => s.id === upd.id);
-        if (existing) Object.assign(existing, upd);
-        else state.worldMap.sectors.push(upd);
+        if (existing) {
+          Object.assign(existing, upd);
+          if (upd.lat != null || upd.lon != null) placeWorldSector(existing);
+        } else {
+          if (!placeWorldSector(upd)) unplaced.push(upd.id || upd.name || '?');
+          state.worldMap.sectors.push(upd);
+        }
       }
     }
+    if (unplaced.length) noteGm('uyarı', `worldMapPatch: ${unplaced.join(', ')} için konum yok; haritada görünmez. Sektörü gerçek yerinin enlem/boylamıyla yaz: { "lat": 41.0, "lon": 29.0 } (köprü x/y'yi hesaplar).`);
   }
 
   // Codex additions (incremental NPC dossier merging — preserves discovered facts & redacted slots)
