@@ -1,0 +1,66 @@
+{
+  "gmNotesWaiting": [],
+  "bridgeDiagnostics": [
+    {
+      "at": "2026-12-05T07:27:13.066Z",
+      "source": "bridge",
+      "event": "bridge_started",
+      "version": "4.63"
+    },
+    {
+      "at": "2026-12-05T07:27:13.312Z",
+      "source": "bridge",
+      "event": "turn_queued",
+      "version": "4.63",
+      "phase": "gm_thinking",
+      "turn": 7
+    },
+    {
+      "at": "2026-12-05T07:27:13.319Z",
+      "source": "bridge",
+      "event": "api_response",
+      "version": "4.63",
+      "phase": "gm_thinking",
+      "turn": 7,
+      "operation": "turn",
+      "status": 200
+    },
+    {
+      "at": "2026-12-05T07:27:13.656Z",
+      "source": "bridge",
+      "event": "gm_reply_applied",
+      "version": "4.63",
+      "phase": "playing",
+      "turn": 8
+    },
+    {
+      "at": "2026-12-05T07:27:13.815Z",
+      "source": "bridge",
+      "event": "turn_queued",
+      "version": "4.63",
+      "phase": "gm_thinking",
+      "turn": 8
+    },
+    {
+      "at": "2026-12-05T07:27:13.929Z",
+      "source": "bridge",
+      "event": "gm_reply_applied",
+      "version": "4.63",
+      "phase": "playing",
+      "turn": 8
+    }
+  ],
+  "timing": {
+    "count": 2,
+    "avgSec": 0,
+    "medianSec": 0,
+    "minSec": 0,
+    "maxSec": 0,
+    "withMediaAvgSec": null,
+    "withoutMediaAvgSec": 0,
+    "last5AvgSec": 0,
+    "first5AvgSec": null,
+    "rejectedReplies": 0
+  },
+  "gmLogEntries": 4
+}

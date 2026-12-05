@@ -1,2 +1,0 @@
-# Git kancaları sh ile çalışır: Windows satır sonu (CRLF) onları bozar.
-.githooks/* text eol=lf
