@@ -1,26 +1,44 @@
 // Görsel Ajanı döngüsü: kuyrukta iş yoksa bekler; iş gelince onu sahiplenir, basar ve çıkar.
 //   node bridge/wait-for-media-job.mjs          → iş gelene kadar bekler (Görsel Ajanı sohbeti)
 //   node bridge/wait-for-media-job.mjs --once   → iş yoksa hemen çıkar, kod 3 (GM'in alt ajanı)
+//   --agent <ad>  (v4.66) ajanın adı (antigravity, codex…): kotası dolan ajan 60 dk iş almaz, kotaya
+//                 takıldığı işi bir daha almaz. --once ile kotası doluysa kod 4.
 // Ayrıntılar: GORSEL_AJAN_PROTOKOLU.md
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { claimNextJob } from './media-jobs.mjs';
+import { agentQuotaUntil, claimNextJob, cleanAgentName } from './media-jobs.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const CAMPAIGN_DIR = process.env.YD_CAMPAIGN_DIR ? path.resolve(process.env.YD_CAMPAIGN_DIR) : path.resolve(__dirname, '..', 'campaign');
 const JOBS_DIR = path.join(CAMPAIGN_DIR, 'media_jobs');
 
+const agentIdx = process.argv.indexOf('--agent');
+const AGENT = cleanAgentName(agentIdx >= 0 ? process.argv[agentIdx + 1] : process.env.YD_MEDIA_AGENT);
+const agentFlag = ` --agent ${AGENT}`;
+let quotaShown = false;
+
 function tryClaim() {
-  const job = claimNextJob(JOBS_DIR);
+  const until = agentQuotaUntil(JOBS_DIR, AGENT);
+  if (until) {
+    if (!quotaShown) {
+      quotaShown = true;
+      const at = new Date(until).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' });
+      console.log(`=== MEDIA_AGENT_QUOTA === ${AGENT} için görsel kotası dolu; ${at}'e kadar iş alınmaz. İşler kuyrukta bekliyor; başka bir Görsel Ajanı alabilir.`);
+    }
+    if (process.argv.includes('--once')) process.exit(4);
+    return false;
+  }
+  const job = claimNextJob(JOBS_DIR, Date.now(), { agent: AGENT });
   if (!job) return false;
-  const { claimedAt, result, ...clean } = job;
+  const { claimedAt, claimedBy, result, blockedAgents, quotaHeld, ...clean } = job;
   console.log(`=== MEDIA_JOB_ARRIVED: ${job.id} (${job.kindLabel}) ===`);
   console.log(JSON.stringify(clean, null, 2));
   console.log('');
   console.log(`1) Görseli üret (${job.aspect}) ve campaign/media/${job.fileName} olarak kaydet.`);
-  console.log(`2) Teslim et:   node bridge/media-job.mjs done ${job.id} campaign/media/${job.fileName}`);
-  console.log(`   Üretemezsen: node bridge/media-job.mjs fail ${job.id} "kısa sebep"`);
-  console.log(`3) Sonra tekrar: node bridge/wait-for-media-job.mjs${process.argv.includes('--once') ? ' --once' : ''}`);
+  console.log(`2) Teslim et:   node bridge/media-job.mjs done ${job.id} campaign/media/${job.fileName}${agentFlag}`);
+  console.log(`   Üretemezsen: node bridge/media-job.mjs fail ${job.id} "kısa sebep"${agentFlag}`);
+  console.log(`   Kota doldu (429 / quota): node bridge/media-job.mjs fail ${job.id} "kota doldu"${agentFlag} --quota`);
+  console.log(`3) Sonra tekrar: node bridge/wait-for-media-job.mjs${agentFlag}${process.argv.includes('--once') ? ' --once' : ''}`);
   return true;
 }
 

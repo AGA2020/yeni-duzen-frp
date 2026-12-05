@@ -66,6 +66,7 @@ Cevabına en fazla 3 iş yaz:
 - **`prompt` oyuncuların göreceği şeyi anlatır.** Somut yaz: mekân, ışık, nesneler, yerleşim. **Gizli bilgi yazma**; görsel oyunculara gösterilecek. Görsel Ajanı sırları bilmez ve bilmemeli.
 - Hazır olunca köprü görseli yerleştirir ve bir sonraki paketinde `"bilgi"` notu olarak dosya adresini bildirir. Sahne o arada değiştiyse görseli yerleştirmez, yalnızca adresini bildirir.
 - Tur paketindeki `mediaJobs` bekleyen işleri gösterir (`claimed: false` = henüz kimse almadı). Bir iş 20 dakikada teslim edilmezse iptal edilir ve sana uyarı düşer. Görsel Ajanı çalışmıyor demektir; o zaman görsel alt ajanı çıkar (bkz. `protokol/AJANLAR.md` › Alt Ajanlar).
+- **Kota doldu (v4.66, `mediaQuota`):** Görsel Ajanı kotaya takılırsa (429) iş düşmez, kuyrukta bekler (`mediaJobs[].held: true`); o ajan işi bir daha denemez ve 60 dk iş almaz. Pakete `mediaQuota: { agents, held, until, hint }` gelir ve sana bir kez uyarı düşer. Bu sürede **yeni `mediaRequests` yazma**; sahneyi eldeki görsellerle, hazır düşman portreleriyle ve anlatıyla sür. Host'a yedek Görsel Ajanı başlatması söylenir; başka ajan işi alınca ya da teslim edince `mediaQuota` kalkar ve "görsel hattı yeniden çalışıyor" notu gelir. Bekleyen iş 3 saatte alınmazsa iptal edilir. Kota doluyken görsel alt ajanı çıkarma; aynı kotaya takılır.
 - Sahne görseli beklenirken oyuncular sahne başlığının yanında "🎨 Görsel hazırlanıyor…" rozetini görür.
 
 ## Hazırlık Defteri (`campaign/gm_secret/hazirlik.md`, `writingAid.prep`)

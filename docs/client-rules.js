@@ -255,3 +255,22 @@ export function cleanGatheringPayload(msg) {
     readyIds
   };
 }
+
+/**
+ * v4.66: Görsel kotası doldu → yalnız Host'ta kalıcı uyarı (4 Aralık: kota 22:53'te doldu, beş NPC portresiz kaldı).
+ * Döner: { text, copy } (copy: yedek Görsel Ajanına söylenecek söz) ya da null.
+ */
+export function mediaQuotaNotice(mq) {
+  const agents = Array.isArray(mq?.agents) ? mq.agents.filter(Boolean) : [];
+  if (!agents.length) return null;
+  const until = Date.parse(mq.until);
+  const at = Number.isFinite(until) ? new Date(until).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' }) : '';
+  const held = Number(mq.held) || 0;
+  const codexBusy = agents.some((a) => /^codex/.test(a));
+  const backup = codexBusy ? 'Antigravity’de ya da yeni bir Codex sohbetinde' : 'Codex’te';
+  const name = codexBusy ? `codex-${agents.filter((a) => /^codex/.test(a)).length + 1}` : 'codex';
+  return {
+    text: `🖼️ Görsel kotası doldu (${agents.join(', ')})${held ? ` · ${held} görsel bekliyor` : ''}${at ? ` · ${at}'e kadar` : ''}. ${backup} yedek Görsel Ajanı başlat; o işleri alınca uyarı kalkar.`,
+    copy: `GORSEL_AJAN_PROTOKOLU.md'yi oku ve Görsel Ajanı ol. Bütün komutlarda --agent ${name} kullan.`
+  };
+}

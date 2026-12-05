@@ -4,6 +4,16 @@
 import { CHANGELOG_ARCHIVE } from './changelog-archive.js';
 export const CHANGELOG = [
   {
+    version: '4.66',
+    date: '2026-12-05',
+    title: 'Görsel Kotası',
+    items: [
+      '🖼️ Görsel Ajanının kotası dolunca istenen görseller artık kaybolmuyor: kuyrukta bekliyor, kotası dolan ajan aynı işi bir daha denemiyor, başka bir Görsel Ajanı gelince üretiliyor. 4 Aralık’ta kota dolunca beş NPC portresiz kalmıştı.',
+      '⛔ Host’un ekranında sağ üstte kalıcı uyarı: hangi ajanın kotası doldu, kaç görsel bekliyor, ne zamana kadar. "📋 Talimatı Kopyala" ile yedek Görsel Ajanına (ör. Codex) söylenecek söz panoya geliyor; yedek ajan işi alınca uyarı kendiliğinden kalkıyor.',
+      '🎬 Kota doluyken GM yeni görsel istemiyor ve "özel sahne görseli iste" hatırlatması susuyor; sahne eldeki görsellerle sürüyor.'
+    ]
+  },
+  {
     version: '4.65',
     date: '2026-12-05',
     title: 'Arkanızdayım',

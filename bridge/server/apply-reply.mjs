@@ -880,6 +880,10 @@ export function applyOutboxReply(reply, fileName, state) {
     const { jobs, problems } = normalizeMediaRequests(reply.mediaRequests, state);
     for (const msg of problems) noteGm('uyarı', msg);
     writeJobs(MEDIA_JOBS_DIR, jobs);
+    // v4.66: kota doluyken istenen görsel kuyrukta bekler; GM'e bir kez daha hatırlat
+    if (jobs.length && state.mediaQuota) {
+      noteGm('uyarı', `Görsel kotası dolu (${state.mediaQuota.agents.join(', ')}): ${jobs.map((j) => j.id).join(', ')} kuyrukta bekleyecek, başka ajan gelince üretilecek. Kota açılana kadar yeni görsel isteme.`);
+    }
     for (const job of jobs) {
       if (job.kind === 'scene' && state.scene) state.scene.mediaPending = job.id;
       if (job.kind === 'battlemap' && state.tacticalMap) state.tacticalMap.backdropPending = job.id;

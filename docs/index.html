@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=4.65" />
+  <link rel="stylesheet" href="style.css?v=4.66" />
   <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 </head>
 <body>
@@ -47,7 +47,7 @@
       <div style="display:flex; justify-content:space-between; align-items:center; margin-top:14px; gap:8px;">
         <button id="btnSoloPreview" class="btn-ghost btn-sm">🧪 Tek Başına Önizleme / Karakter Testi</button>
         <button id="btnVersion" type="button" class="version-btn" title="Yama notlarını aç" aria-haspopup="dialog">
-          <span id="versionLabel">v4.65</span> · Yama Notları<span id="versionNewDot" class="version-new hidden">YENİ</span>
+          <span id="versionLabel">v4.66</span> · Yama Notları<span id="versionNewDot" class="version-new hidden">YENİ</span>
         </button>
       </div>
 
@@ -609,6 +609,10 @@
   </section>
 
   <!-- v4.61: Bölüm sonu — kapanış sürerken şerit, kapanış gelince jenerik -->
+  <div id="mediaQuotaBanner" class="media-quota-banner hidden" role="status" aria-live="polite">
+    <span id="mediaQuotaText"></span>
+    <button type="button" id="btnCopyMediaAgent" class="btn-ghost btn-xs">📋 Talimatı Kopyala</button>
+  </div>
   <div id="sessionClosingBanner" class="session-closing-banner hidden" role="status" aria-live="polite">🏁 Bölüm kapanıyor — GM son sahneyi ve "Önceki Bölümde" özetini yazıyor…</div>
   <div id="creditsOverlay" class="credits-overlay hidden" role="dialog" aria-modal="true" aria-label="Bölüm sonu jeneriği">
     <div id="creditsBody" class="credits-body"></div>
@@ -1001,47 +1005,47 @@
   <script type="importmap">
   {
     "imports": {
-      "./actions.js": "./actions.js?v=4.65",
-      "./audio.js": "./audio.js?v=4.65",
-      "./boot.js": "./boot.js?v=4.65",
-      "./changelog-archive.js": "./changelog-archive.js?v=4.65",
-      "./changelog.js": "./changelog.js?v=4.65",
-      "./character.js": "./character.js?v=4.65",
-      "./client-rules.js": "./client-rules.js?v=4.65",
-      "./credits.js": "./credits.js?v=4.65",
-      "./composer.js": "./composer.js?v=4.65",
-      "./conditions.js": "./conditions.js?v=4.65",
-      "./diagnostics.js": "./diagnostics.js?v=4.65",
-      "./dom.js": "./dom.js?v=4.65",
-      "./events.js": "./events.js?v=4.65",
-      "./explore.js": "./explore.js?v=4.65",
-      "./token-motion.js": "./token-motion.js?v=4.65",
-      "./token-layout.js": "./token-layout.js?v=4.65",
-      "./tactical-svg.js": "./tactical-svg.js?v=4.65",
-      "./walk-hint.js": "./walk-hint.js?v=4.65",
-      "./game-data.js": "./game-data.js?v=4.65",
-      "./host-tools.js": "./host-tools.js?v=4.65",
-      "./host-rules.js": "./host-rules.js?v=4.65",
-      "./host.js": "./host.js?v=4.65",
-      "./intro.js": "./intro.js?v=4.65",
-      "./assist.js": "./assist.js?v=4.65",
-      "./items.js": "./items.js?v=4.65",
-      "./p2p-media.js": "./p2p-media.js?v=4.65",
-      "./panels.js": "./panels.js?v=4.65",
-      "./promotion.js": "./promotion.js?v=4.65",
-      "./reader.js": "./reader.js?v=4.65",
-      "./render.js": "./render.js?v=4.65",
-      "./session.js": "./session.js?v=4.65",
-      "./solo-gm.js": "./solo-gm.js?v=4.65",
-      "./squad.js": "./squad.js?v=4.65",
-      "./units-panel.js": "./units-panel.js?v=4.65",
-      "./stage-layout.js": "./stage-layout.js?v=4.65",
-      "./state.js": "./state.js?v=4.65",
-      "./sync.js": "./sync.js?v=4.65",
-      "./world-map.js": "./world-map.js?v=4.65"
+      "./actions.js": "./actions.js?v=4.66",
+      "./audio.js": "./audio.js?v=4.66",
+      "./boot.js": "./boot.js?v=4.66",
+      "./changelog-archive.js": "./changelog-archive.js?v=4.66",
+      "./changelog.js": "./changelog.js?v=4.66",
+      "./character.js": "./character.js?v=4.66",
+      "./client-rules.js": "./client-rules.js?v=4.66",
+      "./credits.js": "./credits.js?v=4.66",
+      "./composer.js": "./composer.js?v=4.66",
+      "./conditions.js": "./conditions.js?v=4.66",
+      "./diagnostics.js": "./diagnostics.js?v=4.66",
+      "./dom.js": "./dom.js?v=4.66",
+      "./events.js": "./events.js?v=4.66",
+      "./explore.js": "./explore.js?v=4.66",
+      "./token-motion.js": "./token-motion.js?v=4.66",
+      "./token-layout.js": "./token-layout.js?v=4.66",
+      "./tactical-svg.js": "./tactical-svg.js?v=4.66",
+      "./walk-hint.js": "./walk-hint.js?v=4.66",
+      "./game-data.js": "./game-data.js?v=4.66",
+      "./host-tools.js": "./host-tools.js?v=4.66",
+      "./host-rules.js": "./host-rules.js?v=4.66",
+      "./host.js": "./host.js?v=4.66",
+      "./intro.js": "./intro.js?v=4.66",
+      "./assist.js": "./assist.js?v=4.66",
+      "./items.js": "./items.js?v=4.66",
+      "./p2p-media.js": "./p2p-media.js?v=4.66",
+      "./panels.js": "./panels.js?v=4.66",
+      "./promotion.js": "./promotion.js?v=4.66",
+      "./reader.js": "./reader.js?v=4.66",
+      "./render.js": "./render.js?v=4.66",
+      "./session.js": "./session.js?v=4.66",
+      "./solo-gm.js": "./solo-gm.js?v=4.66",
+      "./squad.js": "./squad.js?v=4.66",
+      "./units-panel.js": "./units-panel.js?v=4.66",
+      "./stage-layout.js": "./stage-layout.js?v=4.66",
+      "./state.js": "./state.js?v=4.66",
+      "./sync.js": "./sync.js?v=4.66",
+      "./world-map.js": "./world-map.js?v=4.66"
     }
   }
   </script>
-  <script type="module" src="app.js?v=4.65"></script>
+  <script type="module" src="app.js?v=4.66"></script>
 </body>
 </html>

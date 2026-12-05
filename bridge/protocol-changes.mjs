@@ -7,6 +7,13 @@
 // (Oyuncuya dönük yama notları docs/changelog.js'te ayrıca durur.)
 export const PROTOCOL_CHANGES = [
   {
+    version: '4.66',
+    changes: [
+      'Görsel kotası: Görsel Ajanı kotaya takılırsa iş düşmez, kuyrukta bekler (mediaJobs[].held: true); pakete mediaQuota { agents, held, until, hint } gelir. Bu sürede yeni mediaRequests yazma, görsel alt ajanı çıkarma; sahneyi eldeki görsellerle sür. Başka ajan işi alınca ya da teslim edince mediaQuota kalkar ve bilgi notu gelir. writingAid.visual kota doluyken gelmez.'
+    ],
+    files: ['GM_PROTOCOL.md', 'protokol/AJANLAR.md']
+  },
+  {
     version: '4.65',
     changes: [
       'Destek yakınlığı: destek en çok 10 m uzaktaki arkadaşa gider (destekçinin bu turki hareketinden sonra). Uzaksa köprü düşürür, akışa DESTEK ULAŞMADI yazar, pakette assistTarget gelmez.',

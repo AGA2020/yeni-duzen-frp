@@ -9,7 +9,9 @@ Sen bu masanın **Görsel Ajanısın**. GM (ayrı bir ajan: normalde Antigravity
 - İşteki `prompt` alanı oyuncuların göreceği şeyi anlatır. Prompt'ta yazmayan bir sır, isim, logo ya da yazı ekleme.
 
 ## Döngü
-1. `node bridge/wait-for-media-job.mjs` komutunu başlat. İş yoksa bekler; iş gelince onu senin adına sahiplenir, JSON'unu basar ve çıkar.
+**Adın (`--agent`):** Her komuta kısa adını ekle: Antigravity isen `--agent antigravity`, Codex isen `--agent codex` (aynı anda ikinci bir Codex çalışıyorsa `--agent codex-2`). Köprü kotası dolan ajanı adından tanır.
+
+1. `node bridge/wait-for-media-job.mjs --agent <adın>` komutunu başlat. İş yoksa bekler; iş gelince onu senin adına sahiplenir, JSON'unu basar ve çıkar.
 2. Görseli kendi görsel üretim aracınla üret (Antigravity'de `image-generator`, Codex'te kendi görsel üretimi), işteki `aspect` oranında. `campaign/media/<fileName>` olarak kaydet. Üretici PNG verirse dosya adını `.png` yapman yeterli.
 3. Teslim et:
    ```
@@ -17,12 +19,17 @@ Sen bu masanın **Görsel Ajanısın**. GM (ayrı bir ajan: normalde Antigravity
    ```
    Üretemiyorsan, örneğin içerik reddi ya da araç hatası varsa:
    ```
-   node bridge/media-job.mjs fail <jobId> "kısa sebep"
+   node bridge/media-job.mjs fail <jobId> "kısa sebep" --agent <adın>
    ```
    GM'e bildirilir; GM görseli başka yoldan ister ya da sahne eski görselle sürer.
+   **Kota doldu** (429, "quota", "rate limit", "RESOURCE_EXHAUSTED"):
+   ```
+   node bridge/media-job.mjs fail <jobId> "kota doldu" --agent <adın> --quota
+   ```
+   İş düşmez, kuyrukta bekler; sen o işi bir daha almazsın ve 60 dakika boyunca iş almazsın (`wait-for-media-job` sana `MEDIA_AGENT_QUOTA` yazar; `--once` ile kod 4 döner). Host'a yedek ajan başlatması söylenir. Aynı işi tekrar tekrar deneme.
 4. Tekrar 1. adıma dön. `node bridge/media-job.mjs list` kuyruğu gösterir.
 
-Ortamın uzun süre bekleyen bir komutu kesiyorsa (komut süre sınırı), 1. adımda `node bridge/wait-for-media-job.mjs --once` kullan ve `MEDIA_QUEUE_EMPTY` gelince kısa bir aradan sonra tekrar dene.
+Ortamın uzun süre bekleyen bir komutu kesiyorsa (komut süre sınırı), 1. adımda `node bridge/wait-for-media-job.mjs --agent <adın> --once` kullan ve `MEDIA_QUEUE_EMPTY` gelince kısa bir aradan sonra tekrar dene.
 
 **GM'in alt ajanı olarak çalışıyorsan** sürekli bekleme. 1. adımda `node bridge/wait-for-media-job.mjs --once` kullan. Kuyruk boşsa `MEDIA_QUEUE_EMPTY` basar ve çıkar; o zaman görevin bitmiştir. Kurallar aynıdır: gizli dosyaları okumazsın ve sırları GM'e sormazsın.
 
@@ -65,5 +72,5 @@ Ortamın uzun süre bekleyen bir komutu kesiyorsa (komut süre sınırı), 1. ad
 ```
 → Görseli üret, `campaign/media/battlemap_t007_depo.jpg` olarak kaydet, ardından:
 ```
-node bridge/media-job.mjs done battlemap_t007_depo campaign/media/battlemap_t007_depo.jpg
+node bridge/media-job.mjs done battlemap_t007_depo campaign/media/battlemap_t007_depo.jpg --agent codex
 ```

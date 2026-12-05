@@ -612,7 +612,7 @@ export function balanceHint(state, turn = state.turnNumber || 0) {
 /** Oyuncular uzun süredir aynı hazır videoda kaldıysa özel sahne görseli (`kind: "scene"`) dürtüsü. */
 export function visualSceneHint(state, turn = state.turnNumber || 0) {
   const mem = memoryOf(state);
-  if (turn < 4 || state.scene?.mediaPending) return null;
+  if (turn < 4 || state.scene?.mediaPending || state.mediaQuota) return null; // v4.66: kota doluyken dürtme
   const url = String(state.scene?.mediaUrl || '');
   const onStockVideo = state.scene?.mediaType === 'video' || /\.mp4(\?|$)/i.test(url);
   if (!onStockVideo) return null;

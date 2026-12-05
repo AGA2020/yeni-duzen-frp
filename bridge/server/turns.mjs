@@ -59,6 +59,8 @@ export function buildInboxPacket(state, { eventType, actions = [], resolvedRolls
       }
     } : {}),
     mediaJobs: pendingSummary(MEDIA_JOBS_DIR),
+    // v4.66: görsel kotası doluyken: hangi ajanlar, kaç iş bekliyor → yeni görsel isteme
+    ...(state.mediaQuota ? { mediaQuota: { ...state.mediaQuota, hint: 'Görsel kotası dolu: yeni mediaRequests yazma; bekleyen işler başka Görsel Ajanı gelince üretilir. Sahneyi eldeki görsellerle sür.' } } : {}),
     writingAid: compactWritingAid(buildWritingAid(state, { habits, callbacks, tempo, recap, prep, voices, balance })),
     rosterSnapshot: Object.values(state.players || {}).map((p) => ({
       id: p.id,

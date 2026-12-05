@@ -3,7 +3,8 @@
 // wait-for-media-job.mjs ile işi alır, görseli üretip campaign/media/ içine kaydeder ve
 // media-job.mjs done ile teslim eder. Köprü teslimatı görüp sahneye/haritaya/portreye yerleştirir.
 //
-// Dosyalar:  <id>.json (iş) · <id>.claimed (ajan aldı) · <id>.result.json (teslim/başarısız)
+// Dosyalar:  <id>.json (iş) · <id>.claimed (ajan aldı: { at, agent }) · <id>.result.json (teslim/başarısız)
+//            agents.json (v4.66: kotası dolan ajanlar)
 // Biten işler done/ altına taşınır. Klasör git-ignored ve tarayıcıya hiç sunulmaz.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -20,11 +21,18 @@ export const MAX_REQUESTS_PER_REPLY = 3;
 export const MIN_PROMPT_CHARS = 20;
 export const CLAIM_STALE_MS = 10 * 60 * 1000;
 export const JOB_TIMEOUT_MS = 20 * 60 * 1000;
+// v4.66: kota doldu (429). Ajan bu süre iş almaz; o işi hiç bir daha denemez; iş kuyrukta bekler.
+export const QUOTA_COOLDOWN_MS = 60 * 60 * 1000;
+const QUOTA_RE = /\b429\b|quota|kota|rate.?limit|resource.?exhausted|limit (?:reached|exceeded)|too many requests/i;
+export const isQuotaReason = (reason) => QUOTA_RE.test(String(reason || ''));
+/** Ajan adı: --agent ile verilen kısa ad (yoksa "isimsiz"). */
+export const cleanAgentName = (raw) => String(raw || '').trim().toLowerCase().replace(/[^a-z0-9ğüşıöç_-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 24) || 'isimsiz';
 const IMAGE_EXT = /\.(jpe?g|png|webp)$/i;
 
 const isObj = (v) => v && typeof v === 'object' && !Array.isArray(v);
 const slug = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9_-]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 32);
 
+export const agentsFile = (dir) => path.join(dir, 'agents.json');
 export const jobFile = (dir, id) => path.join(dir, `${id}.json`);
 export const claimFile = (dir, id) => path.join(dir, `${id}.claimed`);
 export const resultFile = (dir, id) => path.join(dir, `${id}.result.json`);
@@ -94,29 +102,80 @@ export function writeJobs(dir, jobs) {
 export function listJobs(dir) {
   if (!fs.existsSync(dir)) return [];
   return fs.readdirSync(dir)
-    .filter((f) => f.endsWith('.json') && !f.endsWith('.result.json'))
+    .filter((f) => f.endsWith('.json') && !f.endsWith('.result.json') && f !== 'agents.json')
     .map((f) => readJson(path.join(dir, f)))
     .filter((j) => j && j.id)
     .map((j) => {
       let claimedAt = null;
-      try { claimedAt = fs.statSync(claimFile(dir, j.id)).mtimeMs; } catch { /* not claimed */ }
-      return { ...j, claimedAt, result: readJson(resultFile(dir, j.id)) };
+      let claimedBy = null;
+      try {
+        claimedAt = fs.statSync(claimFile(dir, j.id)).mtimeMs;
+        claimedBy = readJson(claimFile(dir, j.id))?.agent || null;
+      } catch { /* not claimed */ }
+      return { ...j, claimedAt, claimedBy, result: readJson(resultFile(dir, j.id)) };
     })
     .sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)));
 }
 
-/** Görsel ajanı için: sahiplenilmemiş (ya da sahipliği bayatlamış) en eski işi atomik olarak al. */
-export function claimNextJob(dir, now = Date.now()) {
+/** Ajanların durumu (kota): { [ajan]: { quotaUntil, quotaAt, reason } }. */
+export function readAgents(dir) {
+  const data = readJson(agentsFile(dir));
+  return isObj(data) ? data : {};
+}
+
+/** Ajanın kotası ne zamana kadar dolu (ms; dolu değilse 0). */
+export function agentQuotaUntil(dir, agent, now = Date.now()) {
+  const until = Number(readAgents(dir)[cleanAgentName(agent)]?.quotaUntil) || 0;
+  return until > now ? until : 0;
+}
+
+export function markAgentQuota(dir, agent, reason = '', now = Date.now()) {
+  fs.mkdirSync(dir, { recursive: true });
+  const agents = readAgents(dir);
+  const name = cleanAgentName(agent);
+  agents[name] = { quotaAt: now, quotaUntil: now + QUOTA_COOLDOWN_MS, reason: String(reason || '').slice(0, 200) };
+  writeJsonAtomic(agentsFile(dir), agents);
+  return agents[name];
+}
+
+/**
+ * Görsel ajanı için: sahiplenilmemiş (ya da sahipliği bayatlamış) en eski işi atomik olarak al.
+ * v4.66: kotası dolu ajan iş almaz; kotaya takıldığı işi bir daha almaz (blockedAgents).
+ */
+export function claimNextJob(dir, now = Date.now(), { agent = null } = {}) {
+  const name = cleanAgentName(agent);
+  if (agentQuotaUntil(dir, name, now)) return null;
   for (const job of listJobs(dir)) {
     if (job.result) continue;
     if (job.claimedAt && now - job.claimedAt < CLAIM_STALE_MS) continue;
+    if (Array.isArray(job.blockedAgents) && job.blockedAgents.includes(name)) continue;
     try {
       if (job.claimedAt) fs.unlinkSync(claimFile(dir, job.id));
-      fs.writeFileSync(claimFile(dir, job.id), String(now), { flag: 'wx' });
-      return job;
+      fs.writeFileSync(claimFile(dir, job.id), JSON.stringify({ at: now, agent: name }), { flag: 'wx' });
+      return { ...job, claimedBy: name };
     } catch { /* başka ajan aldı */ }
   }
   return null;
+}
+
+/**
+ * v4.66: Kotaya takılan iş kuyruğa geri döner ve bekler (zaman aşımına uğramaz): teslim ve sahiplik
+ * silinir, ajan o işin engelli listesine girer. Döner: güncel iş.
+ */
+export function requeueAfterQuota(dir, job, agent) {
+  const name = cleanAgentName(agent);
+  const current = readJson(jobFile(dir, job.id)) || job;
+  const { claimedAt, claimedBy, result, ...clean } = current;
+  const updated = {
+    ...clean,
+    quotaHeld: true,
+    blockedAgents: [...new Set([...(Array.isArray(clean.blockedAgents) ? clean.blockedAgents : []), name])]
+  };
+  writeJsonAtomic(jobFile(dir, job.id), updated);
+  for (const f of [resultFile(dir, job.id), claimFile(dir, job.id)]) {
+    try { fs.unlinkSync(f); } catch { /* yok */ }
+  }
+  return updated;
 }
 
 /** campaign/media içindeki bir görsel dosyasını güvenle çözer (dizin dışına çıkışa izin yok). */
@@ -191,7 +250,8 @@ export function applyMediaResult(state, job, url) {
 /** Bekleyen işlerin tur paketine konacak kısa özeti (yoksa undefined). */
 export function pendingSummary(dir, now = Date.now()) {
   const pending = listJobs(dir).filter((j) => !j.result).map((j) => ({
-    id: j.id, kind: j.kind, claimed: Boolean(j.claimedAt), ageSec: Math.round((now - Date.parse(j.createdAt)) / 1000)
+    id: j.id, kind: j.kind, claimed: Boolean(j.claimedAt), ageSec: Math.round((now - Date.parse(j.createdAt)) / 1000),
+    ...(j.quotaHeld ? { held: true } : {})
   }));
   return pending.length ? pending : undefined;
 }

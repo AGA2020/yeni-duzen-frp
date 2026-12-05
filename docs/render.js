@@ -14,6 +14,7 @@ import { SCENE_CONDITIONS, conditionRollMod } from './conditions.js';
 import { renderFeed } from './reader.js';
 import { shouldCueTurnSent } from './client-rules.js';
 import { renderClosingBanner } from './credits.js';
+import { renderMediaQuotaBanner } from './host-tools.js';
 import { applyIncomingState, requestStateSync, sendToHost } from './session.js';
 import { soloAfterRoll } from './solo-gm.js';
 import { renderStashModal, renderTeammateModal } from './squad.js';
@@ -49,6 +50,7 @@ export function renderAll() {
   if (!app.state) return;
   cueTurnSent();
   renderClosingBanner();
+  renderMediaQuotaBanner();
   renderLobby();
   renderHudTop();
   renderSquadAndSheet();

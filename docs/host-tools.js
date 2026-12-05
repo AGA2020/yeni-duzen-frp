@@ -1,6 +1,6 @@
 // Host araçları: AFK, özet, kayıtlar, karne, hikâye kitabı, oturum sonu, dışa aktarım
 // (docs/app.js'ten bölündü; ortak durum: state.js › app, DOM yardımcıları: dom.js)
-import { playersWithPendingActions } from './client-rules.js';
+import { mediaQuotaNotice, playersWithPendingActions } from './client-rules.js';
 import { diagnosticHistory } from './diagnostics.js';
 import { $, buildCharacterObject, escapeHtml, showToast } from './dom.js';
 import { bridgeFetch, broadcastStateToPeers, checkAllPlayersReadyAndSubmit, hostDiagnostics, hostPersistPlayers } from './host.js';
@@ -144,6 +144,26 @@ export async function endSession() {
   } catch (err) {
     showToast('Oturum bitirilemedi: ' + err.message);
   }
+}
+
+/** v4.66: görsel kotası doldu uyarısı (yalnız Host; köprü ajan işi alınca ya da teslim edince kaldırır). */
+export function renderMediaQuotaBanner() {
+  const el = $('mediaQuotaBanner');
+  if (!el) return;
+  const notice = app.role === 'host' ? mediaQuotaNotice(app.state?.mediaQuota) : null;
+  el.classList.toggle('hidden', !notice);
+  if (!notice) return;
+  $('mediaQuotaText').textContent = notice.text;
+  const btn = $('btnCopyMediaAgent');
+  btn.title = notice.copy;
+  btn.onclick = async () => {
+    try {
+      await navigator.clipboard.writeText(notice.copy);
+      showToast('📋 Yedek Görsel Ajanı talimatı kopyalandı.');
+    } catch {
+      showToast(notice.copy);
+    }
+  };
 }
 
 export function openSessionSummaryModal() {
