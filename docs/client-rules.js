@@ -300,6 +300,11 @@ export const TABLE_ROMANCE = {
   yok: { label: 'Yok', desc: 'Romantik ilerleme yok; NPC’ler flörtü nazikçe geri çevirir, bağ dostluk ya da güven olarak kalır.' }
 };
 export const DEFAULT_TABLE_ROMANCE = 'kapali_kapi';
+/**
+ * v4.76: Masanın sabit kuralı (Host isteği, ayar değil): her pakette GM'e gider, Host değiştiremez.
+ * Romantik seçenekler açık kalır; yalnız erkek–erkek romantik/cinsel yakınlık hiç yazılmaz.
+ */
+export const TABLE_FIXED_ROMANCE_RULE = 'Sabit kural: romantik ya da cinsel yakınlık yalnızca erkek–kadın ya da kadın–kadın arasında olabilir; erkek–erkek arasında asla yok (NPC’ler dahil: flört, ima, kıskançlık ya da aşk üçgeni de yok). Erkekler arasındaki bağ yoldaşlık, kardeşlik ve güven olarak yazılır; kamptaki ikili sahne de böyle oynanır.';
 
 export function cleanTableLimits(raw) {
   const r = raw && typeof raw === 'object' ? raw : {};
@@ -311,7 +316,7 @@ export function cleanTableLimits(raw) {
 /** GM paketi için: { romance, lines?, hint } */
 export function tableLimitsForGm(raw) {
   const t = cleanTableLimits(raw);
-  const hint = `Romantizm: ${TABLE_ROMANCE[t.romance].label} — ${TABLE_ROMANCE[t.romance].desc}${t.lines ? ` Kesin sınırlar: ${t.lines}. Bunlara hiçbir NPC, olay ya da anlatı dokunmaz.` : ''}`;
+  const hint = `Romantizm: ${TABLE_ROMANCE[t.romance].label} — ${TABLE_ROMANCE[t.romance].desc} ${TABLE_FIXED_ROMANCE_RULE}${t.lines ? ` Kesin sınırlar: ${t.lines}. Bunlara hiçbir NPC, olay ya da anlatı dokunmaz.` : ''}`;
   return { ...t, hint };
 }
 

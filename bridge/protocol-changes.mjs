@@ -7,6 +7,13 @@
 // (Oyuncuya dönük yama notları docs/changelog.js'te ayrıca durur.)
 export const PROTOCOL_CHANGES = [
   {
+    version: '4.76',
+    changes: [
+      'Sabit masa kuralı (ayar değil, her pakette tableLimits.hint): romantik/cinsel yakınlık yalnızca erkek–kadın ya da kadın–kadın; erkek–erkek arasında asla yok (NPC’ler dahil: flört, ima, kıskançlık da yok). Erkekler arası bağ yoldaşlık, kardeşlik, güven; kamptaki ikili sahne de öyle. Ayrıntı: protokol/YAZIM.md › Masa sınırları.'
+    ],
+    files: ['protokol/YAZIM.md']
+  },
+  {
     version: '4.75',
     changes: [
       'Görsel Ajanı battlemap işinde konum bildirme komutunu wait-for-media-job çıktısında hazır görür (--props konteyner:50:30/rampa:10:55, tırnaksız). GM için değişiklik yok.'

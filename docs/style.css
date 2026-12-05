@@ -5278,3 +5278,5 @@ input:focus, textarea:focus, select:focus {
 
 /* v4.74: dünya haritası sektör kartında gerçek yer */
 .sector-place { font-size: 0.68rem; color: var(--text-dim); margin: -3px 0 6px; }
+/* v4.76: masanın sabit romantizm kuralı (bilgi satırı) */
+.table-limits-fixed { font-size: 0.72rem; color: var(--text-dim); margin-top: 6px; }

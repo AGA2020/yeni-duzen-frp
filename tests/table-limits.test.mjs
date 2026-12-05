@@ -1,7 +1,7 @@
 // v4.70: Masa sınırları (Host) ve kodekste ilk izlenim (4 Aralık incelemesi 14, son parçalar).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { DEFAULT_TABLE_ROMANCE, TABLE_ROMANCE, cleanTableLimits, tableLimitsForGm } from '../docs/client-rules.js';
+import { DEFAULT_TABLE_ROMANCE, TABLE_FIXED_ROMANCE_RULE, TABLE_ROMANCE, cleanTableLimits, tableLimitsForGm } from '../docs/client-rules.js';
 import { baseState, makePlayer, startBridge } from './helpers.mjs';
 
 test('masa sınırları: geçersiz romantizm varsayılana döner, sınır metni temizlenir', () => {
@@ -38,6 +38,7 @@ test('köprü: yalnız Host değiştirir, GM her tur görür ve değişince uyar
     const pkt = b.latestInbox();
     assert.equal(pkt.tableLimits.romance, 'yok');
     assert.match(pkt.tableLimits.hint, /Kesin sınırlar: çocuğa şiddet yok/);
+    assert.ok(pkt.tableLimits.hint.includes(TABLE_FIXED_ROMANCE_RULE), 'sabit kural her pakette');
     assert.match(notes(), /uyarı:Host masa sınırlarını değiştirdi → Romantizm: Yok · Kesin sınırlar: çocuğa şiddet yok/);
     assert.match(notes(), /uyarı:codexAdd\.npcs "maya": card oyunculara gideceği için atıldı/);
     let maya = (await b.state()).codex.npcs.find((n) => n.id === 'maya');
@@ -63,4 +64,12 @@ test('köprü: yalnız Host değiştirir, GM her tur görür ve değişince uyar
   } finally {
     await b.stop();
   }
+});
+
+test('v4.76: sabit kural her romantizm ayarında GM ipucunda; Host kapatamaz', () => {
+  assert.match(TABLE_FIXED_ROMANCE_RULE, /yalnızca erkek–kadın ya da kadın–kadın.*erkek–erkek arasında asla yok \(NPC’ler dahil/);
+  for (const romance of [...Object.keys(TABLE_ROMANCE), 'gecersiz', undefined]) {
+    assert.ok(tableLimitsForGm({ romance, lines: 'x' }).hint.includes(TABLE_FIXED_ROMANCE_RULE), String(romance));
+  }
+  assert.ok(tableLimitsForGm(null).hint.includes(TABLE_FIXED_ROMANCE_RULE));
 });

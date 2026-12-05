@@ -4,6 +4,14 @@
 import { CHANGELOG_ARCHIVE } from './changelog-archive.js';
 export const CHANGELOG = [
   {
+    version: '4.76',
+    date: '2026-12-05',
+    title: 'Masanın Sabit Kuralı',
+    items: [
+      '🔒 Masanın sabit kuralı: romantizm yalnızca erkek–kadın ya da kadın–kadın arasında; erkek–erkek arasında hiç yok (NPC’ler dahil). Ayar değil, her zaman geçerli. GM her tur hatırlatılıyor; erkekler arasındaki bağ yoldaşlık ve güven olarak yazılıyor, kamptaki ikili sahne de öyle oynanıyor.'
+    ]
+  },
+  {
     version: '4.75',
     date: '2026-12-05',
     title: 'Görsel Ajanına Hazır Komut',
