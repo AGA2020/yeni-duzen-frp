@@ -179,18 +179,29 @@ export function buildSessionReport({ label = '', now = new Date(), config = repo
   return { dir, name, files };
 }
 
-function run(cmd, args, opts = {}) {
+// Git'in depo kapsamındaki ortam değişkenleri -C ile seçilen özel kopyayı geçersiz kılabilir.
+const GIT_LOCAL_ENV = new Set([
+  'GIT_ALTERNATE_OBJECT_DIRECTORIES', 'GIT_CONFIG', 'GIT_CONFIG_PARAMETERS', 'GIT_CONFIG_COUNT',
+  'GIT_OBJECT_DIRECTORY', 'GIT_DIR', 'GIT_WORK_TREE', 'GIT_IMPLICIT_WORK_TREE', 'GIT_GRAFT_FILE',
+  'GIT_INDEX_FILE', 'GIT_NO_REPLACE_OBJECTS', 'GIT_REPLACE_REF_BASE', 'GIT_PREFIX',
+  'GIT_SHALLOW_FILE', 'GIT_COMMON_DIR'
+]);
+
+function runGit(args, { timeoutMs = 120000 } = {}) {
+  const env = Object.fromEntries(
+    Object.entries(process.env).filter(([name]) => !GIT_LOCAL_ENV.has(name.toUpperCase()))
+  );
+  env.GIT_TERMINAL_PROMPT = '0';
   return new Promise((resolve) => {
-    const child = spawn(cmd, args, {
-      ...opts,
-      env: { ...process.env, GIT_TERMINAL_PROMPT: '0', ...(opts.env || {}) },
+    const child = spawn('git', args, {
+      env,
       stdio: ['ignore', 'pipe', 'pipe'],
       windowsHide: true
     });
     let out = '';
     child.stdout.on('data', (d) => { out += d; });
     child.stderr.on('data', (d) => { out += d; });
-    const timer = setTimeout(() => child.kill(), opts.timeoutMs || 120000);
+    const timer = setTimeout(() => child.kill(), timeoutMs);
     child.on('error', (err) => { clearTimeout(timer); resolve({ code: -1, out: String(err.message) }); });
     child.on('close', (code) => { clearTimeout(timer); resolve({ code, out }); });
   });
@@ -204,10 +215,10 @@ export async function publishReport(report, { config = reportConfig() } = {}) {
   const clone = path.join(config.logsDir, 'report-repo');
   if (!fs.existsSync(path.join(clone, '.git'))) {
     fs.mkdirSync(config.logsDir, { recursive: true });
-    const c = await run('git', ['clone', '--depth', '20', config.repoUrl, clone]);
+    const c = await runGit(['clone', '--depth', '20', config.repoUrl, clone]);
     if (c.code !== 0) return { ok: false, reason: `clone başarısız: ${c.out.trim().slice(-300)}` };
   } else {
-    await run('git', ['-C', clone, 'pull', '--rebase', '--autostash'], { timeoutMs: 60000 });
+    await runGit(['-C', clone, 'pull', '--rebase', '--autostash'], { timeoutMs: 60000 });
   }
   // Bu rapor ve daha önce gönderilememiş olanlar
   const reportsDir = path.join(config.logsDir, 'reports');
@@ -216,13 +227,13 @@ export async function publishReport(report, { config = reportConfig() } = {}) {
     if (!fs.existsSync(path.join(clone, 'oturumlar', n)) && !names.includes(n)) names.push(n);
   }
   for (const n of names) fs.cpSync(path.join(reportsDir, n), path.join(clone, 'oturumlar', n), { recursive: true });
-  await run('git', ['-C', clone, 'add', '-A']);
-  const status = await run('git', ['-C', clone, 'status', '--porcelain']);
+  await runGit(['-C', clone, 'add', '-A']);
+  const status = await runGit(['-C', clone, 'status', '--porcelain']);
   if (status.out.trim()) {
-    const commit = await run('git', ['-C', clone, ...GIT_ID, 'commit', '-m', `Oturum raporu: ${names.join(', ')}`]);
+    const commit = await runGit(['-C', clone, ...GIT_ID, 'commit', '-m', `Oturum raporu: ${names.join(', ')}`]);
     if (commit.code !== 0) return { ok: false, reason: `commit başarısız: ${commit.out.trim().slice(-300)}` };
   }
-  const push = await run('git', ['-C', clone, 'push', 'origin', 'HEAD'], { timeoutMs: 180000 });
+  const push = await runGit(['-C', clone, 'push', 'origin', 'HEAD'], { timeoutMs: 180000 });
   if (push.code !== 0) return { ok: false, reason: `push başarısız (rapor yerelde duruyor, sonra tekrar denenir): ${push.out.trim().slice(-300)}` };
   return { ok: true, pushed: names };
 }

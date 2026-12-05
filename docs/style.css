@@ -5165,7 +5165,7 @@ input:focus, textarea:focus, select:focus {
 .credits-overlay {
   position: fixed;
   inset: 0;
-  z-index: 120;
+  z-index: 1100; /* v4.63: açık pencerelerin (1000) üstünde; bildirim ve bağlantı şeridinin altında */
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -5198,7 +5198,8 @@ input:focus, textarea:focus, select:focus {
 }
 .credits-kicker { font-size: 0.82rem; letter-spacing: 0.18em; color: var(--amber); margin-bottom: 14px; }
 .credits-recap { font-size: clamp(0.98rem, 1.5vw, 1.2rem); line-height: 1.65; color: #cbd5e1; margin: 0; }
-.credits-controls { position: absolute; right: 24px; bottom: 22px; display: flex; gap: 8px; }
+/* v4.63: sağ üstte; sağ alttaki bildirimler (oturum raporu vb.) düğmeleri örtmesin */
+.credits-controls { position: absolute; right: 24px; top: 22px; display: flex; gap: 8px; }
 @media (prefers-reduced-motion: reduce) {
   .credits-overlay, .credits-body.credits-fade, .session-closing-banner { animation: none; }
 }

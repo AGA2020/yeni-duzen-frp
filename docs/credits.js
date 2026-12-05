@@ -3,7 +3,7 @@
 // İçerik saf kurallardan gelir (client-rules.js › creditsPlan); burası yalnız ekran.
 import { $, escapeHtml } from './dom.js';
 import { creditLineMs } from './client-rules.js';
-import { openSessionSummaryModal } from './host-tools.js';
+import { closeSavesModal, openSessionSummaryModal } from './host-tools.js';
 import { app } from './state.js';
 
 const TITLE_MS = 3200;
@@ -60,6 +60,7 @@ export function finishCredits() {
   clearTimeout(timer);
   index = -1;
   $('creditsOverlay')?.classList.add('hidden');
+  closeSavesModal(); // v4.63: Host'ta açık kalan Kayıtlar penceresi karnenin üstünde kalmasın
   openSessionSummaryModal();
 }
 

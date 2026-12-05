@@ -83,12 +83,18 @@ describe('oturum raporu — köprü uçtan uca', () => {
     if (git('--version').status !== 0) return t.skip('git yok');
     const remoteRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'yd-report-remote-'));
     const remote = path.join(remoteRoot, 'oturumlar.git');
+    const unrelated = path.join(remoteRoot, 'oyun-deposu');
     assert.equal(git('init', '--bare', '-q', remote).status, 0);
+    assert.equal(git('init', '-q', unrelated).status, 0);
     const ali = makePlayer('p_ali', 'Ali');
     const ayse = makePlayer('p_ayse', 'Ayşe');
     const b = await startBridge({
       state: baseState({ phase: 'playing', turnNumber: 3, scene: { title: 'Depo', coverAvailable: 'half' }, players: { p_ali: ali, p_ayse: ayse } }),
-      env: { YD_REPORT_REPO: remote }
+      env: {
+        YD_REPORT_REPO: remote,
+        GIT_DIR: path.join(unrelated, '.git'),
+        GIT_WORK_TREE: unrelated
+      }
     });
     try {
       fs.mkdirSync(path.join(b.dir, 'gm_secret'), { recursive: true });
@@ -110,6 +116,9 @@ describe('oturum raporu — köprü uçtan uca', () => {
         const r = git('--git-dir', remote, 'log', '--oneline', '--all');
         return r.status === 0 && r.stdout.trim() && r.stdout;
       }, { timeout: 20000, what: 'raporun özel depoya gönderilmesi' });
+      const unrelatedRefs = git('-C', unrelated, 'for-each-ref', '--format=%(refname)', 'refs/heads');
+      assert.equal(unrelatedRefs.status, 0);
+      assert.equal(unrelatedRefs.stdout, '', 'Git ortamındaki oyun deposunda commit oluşmaz');
       assert.match(log, /Oturum raporu: \d{4}-\d{2}-\d{2}-tur\d+/);
       const files = git('--git-dir', remote, 'ls-tree', '-r', '--name-only', 'HEAD').stdout.trim().split('\n');
       const folder = files.find((f) => f.endsWith('/karne.md')).replace(/\/karne\.md$/, '');
