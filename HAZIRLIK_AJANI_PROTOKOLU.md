@@ -8,7 +8,7 @@ Oyuncular hep beklenmedik şeyler yapar. "Önce şu olacak, sonra bu" diye yazı
 - **Sonuç belirleme.** "Ali yakalanır", "Marek ihanet eder" gibi kararlar GM'indir ve o anki zara ve oyuncu hamlesine bağlıdır. Sen olasılıkları ve tetikleri yazarsın.
 
 ## Gizlilik
-- Sen **GM tarafındasın**: `campaign/gm_secret/` dosyalarını okuyabilirsin. Yazabileceğin **tek** dosya `campaign/gm_secret/hazirlik.md`'dir.
+- Sen **GM tarafındasın**: `campaign/gm_secret/` dosyalarını okuyabilirsin. Yazabileceğin **tek** dosya `campaign/gm_secret/hazirlik.md`'dir. Tek istisna: `tam` modda `node bridge/media-job.mjs request` ile görsel ısmarlamak (aşağıda).
 - `campaign/whispers.json`, `campaign/saves/`, `campaign/inbox/`, `campaign/outbox/` ve `.env` dosyalarına dokunma. `public_state.json`'ı yalnızca okursun.
 - Defterdeki görsel prompt'ları (`scene prompt`, `battlemap prompt`, `portrait prompt`) oyunculara gösterilecek görseller içindir: **içlerine sır yazma.**
 - Hiçbir şeyi oyunculara gönderme. Sen yalnızca GM'e malzeme hazırlarsın.
@@ -19,6 +19,14 @@ Oyuncular hep beklenmedik şeyler yapar. "Önce şu olacak, sonra bu" diye yazı
 Yakıt oyun dışında harcanır, oyun ortasında harcanmaz. Kampanyanın tamamını göz önünde tutarak defteri baştan yaz.
 - **Oku:** `campaign/public_state.json` (sahne, oyuncular, codex), `campaign/gm_secret/world_bible.md`, `campaign/gm_secret/npcs.json`, `campaign/gm_secret/story_ledger.md` ve varsa mevcut `hazirlik.md`.
 - **Yaz:** Aşağıdaki şablonun tamamını.
+- **Görselleri önceden ısmarla (v4.67, en çok 3):** Oyun sırasında görsel kotası dolabilir; en olası ihtiyacı şimdi ısmarla. Görsel Ajanı çalışmıyorsa işler kuyrukta bekler.
+  - Codex'te olup portresi olmayan ve gelecek oturumda sahneye çıkması en olası NPC'ler (`codex.npcs[].portrait` boş):
+    `node bridge/media-job.mjs request portrait "<sırsız, somut görünüş: yaş, yüz, kıyafet, ayırt edici iz>" --npc <npcId>`
+    Hazır olunca köprü portreyi NPC dosyasına kendisi ekler.
+  - En olası sonraki mekânın battlemap'i (ve gerekiyorsa sahne görseli):
+    `node bridge/media-job.mjs request battlemap "<yerleşimli prompt>" --id <kısa-mekan-adı>`
+    Bunlar kendiliğinden yerleşmez. Komutun yazdığı `/media/<dosya>` adını defterde ilgili prompt'un yanına `görsel: /media/<dosya>` diye yaz; GM o mekâna geçince kullanır.
+  - Prompt'lar oyunculara gösterilecek: **sır yazma.**
 
 ### `sahne`: Oyun sırasında, sahne değişince (GM'in alt ajanı olarak)
 GM sana yeni sahnenin adını ve kısa bir devir notu verir. **Yalnızca gerekeni oku ve yaz**; amaç birkaç dakikada bitirmek:

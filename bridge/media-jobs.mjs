@@ -217,6 +217,11 @@ export function clearMediaPending(state, id) {
 
 export function applyMediaResult(state, job, url) {
   clearMediaPending(state, job.id);
+  // v4.67: Hazırlık Ajanının oturum öncesi ısmarladığı sahne/battlemap kendiliğinden yerleşmez
+  if (job.prep && job.kind !== 'portrait') {
+    const use = job.kind === 'battlemap' ? 'tacticalMapPatch.backdropUrl' : 'scenePatch.mediaUrl';
+    return { applied: false, note: `🗂️ Hazırlık görseli hazır: ${url} (${job.kindLabel}: "${String(job.prompt || '').slice(0, 70)}…"). O mekâna geçince ${use} ile kullan.` };
+  }
   if (job.kind === 'scene') {
     if (state.scene && state.scene.title === job.target?.sceneTitle) {
       state.scene.mediaType = 'image';

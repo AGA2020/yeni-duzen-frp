@@ -5,7 +5,8 @@ import { trackFailureCost } from './failure-cost.mjs';
 import { WORLD_MAP_FRAME } from '../../docs/world-map.js';
 import { SCENE_CONDITIONS, cleanSceneConditions } from '../../docs/conditions.js';
 import { DIFFICULTY_TIERS, ROLL_TAGS, STAT_LABELS, WILLPOWER_MAX, armorOf, bleedOutTurnsOf, cleanTokenInspect, difficultyTierOf, ensurePlayerSessionStats, maxStressOf, normalizeNpcTrust, npcMoodInfo, npcTrustInfo, tierForDc, willpowerOf, willpowerTierInfo } from '../../docs/items.js';
-import { normalizeMediaRequests, writeJobs } from '../media-jobs.mjs';
+import { listJobs, normalizeMediaRequests, writeJobs } from '../media-jobs.mjs';
+import { autoMediaRequests, rememberAutoMedia } from './auto-media.mjs';
 import { VALID_STATS, secretNpcFields } from '../reply-check.mjs';
 import { appendStory, storyRecordFromFeed } from '../story-book.mjs';
 import { getTtsConfig, synthesizeTurnAudio } from '../tts.mjs';
@@ -901,6 +902,18 @@ export function applyOutboxReply(reply, fileName, state) {
   // v4.61: NPC repliğini kodeks kimliğine bağla, sesini sabitle (etiket değişse de aynı ses).
   // codexAdd'den sonra: aynı cevapta eklenen NPC'nin ilk repliği de bağlanır.
   for (const note of bindNpcVoices(state, addedFeedEntries, Array.isArray(reply.feedEntries) ? reply.feedEntries : [])) noteGm('uyarı', note);
+  // v4.67: portresiz konuşan NPC'ye ve görselsiz yeni mekâna köprü kendisi görsel ısmarlar (yalnız açık bilgiden)
+  const autoReqs = autoMediaRequests(state, reply, { pending: listJobs(MEDIA_JOBS_DIR), prevSceneTitle });
+  if (autoReqs.length) {
+    const { jobs: autoJobs } = normalizeMediaRequests(autoReqs, state);
+    writeJobs(MEDIA_JOBS_DIR, autoJobs);
+    rememberAutoMedia(state, autoReqs);
+    for (const job of autoJobs) if (job.kind === 'scene' && state.scene) state.scene.mediaPending = job.id;
+    const what = autoReqs.map((r) => (r.auto === 'portrait'
+      ? `${(state.codex?.npcs || []).find((n) => n.id === r.npcId)?.name || r.npcId} portresi (${r.lines} repliği var, portresi yoktu)`
+      : `"${r.title}" sahne görseli (yeni mekân, görsel seçilmemişti)`)).join(' · ');
+    noteGm('bilgi', `🤖 Köprü otomatik görsel ısmarladı: ${what}. Prompt yalnız kodeks/sahne bilgisinden; daha iyisini istersen mediaRequests ile kendin iste, istemediğin cevapta "autoMedia": false yaz.`);
+  }
   for (const note of reviewReply(state, reply, addedFeedEntries, {
     actions: Array.isArray(requestPacket?.actions) ? requestPacket.actions : [],
     eventType: requestPacket?.eventType

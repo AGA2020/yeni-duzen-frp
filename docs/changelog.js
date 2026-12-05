@@ -4,6 +4,16 @@
 import { CHANGELOG_ARCHIVE } from './changelog-archive.js';
 export const CHANGELOG = [
   {
+    version: '4.67',
+    date: '2026-12-05',
+    title: 'Yüzler ve Mekânlar',
+    items: [
+      '🖼️ En az iki kez konuşan ama portresi olmayan NPC’nin portresi artık kendiliğinden ısmarlanıyor. 4 Aralık’ta beş NPC defalarca konuşup portresiz kalmıştı.',
+      '🏙️ Yeni bir mekâna geçince GM görsel ya da video seçmediyse o mekânın sahne görseli de kendiliğinden geliyor; eski stok videoda kalmıyoruz.',
+      '🗂️ Hazırlık Ajanı oturumdan önce gelecek NPC’lerin portrelerini ve sonraki mekânın kroki zeminini hazırlayabiliyor; oyun sırasında görsel kotası dolsa da elde hazır görsel oluyor.'
+    ]
+  },
+  {
     version: '4.66',
     date: '2026-12-05',
     title: 'Görsel Kotası',

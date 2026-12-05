@@ -7,6 +7,14 @@
 // (Oyuncuya dönük yama notları docs/changelog.js'te ayrıca durur.)
 export const PROTOCOL_CHANGES = [
   {
+    version: '4.67',
+    changes: [
+      'Otomatik görsel: kodekste olup en az 2 kez konuşmuş, portresiz NPC için portre; scenePatch.title değişip mediaUrl/video/scene isteği yoksa yeni mekân için sahne görseli. Köprü kendisi ısmarlar (prompt yalnız kodeks/sahne bilgisinden), bilgi notu düşer; aynı NPC/mekâna bir kez. Daha iyisini istersen mediaRequests ile kendin iste; istemediğin cevapta üst düzeye "autoMedia": false yaz.',
+      'Hazırlık görselleri: Hazırlık Ajanı oturumdan önce portre/battlemap/sahne ısmarlayabilir. Portre NPC dosyasına eklenir; battlemap/sahne yerleşmez, "🗂️ Hazırlık görseli hazır" notu ve defterdeki "görsel: /media/…" satırıyla o mekâna geçince backdropUrl/mediaUrl olarak kullan.'
+    ],
+    files: ['protokol/AJANLAR.md']
+  },
+  {
     version: '4.66',
     changes: [
       'Görsel kotası: Görsel Ajanı kotaya takılırsa iş düşmez, kuyrukta bekler (mediaJobs[].held: true); pakete mediaQuota { agents, held, until, hint } gelir. Bu sürede yeni mediaRequests yazma, görsel alt ajanı çıkarma; sahneyi eldeki görsellerle sür. Başka ajan işi alınca ya da teslim edince mediaQuota kalkar ve bilgi notu gelir. writingAid.visual kota doluyken gelmez.'

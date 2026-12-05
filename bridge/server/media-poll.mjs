@@ -24,7 +24,8 @@ export function pollMediaJobs() {
     }
     for (const job of jobs) {
       // v4.66: kotaya takılıp bekleyen iş 20 dk'da düşmez, başka ajanı 3 saat bekler
-      const limit = job.quotaHeld ? HELD_TIMEOUT_MS : JOB_TIMEOUT_MS;
+      // v4.67: Hazırlık işi oturumdan önce ısmarlanır; Görsel Ajanı oturumda başlayınca alsın diye bir gün bekler
+      const limit = job.prep ? PREP_TIMEOUT_MS : (job.quotaHeld ? HELD_TIMEOUT_MS : JOB_TIMEOUT_MS);
       const timedOut = !job.result && now - Date.parse(job.createdAt) > limit;
       if (!job.result && !timedOut) {
         if (job.claimedBy && state) {
@@ -44,7 +45,7 @@ export function pollMediaJobs() {
         clearMediaPending(state, job.id);
         noteGm('uyarı', job.quotaHeld
           ? `Görsel işi ${job.id} kota yüzünden ${Math.round(HELD_TIMEOUT_MS / 3600000)} saat bekledi, başka ajan almadı; iptal edildi. Hâlâ gerekiyorsa yeniden iste.`
-          : `Görsel işi ${job.id} ${Math.round(JOB_TIMEOUT_MS / 60000)} dakikada teslim edilmedi ve iptal edildi. Görsel Ajanı çalışıyor mu?`);
+          : `Görsel işi ${job.id} ${Math.round((job.prep ? PREP_TIMEOUT_MS : JOB_TIMEOUT_MS) / 60000)} dakikada teslim edilmedi ve iptal edildi. Görsel Ajanı çalışıyor mu?`);
         archiveJob(MEDIA_JOBS_DIR, job.id, 'timeout_');
         continue;
       }
@@ -89,6 +90,7 @@ export function pollMediaJobs() {
 // 4 Aralık 22:53'te kota doldu; işler sessizce düştü, beş NPC portresiz kaldı. Artık iş kuyrukta bekler,
 // Host kalıcı uyarı görür (yedek ajan talimatıyla), GM görsel istemez; başka ajan alınca uyarı kalkar.
 export const HELD_TIMEOUT_MS = 3 * 60 * 60 * 1000;
+export const PREP_TIMEOUT_MS = 24 * 60 * 60 * 1000;
 const quotaAgentsOf = (state) => (Array.isArray(state?.mediaQuota?.agents) ? state.mediaQuota.agents : []);
 
 function noteMediaQuota(state, agent, job, now) {
