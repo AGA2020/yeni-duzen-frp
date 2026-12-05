@@ -28,7 +28,14 @@ server.listen(PORT, '127.0.0.1', () => {
   console.log(`  YENİ DÜZEN FRP — ANTIGRAVITY GM KÖPRÜSÜ HAZIR`);
   console.log(`  Host Yetkili Adres:   http://localhost:${PORT}/#host_token=${encodeURIComponent(HOST_TOKEN)}`);
   console.log(`  Host Yetki Anahtarı:  ${HOST_TOKEN}`);
-  if (getTtsConfig().enabled && audioCodecInfo().codec !== 'opus') {
+  const ttsCfg = getTtsConfig();
+  if (ttsCfg.enabled) {
+    const keyNote = ttsCfg.apiKeys.length > 1
+      ? `${ttsCfg.apiKeys.length} API anahtarı (yedek devralma aktif)`
+      : '1 API anahtarı';
+    console.log(`  🎙️  Gemini TTS: ${ttsCfg.model} · ${keyNote} · max ${ttsCfg.maxRpm} RPM / max ${ttsCfg.maxSegments} parça`);
+  }
+  if (ttsCfg.enabled && audioCodecInfo().codec !== 'opus') {
     console.log('  ⚠️  ffmpeg bulunamadı: anlatıcı sesleri SIKIŞTIRILMADAN (~8 kat büyük WAV) gönderilecek.');
     console.log('      Host olarak her oyuncuya sesi senin yükleme hattın taşır; zayıf bağlantıda Discord dahil her şey takılır.');
     console.log('      Çözüm (Windows):  winget install Gyan.FFmpeg   → köprüyü yeniden başlat.');

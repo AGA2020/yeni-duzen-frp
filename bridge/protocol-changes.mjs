@@ -7,6 +7,11 @@
 // (Oyuncuya dönük yama notları docs/changelog.js'te ayrıca durur.)
 export const PROTOCOL_CHANGES = [
   {
+    version: '4.64',
+    changes: ['Köprü TTS iyileştirmesi: dakikada 10/günde 100 RPD sınırına karşı kısa "dedi." ara tasvirlerini ayırmama + tur başı parça bütçesi, RPM hız freni, 429 bekle-tekrar dene ve GEMINI_API_KEY_BACKUP devralması eklendi. GM protokolünde değişiklik yok.'],
+    files: []
+  },
+  {
     version: '4.63',
     changes: ['Oyuncu ekranı: bölüm sonu jeneriği açık pencerelerin üstünde, düğmeleri sağ üstte. GM tarafında değişiklik yok.'],
     files: []

@@ -6,7 +6,10 @@ import {
   applyPcmFilter,
   pickVoiceForEntry,
   splitEntryIntoSegments,
-  buildTurnSegments
+  buildTurnSegments,
+  getTtsConfig,
+  synthesizeSingleSegment,
+  resetTtsRateLimiterForTests
 } from '../bridge/tts.mjs';
 
 test('downsamplePcm16: 24kHz -> 16kHz mono PCM boyutunu %33 azaltır ve genliği korur', () => {
@@ -98,4 +101,128 @@ test('buildTurnSegments: 3+ farklı karakterde ses karışmaz, ardışık SAHNE 
   ]);
   assert.deepEqual(segs.map((s) => s.voiceName), ['Charon', 'Kore', 'Orus', 'Fenrir']);
   assert.equal(segs[0].text, 'Yağmur yağıyor. Kapı açılıyor.');
+});
+
+test('RPD tasarrufu: kısa "dedi." ara tasvirleri ayrı API çağrısına bölünmez, kalabalık turda ikincil köprüler budanır', () => {
+  const segs = buildTurnSegments([
+    {
+      id: 'e1',
+      type: 'npc',
+      speaker: 'MAREK (SÜRÜCÜ)',
+      text: '"Motoru çalıştırıyorum!" dedi. "Herkes sıkı tutunsun!"'
+    }
+  ]);
+  assert.equal(segs.length, 1);
+  assert.equal(segs[0].voiceName, 'Fenrir');
+  assert.match(segs[0].text, /Motoru çalıştırıyorum!.*Herkes sıkı tutunsun!/);
+
+  const capped = buildTurnSegments([
+    { id: 'n1', type: 'narration', speaker: 'SAHNE', text: 'Soğuk yağmur altgeçidi yıkıyor.' },
+    { id: 'npc1', type: 'npc', speaker: 'KOMUTAN ELENA VARGA', text: 'Elena harita masasına eğilip elini sertçe vuruyor: "İki dakika içinde çıkıyoruz!"' },
+    { id: 'npc2', type: 'npc', speaker: 'TARİK', text: 'Tarık cephanelik sandığının kilidini kırıp bakıyor: "Son iki şarjör kaldı."' },
+    { id: 'npc3', type: 'npc', speaker: 'MAREK', text: '"Vitesi taktım, kapıyı çek!"' }
+  ], { maxSegments: 4 });
+  assert.ok(capped.length <= 4, `Beklenen <=4 parça, bulunan ${capped.length}`);
+  assert.ok(capped.some((s) => s.voiceName === 'Kore'));
+  assert.ok(capped.some((s) => s.voiceName === 'Orus'));
+  assert.ok(capped.some((s) => s.voiceName === 'Fenrir'));
+});
+
+test('getTtsConfig: ana + birden fazla yedek API anahtarını (numaralı ve virgüllü) sırayla tekilleştirir', () => {
+  const cfg = getTtsConfig({
+    GEMINI_API_KEY: 'key-primary',
+    GEMINI_API_KEY_BACKUP: 'key-backup-1',
+    GEMINI_API_KEY_BACKUP_2: 'key-backup-2',
+    GEMINI_API_KEY_BACKUP_3: 'key-backup-3',
+    GEMINI_API_KEY_FALLBACK: 'key-backup-1',
+    GEMINI_API_KEYS: 'key-backup-3,key-extra',
+    GEMINI_TTS_MAX_RPM: '7',
+    GEMINI_TTS_MAX_SEGMENTS: '3'
+  });
+  assert.equal(cfg.enabled, true);
+  assert.deepEqual(cfg.apiKeys, ['key-primary', 'key-backup-1', 'key-backup-2', 'key-backup-3', 'key-extra']);
+  assert.equal(cfg.maxRpm, 7);
+  assert.equal(cfg.maxSegments, 3);
+});
+
+test('429/RPD koruması: günlük kota hatasında birden fazla yedek anahtar arasında sırayla devralır, tek anahtarda RPM bekleyip tekrar dener', async () => {
+  resetTtsRateLimiterForTests();
+  const fakeB64 = Buffer.from([1, 0, 2, 0]).toString('base64');
+  const calledKeys = [];
+  const cfg = {
+    apiKey: 'key-1',
+    apiKeys: ['key-1', 'key-2', 'key-3'],
+    model: 'gemini-3.8-flash-tts',
+    maxRpm: 8,
+    enabled: true
+  };
+
+  const out1 = await synthesizeSingleSegment(cfg, { text: 'Test satırı.', style: 'calm', voiceName: 'Charon', filter: 'clean' }, {
+    fetchImpl: async (url) => {
+      const key = new URL(url).searchParams.get('key');
+      calledKeys.push(key);
+      if (key === 'key-1' || key === 'key-2') {
+        return {
+          ok: false,
+          status: 429,
+          headers: new Map(),
+          text: async () => '{"error":{"message":"Quota exceeded for quota metric generate_requests_per_day"}}'
+        };
+      }
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({ candidates: [{ content: { parts: [{ inlineData: { data: fakeB64, mimeType: 'audio/L16;codec=pcm;rate=24000' } }] } }] })
+      };
+    },
+    sleepImpl: async () => {}
+  });
+  assert.equal(out1.keyIndex, 2);
+  assert.deepEqual(calledKeys, ['key-1', 'key-2', 'key-3']);
+
+  // Sonraki istek artık doğrudan 3. anahtarı tercih etmeli
+  const secondCalls = [];
+  const out2 = await synthesizeSingleSegment(cfg, { text: 'İkinci satır.', style: 'calm', voiceName: 'Charon', filter: 'clean' }, {
+    fetchImpl: async (url) => {
+      secondCalls.push(new URL(url).searchParams.get('key'));
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({ candidates: [{ content: { parts: [{ inlineData: { data: fakeB64, mimeType: 'audio/L16;codec=pcm;rate=24000' } }] } }] })
+      };
+    },
+    sleepImpl: async () => {}
+  });
+  assert.equal(out2.keyIndex, 2);
+  assert.deepEqual(secondCalls, ['key-3']);
+
+  // Tek anahtarlı RPM pacing & 429 retry testi
+  resetTtsRateLimiterForTests();
+  let now = 100_000;
+  const sleeps = [];
+  let hits = 0;
+  const singleCfg = { apiKey: 'only-key', apiKeys: ['only-key'], model: 'gemini-3.8-flash-tts', maxRpm: 2, enabled: true };
+  for (let i = 0; i < 3; i++) {
+    await synthesizeSingleSegment(singleCfg, { text: `Parça ${i}`, style: 'calm', voiceName: 'Charon', filter: 'clean' }, {
+      nowImpl: () => now,
+      sleepImpl: async (ms) => { sleeps.push(ms); now += ms; },
+      fetchImpl: async () => {
+        hits += 1;
+        if (hits === 1) {
+          return {
+            ok: false,
+            status: 429,
+            headers: new Map([['retry-after', '2']]),
+            text: async () => 'Requests per minute limit exceeded'
+          };
+        }
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({ candidates: [{ content: { parts: [{ inlineData: { data: fakeB64, mimeType: 'audio/L16;codec=pcm;rate=24000' } }] } }] })
+        };
+      }
+    });
+  }
+  assert.ok(sleeps.length >= 2, `Beklenen >=2 RPM/429 beklemesi, gerçekleşen ${sleeps.length}`);
 });

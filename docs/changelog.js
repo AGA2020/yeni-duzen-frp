@@ -4,6 +4,15 @@
 import { CHANGELOG_ARCHIVE } from './changelog-archive.js';
 export const CHANGELOG = [
   {
+    version: '4.64',
+    date: '2026-12-05',
+    title: 'Kesintisiz Anlatıcı Seslendirmesi (Kota & Hız Koruması)',
+    items: [
+      '🎙️ RPD & RPM Koruması: Köprü TTS motoru artık kısa ara tasvirler ("dedi.", "başını salladı:") için gereksiz ek ses isteği atmıyor, dakikada 8 isteği aşmayacak şekilde yumuşak sıralama yapıyor ve 429 limitinde kısa bekleyip tekrar deniyor.',
+      '🔑 Otomatik Yedek Anahtar Devralması: Birincil Gemini TTS anahtarının günlük/dakikalık limiti dolduğunda köprü `.env` içindeki `GEMINI_API_KEY_BACKUP` anahtarına otomatik geçerek seslendirmeyi kesintisiz sürdürüyor.'
+    ]
+  },
+  {
     version: '4.63',
     date: '2026-12-05',
     title: 'Jenerik Düzeltmesi',
