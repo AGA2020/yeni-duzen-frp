@@ -7,6 +7,11 @@
 // (Oyuncuya dönük yama notları docs/changelog.js'te ayrıca durur.)
 export const PROTOCOL_CHANGES = [
   {
+    version: '4.62',
+    changes: ['Oyuncu ekranı: kapanışta yazı kutusunda kalan (Hazır verilmemiş) taslak yeni oturumda geri gelir. GM tarafında değişiklik yok.'],
+    files: []
+  },
+  {
     version: '4.61',
     changes: [
       'NPC kimliği: köprü her npc/broadcast repliğini kodeks NPC’sine bağlar (feedEntries[].npcId; etiketteki ayırt edici ad, unvanlar sayılmaz). Emin değilsen "npcId" yaz.',

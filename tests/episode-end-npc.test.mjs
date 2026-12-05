@@ -1,10 +1,11 @@
-// v4.61: bölüm sonu jeneriği (20b) ve NPC kimliği / sabit ses (28–29).
+// v4.61: bölüm sonu jeneriği (20b) ve NPC kimliği / sabit ses (28–29). v4.62: kapanışta yazı kutusundaki taslak taşınır (20a).
 // 4 Aralık: kapanış sıradan bir tur gibi geldi; Kael iki farklı etiketle konuştu, Maya'nın ilk replikleri başka sesle okundu.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { chapterNumberOf, creditLineMs, creditsPlan, shouldCueTurnSent } from '../docs/client-rules.js';
 import { bindNpcVoices, cleanVoiceName, npcForSpeaker, voiceProfileFor } from '../bridge/server/npc-identity.mjs';
 import { pickVoiceForEntry } from '../bridge/tts.mjs';
+import { carryDraftAtClose, draftForTurn } from '../docs/sync.js';
 import { npcVoices } from '../bridge/writing-aid.mjs';
 import { makePlayer, startTable } from './helpers.mjs';
 
@@ -47,6 +48,19 @@ test('jenerik yalnız bölüm kapandığı an oynar; satırlar kapanış cevabı
 
 test('oturum kapanışı GM\'e gidince "GM\'e iletildi" telsizi çalmaz', () => {
   assert.equal(shouldCueTurnSent('playing', { phase: 'gm_thinking', turnNumber: 9, sessionClosing: { turn: 9 } }, 8), false);
+});
+
+test('Hazır verilmemiş taslak: kapanışta işaretlenir, yeni oturumun turunda bir kez geri gelir', () => {
+  const typing = { turn: 27, text: 'Tünelin ağzına mayın döşüyorum', style: 'temkinli' };
+  const marked = carryDraftAtClose(typing, 27);
+  assert.equal(marked.carry, true);
+  assert.equal(draftForTurn(typing, 28), null, 'işaretsiz taslak yeni tura gelmez');
+  assert.deepEqual(draftForTurn(marked, 28), { text: 'Tünelin ağzına mayın döşüyorum', speech: '', style: 'temkinli', carried: true });
+  assert.equal(draftForTurn(marked, 27).carried, undefined, 'aynı turda sıradan taslak');
+  assert.equal(carryDraftAtClose({ turn: 12, text: 'eski tur' }, 27), null, 'eski turların taslağı taşınmaz');
+  assert.equal(carryDraftAtClose({ turn: 27, text: '  ' }, 27), null, 'boş taslak');
+  assert.equal(carryDraftAtClose(marked, 27), null, 'zaten işaretli');
+  assert.equal(carryDraftAtClose(null, 27), null);
 });
 
 test('NPC kimliği: etiket değişse de aynı kodeks kaydı; unvanlar kişiyi belirlemez', () => {

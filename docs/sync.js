@@ -59,14 +59,28 @@ export const draftStorageKey = (playerId) => `yd_draft_${playerId}`;
 /** Saklı taslak bu tura mı ait ve içi dolu mu? Değilse null (eski turun taslağı geri gelmez). */
 export function draftForTurn(stored, turnNumber) {
   if (!stored || typeof stored !== 'object') return null;
-  if (stored.turn !== turnNumber) return null;
+  // v4.62: bölüm kapanırken yazılan (Hazır verilmemiş) taslak sonraki oturumun turunda da geri gelir
+  const carried = stored.carry === true && Number(turnNumber) > Number(stored.turn);
+  if (stored.turn !== turnNumber && !carried) return null;
   const text = typeof stored.text === 'string' ? stored.text : '';
   const speech = typeof stored.speech === 'string' ? stored.speech : '';
   const assistTarget = typeof stored.assistTarget === 'string' ? stored.assistTarget.trim() : '';
   if (!text.trim() && !speech.trim() && !assistTarget) return null;
   const out = { text, speech, style: typeof stored.style === 'string' ? stored.style : '' };
   if (assistTarget) out.assistTarget = assistTarget;
+  if (carried) out.carried = true;
   return out;
+}
+
+/**
+ * v4.62: Bölüm kapanırken yazı kutusundaki taslak taşınmak üzere işaretlenir (tur numarası kapanış cevabıyla
+ * artınca kaybolmasın). Yalnız kapanış turuna (ya da sonrasına) ait, içi dolu taslak; değilse null.
+ */
+export function carryDraftAtClose(stored, closeTurn) {
+  if (!stored || typeof stored !== 'object' || stored.carry === true) return null;
+  if (!Number.isFinite(Number(stored.turn)) || Number(stored.turn) < Number(closeTurn)) return null;
+  if (!draftForTurn(stored, stored.turn)) return null;
+  return { ...stored, carry: true };
 }
 
 /** Saklı taslağın hamle metni; eski sürümlerin ayrı replik alanı varsa metnin sonuna 💬 "…" olarak eklenir. */

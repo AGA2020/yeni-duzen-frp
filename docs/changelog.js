@@ -4,6 +4,14 @@
 import { CHANGELOG_ARCHIVE } from './changelog-archive.js';
 export const CHANGELOG = [
   {
+    version: '4.62',
+    date: '2026-12-05',
+    title: 'Yarım Kalan Hamle',
+    items: [
+      '📝 Host oturumu bitirdiğinde yazı kutunda kalan hamle artık kaybolmuyor: Hazır demesen bile yeni oturum açılınca yazı kutuna geri geliyor. Host’un Bitir uyarısı da bunu söylüyor.'
+    ]
+  },
+  {
     version: '4.61',
     date: '2026-12-05',
     title: 'Bölüm Sonu',

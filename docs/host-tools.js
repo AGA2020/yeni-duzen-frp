@@ -131,7 +131,7 @@ export async function endSession() {
   // v4.55: hamle yazmakta olan ya da yazıp Hazır vermiş oyuncuları adıyla söyle
   const pending = playersWithPendingActions(app.state?.players, [...(app.typingActiveIds || [])]);
   const pendingLine = pending.length
-    ? `\n\n⚠ ${pending.join(', ')} şu an hamle yazıyor ya da yazıp Hazır verdi. Hazır verilmiş hamleler kaybolmaz, sonraki oturumun ilk turuna taşınır; GM kapanışta onları sonuçlandırmaz.`
+    ? `\n\n⚠ ${pending.join(', ')} şu an hamle yazıyor ya da yazıp Hazır verdi. Yazdıkları kaybolmaz: Hazır verilen hamleler ve yazı kutusunda kalan taslaklar sonraki oturumun ilk turunda geri gelir; GM kapanışta onları sonuçlandırmaz.`
     : '';
   if (!window.confirm(`Oturumu bitirmek istiyor musun?\n\nTarihli bir yedek alınacak ve GM kapanış sahnesiyle "Önceki Bölümde" özetini yazacak. Ardından oturum raporu (karne, hikâye, GM günlüğü) kendiliğinden özel rapor deposuna gider.${pendingLine}`)) return;
   try {

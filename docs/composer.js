@@ -5,7 +5,7 @@ import { carriedDraftFor } from './client-rules.js';
 import { cleanAssistTarget, detectMentionedUsableItem, itemRule, lastUnreadyStatus } from './items.js';
 import { linkifyNpcNames } from './reader.js';
 import { app, audio } from './state.js';
-import { draftForTurn, draftStorageKey, draftText, insertSpeechMarker } from './sync.js';
+import { carryDraftAtClose, draftForTurn, draftStorageKey, draftText, insertSpeechMarker } from './sync.js';
 import { renderWalkHint } from './walk-hint.js';
 
 // ================= HAMLE KUTUSU: TARZ, DESTEK & REPLİK =================
@@ -78,6 +78,17 @@ export function loadComposerDraft(turnNumber) {
   } catch {
     return null;
   }
+}
+
+/** v4.62: bölüm kapanırken (Hazır verilmemiş) taslağı sonraki oturuma taşınacak diye işaretle. */
+function carryComposerDraftAtClose() {
+  const closing = app.state?.sessionClosing || app.state?.sessionClosed;
+  if (!closing || !app.myPlayerId) return;
+  try {
+    const key = draftStorageKey(app.myPlayerId);
+    const marked = carryDraftAtClose(JSON.parse(localStorage.getItem(key) || 'null'), Number(closing.turn) || 0);
+    if (marked) localStorage.setItem(key, JSON.stringify(marked));
+  } catch { /* storage full / private mode */ }
 }
 
 export function updateComposerNudge() {
@@ -205,14 +216,19 @@ export function renderComposer() {
     soloBar.querySelectorAll('.quick-chip').forEach((chip) => { chip.disabled = disabled || isReady; });
   }
   renderAssistSelect(disabled, isReady);
-  if (!isReady && me && !me.draftAction && app.state.phase === 'playing' && $('actionInput').dataset.lastTurn !== String(app.state.turnNumber)) {
+  carryComposerDraftAtClose();
+  // v4.62: bölüm kapalıyken yazı kutusuna dokunulmaz; taslak yeni oturum açılınca geri gelir
+  if (!closed && !isReady && me && !me.draftAction && app.state.phase === 'playing' && $('actionInput').dataset.lastTurn !== String(app.state.turnNumber)) {
     // New turn (or a fresh page): restore this turn's saved draft if there is one, otherwise start clean
     const saved = loadComposerDraft(app.state.turnNumber ?? 0);
     $('actionInput').value = draftText(saved);
     setActionStyle(saved?.style || '');
     setAssistTarget(saved?.assistTarget || '');
     $('actionInput').dataset.lastTurn = String(app.state.turnNumber);
-    if (saved) showToast('📝 Yarım kalan hamlen geri yüklendi.');
+    if (saved?.carried) {
+      saveComposerDraft(); // bu turun taslağı olur; bir sonraki turda yeniden gelmez
+      showToast('📝 Geçen oturumda yazdığın hamle geri geldi; istersen düzenleyip Hazır de.');
+    } else if (saved) showToast('📝 Yarım kalan hamlen geri yüklendi.');
   }
   // v4.55: geçen oturumun son hamlesi (Bitir'e basıldığında yazılmıştı) yeni oturumda geri gelir
   const carried = carriedDraftFor(app.state, app.myPlayerId, { inputValue: $('actionInput').value, appliedKey: app.carriedDraftKey || '' });
