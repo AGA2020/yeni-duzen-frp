@@ -4,6 +4,16 @@
 import { CHANGELOG_ARCHIVE } from './changelog-archive.js';
 export const CHANGELOG = [
   {
+    version: '4.72',
+    date: '2026-12-05',
+    title: 'Kamp',
+    items: [
+      '⛺ Güvenli bir yere ulaşınca GM kamp kurabiliyor. Kampta tehlike sayaçları duruyor, kimse arkasından saat işlemiyor.',
+      '🔥 Kampta her tur yazı kutusunun üstündeki ⛺ Kamp listesinden bir etkinlik seçiyorsun: 😴 Dinlen (−2 stres, +1 irade), 🗣️ bir NPC ile Sohbet (iyi geçerse güveni artar), 🔧 Tamir, 🎯 Antrenman (o statla atacağın sonraki zara +1) ya da 🤝 bir takım arkadaşınla İkili sahne (ikiniz de birbirinizi seçerseniz ikinize +1 irade, −1 stres).',
+      '🚐 Kamp, kalkış noktasıyla toplanıyor: herkes binince yola çıkılıyor.'
+    ]
+  },
+  {
     version: '4.71',
     date: '2026-12-05',
     title: 'Kalkış Noktası',

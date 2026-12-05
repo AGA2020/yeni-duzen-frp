@@ -20,6 +20,7 @@ import { castAid, readNpcCards } from '../npc-cast.mjs';
 import { noteGm } from './gm-feedback.mjs';
 import { TABLE_ROMANCE, cleanTableLimits } from '../../docs/client-rules.js';
 import { departureEligible, departureStatus, setBoarded } from '../../docs/departure.js';
+import { applyCampActivities, trainBonusFor } from '../../docs/camp.js';
 import { DOCS_DIR, MEDIA_DIR, NPCS_SECRET_PATH, PUBLIC_STATE_PATH, STORY_PATH, WHISPERS_PATH, appendLog, bridgeDiagnostics, readJsonSafe, recordBridgeDiagnostic, writeJsonAtomic } from './store.mjs';
 import { publishStagedTurn, queueInboxPacket } from './turns.mjs';
 import crypto from 'node:crypto';
@@ -832,6 +833,9 @@ export const server = http.createServer(async (req, res) => {
             }
           }
         }
+        // v4.72: kamptaki antrenman: çalışılan statla atılan sonraki zara +1 (tek sefer)
+        const trainBonus = outOfAmmo ? 0 : trainBonusFor(targetRoll, player);
+        if (trainBonus) delete player.trainStat;
         let natural = null;
         let dice = [];
         if (!outOfAmmo) {
@@ -843,7 +847,7 @@ export const server = http.createServer(async (req, res) => {
             dice = [natural];
           }
         }
-        const total = outOfAmmo ? null : natural + bonus + pushBonus + assist.bonus + penalty + coverMod + cond.mod;
+        const total = outOfAmmo ? null : natural + bonus + pushBonus + assist.bonus + trainBonus + penalty + coverMod + cond.mod;
         const success = outOfAmmo
           ? false
           : targetRoll.contested
@@ -869,6 +873,7 @@ export const server = http.createServer(async (req, res) => {
           pushBonus,
           assistBonus: assist.bonus,
           assistSources: assist.sources,
+          ...(trainBonus ? { trainBonus } : {}),
           ...(assistStress.length ? { assistStress } : {}),
           willpowerBefore,
           willpowerAfter,
@@ -934,7 +939,7 @@ export const server = http.createServer(async (req, res) => {
         const diceText = r.advantageMode
           ? `2d20${r.advantageMode === 'advantage' ? '↑' : '↓'}(${r.dice.join(', ')}→${r.natural})`
           : `d20(${r.natural})`;
-        const pushMath = (r.pushBonus ? ` +${r.pushBonus} irade` : '') + (r.assistBonus ? ` +${r.assistBonus} destek` : '');
+        const pushMath = (r.pushBonus ? ` +${r.pushBonus} irade` : '') + (r.assistBonus ? ` +${r.assistBonus} destek` : '') + (r.trainBonus ? ` +${r.trainBonus} antrenman` : '');
         const math = `${diceText} ${r.bonus >= 0 ? '+' : ''}${r.bonus}${pushMath}${r.stressPenalty ? ` ${r.stressPenalty} stres` : ''}${r.coverMod ? ` ${r.coverMod > 0 ? '+' : ''}${r.coverMod} siper` : ''}${r.conditionMod ? ` ${r.conditionMod > 0 ? '+' : ''}${r.conditionMod} ortam` : ''} = ${r.total}`;
         const advNote = r.advantageMode && r.advantageSources?.length
           ? ` [${r.advantageMode === 'advantage' ? 'Avantaj' : 'Dezavantaj'}: ${r.advantageSources.join(', ')}]`
@@ -1032,7 +1037,9 @@ export const server = http.createServer(async (req, res) => {
           }
           if (!isContested && targetRoll) {
             const clockId = r.success ? targetRoll.clockOnSuccess : targetRoll.clockOnFail;
-            if (clockId) {
+            // v4.72: kampta tehlike sayaçları durur
+            const frozenInCamp = state.camp && (state.clocks || []).some((c) => c.id === clockId && c.kind === 'danger');
+            if (clockId && !frozenInCamp) {
               tickClock(state, clockId, targetRoll.clockTicks || 1, `${r.playerName} · ${r.success ? 'başarı' : 'başarısızlık'}`);
             }
             // Dashing for cover: a successful roll puts the player in it (still capped by the scene)
@@ -1198,6 +1205,17 @@ export const server = http.createServer(async (req, res) => {
           }
           if (actor) actor.pendingUse = null;
         }
+      }
+
+      // v4.72: kamp turu: etkinlikler uygulanır (dinlenme, ikili sahne, antrenman), GM'e etkinlik listesi gider
+      if (state.camp && (body.eventType || 'player_turn') === 'player_turn' && Array.isArray(body.actions)) {
+        const { activities, summary } = applyCampActivities(state, body.actions);
+        state.camp.rounds = (Number(state.camp.rounds) || 0) + 1;
+        for (const a of activities) {
+          const act = body.actions.find((x) => x?.playerId === a.playerId);
+          if (act) act.campActivity = { kind: a.kind, label: a.label, ...(a.targetId ? { targetId: a.targetId } : {}), ...(a.targetName ? { targetName: a.targetName } : {}), effect: a.effect };
+        }
+        if (summary) pushSystemFeed(state, '⛺ KAMP', summary);
       }
 
       state.phase = 'gm_thinking';

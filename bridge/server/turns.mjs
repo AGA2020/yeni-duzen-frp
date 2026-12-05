@@ -46,6 +46,8 @@ export function buildInboxPacket(state, { eventType, actions = [], resolvedRolls
     ...(Array.isArray(state.gmTriggerEvents) && state.gmTriggerEvents.length ? { triggerEvents: state.gmTriggerEvents } : {}),
     ...(Array.isArray(state.gmTriggers) && state.gmTriggers.length ? { triggers: triggersForPacket(state) } : {}),
     ...(state.exploreHalt ? { exploreHalt: state.exploreHalt } : {}),
+    // v4.72: kamp aşaması: sayaçlar durdu; etkinlikler actions[].campActivity'de
+    ...(state.camp ? { camp: campForGm(state.camp) } : {}),
     // v4.71: açık kalkış noktası: kim bindi, kim bekleniyor
     ...(state.departure ? { departure: departureForGm(state) } : {}),
     // v4.70: Host'un masa sınırları (romantizm, kesin sınırlar)
@@ -102,6 +104,16 @@ export function buildInboxPacket(state, { eventType, actions = [], resolvedRolls
       ...(briefMode === 'full' ? { bio: p.bio || '' } : {}),
       loadout: loadoutOf(p)
     }))
+  };
+}
+
+function campForGm(c) {
+  const rounds = Number(c.rounds) || 0;
+  return {
+    label: c.label, openedTurn: c.openedTurn, rounds,
+    hint: rounds >= 3
+      ? `Kamp ${rounds} turdur sürüyor: toparla. Son bir kamp anı ver ve departurePatch ile kalkış aç (ya da campPatch.close).`
+      : 'Kamp: tehlike sayaçları durdu. Her oyuncunun actions[].campActivity etkinliğine kısa bir sahne ver (sohbette NPC kartını kullan, iyi geçerse trustDelta +1; tamirde somut bir kazanç: mermi, kullanım, siper). Kamp boyunca 1–2 tehlikesiz kamp olayı (eski bir anı, bir itiraf, telsizde bir ses). Kamptan çıkış kalkış noktasıyla.'
   };
 }
 

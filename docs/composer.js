@@ -8,6 +8,8 @@ import { linkifyNpcNames } from './reader.js';
 import { app, audio } from './state.js';
 import { carryDraftAtClose, draftForTurn, draftStorageKey, draftText, insertSpeechMarker } from './sync.js';
 import { renderWalkHint } from './walk-hint.js';
+import { CAMP_ACTIVITIES, campTag, stripCampTag } from './camp.js';
+import { STAT_KEYS, STAT_LABELS } from './items.js';
 
 // ================= HAMLE KUTUSU: TARZ, DESTEK & REPLİK =================
 // Tarz ve replik düz metne işlenir (P2P protokolü değişmez); köprü bunları GM için ayrıştırır.
@@ -42,9 +44,11 @@ export function composeActionText() {
   const assistId = selectedAssistTarget();
   const assistName = assistId ? (app.state?.players?.[assistId]?.name || '') : '';
   const base = rawBase || (assistId === ASSIST_TEAM ? 'Takıma destek oluyorum, kime gerekirse.' : (assistName ? `${assistName} kişisine destek oluyorum.` : ''));
-  if (!base) return '';
+  const camp = selectedCampActivity();
+  const withCamp = base || (camp ? campDefaultText(camp) : '');
+  if (!withCamp) return '';
   const style = selectedActionStyle();
-  return `${base}${style ? ` [Tarz: ${style}]` : ''}`.slice(0, 1200);
+  return `${withCamp}${style ? ` [Tarz: ${style}]` : ''}${camp ? ` ${campTag(camp.kind, camp.target)}` : ''}`.slice(0, 1200);
 }
 
 /** 💬 Replik çipi: hamle kutusuna, imlecin olduğu yere 💬 "" koyar ve imleci tırnakların arasına alır. */
@@ -152,13 +156,55 @@ export function updateComposerNudge() {
   }
 }
 
+// ================= KAMP ETKİNLİĞİ (v4.72) =================
+/** Seçili kamp etkinliği: { kind, target } ya da null (kamp yoksa hep null). */
+export function selectedCampActivity() {
+  if (!app.state?.camp) return null;
+  const [kind, target = ''] = String($('campActivitySelect')?.value || '').split('|');
+  return CAMP_ACTIVITIES[kind] ? { kind, target } : null;
+}
+
+function campDefaultText({ kind, target }) {
+  return {
+    dinlen: 'Kampta dinleniyorum.',
+    sohbet: `${target} ile baş başa konuşuyorum.`,
+    tamir: 'Teçhizatı elden geçiriyorum.',
+    antrenman: `${target} üzerine çalışıyorum.`,
+    ikili: `${target} ile biraz vakit geçiriyorum.`
+  }[kind] || '';
+}
+
+export function renderCampSelect(disabled = false, isReady = false) {
+  const wrap = $('campPickerWrap');
+  const sel = $('campActivitySelect');
+  if (!wrap || !sel) return;
+  const camp = app.state?.camp;
+  wrap.classList.toggle('hidden', !camp);
+  if (!camp) { sel.value = ''; return; }
+  const prev = sel.value;
+  const npcs = (app.state.codex?.npcs || []).filter((n) => n?.name && !/öldü|ölü|kia/i.test(String(n.status || '')));
+  const mates = Object.values(app.state.players || {}).filter((p) => p && p.id !== app.myPlayerId && p.alive !== false);
+  const opt = (value, label) => `<option value="${escapeHtml(value)}">${escapeHtml(label)}</option>`;
+  const A = CAMP_ACTIVITIES;
+  sel.innerHTML = opt('', 'Yok')
+    + opt('dinlen', `${A.dinlen.icon} ${A.dinlen.label} (${A.dinlen.desc})`)
+    + (npcs.length ? `<optgroup label="${A.sohbet.icon} Sohbet">${npcs.map((n) => opt(`sohbet|${n.name}`, n.name)).join('')}</optgroup>` : '')
+    + opt('tamir', `${A.tamir.icon} ${A.tamir.label}`)
+    + `<optgroup label="${A.antrenman.icon} Antrenman (sonraki zara +1)">${STAT_KEYS.map((k) => opt(`antrenman|${STAT_LABELS[k]}`, STAT_LABELS[k])).join('')}</optgroup>`
+    + (mates.length ? `<optgroup label="${A.ikili.icon} İkili sahne">${mates.map((p) => opt(`ikili|${p.name}`, p.name)).join('')}</optgroup>` : '');
+  sel.value = [...sel.options].some((o) => o.value === prev) ? prev : '';
+  sel.disabled = disabled || isReady;
+  sel.classList.toggle('is-active', Boolean(sel.value));
+}
+
 // Feed'deki hamle kaydında tarz/destek etiketini rozet, repliği ayrı satır olarak göster
 export function formatActionHtml(rawText) {
   const text = String(rawText ?? '');
   const styleMatch = text.match(/\[Tarz:\s*([^\]\n]{1,24})\]/u);
   const assistMatch = text.match(/\[🤝\s*Destek:\s*([^\]\n]{1,64})\]/u);
   const speechMatch = text.match(/💬\s*["“]([^"”\n]{1,200})["”]/u);
-  const main = text
+  const campMatch = text.match(/\[Kamp:\s*([^\]\n]{1,64})\]/u);
+  const main = stripCampTag(text)
     .replace(/\s*\[Tarz:\s*[^\]\n]{1,24}\]/u, '')
     .replace(/\s*\[🤝\s*Destek:\s*[^\]\n]{1,64}\]/u, '')
     .replace(/\n?💬\s*["“][^"”\n]{1,200}["”]/u, '')
@@ -167,6 +213,7 @@ export function formatActionHtml(rawText) {
   const assist = assistMatch ? assistMatch[1].trim() : '';
   return `${linkifyNpcNames(main)}${style ? `<span class="action-style-badge">${escapeHtml(ACTION_STYLE_LABELS[style] || style)}</span>` : ''}`
     + `${assist ? `<span class="action-assist-badge">🤝 Destek: ${escapeHtml(assist)}</span>` : ''}`
+    + `${campMatch ? `<span class="action-assist-badge">⛺ ${escapeHtml(campMatch[1].trim())}</span>` : ''}`
     + `${speechMatch ? `<span class="action-speech">💬 “${escapeHtml(speechMatch[1].trim())}”</span>` : ''}`;
 }
 
@@ -226,6 +273,7 @@ export function renderComposer() {
     soloBar.querySelectorAll('.quick-chip').forEach((chip) => { chip.disabled = disabled || isReady; });
   }
   renderAssistSelect(disabled, isReady);
+  renderCampSelect(disabled, isReady);
   carryComposerDraftAtClose();
   // v4.62: bölüm kapalıyken yazı kutusuna dokunulmaz; taslak yeni oturum açılınca geri gelir
   if (!closed && !isReady && me && !me.draftAction && app.state.phase === 'playing' && $('actionInput').dataset.lastTurn !== String(app.state.turnNumber)) {

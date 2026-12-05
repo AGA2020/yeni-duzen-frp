@@ -19,7 +19,8 @@ import { applyIncomingState, requestStateSync, sendToHost } from './session.js';
 import { soloAfterRoll } from './solo-gm.js';
 import { renderStashModal, renderTeammateModal } from './squad.js';
 import { app, audio } from './state.js';
-import { maybeShowTransition, renderDepartureBanner } from './departure-ui.js';
+import { maybeShowTransition, renderCampBanner, renderDepartureBanner } from './departure-ui.js';
+import { trainBonusFor } from './camp.js';
 
 // ================= SCREEN SWITCHING =================
 export function enterRoomUI() {
@@ -60,6 +61,7 @@ export function renderAll() {
   renderClocks();
   renderRollBanner();
   renderDepartureBanner();
+  renderCampBanner();
   maybeShowTransition();
   renderFeed();
   renderComposer();
@@ -876,7 +878,8 @@ export function renderRollBanner() {
     const coverMod = coverRollMod(me?.cover, myRoll, me);
     const assist = assistBonusFor(myRoll, me, app.state.squadEffects); // v4.57: destek +2
     const cond = conditionRollMod(myRoll, app.state.scene?.conditions); // v4.59: ortam koşulları
-    const bonus = statBonus + perkBonus + passFx.bonus + penalty + coverMod + assist.bonus + cond.mod;
+    const train = trainBonusFor(myRoll, me); // v4.72: kamptaki antrenman
+    const bonus = statBonus + perkBonus + passFx.bonus + penalty + coverMod + assist.bonus + train + cond.mod;
     const sign = (n) => (n >= 0 ? '+' : '') + n;
     const adv = rollAdvantage(myRoll, me, app.state.squadEffects);
     const tagNames = (myRoll.tags || []).map((t) => ROLL_TAGS[t] || t);
@@ -900,6 +903,7 @@ export function renderRollBanner() {
       coverMod ? `<span style="color:${coverMod > 0 ? '#86efac' : '#fca5a5'};">${COVER_LABEL[me?.cover] || ''} ${sign(coverMod)}</span>` : '',
       cond.sources.length ? `<span style="color:${cond.mod >= 0 ? '#86efac' : '#fca5a5'};">${escapeHtml(cond.sources.join(' · '))}</span>` : '',
       assist.bonus ? `<span style="color:#86efac;">🤝 ${escapeHtml(assist.sources.join(', '))} +${assist.bonus}</span>` : '',
+      train ? `<span style="color:#86efac;">🎯 Antrenman +${train}</span>` : '',
       adv.mode ? `<span style="color:${adv.mode === 'advantage' ? '#86efac' : '#fca5a5'};">${adv.mode === 'advantage' ? '🎯 Avantaj' : '⛔ Dezavantaj'} (${escapeHtml(adv.sources.join(', '))})</span>` : (tagNames.length ? `Etiket: ${escapeHtml(tagNames.join(', '))}` : ''),
       weapon && typeof weapon.ammo === 'number' ? `<span style="color:${empty ? '#fca5a5' : 'var(--text-dim)'};">🔫 ${escapeHtml(weapon.name)} ${weapon.ammo}${empty ? ' (BOŞ)' : `→${weapon.ammo - cost}`}</span>` : '',
       linked ? `⏱️ ${myRoll.clockOnFail ? 'Hata' : 'Başarı'}→${escapeHtml(linked.label)} +${myRoll.clockTicks || 1}` : '',

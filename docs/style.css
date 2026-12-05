@@ -5273,4 +5273,5 @@ input:focus, textarea:focus, select:focus {
 .scene-transition-title { font-size: 1.05rem; color: var(--text-dim); letter-spacing: 0.08em; text-transform: uppercase; }
 @keyframes scene-transition { 0% { opacity: 0; } 15% { opacity: 1; } 78% { opacity: 1; } 100% { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .scene-transition-card.is-on { animation: none; opacity: 1; } }
+.camp-banner { border-color: rgba(251, 191, 36, 0.5); background: rgba(69, 47, 8, 0.5); }
 

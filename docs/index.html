@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=4.71" />
+  <link rel="stylesheet" href="style.css?v=4.72" />
   <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 </head>
 <body>
@@ -47,7 +47,7 @@
       <div style="display:flex; justify-content:space-between; align-items:center; margin-top:14px; gap:8px;">
         <button id="btnSoloPreview" class="btn-ghost btn-sm">🧪 Tek Başına Önizleme / Karakter Testi</button>
         <button id="btnVersion" type="button" class="version-btn" title="Yama notlarını aç" aria-haspopup="dialog">
-          <span id="versionLabel">v4.71</span> · Yama Notları<span id="versionNewDot" class="version-new hidden">YENİ</span>
+          <span id="versionLabel">v4.72</span> · Yama Notları<span id="versionNewDot" class="version-new hidden">YENİ</span>
         </button>
       </div>
 
@@ -416,6 +416,7 @@
         <div id="clockStrip" class="clock-strip hidden" aria-label="Sayaçlar"></div>
 
         <div id="rollBanner" class="roll-banner hidden"></div>
+        <div id="campBanner" class="departure-banner camp-banner hidden" role="status" aria-live="polite"></div>
         <div id="departureBanner" class="departure-banner hidden" role="status" aria-live="polite">
           <span id="departureText"></span>
           <span class="departure-actions">
@@ -443,6 +444,12 @@
                 <button type="button" class="quick-chip" data-style="kurnaz" aria-pressed="false">🦊 Kurnaz</button>
                 <button type="button" id="btnInsertSpeech" class="quick-chip speech-chip" title="Replik ekle: karakterinin söylediği sözü tırnak içine yaz; GM onu karakterinin sesi olarak kullanır" aria-label="Hamleye replik ekle">💬 Replik</button>
               </div>
+              <label id="campPickerWrap" class="assist-picker-wrap hidden" title="Kamp etkinliği: tur başına bir tane. Dinlen (−2 stres, +1 irade), Sohbet (NPC), Tamir, Antrenman (sonraki zara +1), İkili sahne">
+                <span class="style-chips-label mono">⛺ Kamp:</span>
+                <select id="campActivitySelect" class="assist-select" aria-label="Kamp etkinliği">
+                  <option value="">Yok</option>
+                </select>
+              </label>
               <label id="assistPickerWrap" class="assist-picker-wrap hidden" title="Bir takım arkadaşına ya da kime gerekirse takıma destek ol: bu tur ilk zarına +2 (en çok 10 m uzaktan; gergin sahnede sana +1 stres)">
                 <span class="style-chips-label mono">🤝 Destek:</span>
                 <select id="assistTargetSelect" class="assist-select" aria-label="Destek verilecek takım arkadaşı">
@@ -1033,49 +1040,50 @@
   <script type="importmap">
   {
     "imports": {
-      "./actions.js": "./actions.js?v=4.71",
-      "./audio.js": "./audio.js?v=4.71",
-      "./boot.js": "./boot.js?v=4.71",
-      "./changelog-archive.js": "./changelog-archive.js?v=4.71",
-      "./changelog.js": "./changelog.js?v=4.71",
-      "./character.js": "./character.js?v=4.71",
-      "./client-rules.js": "./client-rules.js?v=4.71",
-      "./credits.js": "./credits.js?v=4.71",
-      "./departure.js": "./departure.js?v=4.71",
-      "./departure-ui.js": "./departure-ui.js?v=4.71",
-      "./composer.js": "./composer.js?v=4.71",
-      "./conditions.js": "./conditions.js?v=4.71",
-      "./diagnostics.js": "./diagnostics.js?v=4.71",
-      "./dom.js": "./dom.js?v=4.71",
-      "./events.js": "./events.js?v=4.71",
-      "./explore.js": "./explore.js?v=4.71",
-      "./token-motion.js": "./token-motion.js?v=4.71",
-      "./token-layout.js": "./token-layout.js?v=4.71",
-      "./tactical-svg.js": "./tactical-svg.js?v=4.71",
-      "./walk-hint.js": "./walk-hint.js?v=4.71",
-      "./game-data.js": "./game-data.js?v=4.71",
-      "./host-tools.js": "./host-tools.js?v=4.71",
-      "./host-rules.js": "./host-rules.js?v=4.71",
-      "./host.js": "./host.js?v=4.71",
-      "./intro.js": "./intro.js?v=4.71",
-      "./assist.js": "./assist.js?v=4.71",
-      "./items.js": "./items.js?v=4.71",
-      "./p2p-media.js": "./p2p-media.js?v=4.71",
-      "./panels.js": "./panels.js?v=4.71",
-      "./promotion.js": "./promotion.js?v=4.71",
-      "./reader.js": "./reader.js?v=4.71",
-      "./render.js": "./render.js?v=4.71",
-      "./session.js": "./session.js?v=4.71",
-      "./solo-gm.js": "./solo-gm.js?v=4.71",
-      "./squad.js": "./squad.js?v=4.71",
-      "./units-panel.js": "./units-panel.js?v=4.71",
-      "./stage-layout.js": "./stage-layout.js?v=4.71",
-      "./state.js": "./state.js?v=4.71",
-      "./sync.js": "./sync.js?v=4.71",
-      "./world-map.js": "./world-map.js?v=4.71"
+      "./actions.js": "./actions.js?v=4.72",
+      "./audio.js": "./audio.js?v=4.72",
+      "./boot.js": "./boot.js?v=4.72",
+      "./changelog-archive.js": "./changelog-archive.js?v=4.72",
+      "./changelog.js": "./changelog.js?v=4.72",
+      "./character.js": "./character.js?v=4.72",
+      "./client-rules.js": "./client-rules.js?v=4.72",
+      "./credits.js": "./credits.js?v=4.72",
+      "./departure.js": "./departure.js?v=4.72",
+      "./departure-ui.js": "./departure-ui.js?v=4.72",
+      "./camp.js": "./camp.js?v=4.72",
+      "./composer.js": "./composer.js?v=4.72",
+      "./conditions.js": "./conditions.js?v=4.72",
+      "./diagnostics.js": "./diagnostics.js?v=4.72",
+      "./dom.js": "./dom.js?v=4.72",
+      "./events.js": "./events.js?v=4.72",
+      "./explore.js": "./explore.js?v=4.72",
+      "./token-motion.js": "./token-motion.js?v=4.72",
+      "./token-layout.js": "./token-layout.js?v=4.72",
+      "./tactical-svg.js": "./tactical-svg.js?v=4.72",
+      "./walk-hint.js": "./walk-hint.js?v=4.72",
+      "./game-data.js": "./game-data.js?v=4.72",
+      "./host-tools.js": "./host-tools.js?v=4.72",
+      "./host-rules.js": "./host-rules.js?v=4.72",
+      "./host.js": "./host.js?v=4.72",
+      "./intro.js": "./intro.js?v=4.72",
+      "./assist.js": "./assist.js?v=4.72",
+      "./items.js": "./items.js?v=4.72",
+      "./p2p-media.js": "./p2p-media.js?v=4.72",
+      "./panels.js": "./panels.js?v=4.72",
+      "./promotion.js": "./promotion.js?v=4.72",
+      "./reader.js": "./reader.js?v=4.72",
+      "./render.js": "./render.js?v=4.72",
+      "./session.js": "./session.js?v=4.72",
+      "./solo-gm.js": "./solo-gm.js?v=4.72",
+      "./squad.js": "./squad.js?v=4.72",
+      "./units-panel.js": "./units-panel.js?v=4.72",
+      "./stage-layout.js": "./stage-layout.js?v=4.72",
+      "./state.js": "./state.js?v=4.72",
+      "./sync.js": "./sync.js?v=4.72",
+      "./world-map.js": "./world-map.js?v=4.72"
     }
   }
   </script>
-  <script type="module" src="app.js?v=4.71"></script>
+  <script type="module" src="app.js?v=4.72"></script>
 </body>
 </html>

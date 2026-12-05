@@ -15,6 +15,7 @@ import { getTtsConfig, synthesizeTurnAudio } from '../tts.mjs';
 import { bindNpcVoices, voiceProfileFor } from './npc-identity.mjs';
 import { bindTeamAssists } from '../../docs/assist.js';
 import { cleanTransition, departureStatus, openDeparture } from '../../docs/departure.js';
+import { freezeDangerTicks, openCamp } from '../../docs/camp.js';
 import { bumpStat, recordMoment, recordTiming, reviewReply } from '../writing-aid.mjs';
 import { applySurpriseOrder, applyTacticalMapPatch, gmPlacedTokenIds, resolveSurprise, rollCombatInitiative, stealthOutcome } from './battle.mjs';
 import { checkTacticalMap } from './map-check.mjs';
@@ -405,7 +406,15 @@ export function applyOutboxReply(reply, fileName, state) {
 
   // Clocks & Shared Team Stash (HQ / Vehicle Chest)
   const clocksBefore = (state.clocks || []).map((c) => ({ ...c }));
-  applyClockPatch(state, reply.clockPatch);
+  // v4.72: kamp açıkken tehlike sayaçları durur (kamp olayı tehlike getiriyorsa önce kampı kapat)
+  let clockPatch = reply.clockPatch;
+  const campLeaving = Boolean(reply.campPatch?.close) || (typeof reply.scenePatch?.title === 'string' && reply.scenePatch.title.trim() && reply.scenePatch.title.trim() !== prevSceneTitle);
+  if (state.camp && clockPatch && !campLeaving) {
+    const fz = freezeDangerTicks(state.clocks, clockPatch);
+    clockPatch = fz.patch;
+    if (fz.frozen.length) noteGm('uyarı', `Kamptayken tehlike sayacı ilerlemez: ${fz.frozen.join(', ')} ilerlemedi. Kampı bozan bir tehlike geliyorsa önce campPatch: { "close": true } yaz, sonra sayacı ilerlet.`);
+  }
+  applyClockPatch(state, clockPatch);
   // v4.59: tehlike sayacı sonuçlanmadan kaldırılmasın; sahne değişirken açık tehlike unutulmasın
   for (const c of droppedDangerClocks(clocksBefore, reply.clockPatch, state.clocks)) {
     noteGm('uyarı', `"${c.label}" tehlike sayacı ${c.filled}/${c.segments} doluyken çözülmeden kaldırıldı. Tehlike sayacı bir sonuca bağlanır: ya dolar (tehlike gerçekleşir) ya da oyuncular onu durdurur (zar, karşı hamle). Sahneyi atlayacaksan önce sayacın sonucunu anlat.`);
@@ -441,6 +450,21 @@ export function applyOutboxReply(reply, fileName, state) {
         pushSystemFeed(state, '🚐 KALKIŞ NOKTASI', `${d.label}${d.destination ? ` → ${d.destination}` : ''}. Hazır olan "🚐 Bin" desin; herkes binince yola çıkılır.`);
       } else {
         noteGm('uyarı', 'departurePatch.open için label gerekli (ör. { "label": "Minibüs", "destination": "Kuzey Viyadüğü", "propId": "van" }).');
+      }
+    }
+    // v4.72: kamp aşaması (sayaçlar durur, etkinlikler); sahne değişince kamp toplanır
+    const cp = reply.campPatch && typeof reply.campPatch === 'object' ? reply.campPatch : {};
+    if (state.camp && (cp.close || sceneJump)) {
+      pushSystemFeed(state, '⛺ KAMP', `Kamp toplandı (${state.camp.label}). Sayaçlar yeniden işliyor.`);
+      delete state.camp;
+    }
+    if (cp.open) {
+      const c = openCamp(cp.open, state.turnNumber || 0);
+      if (c) {
+        state.camp = c;
+        pushSystemFeed(state, '⛺ KAMP', `${c.label}: kamp kuruldu. Tehlike sayaçları durdu; her tur bir kamp etkinliği seç (yazı kutusunun üstünde ⛺ Kamp).`);
+      } else {
+        noteGm('uyarı', 'campPatch.open için label gerekli (ör. { "label": "Terk edilmiş metro deposu" }).');
       }
     }
     const tr = cleanTransition(reply.scenePatch?.transition, newSceneTitle);

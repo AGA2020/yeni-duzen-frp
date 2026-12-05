@@ -142,6 +142,18 @@ Baskıyı ve uzun hedefleri görünür kılmak için sahnenin altında dilimli s
 - Bir zara sayaç bağla: `pendingRolls` öğesine `"clockOnFail": "alarm"` (başarısızlıkta ilerler) veya `"clockOnSuccess": "door"` (başarıda ilerler) ve isteğe bağlı `"clockTicks": 2` (varsayılan 1, en fazla 4) ekle. İkna çekişmelerinde sayaç ilerlemez.
 - Sayaç dolunca köprü akışa "SAYAÇ DOLDU / HEDEF TAMAMLANDI" yazar; sonucunu bir sonraki cevabında anlat. Inbox paketindeki `clocks` alanı güncel durumu gösterir. İşi biten sayacı `remove` ile kaldır.
 
+## Kamp Aşaması (`campPatch`, v4.72 — Köprü Otomatik Uygular)
+Tehlikeden uzak, güvenli bir yerde (sığınak, metro deposu, terk edilmiş çiftlik) nefes aldır. Bir oturumda en çok bir kamp; çatışma ya da açık tehlike varken kamp kurma.
+- **Aç:** `campPatch: { "open": { "label": "Terk edilmiş metro deposu" } }`. Kapat: `campPatch: { "close": true }`; sahne değişince kamp kendiliğinden toplanır. Kamptan çıkış kalkış noktasıyla olur (`departurePatch.open`, `protokol/YAZIM.md`).
+- **Sayaçlar durur:** Kamp açıkken tehlike sayacının ilerlemesi (`clockPatch.tick`/`set`, zardaki `clockOnFail`) uygulanmaz; köprü uyarır. Kampı bozan bir tehlike geliyorsa önce kampı kapat.
+- **Etkinlikler:** Her oyuncu tur başına bir etkinlik seçer; köprü uygular ve `actions[].campActivity` (`kind`, `targetName`, `effect`) olarak verir:
+  - `dinlen`: −2 stres, +1 irade (köprü uygular). Kampta toparlanma budur.
+  - `sohbet` (NPC): NPC'nin kartıyla baş başa bir sahne oynat. İyi geçerse `trustDelta: +1` (kamp başına NPC başına en çok bir kez); bir sırrın ucu, bir anı, bir rica.
+  - `tamir`: somut bir kazanç ver: `ammoDelta`, kullanım (`uses`), araç/siper onarımı, bir eşyaya küçük bir düzeltme.
+  - `antrenman` (stat): o statla atılan sonraki zara +1 (köprü uygular, tek sefer).
+  - `ikili` (oyuncu): iki karakter arasında kısa bir sahne. İkisi de birbirini seçtiyse köprü ikisine +1 irade, −1 stres verir; tek taraflıysa kısa bir an yeter.
+- **GM:** Pakette `camp: { label, rounds, hint }`. Her etkinliğe kısa bir sahne ver; kamp boyunca 1–2 **tehlikesiz** kamp olayı (eski bir anı, bir itiraf, bozuk telsizde bir ses, NPC'ler arası bir sürtüşme). 3 turdan sonra kampı toparla.
+
 ## Özel Kural: Bireysel Özgürlük ve Kritik Çelişkilerde İkna Çekişmesi
 - **İkna Çekişmesi AÇILIR (`contested: true`, `stat: "cha"`, `statLabel: "KARİZMA"`):**
   - Ortak / bölünemez grup kararlarında, NPC iknasında **veya görevi / tüm ekibin güvenliğini geri dönülmez biçimde tehlikeye atacak** çelişkili hamlelerde (ör. kontrol noktasından çatışmaya girmeden geçilebilecekken oyunculardan birinin silah çekip çatışma başlatmak istemesi).

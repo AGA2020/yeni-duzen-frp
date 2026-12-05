@@ -7,6 +7,14 @@
 // (Oyuncuya dönük yama notları docs/changelog.js'te ayrıca durur.)
 export const PROTOCOL_CHANGES = [
   {
+    version: '4.72',
+    changes: [
+      'Kamp aşaması: campPatch.open { label } kamp kurar, close: true (ya da sahne değişimi) toplar. Kamptayken tehlike sayacı ilerlemez (clockPatch tick/set ve clockOnFail düşer, uyarı).',
+      'Oyuncular etkinlik seçer, köprü uygular: actions[].campActivity { kind: dinlen | sohbet | tamir | antrenman | ikili, targetName?, effect }. Her etkinliğe kısa sahne; sohbet iyi geçerse trustDelta +1, tamire somut kazanç; 1–2 tehlikesiz kamp olayı. Pakette camp { label, rounds, hint }; 3 turdan sonra departurePatch ile toparla. Ayrıntı: protokol/MEKANIK.md › Kamp Aşaması.'
+    ],
+    files: ['protokol/MEKANIK.md']
+  },
+  {
     version: '4.71',
     changes: [
       'Kalkış noktası: departurePatch.open { label, destination?, propId? } bant açar, oyuncular "🚐 Bin" der (Host "Herkesi bindir"). Pakette departure { boarded, missing, ready, hint }. ready değilken sahneyi değiştirme; herkes binmeden scenePatch.title değişirse köprü uyarır (zorunlu geçişte departurePatch.forced: true). close: true kapatır; sahne değişince kendiliğinden kapanır.',

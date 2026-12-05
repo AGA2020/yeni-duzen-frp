@@ -590,6 +590,10 @@ export function bindEvents() {
     updateComposerNudge();
     saveComposerDraft();
   });
+  $('campActivitySelect')?.addEventListener('change', (e) => {
+    e.target.classList.toggle('is-active', Boolean(e.target.value));
+    updateComposerNudge();
+  });
   $('assistTargetSelect')?.addEventListener('change', (e) => {
     setAssistTarget(e.target.value);
     updateComposerNudge();
