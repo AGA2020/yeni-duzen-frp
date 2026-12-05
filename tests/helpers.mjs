@@ -107,15 +107,32 @@ export async function startBridge({
     fs.mkdirSync(inbox);
     fs.writeFileSync(path.join(inbox, 'turn_0_000.json'), JSON.stringify(inboxPacket));
   }
-  const port = await freePort();
-  const child = spawn(process.execPath, COVERAGE ? ['--import', COVERAGE_EXIT, BRIDGE] : [BRIDGE], {
-    env: { ...process.env, PORT: String(port), YD_CAMPAIGN_DIR: dir, YD_TEST_DICE: dice.join(','), YD_HOST_TOKEN: hostToken, ...extraEnv },
-    stdio: COVERAGE ? ['ignore', 'pipe', 'pipe', 'ipc'] : ['ignore', 'pipe', 'pipe']
-  });
+  // freePort() kapattığı portu paralel bir test dosyasının köprüsü kapabilir (EADDRINUSE).
+  // O zaman yeni portla yeniden başlat; hazır sayılmak için köprünün KENDİ "HAZIR" satırını bekle,
+  // yoksa /api/health o portu kapan başka köprüden cevap alabilir.
+  let child;
   let output = '';
-  child.stdout.on('data', (d) => { output += d; });
-  child.stderr.on('data', (d) => { output += d; });
-  const base = `http://127.0.0.1:${port}`;
+  let base;
+  for (let attempt = 1; ; attempt++) {
+    const port = await freePort();
+    output = '';
+    child = spawn(process.execPath, COVERAGE ? ['--import', COVERAGE_EXIT, BRIDGE] : [BRIDGE], {
+      env: { ...process.env, PORT: String(port), YD_CAMPAIGN_DIR: dir, YD_TEST_DICE: dice.join(','), YD_HOST_TOKEN: hostToken, ...extraEnv },
+      stdio: COVERAGE ? ['ignore', 'pipe', 'pipe', 'ipc'] : ['ignore', 'pipe', 'pipe']
+    });
+    child.stdout.on('data', (d) => { output += d; });
+    child.stderr.on('data', (d) => { output += d; });
+    base = `http://127.0.0.1:${port}`;
+    const started = await waitFor(
+      () => (/KÖPRÜSÜ HAZIR/.test(output) ? 'ready' : child.exitCode !== null ? 'exited' : null),
+      { timeout: 10000, what: `bridge on ${base}` }
+    ).catch(() => 'timeout');
+    if (started === 'ready') break;
+    if (started === 'exited' && /EADDRINUSE/.test(output) && attempt < 5) continue;
+    child.kill();
+    fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+    throw new Error(`Bridge did not start on ${base} (${started})\n${output}`);
+  }
 
   const b = {
     dir,
@@ -215,6 +232,7 @@ export async function startBridge({
   child.once('exit', (code) => {
     if (code && code !== 0 && !child.killed) output += `\n[bridge exited with ${code}]`;
   });
+  // Dinleme başladı ("HAZIR"); HTTP katmanının cevap verdiğini de doğrula
   await waitFor(async () => {
     try {
       return (await fetch(`${base}/api/health`)).ok;
