@@ -1,10 +1,10 @@
 #!/bin/sh
 # Commit öncesi koruma (git config core.hooksPath .githooks ile açılır; README › Geliştirici).
-# 1) Gizli GM dosyaları ve API anahtarları zorla (git add -f) eklenmiş olsa bile commit'e girmez.
+# 1) Gizli GM dosyaları, oturum raporları ve API anahtarları zorla eklense bile commit'e girmez.
 # 2) campaign/public_state.json yalnızca temiz Tur 0 hâliyle commit edilir; canlı oyun kaydı girmez.
 staged=$(git diff --cached --name-only --diff-filter=ACMR)
 
-leaked=$(printf '%s\n' "$staged" | grep -E '^(campaign/(gm_secret|saves|logs|inbox|outbox|media_jobs)/|campaign/whispers\.json$|\.env($|\.))' | grep -v '^\.env\.example$')
+leaked=$(printf '%s\n' "$staged" | grep -E '^(campaign/(gm_secret|saves|logs|inbox|outbox|media_jobs)/|campaign/whispers\.json$|oturumlar/|\.env($|\.))' | grep -v '^\.env\.example$')
 if [ -n "$leaked" ]; then
   echo "⛔ Gizli dosya commit'e girmek üzere (herkese açık depo):" >&2
   printf '   - %s\n' $leaked >&2
