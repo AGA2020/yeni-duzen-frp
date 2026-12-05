@@ -165,6 +165,27 @@ export function alignPropsToBackdrop(tm, positions) {
   return { moved, unknown, shiftedTokens: [...shifted] };
 }
 
+/**
+ * v4.75: battlemap teslim komutu için --props şablonu, tırnaksız düz biçim: "konteyner:50:30/rampa:10:55"
+ * (bash, PowerShell ve cmd'de tırnak gerekmez). layout yoksa ya da id düz biçime uymuyorsa ''.
+ */
+export function propsTemplate(job) {
+  if (job?.kind !== 'battlemap' || !Array.isArray(job.layout) || !job.layout.length) return '';
+  const parts = job.layout.map((p) => `${p.id}:${p.x}:${p.y}`);
+  return parts.every((x) => PLAIN_PROP_RE.test(x)) ? parts.join('/') : '';
+}
+
+const PLAIN_PROP_RE = /^[\p{L}\p{N}_.-]+:-?\d+(?:\.\d+)?:-?\d+(?:\.\d+)?$/u;
+/** "konteyner:50:30/rampa:10:55" → { konteyner: [50, 30], rampa: [10, 55] }; biçim değilse null. */
+export function parsePlainProps(raw) {
+  const parts = String(raw || '').trim().split('/').filter(Boolean);
+  if (!parts.length || !parts.every((x) => PLAIN_PROP_RE.test(x))) return null;
+  return Object.fromEntries(parts.map((x) => {
+    const [id, px, py] = x.split(':');
+    return [id, [Number(px), Number(py)]];
+  }));
+}
+
 export function writeJobs(dir, jobs) {
   fs.mkdirSync(dir, { recursive: true });
   for (const job of jobs) writeJsonAtomic(jobFile(dir, job.id), job);

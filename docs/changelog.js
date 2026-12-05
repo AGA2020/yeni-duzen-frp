@@ -4,6 +4,14 @@
 import { CHANGELOG_ARCHIVE } from './changelog-archive.js';
 export const CHANGELOG = [
   {
+    version: '4.75',
+    date: '2026-12-05',
+    title: 'Görsel Ajanına Hazır Komut',
+    items: [
+      '🗺️ Görsel Ajanı bir battlemap işi aldığında nesnelerin konumunu nasıl bildireceğini işin içinde hazır komutla görüyor. Uzun süredir açık bir ajan bile yeni hizalama adımını kaçırmıyor; Host’un ajana ayrıca bir şey söylemesine gerek yok.'
+    ]
+  },
+  {
     version: '4.74',
     date: '2026-12-05',
     title: 'Dünya Haritasında Gerçek Yerler',

@@ -1,5 +1,5 @@
 // Görsel Ajanı teslim aracı.
-//   node bridge/media-job.mjs done <jobId> campaign/media/<dosya>.jpg [--agent <ad>] [--props '<json>' | --props <dosya.json>]
+//   node bridge/media-job.mjs done <jobId> campaign/media/<dosya>.jpg [--agent <ad>] [--props konteyner:42:30/rampa:12:55 | '<json>' | <dosya.json>]
 //     (v4.73, battlemap: işin layout listesindeki nesnelerin görselde gerçekte durduğu yer → köprü krokiyi hizalar)
 //   node bridge/media-job.mjs fail <jobId> "kısa sebep" [--agent <ad>] [--quota]
 //   node bridge/media-job.mjs list
@@ -10,7 +10,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { agentQuotaUntil, cleanAgentName, cleanPropPositions, isQuotaReason, jobFile, listJobs, normalizeMediaRequests, readAgents, resolveMediaFile, writeJobs, writeResult } from './media-jobs.mjs';
+import { agentQuotaUntil, cleanAgentName, cleanPropPositions, parsePlainProps, isQuotaReason, jobFile, listJobs, normalizeMediaRequests, readAgents, resolveMediaFile, writeJobs, writeResult } from './media-jobs.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const CAMPAIGN_DIR = process.env.YD_CAMPAIGN_DIR ? path.resolve(process.env.YD_CAMPAIGN_DIR) : path.resolve(__dirname, '..', 'campaign');
@@ -48,10 +48,14 @@ try {
     const rawProps = flagValue('--props');
     if (rawProps) {
       let parsed;
-      try {
-        parsed = JSON.parse(/^\s*[[{]/.test(rawProps) ? rawProps : fs.readFileSync(path.resolve(rawProps), 'utf8'));
-      } catch (err) {
-        die(`--props okunamadı: ${err.message}. Biçim: '{"konteyner": {"x": 42, "y": 30}, "rampa": [12, 55]}'`);
+      // v4.75: tırnaksız düz biçim "konteyner:42:30/rampa:12:55" (her kabukta çalışır), JSON ya da JSON dosyası
+      parsed = parsePlainProps(rawProps);
+      if (!parsed) {
+        try {
+          parsed = JSON.parse(/^\s*[[{]/.test(rawProps) ? rawProps : fs.readFileSync(path.resolve(rawProps), 'utf8'));
+        } catch (err) {
+          die(`--props okunamadı: ${err.message}. Biçim: konteyner:42:30/rampa:12:55 (id:x:y, "/" ile ayrılır)`);
+        }
       }
       props = cleanPropPositions(parsed);
       if (!Object.keys(props).length) die('--props içinde geçerli konum yok (id → { x, y }; x 0..100, y 0..66).');

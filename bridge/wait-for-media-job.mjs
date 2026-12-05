@@ -6,7 +6,7 @@
 // Ayrıntılar: GORSEL_AJAN_PROTOKOLU.md
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { agentQuotaUntil, claimNextJob, cleanAgentName } from './media-jobs.mjs';
+import { agentQuotaUntil, claimNextJob, cleanAgentName, propsTemplate } from './media-jobs.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const CAMPAIGN_DIR = process.env.YD_CAMPAIGN_DIR ? path.resolve(process.env.YD_CAMPAIGN_DIR) : path.resolve(__dirname, '..', 'campaign');
@@ -35,7 +35,14 @@ function tryClaim() {
   console.log(JSON.stringify(clean, null, 2));
   console.log('');
   console.log(`1) Görseli üret (${job.aspect}) ve campaign/media/${job.fileName} olarak kaydet.`);
-  console.log(`2) Teslim et:   node bridge/media-job.mjs done ${job.id} campaign/media/${job.fileName}${agentFlag}`);
+  // v4.75: protokolü yeniden okumamış uzun süreli ajan da konum bildirme adımını burada görür
+  const props = propsTemplate(job);
+  if (props) {
+    console.log(`   Battlemap: "layout"taki nesneleri o yerlere çiz. Bitince her nesnenin görseldeki MERKEZİNİ ölç`);
+    console.log('   (x: 0 sol kenar → 100 sağ kenar, y: 0 üst kenar → 66 alt kenar) ve aşağıdaki sayıları gerçek yerle değiştir.');
+    console.log('   Köprü krokiyi (nesneler + üstlerindeki jetonlar) bu konumlara hizalar.');
+  }
+  console.log(`2) Teslim et:   node bridge/media-job.mjs done ${job.id} campaign/media/${job.fileName}${agentFlag}${props ? ` --props ${props}` : ''}`);
   console.log(`   Üretemezsen: node bridge/media-job.mjs fail ${job.id} "kısa sebep"${agentFlag}`);
   console.log(`   Kota doldu (429 / quota): node bridge/media-job.mjs fail ${job.id} "kota doldu"${agentFlag} --quota`);
   console.log(`3) Sonra tekrar: node bridge/wait-for-media-job.mjs${agentFlag}${process.argv.includes('--once') ? ' --once' : ''}`);

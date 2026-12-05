@@ -6,12 +6,13 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { alignPropsToBackdrop, applyMediaResult, battlemapLayout, cleanPropPositions, normalizeMediaRequests } from '../bridge/media-jobs.mjs';
+import { alignPropsToBackdrop, applyMediaResult, battlemapLayout, cleanPropPositions, normalizeMediaRequests, parsePlainProps, propsTemplate } from '../bridge/media-jobs.mjs';
 import { areaOf, autoMediaRequests, battlemapPrompt, rememberAutoMedia } from '../bridge/server/auto-media.mjs';
 import { baseState, makePlayer, startBridge, waitFor } from './helpers.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const JOB_CLI = path.join(ROOT, 'bridge', 'media-job.mjs');
+const WAIT = path.join(ROOT, 'bridge', 'wait-for-media-job.mjs');
 const JPG = Buffer.from('/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/wAALCAABAAEBAREA/8QAFAABAAAAAAAAAAAAAAAAAAAACf/EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQEAAD8AKp//2Q==', 'base64');
 
 const map = () => ({
@@ -116,12 +117,18 @@ test('köprü: kroki kurulur → battlemap kendiliğinden ısmarlanır (yerleşi
     await turn('Etrafa bakıyorum.');
     assert.match(b.latestInbox().gmNotes.map((n) => n.text).join('\n'), /Liman Deposu" battlemap'i \(yeni kroki/);
 
+    // v4.75: ajan protokolü yeniden okumasa da iş çıktısında hazır --props şablonunu görür
+    const waited = spawnSync(process.execPath, [WAIT, '--once', '--agent', 'codex'], { env, encoding: 'utf8', timeout: 5000 });
+    assert.equal(waited.status, 0, waited.stderr);
+    assert.match(waited.stdout, /her nesnenin görseldeki MERKEZİNİ ölç/);
+    assert.ok(waited.stdout.includes(`done ${jobId} campaign/media/${jobId}.jpg --agent codex --props konteyner:50:30/rampa:10:55`), waited.stdout);
+
     // Hatalı --props reddedilir
     fs.writeFileSync(path.join(b.dir, 'media', `${jobId}.jpg`), JPG);
     let res = spawnSync(process.execPath, [JOB_CLI, 'done', jobId, `campaign/media/${jobId}.jpg`, '--props', '{bozuk'], { env, encoding: 'utf8' });
     assert.equal(res.status, 1);
-    assert.match(res.stderr, /--props okunamadı/);
-    res = spawnSync(process.execPath, [JOB_CLI, 'done', jobId, `campaign/media/${jobId}.jpg`, '--props', '{"konteyner": {"x": 60, "y": 36}}'], { env, encoding: 'utf8' });
+    assert.match(res.stderr, /--props okunamadı.*konteyner:42:30/);
+    res = spawnSync(process.execPath, [JOB_CLI, 'done', jobId, `campaign/media/${jobId}.jpg`, '--props', 'konteyner:60:36', '--agent', 'codex'], { env, encoding: 'utf8' });
     assert.equal(res.status, 0, res.stderr);
     assert.match(res.stdout, /1 nesne konumu bildirildi/);
 
@@ -152,4 +159,16 @@ test('etiket katmanı: ad etiketleri jetonların üstünde ayrı katmanda, kayma
   assert.match(read('token-motion.js'), /an\.labels = \[\.\.\.svg\.querySelectorAll\('\[data-label-of\]'\)\]/);
   assert.match(read('events.js'), /hoverLabel\(e\.target\.closest\?\.\('\.tac-token\[data-tac-id\]'\)/);
   assert.match(read('style.css'), /\.tac-pill\.pill-hover-only\.is-hover/);
+});
+
+test('tırnaksız --props biçimi: şablon yerleşimden, ayrıştırma ve geçersiz biçim', () => {
+  assert.equal(propsTemplate({ kind: 'battlemap', layout: battlemapLayout(map()) }), 'konteyner:50:30/rampa:10:55');
+  assert.equal(propsTemplate({ kind: 'scene', layout: battlemapLayout(map()) }), '');
+  assert.equal(propsTemplate({ kind: 'battlemap' }), '');
+  assert.equal(propsTemplate({ kind: 'battlemap', layout: [{ id: "o'x", x: 1, y: 2 }] }), '', 'kabukta tırnak isteyen id için şablon yok');
+  assert.deepEqual(parsePlainProps('konteyner:44:28/rampa_ç:12.5:-3/'), { konteyner: [44, 28], rampa_ç: [12.5, -3] });
+  assert.equal(parsePlainProps('{"a":[1,2]}'), null);
+  assert.equal(parsePlainProps('a:1'), null);
+  assert.equal(parsePlainProps(''), null);
+  assert.deepEqual(cleanPropPositions(parsePlainProps('rampa:12.5:-3')), { rampa: { x: 12.5, y: 4 } });
 });

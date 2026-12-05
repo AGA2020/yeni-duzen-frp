@@ -7,6 +7,13 @@
 // (Oyuncuya dönük yama notları docs/changelog.js'te ayrıca durur.)
 export const PROTOCOL_CHANGES = [
   {
+    version: '4.75',
+    changes: [
+      'Görsel Ajanı battlemap işinde konum bildirme komutunu wait-for-media-job çıktısında hazır görür (--props konteyner:50:30/rampa:10:55, tırnaksız). GM için değişiklik yok.'
+    ],
+    files: []
+  },
+  {
     version: '4.74',
     changes: [
       'Dünya haritası: yeni sektörü lat/lon ile yaz ({ "lat": 59.9, "lon": 30.3, "place": "…" }); köprü x/y’yi görselin izdüşümünden hesaplar, konumsuz sektörde uyarır. place oyuncunun sektör kartında 📍 satırıdır.',
