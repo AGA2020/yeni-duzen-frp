@@ -130,6 +130,7 @@ export const app = {
       callsign: saved.callsign,
       name: formatCharacterName(saved.firstName, saved.lastName, saved.callsign),
       age: 29,
+      gender: '',
       generation: 'between',
       archetype: 'veteran',
       portrait: 'assets/portrait_veteran.jpg',

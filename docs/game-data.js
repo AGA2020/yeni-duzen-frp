@@ -157,6 +157,15 @@ export const PORTRAIT_PRESETS = [
   { id: 'infiltrator', label: 'Sokak Çocuğu', url: 'assets/portrait_infiltrator.jpg' }
 ];
 
+/** Cinsiyet değeri: 'kadın' | 'erkek' | '' (tanınmayan ya da boş). */
+export function cleanCharacterGender(raw) {
+  if (typeof raw !== 'string') return '';
+  const v = raw.trim().toLocaleLowerCase('tr-TR');
+  if (['kadın', 'kadin', 'k', 'female', 'f'].includes(v)) return 'kadın';
+  if (['erkek', 'e', 'male', 'm'].includes(v)) return 'erkek';
+  return '';
+}
+
 export const TEMPERAMENTS = [
   { id: 'iyicil', label: 'İyicil / Koruyucu', icon: '🛡️' },
   { id: 'pragmatik', label: 'Pragmatik / Soğukkanlı', icon: '⚖️' },
@@ -300,6 +309,7 @@ export function normalizeSavedProfile(raw) {
     portrait,
     portraitManual: Boolean(raw.portraitManual),
     alloc,
+    gender: cleanCharacterGender(raw.gender),
     temperament: String(raw.temperament || '').trim().slice(0, 48),
     bio: String(raw.bio || '').trim().slice(0, 600),
     motive: String(raw.motive || '').trim().slice(0, 220),
@@ -367,6 +377,7 @@ export function draftFromSavedProfile(profile) {
     portrait: clean.portrait,
     portraitManual: clean.portraitManual,
     alloc: { ...clean.alloc },
+    gender: clean.gender,
     temperament: clean.temperament,
     bio: clean.bio,
     motive: clean.motive,

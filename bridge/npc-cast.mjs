@@ -126,6 +126,10 @@ export function castAid(state, actions = [], cards = {}, turn = state.turnNumber
     const card = cards[npc.id] || null;
     const lines = state.writingMemory?.npcLines?.[`id:${npc.id}`]?.lines || [];
     const entry = { id: npc.id, name: npc.name, trust: normalizeNpcTrust(npc.trust) ?? 0 };
+    const role = clip(npc.role, 80);
+    const status = clip(npc.status, 160);
+    if (role) entry.role = role;
+    if (status) entry.status = status;
     if (card) entry.card = card; else entry.needsCard = true;
     if (lines.length) entry.lastLine = lines[lines.length - 1].text;
     // Bu turda onu anan oyuncular → kendi tepkisi + sahnedeki yakınlarının bakışı

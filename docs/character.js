@@ -1,7 +1,7 @@
 // Karakter kuralları (Host yetkili)
 // (docs/app.js'ten bölündü; ortak durum: state.js › app, DOM yardımcıları: dom.js)
 import { computeStats } from './dom.js';
-import { ARCHETYPES, GENERATIONS, MAX_FREE_POINTS, PORTRAIT_PRESETS, STATS_META, formatCharacterName, portraitForArchetype } from './game-data.js';
+import { ARCHETYPES, GENERATIONS, MAX_FREE_POINTS, PORTRAIT_PRESETS, STATS_META, cleanCharacterGender, formatCharacterName, portraitForArchetype } from './game-data.js';
 import { STAT_MAX_LOBBY, STAT_MIN_LOBBY, WILLPOWER_MAX, hasPerk, isLegacyStats, maxStressOf, statModifier } from './items.js';
 import { app } from './state.js';
 import { VALID_COVERS } from './host-rules.js';
@@ -94,6 +94,7 @@ export function applyCharacterRules(playerId, incoming, state) {
   const motive = String(incoming?.motive ?? '').trim().slice(0, 220);
   const principles = characterPrinciples(Array.isArray(incoming?.principles) || canRebuild ? incoming : (existing || incoming));
   const temperament = String(incoming?.temperament ?? '').trim().slice(0, 48);
+  const gender = cleanCharacterGender(incoming?.gender ?? (canRebuild ? '' : existing.gender));
 
   if (!canRebuild) {
     return {
@@ -109,6 +110,7 @@ export function applyCharacterRules(playerId, incoming, state) {
         motive,
         principles,
         temperament,
+        gender,
         portrait: cleanPortrait(incoming?.portrait, existing.portrait)
       }
     };
@@ -140,6 +142,7 @@ export function applyCharacterRules(playerId, incoming, state) {
       lastName,
       callsign,
       age,
+      gender,
       generation: gen.label,
       generationId: gen.id,
       archetype: arch.label,

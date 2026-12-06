@@ -2,7 +2,7 @@
 // (docs/app.js'ten bölündü; ortak durum: state.js › app, DOM yardımcıları: dom.js)
 import { validateAlloc } from './character.js';
 import { $, buildCharacterObject, escapeHtml, generateRoomCode, showToast } from './dom.js';
-import { PEER_PREFIX, formatCharacterName, splitCharacterName } from './game-data.js';
+import { PEER_PREFIX, cleanCharacterGender, formatCharacterName, splitCharacterName } from './game-data.js';
 import { closeSessionSummaryModal, openSessionSummaryModal, renderRecapModal } from './host-tools.js';
 import { playCredits } from './credits.js';
 import { bridgeFetch, broadcastStateToPeers, bumpHostStateRev, defaultOfflineState, handleClientMessage, hostGatheringPayload, hostPersistPlayers, readHostToken, recordHostDiagnostic, syncHostGatheringState } from './host.js';
@@ -1045,6 +1045,7 @@ export function hydrateDraftFromPlayer(p) {
   app.draft.callsign = p.callsign || split.callsign || '';
   app.draft.name = p.name || formatCharacterName(app.draft.firstName, app.draft.lastName, app.draft.callsign);
   app.draft.age = p.age || app.draft.age;
+  app.draft.gender = cleanCharacterGender(p.gender);
   if (p.generationId) app.draft.generation = p.generationId;
   if (p.archetypeId) app.draft.archetype = p.archetypeId;
   if (p.portrait) app.draft.portrait = p.portrait;

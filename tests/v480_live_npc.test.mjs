@@ -52,6 +52,35 @@ test('talimat yalnız karttan kurulur: bilgiler, açılma koşulu, masa kuralı,
   assert.ok(!JSON.stringify(setup).includes('SECRETKEY123'), 'anahtar setup mesajına girmez');
 });
 
+test('canlı NPC talimatı konu değişimini ve sahne kartındaki tepkileri içerir', () => {
+  const { card } = cleanSceneCard({
+    ...CARD,
+    npc: {
+      ...CARD.npc,
+      temperament: '  Başta   kuşkucu  ',
+      softensTo: 'Açık ve dürüst bir teklif',
+      angeredBy: 'x'.repeat(200),
+      otherField: 'KART-DIŞI'
+    }
+  });
+  assert.equal(card.npc.temperament, 'Başta kuşkucu');
+  assert.equal(card.npc.softensTo, 'Açık ve dürüst bir teklif');
+  assert.equal(card.npc.angeredBy.length, 160);
+  assert.equal(card.npc.otherField, undefined);
+
+  const [{ text }] = buildSetupMessage(card, CFG, 'MASA-KURALI', ['Deniz', 'Ada']).setup.systemInstruction.parts;
+  assert.match(text, /Mizacın: Başta kuşkucu/);
+  assert.match(text, /Yumuşadığın davranışlar: Açık ve dürüst bir teklif/);
+  assert.match(text, /Seni kızdıran davranışlar: x/);
+  assert.match(text, /Oyuncu konuyu değiştirirse yeni konuya/);
+  assert.match(text, /Oyuncunun son sorusuna, itirazına veya teklifine karşılık ver/);
+  assert.match(text, /Oyuncunun söylediği yeni bilgiyi onun iddiası olarak ele al/);
+  assert.match(buildSetupMessage(card, CFG).setup.tools[0].functionDeclarations[0].parameters.properties.ozet.description, /açık kalan teklifler/);
+  assert.match(text, /rüşvet verilirse/);
+  assert.match(text, /MASA-KURALI/);
+  assert.doesNotMatch(text, /KART-DIŞI/);
+});
+
 test('kartta GM’e ait görünen ifade uyarı verir', () => {
   const { card } = cleanSceneCard({ ...CARD, knows: ['GM notu: komutan aslında hain', 'oyuncular bilmiyor ama köprü mayınlı'] });
   const w = cardWarnings(card);

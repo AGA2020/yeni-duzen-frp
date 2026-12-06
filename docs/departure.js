@@ -28,6 +28,10 @@ export function departureEligible(players) {
   return Object.values(players || {}).filter((p) => p?.id && p.alive !== false && !p.afk);
 }
 
+export function hasBoarded(dep, playerId) {
+  return Boolean(playerId) && Array.isArray(dep?.boarded) && dep.boarded.includes(playerId);
+}
+
 /** { boarded: [{id,name}], missing: [{id,name}], total, ready } */
 export function departureStatus(dep, players) {
   const eligible = departureEligible(players);
@@ -58,7 +62,7 @@ export function departureBanner(dep, players, myId) {
   const waiting = s.missing.length ? ` · bekleniyor: ${s.missing.map((m) => m.name).join(', ')}` : '';
   return {
     text: s.ready ? `🚐 ${where} · Herkes bindi (${s.boarded.length}/${s.total}) — GM yola çıkarıyor` : `🚐 KALKIŞ: ${where} · Binenler ${s.boarded.length}/${s.total}${waiting}`,
-    isBoarded: Boolean(myId) && (dep.boarded || []).includes(myId),
+    isBoarded: hasBoarded(dep, myId),
     ready: s.ready
   };
 }

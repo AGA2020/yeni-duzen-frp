@@ -60,7 +60,7 @@ Windows'ta Chrome ve Edge kuruluysa PowerShell'de test araçlarını geçici kla
 
 ```powershell
 $env:YD_BROWSER_TEST_DEPS = Join-Path $env:TEMP 'yd-browser-test-tools'
-npm install --prefix $env:YD_BROWSER_TEST_DEPS --ignore-scripts playwright-core@1.55.0 peerjs@1.5.4 peer@1.0.2
+npm install --prefix $env:YD_BROWSER_TEST_DEPS --ignore-scripts playwright-core@1.63.0 peerjs@1.5.4 peer@1.0.2
 npm run test:browser
 ```
 

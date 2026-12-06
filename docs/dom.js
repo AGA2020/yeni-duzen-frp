@@ -1,6 +1,6 @@
 // DOM yardımcıları
 // (docs/app.js'ten bölündü; ortak durum: state.js › app, DOM yardımcıları: dom.js)
-import { ARCHETYPES, GENERATIONS, STATS_META, formatCharacterName, portraitForArchetype } from './game-data.js';
+import { ARCHETYPES, GENERATIONS, STATS_META, cleanCharacterGender, formatCharacterName, portraitForArchetype } from './game-data.js';
 import { STAT_BASE, WILLPOWER_MAX, statModifier } from './items.js';
 import { app } from './state.js';
 import { characterPrinciples } from './principles.js';
@@ -56,6 +56,7 @@ export function buildCharacterObject() {
     lastName: (app.draft.lastName || '').trim().slice(0, 24),
     callsign: (app.draft.callsign || '').trim().slice(0, 20),
     age: Number(app.draft.age) || gen.ageDefault,
+    gender: cleanCharacterGender(app.draft.gender),
     generation: gen.label,
     generationId: gen.id,
     archetype: arch.label,

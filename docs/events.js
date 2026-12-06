@@ -6,7 +6,7 @@ import { pushMyCharacterUpdate, sendPlayerWhisper, setMyMoveIntent, toggleMyRead
 import { validateAlloc } from './character.js';
 import { composeActionText, insertSpeechIntoAction, saveComposerDraft, selectedAssistTarget, setActionStyle, setAssistTarget, updateComposerNudge } from './composer.js';
 import { $, computeStats, escapeHtml, showToast } from './dom.js';
-import { ARCHETYPES, GENERATIONS, MAX_FREE_POINTS, PORTRAIT_PRESETS, STATS_META, TEMPERAMENTS, deleteSavedProfile, draftFromSavedProfile, formatCharacterName, portraitForArchetype, recommendedAllocFor, splitCharacterName, upsertSavedProfile } from './game-data.js';
+import { ARCHETYPES, GENERATIONS, MAX_FREE_POINTS, PORTRAIT_PRESETS, STATS_META, TEMPERAMENTS, cleanCharacterGender, deleteSavedProfile, draftFromSavedProfile, formatCharacterName, portraitForArchetype, recommendedAllocFor, splitCharacterName, upsertSavedProfile } from './game-data.js';
 import { closeRecapModal, closeSavesModal, closeSessionSummaryModal, copySessionSummaryDiscord, createCampaignSave, downloadStoryBook, endSession, exportCampaignLogMarkdown, exportHostDiagnostics, hostBroadcastSessionSummary, loadCampaignSave, openRecapModal, openSavesModal, openSessionSummaryModal, refreshWritingReport, renderRecapModal, resetCampaign, describeTableRomance, saveTableLimits, togglePlayerAfk } from './host-tools.js';
 import { hostSubmitTurnToBridge, queueItemUse, syncHostGatheringState } from './host.js';
 import { gatheringLaunchSummary } from './host-rules.js';
@@ -150,6 +150,10 @@ export function bindEvents() {
       }
     }
   });
+  $('charGender').addEventListener('change', (e) => {
+    app.draft.gender = cleanCharacterGender(e.target.value);
+    syncLobbyDraftLive(true);
+  });
   $('charBio').addEventListener('input', (e) => { app.draft.bio = e.target.value; });
   $('charMotive')?.addEventListener('input', (e) => { app.draft.motive = e.target.value; });
   $('charPrinciple')?.addEventListener('input', (e) => { app.draft.principles[0] = e.target.value; });
@@ -271,6 +275,7 @@ export function bindEvents() {
       callsign: '',
       name: '',
       age: 26,
+      gender: '',
       generation: 'between',
       archetype: 'veteran',
       portrait: portraitForArchetype('veteran'),
@@ -763,6 +768,7 @@ export function bindEvents() {
     if (!me) return;
     $('profileNameInput').value = me.name || app.draft.name || '';
     if ($('profileTemperamentInput')) $('profileTemperamentInput').value = me.temperament || app.draft.temperament || '';
+    $('profileGenderInput').value = cleanCharacterGender(me.gender);
     $('profileBioInput').value = me.bio || app.draft.bio || '';
     if ($('profileMotiveInput')) $('profileMotiveInput').value = me.motive || app.draft.motive || '';
     const principles = characterPrinciples(me);
@@ -794,6 +800,7 @@ export function bindEvents() {
     app.draft.lastName = split.lastName;
     app.draft.callsign = split.callsign;
     app.draft.temperament = temperament;
+    app.draft.gender = cleanCharacterGender($('profileGenderInput').value);
     app.draft.bio = bio;
     app.draft.motive = motive;
     app.draft.principles = principles;

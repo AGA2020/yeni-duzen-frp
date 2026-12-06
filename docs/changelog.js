@@ -4,6 +4,40 @@
 import { CHANGELOG_ARCHIVE } from './changelog-archive.js';
 export const CHANGELOG = [
   {
+    version: '4.99',
+    date: '2026-12-07',
+    title: 'Canlı NPC Diyaloğu',
+    items: [
+      'Canlı NPC’nin konuşma talimatları artık oyuncunun açtığı yeni konuyu, önceki sözleri ve açık teklifleri takip etmesini istiyor.',
+      'Sahne kartında NPC’nin mizacı, neye yumuşadığı ve neye kızdığı belirtilebiliyor.'
+    ]
+  },
+  {
+    version: '4.98',
+    date: '2026-12-07',
+    title: 'NPC Rolü ve Durumu',
+    items: [
+      'Sahnedeki NPC’nin rolü ve esirlik gibi güncel durumları artık zar sonucunda da GM’e ulaşıyor. Replik yazarken GM bu bilgileri NPC’nin güveniyle birlikte görüyor.'
+    ]
+  },
+  {
+    version: '4.97',
+    date: '2026-12-07',
+    title: 'Bin ve Hazır Ol',
+    items: [
+      'Minibüse bindikten sonra yazı kutusu boşken de Hazır diyebilirsin. Yazdığın bir hamle varsa o gönderilir.'
+    ]
+  },
+  {
+    version: '4.96',
+    date: '2026-12-07',
+    title: 'Karakter Profilinde Cinsiyet',
+    items: [
+      "Karakter oluştururken veya oyun içindeki Profil ekranında Kadın, Erkek ya da Belirtmeyeyim seçebilirsin. Seçimin kaydedilen profille birlikte saklanır.",
+      "GM, karakterine hitap ederken ve sahne görsellerini tarif ederken bu seçimi kullanır. Belirtmeyeyim seçiliyse nötr hitap kullanır."
+    ]
+  },
+  {
     version: '4.95',
     date: '2026-12-07',
     title: 'Konuşan Tek Yerde',

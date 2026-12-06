@@ -121,3 +121,37 @@ test('köprü: sahnedekiler pakette kalır, kart gm_secret/npcs.json’dan gelir
     await b.stop();
   }
 });
+
+test('köprü: kroki tarafı müttefik olsa da esir NPC’nin rolü ve durumu zar sonucunda GM’e ulaşır', async (t) => {
+  const npc = { id: 'arda', name: 'Arda', role: 'Asayiş subayı', status: 'Ekibin elinde esir.', trust: 0 };
+  const b = await startBridge({ dice: [14], state: baseState({
+    phase: 'playing', turnNumber: 7,
+    players: { p_deniz: makePlayer('p_deniz', 'Deniz') },
+    scene: { title: 'Depo' },
+    codex: { npcs: [npc] },
+    sceneCast: { title: 'Depo', ids: [npc.id] },
+    tacticalMap: { tokens: [{ id: npc.id, x: 58, y: 40, side: 'ally' }] }
+  }) });
+  t.after(() => b.stop());
+
+  const turn = await b.post('/api/turn', {
+    eventType: 'player_turn',
+    actions: [{ playerId: 'p_deniz', playerName: 'Deniz', text: 'Arda’ya bakıyorum.' }]
+  });
+  assert.equal(turn.status, 200);
+  const turnPacket = b.latestInbox();
+  assert.equal(turnPacket.tacticalMap.tokens[0].side, 'ally');
+  assert.equal(turnPacket.writingAid.cast[0].role, npc.role);
+  assert.equal(turnPacket.writingAid.cast[0].status, npc.status);
+
+  await b.gmReply({ pendingRolls: [{ id: 'r_depo', playerId: 'p_deniz', stat: 'agi', dc: 10, reason: 'Eşiği geç' }] });
+  const roll = await b.roll('r_depo', 'p_deniz');
+  assert.equal(roll.status, 200);
+  const rollPacket = b.latestInbox();
+  assert.equal(rollPacket.eventType, 'roll_result');
+  assert.deepEqual(rollPacket.writingAid.cast.map(({ id, role, status, trust }) => ({ id, role, status, trust })), [
+    { id: npc.id, role: npc.role, status: npc.status, trust: npc.trust }
+  ]);
+  assert.equal(b.diskState().npcThreads[`p_deniz|${npc.id}`].attempts, 1);
+  assert.equal((await b.state()).sceneCast, undefined);
+});

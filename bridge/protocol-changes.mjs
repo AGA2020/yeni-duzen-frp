@@ -7,6 +7,32 @@
 // (Oyuncuya dönük yama notları docs/changelog.js'te ayrıca durur.)
 export const PROTOCOL_CHANGES = [
   {
+    version: '4.99',
+    changes: [
+      'Canlı NPC kartında npc.temperament, npc.softensTo ve npc.angeredBy isteğe bağlıdır. NPC oyuncunun açtığı konuyu ve önceki teklifleri takip eder. Rol, bilgi sınırları ve görüşme sonrası GM kararları için protokol/YAZIM.md.'
+    ],
+    files: ['protokol/YAZIM.md']
+  },
+  {
+    version: '4.98',
+    changes: [
+      'writingAid.cast sahnedeki NPC’nin kodeks rolünü ve güncel durumunu (role/status) oyuncu turu ve zar sonucu paketlerinde taşır. Krokideki side çatışma konumunu gösterir. Düşman ya da esirin ekibe yararlı bilgi verme gerekçesini sahnede anlaşılır kıl.'
+    ],
+    files: ['protokol/YAZIM.md']
+  },
+  {
+    version: '4.97',
+    changes: ['Kalkış noktasına binen oyuncu hamle yazmadan Hazır diyebilir. Köprü aynı kalkış kaydını ve tur paketi biçimini kullanır.'],
+    files: []
+  },
+  {
+    version: '4.96',
+    changes: [
+      'Tur paketindeki rosterSnapshot[].gender oyuncunun profil seçimini taşır. Hitap ve görsel tarifinde bu seçimi kullan. Alan boşsa nötr hitap kullan ve görsel tarifinde cinsiyeti açık bırak.'
+    ],
+    files: ['protokol/YAZIM.md']
+  },
+  {
     version: '4.95',
     changes: ['Kural değişikliği yok: konuşan şeridi metin kutusuyla tekrar etmiyor (yalnız arayüz).'],
     files: []

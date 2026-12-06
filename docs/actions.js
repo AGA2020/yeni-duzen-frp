@@ -3,6 +3,7 @@
 import { cleanAssistTarget } from './assist.js';
 import { applyCharacterRules } from './character.js';
 import { composeActionText, selectedAssistTarget } from './composer.js';
+import { hasBoarded } from './departure.js';
 import { $, buildCharacterObject, showToast } from './dom.js';
 import { broadcastStateToPeers, checkAllPlayersReadyAndSubmit, hostApplyCharacter, hostDispatchPlayerWhisper, hostPersistPlayers, hostSubmitTurnToBridge } from './host.js';
 import { cleanMoveIntent, exploreBlockReason } from './items.js';
@@ -84,7 +85,8 @@ export function toggleMyReady() {
   if (!me) return;
   const nextReady = !me.ready;
   const assistTarget = cleanAssistTarget(selectedAssistTarget(), app.myPlayerId, app.state.players);
-  const draftAction = composeActionText();
+  const draftAction = composeActionText()
+    || (nextReady && hasBoarded(app.state.departure, app.myPlayerId) ? 'Kalkış için hazır bekliyorum.' : '');
   if (nextReady && !draftAction) {
     showToast('Önce bu tur ne yapacağını kısaca yaz!');
     $('actionInput').focus();

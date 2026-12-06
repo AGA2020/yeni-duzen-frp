@@ -3033,7 +3033,7 @@ body:has(.chapter-three-screen:not(.hidden)) { overflow: hidden; }
 /* ===== v3.20: Structured Character Identity & Temperament Chips ===== */
 .identity-row {
   display: grid;
-  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1.1fr) minmax(0, 1fr) 74px;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1.1fr) minmax(0, 1fr) 74px 128px;
   gap: 8px;
   margin-bottom: 10px;
 }

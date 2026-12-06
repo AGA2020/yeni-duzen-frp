@@ -84,7 +84,15 @@ Sorgu veya pazarlık gibi kısa bir konuşmaya alan açmak istediğinde cevaba `
 {
   "liveScene": {
     "npcId": "danisma",
-    "npc": { "name": "Görevli", "role": "danışma görevlisi", "voiceStyle": "sakin ve kısa cümleli" },
+    "npc": {
+      "name": "Görevli",
+      "role": "danışma görevlisi",
+      "voiceStyle": "sakin ve kısa cümleli",
+      "temperament": "temkinli",
+      "want": "Sırayı düzenli tutmak",
+      "softensTo": "İhtiyacını açıkça söyleyen ziyaretçiler",
+      "angeredBy": "Sırayı atlama baskısı"
+    },
     "situation": "Bir ziyaretçi tezgâha yaklaştı.",
     "knows": ["Ziyaretçi kabulü saat 18.00’de bitiyor."],
     "guards": [{ "secret": "Arşiv randevusu arka masadan alınabilir.", "revealIf": "Ziyaretçi kayıt numarasını doğru söylerse" }],
@@ -95,8 +103,10 @@ Sorgu veya pazarlık gibi kısa bir konuşmaya alan açmak istediğinde cevaba `
 ```
 
 - `npc.name` ve `situation` zorunlu. `npcId` varsa mevcut NPC’ye bağlar. `npc` içinde `want`, `fear` ve `voice`, kartta `opening` de kullanılabilir. Süre varsayılan 6, en çok 9 dakikadır.
+- Doğal tepki için isteğe bağlı `npc.temperament` (mizaç), `npc.softensTo` (neyin yumuşattığı) ve `npc.angeredBy` (neyin kızdırdığı) alanlarına kısa, somut ipuçları yaz. `situation` konuşmanın başlangıcını kurar. NPC oyuncunun açtığı yeni konuyu takip eder, önceki söz ve teklifleri dikkate alır ve tavrını kendi amacına göre ayarlar. Kalıcı güven değişikliklerini görüşme sonrası GM işler.
 - Kart, masa kuralları ve karakter adları ses modeline gider. Karta yalnızca NPC’nin bildiklerini yaz. `guards` girdilerinde hem `secret` hem somut bir `revealIf` ver. Açığa çıkması oyunu bozacak bilgiyi karta ekleme.
 - Host bitirince, süre dolunca veya geçerli tur gönderilince konuşma kapanır. Sonuç bir sonraki GM paketindeki `liveSceneResults[]` alanına girer. `lines` en fazla 80 replik taşır. Oyuncu replikleri ve model çıktısı sahnenin dökümüdür. Zar, ikna, bedel ve oyun durumu değişikliklerini normal GM kurallarıyla işle. Varsa `npcSummary` ve `npcEndReason` GM’e özeldir.
+- Aynı NPC ile yeni bir görüşme açarken önceki görüşmeden kalan ilgili sözleri ve açık teklifleri, NPC’nin bildiği kadarıyla `situation` alanına yaz.
 - `situation` içinde konuşmanın geçtiği yeri belirt. NPC yer değiştirme teklifine karakteriyle karşılık verebilir. Ekip gerçekten yola çıkarsa hareketi ve sonraki sahneyi oyun durumuna GM işler. Gemini 4 Live görüşmesi uzadığında köprü rolü ve mevcut kartı tamamlanan bir yanıtın ardından yeniden iletir.
 
 ### Ayrı kamp sohbetleri (`liveScenes`)
@@ -132,11 +142,13 @@ Son 6 turda konuşan en fazla 3 NPC'nin son 3 repliği oyuncu turu paketlerinde 
 - **Kimlik ve sabit ses (v4.61):** Köprü her `npc`/`broadcast` repliğini kodeksteki NPC'ye bağlar (`npcId`): etiketteki ayırt edici ad kodeks adıyla eşleşir (`SUBAY KAEL (ESİR)` → `kael`). Unvanlar (subay, çavuş, asayiş, genç…) tek başına kimse sayılmaz. Emin değilsen bloğa `"npcId": "<kodeks id>"` yaz. NPC'yi aynı cevapta `codexAdd` ile ekliyorsan bağ o cevapta kurulur.
 - **TTS sesi:** NPC'nin ilk aldığı ses hatırlanır ve etiket değişse de hep aynı kalır. İstersen ilk repliğinde ya da kodeks kaydında `"voice"` seç: hazır Gemini sesi (`Kore`, `Aoede`, `Leda`, `Fenrir`, `Orus`, `Charon`, `Puck`…) ya da `"kadın"`/`"erkek"`. Kodeksteki `voice` önce gelir; tanınmayan ad `gmNotes` ile döner. Kadın NPC'nin ilk repliği erkek sesle okunmasın diye etikete kadın olduğunu belli eden bir söz koy ya da `voice` yaz.
   **Cinsiyet (v4.93):** Köprü sesi NPC'nin cinsiyetine uydurur: kodeksteki `gender` ("kadın"/"erkek"), tanıdık ad (Suna, Elena, Marek…) ya da dosyada kendisini anlatan söz ("kadın ses", "yaşlı adam"). Yeni NPC'yi kodekse eklerken `codexAdd.npcs[].gender` yaz; özellikle lakaplı ya da adı cinsiyet belli etmeyen NPC'de (Kuzgun, Gölge). Belirsiz kalırsa köprü bir kez not düşer. Kodekse girmeden konuşan sesin (telsiz, yayın) cinsiyetini köprü bilemez: ilk repliğinde `voice: "kadın"` yaz. `voice` cinsiyet olarak da yazılabilir ("kadın", "female", "erkek sesi"); hazır ses adı yazarsan o ses sabitlenir ve çıkarımla değişmez.
+- **Oyuncu karakterinin cinsiyeti (v4.96).** `rosterSnapshot[].gender` alanındaki `"kadın"` veya `"erkek"` seçimini hitaplarda ve karakterin görsel tarifinde kullan. Alan boşsa nötr hitap kullan ve görsel tarifinde cinsiyeti açık bırak.
 - **NPC Duygu / Ruh Hali (`feedEntries[].mood`, isteğe bağlı):** `npc` veya `broadcast` bloklarına tek kelimelik `mood` (`gergin` | `öfkeli` | `korkmuş` | `alaycı` | `sıcak` | `kararlı` | `yaralı`) ekleyebilirsin. Yazdığında hem VN diyalog kutusunda ve sahne konuşmacı bandında renkli duygu rozeti/portre parıltısı görünür, hem de Gemini TTS seslendirme tonu (`speechMetadata.style`) aynı duyguyla konuşur. Nötr repliklerde boş bırak.
 
 ## Sahnedekiler & NPC Kartı (`writingAid.cast`, v4.69)
 - **Sahnedekiler:** Yeni mekâna geçince ya da biri gelip gidince `scenePatch.cast: ["maya", "lukas"]` yaz (kodeks id'si ya da adı; liste baştan yazılır). Bu cevapta konuşan kodeks NPC'si kendiliğinden eklenir; mekân değişince liste sıfırlanır. Liste oyunculara gitmez.
-- Pakette `writingAid.cast` her oyuncu turunda gelir; susan NPC listeden **düşmez**: `{ id, name, trust, card | needsCard, lastLine, reaction? }`. Sahnede olup konuşmayan NPC de oradadır: bakar, tepki verir, araya girer.
+- Pakette `writingAid.cast` NPC sahnedeyken oyuncu hamleleri ve zar sonuçlarıyla birlikte gelir. Kayıt `id`, `name`, `trust`, varsa kodeksteki `role` ve `status`, `card` ya da `needsCard`, varsa `lastLine` ve `reaction` alanlarını taşır. Susan NPC listede kalır.
+- NPC repliğini rolüne, güncel durumuna, güvenine ve kişisel amacına göre yaz. Krokideki `side` çatışma konumunu gösterir. Düşman ya da esir ekibe yararlı bilgi verirse, bunu neden yaptığı sözünden veya davranışından anlaşılabilsin. Açık gerekçesi bulunmayan yönlendirmeyi ekip için güvenilir bilgi gibi sunma.
 - **Kart** `gm_secret/npcs.json › npcs[].card` içinden gelir (şema: `protokol/KAMPANYA.md`). `needsCard: true` ise kartı yok: arşivci alt ajanına yazdır. Kart sabittir; NPC'yi her sahnede kartındaki mizaç, ses, istek ve korkuyla oynat.
 - **`reaction`:** Bu tur bir oyuncu o NPC'yi andı: ne yumuşatır, ne kızdırır ve sahnedeki yakınının bakışı ("Doğukan → Maya · sahnede Lukas: Maya için abi (korumacı)"). Yakın sahnedeyse **araya girer**: kaş çatar, laf atar, arkadan bir şey söyler.
 - **İlişki iplikleri (`writingAid.npcThreads`):** Bir oyuncu aynı NPC'yi 5+ hamlede andı ama güven hiç değişmediyse gelir. O cevapta ipliği **ilerlet** (güven ±1, bir itiraf, ikili bir an) ya da NPC'nin ağzından **net kapat**. "Sonra konuşuruz" erteleme döngüsü yok.

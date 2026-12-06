@@ -111,6 +111,7 @@ export function renderLobby() {
   if ($('charLastName') && document.activeElement !== $('charLastName')) $('charLastName').value = app.draft.lastName || '';
   if ($('charCallsign') && document.activeElement !== $('charCallsign')) $('charCallsign').value = app.draft.callsign || '';
   if (document.activeElement !== $('charAge')) $('charAge').value = app.draft.age;
+  $('charGender').value = app.draft.gender;
   if (document.activeElement !== $('charBio')) $('charBio').value = app.draft.bio;
   if ($('charMotive') && document.activeElement !== $('charMotive')) $('charMotive').value = app.draft.motive || '';
   if ($('charPrinciple') && document.activeElement !== $('charPrinciple')) $('charPrinciple').value = app.draft.principles?.[0] || '';
@@ -137,6 +138,7 @@ export function renderLobby() {
   if ($('charLastName')) $('charLastName').disabled = isLocked;
   if ($('charCallsign')) $('charCallsign').disabled = isLocked;
   $('charAge').disabled = isLocked;
+  $('charGender').disabled = isLocked;
   $('charBio').disabled = isLocked;
   if ($('charMotive')) $('charMotive').disabled = isLocked;
   if ($('charPrinciple')) $('charPrinciple').disabled = isLocked;

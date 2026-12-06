@@ -17,14 +17,13 @@ import { applyThrow } from './noise.mjs';
 import { broadcastSSE, corsHeaders, isAuthorizedHost, isOriginAllowed, parseBody, sendJson, serveStaticFile, sseClients, sseEvent } from './http.mjs';
 import { COVER_LABEL, addItemToStash, carriedDraftsOf, addStress, applyItemUse, capCover, coverRollMod, ensureStash, mergeHostRoster, pushSystemFeed, queueBreakingRolls, resolveBreakingRoll, rollDie, sceneCoverMax, stressPenalty, tickClock, validCover } from './rules.mjs';
 import { createSnapshot, listSnapshots, loadSnapshot, resetCampaignToTurn0 } from './snapshots.mjs';
-import { castAid, readNpcCards, readNpcList } from '../npc-cast.mjs';
-import { aliasNote, backfillNpcSeen, bindCardsToCodex, forgottenNote, forgottenNpcs } from '../npc-presence.mjs';
+import { backfillNpcSeen, forgottenNote, forgottenNpcs } from '../npc-presence.mjs';
 import { noteGm } from './gm-feedback.mjs';
 import { TABLE_ROMANCE, cleanTableLimits } from '../../docs/client-rules.js';
 import { canStartChapterThree, chapterThreePending, submittedPrinciples } from '../../docs/principles.js';
 import { departureEligible, departureStatus, setBoarded } from '../../docs/departure.js';
 import { applyCampActivities, trainBonusFor } from '../../docs/camp.js';
-import { DOCS_DIR, MEDIA_DIR, NPCS_SECRET_PATH, PUBLIC_STATE_PATH, STORY_PATH, WHISPERS_PATH, appendLog, bridgeDiagnostics, readJsonSafe, recordBridgeDiagnostic, writeJsonAtomic } from './store.mjs';
+import { DOCS_DIR, MEDIA_DIR, PUBLIC_STATE_PATH, STORY_PATH, WHISPERS_PATH, appendLog, bridgeDiagnostics, readJsonSafe, recordBridgeDiagnostic, writeJsonAtomic } from './store.mjs';
 import { publishStagedTurn, queueInboxPacket } from './turns.mjs';
 import crypto from 'node:crypto';
 import http from 'node:http';
@@ -1228,7 +1227,6 @@ export const server = http.createServer(async (req, res) => {
       let recap = null;
       let voices = [];
       let balance = null;
-      let npcCast = null;
       if ((body.eventType || 'player_turn') === 'player_turn' && Array.isArray(body.actions)) {
         const turnNo = state.turnNumber || 0;
         recordActions(state, body.actions, turnNo);
@@ -1239,12 +1237,6 @@ export const server = http.createServer(async (req, res) => {
         // (4 Aralık Tur 26→27). Oturum sonu paketi anları zaten sessionEnd.beats ile taşır.
         voices = npcVoices(state, turnNo);
         balance = balanceHint(state, turnNo);
-        // v4.69: sahnedekiler (kart, tepki ipucu) ve tıkanan ilişki iplikleri
-        // v4.91: kodekste olmayan kart id'si adıyla bağlanır (ör. lukas_mole → lukas_hq)
-        const bound = bindCardsToCodex(readNpcCards(NPCS_SECRET_PATH), readNpcList(NPCS_SECRET_PATH), state.codex?.npcs);
-        const cardAlias = aliasNote(state, bound.aliases);
-        if (cardAlias) noteGm('bilgi', cardAlias);
-        npcCast = castAid(state, body.actions, bound.cards, turnNo);
         // v4.91: uzun süredir görünmeyen dost NPC (eski kampanyada son görülme bir kez hikâye kitabından dolar)
         if (!state.npcPresence?.backfilled) {
           backfillNpcSeen(state, readStory(STORY_PATH));
@@ -1263,7 +1255,6 @@ export const server = http.createServer(async (req, res) => {
         recap,
         voices,
         balance,
-        npcCast,
         prepTurn: ['player_turn', 'start_campaign'].includes(body.eventType || 'player_turn'),
         resolvedRolls: body.eventType === 'roll_result' ? state.pendingRolls : [],
         extra

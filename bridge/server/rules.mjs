@@ -1,6 +1,7 @@
 // Kurallar: zar, stres/kırılma, siper, eşya kullanımı, sayaçlar, Host kadro birleştirme
 // (bridge/gm-bridge.mjs'ten bölündü; giriş noktası ve zamanlayıcılar gm-bridge.mjs'te)
 import { ROLL_TAGS, hasPerk, isLegacyStats, itemRule, maxStressOf } from '../../docs/items.js';
+import { cleanCharacterGender } from '../../docs/game-data.js';
 import { recordMoment } from '../writing-aid.mjs';
 import { chapterThreePending, characterPrinciples } from '../../docs/principles.js';
 import crypto from 'node:crypto';
@@ -391,17 +392,20 @@ export function applyStashPatch(state, patch) {
 // Mirrors applyCharacterRules in docs/app.js: lobby, brand-new players and KIA slots are rebuilt by the host.
 // A rebuilt character carries a new charId; a stale copy of a fallen one still has the old id and must
 // not bring the dead back.
-export const HOST_OWNED_FIELDS = ['name', 'firstName', 'lastName', 'callsign', 'bio', 'motive', 'temperament', 'portrait', 'ready', 'draftAction', 'coverIntent', 'moveIntent', 'assistTarget', 'pendingUse', 'isHost', 'locked', 'afk'];
+export const HOST_OWNED_FIELDS = ['name', 'firstName', 'lastName', 'callsign', 'bio', 'motive', 'temperament', 'gender', 'portrait', 'ready', 'draftAction', 'coverIntent', 'moveIntent', 'assistTarget', 'pendingUse', 'isHost', 'locked', 'afk'];
 
 export function mergeHostRoster(state, incoming, { principlePlayerId = null } = {}) {
   const current = state.players || {};
-  if (!state.phase || state.phase === 'lobby') return incoming;
-  if (chapterThreePending(state)) return current;
+  const inLobby = !state.phase || state.phase === 'lobby';
+  if (!inLobby && chapterThreePending(state)) return current;
   const merged = {};
-  for (const [pid, hostCopy] of Object.entries(incoming)) {
+  for (const [pid, incomingPlayer] of Object.entries(incoming)) {
+    const hostCopy = incomingPlayer && Object.hasOwn(incomingPlayer, 'gender')
+      ? { ...incomingPlayer, gender: cleanCharacterGender(incomingPlayer.gender) }
+      : incomingPlayer;
     const ours = current[pid];
     const isRecruit = ours?.alive === false && hostCopy?.charId !== ours.charId;
-    if (!ours || isRecruit || !hostCopy || typeof hostCopy !== 'object') {
+    if (inLobby || !ours || isRecruit || !hostCopy || typeof hostCopy !== 'object') {
       merged[pid] = hostCopy;
       continue;
     }
