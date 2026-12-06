@@ -1,6 +1,7 @@
 // GM cevabını oyun durumuna uygulama
 // (bridge/gm-bridge.mjs'ten bölündü; giriş noktası ve zamanlayıcılar gm-bridge.mjs'te)
 import { enemyDamageOf, trackCombatPressure } from './combat-pressure.mjs';
+import { trackIdleAllies } from './ally-idle.mjs';
 import { trackFailureCost } from './failure-cost.mjs';
 import { WORLD_MAP_FRAME, placeWorldSector } from '../../docs/world-map.js';
 import { SCENE_CONDITIONS, cleanSceneConditions } from '../../docs/conditions.js';
@@ -938,6 +939,13 @@ export function applyOutboxReply(reply, fileName, state) {
     const pressure = trackCombatPressure({ before: combatBefore, after: state.combat, reply, livingPlayers });
     if (state.combat && pressure.carry) state.combat.pressure = pressure.carry;
     for (const note of pressure.notes) noteGm('uyarı', note);
+    // v4.89: müttefik NPC çatışmada yalnız emir verip beklemesin
+    const allies = trackIdleAllies({ before: combatBefore, after: state.combat, reply, tacticalMap: state.tacticalMap, codexNpcs: state.codex?.npcs });
+    if (state.combat) {
+      if (allies.carry) state.combat.allyIdle = allies.carry;
+      else delete state.combat.allyIdle;
+    }
+    for (const note of allies.notes) noteGm('uyarı', note);
   }
   // v4.58: başarısız zarlar bir bedel getiriyor mu
   {

@@ -210,6 +210,12 @@ Tehlikeden uzak, güvenli bir yerde (sığınak, metro deposu, terk edilmiş çi
 - **Masaya göre ölçek:** Çatışma en az `ceil(oyuncu/2)` düşman ve oyuncu başına 6 toplam düşman canıyla açılır (5 oyuncu → en az 3 düşman, 30 can). Az düşmanla başlayacaksan ikinci dalgayı `enemiesAdd` ile getir (takviye, keskin nişancı, dron).
 - **Köprü notları (`gmNotes`):** Çatışma zayıf kurulursa, bir çatışma turu düşman saldırısı olmadan kapanırsa ya da çatışma ekibe hiç hasar vermeden biterse köprü sonraki pakete uyarı yazar. Bu notlar ekibin canını yarıya indirebilecek bir baskı içindir: savaş bir bedelle kazanılsın.
 
+## Müttefik NPC Çatışmada (v4.89 — Köprü İzler)
+- **Her raunt somut bir iş:** Çatışmadaki müttefik NPC (krokide `side: "ally"` jetonu olan, kodekste kayıtlı NPC) her raunt kendisi bir şey yapar. Yalnız emir vermez, oyunculara görev dağıtıp arkada beklemez. Seçenekler: bir oyuncunun zarına bastırma ateşiyle avantaj (`advantage: true`), bir düşmana hasar (`combatPatch` ile `hp` düşür), bir görevi kendisi üstlenmek (kapıyı tutmak, kasayı çekmek, yaralıyı sürüklemek) ya da düşman ateşini üstüne çekmek. Eylemini anlatıda adıyla yaz; jetonu gittiği yere `tokenMoves` ile taşı.
+- **Oyuncu ondan bir şey isterse** ya yapar ya da nedenini anlatıda gösterir: yaralı, sıkıştı, başka cepheyi tutuyor. Bu durumda reddin bir bedeli olur. "Gerek yok" demek bir neden değildir.
+- **Öne çıkan oyuncular kalır:** Müttefik işi bitirmez, kritik vuruşu oyuncuya bırakır. Ama sahnede görünür ve yükün bir kısmını taşır.
+- **Köprü notu:** Kodekste kayıtlı bir müttefik 2 raunt boyunca anlatıda kendi eylemiyle geçmezse (tırnak içindeki replikler ve ona yapılan çağrılar sayılmaz) köprü sonraki pakete uyarı yazar.
+
 ## Ekip Kasası & Destek
 (çekirdekten taşındı)
 

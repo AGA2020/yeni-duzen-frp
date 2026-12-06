@@ -7,6 +7,13 @@
 // (Oyuncuya dönük yama notları docs/changelog.js'te ayrıca durur.)
 export const PROTOCOL_CHANGES = [
   {
+    version: '4.89',
+    changes: [
+      'Müttefik NPC çatışmada her raunt somut bir iş yapar (bastırma ateşiyle avantaj, combatPatch ile düşmana hasar, bir görevi üstlenmek); yalnız emir verip beklemez. Oyuncu ondan bir şey isterse yapar ya da anlatıda görünür bir nedenle reddeder. Kodekste kayıtlı bir müttefik 2 raunt anlatıda kendi eylemiyle geçmezse köprü not düşer.'
+    ],
+    files: ['protokol/MEKANIK.md']
+  },
+  {
     version: '4.88',
     changes: [
       'Zar isteğinde oyuncunun gördüğü açıklama alanı `reason`dır (`label` değil); köprü `label`ı çevirir ve uyarır.',

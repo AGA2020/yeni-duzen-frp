@@ -4,6 +4,14 @@
 import { CHANGELOG_ARCHIVE } from './changelog-archive.js';
 export const CHANGELOG = [
   {
+    version: '4.89',
+    date: '2026-12-07',
+    title: 'Müttefikler Çatışmada Elini Taşın Altına Koyar',
+    items: [
+      'Yanınızda savaşan müttefik NPC artık yalnız emir verip arkada beklemez: GM her raunt ona somut bir iş yaptırır (bastırma ateşi, düşmana hasar, bir görevi üstlenmek). Ondan bir şey isterseniz ya yapar ya da nedenini görürsünüz.'
+    ]
+  },
+  {
     version: '4.88',
     date: '2026-12-06',
     title: 'Zar Açıklamaları ve Tur Sayacı',
