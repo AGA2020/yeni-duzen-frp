@@ -57,6 +57,8 @@ export function normalizeMediaRequests(list, state, { turn = state?.turnNumber |
   if (!Array.isArray(list)) return { jobs, problems: ['mediaRequests bir dizi olmalı.'] };
   if (list.length > MAX_REQUESTS_PER_REPLY) problems.push(`mediaRequests en fazla ${MAX_REQUESTS_PER_REPLY} iş olabilir; fazlası yok sayıldı.`);
   const npcIds = new Set([...(state?.codex?.npcs || []).map((n) => n.id), ...extraNpcIds]);
+  // Aynı cevaptaki işler GM'in yazdığı sırayla üretilsin: aynı milisaniyeye düşerlerse sıra dosya sistemine kalıyordu
+  const createdBase = Date.now();
   for (const raw of list.slice(0, MAX_REQUESTS_PER_REPLY)) {
     if (!isObj(raw)) { problems.push('mediaRequests içinde nesne olmayan bir kayıt var.'); continue; }
     const kind = raw.kind;
@@ -88,7 +90,7 @@ export function normalizeMediaRequests(list, state, { turn = state?.turnNumber |
       fileName: `${id}.jpg`,
       target,
       turn,
-      createdAt: new Date().toISOString(),
+      createdAt: new Date(createdBase + jobs.length).toISOString(),
       status: 'pending'
     });
   }
@@ -221,7 +223,7 @@ export function listJobs(dir) {
       } catch { /* not claimed */ }
       return { ...j, claimedAt, claimedBy, result: readJson(resultFile(dir, j.id)) };
     })
-    .sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)));
+    .sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)) || String(a.id).localeCompare(String(b.id)));
 }
 
 /** Ajanların durumu (kota): { [ajan]: { quotaUntil, quotaAt, reason } }. */
