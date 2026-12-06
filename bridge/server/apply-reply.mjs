@@ -414,15 +414,6 @@ export function applyOutboxReply(reply, fileName, state) {
   state.patrolEvents = [];
   state.noiseEvents = [];
   state.doorEvents = [];
-  // v4.81: canlı NPC konuşması teklifi (kart köprüde kalır)
-  if (!closingRequest) {
-    const group = reply.liveScenes !== undefined;
-    if (group && reply.liveScene !== undefined) {
-      noteGm('uyarı', 'Canlı konuşma teklifi için liveScene veya liveScenes alanlarından birini kullan.');
-    } else {
-      for (const [level, text] of applyLiveSceneReply(state, group ? reply.liveScenes : reply.liveScene, { group })) noteGm(level, text);
-    }
-  }
   // v4.38: trigger events / stealth checks / halt were in the packet; spent one-shot triggers go
   resetTurnTriggers(state);
 
@@ -1015,6 +1006,15 @@ export function applyOutboxReply(reply, fileName, state) {
   // v4.61: NPC repliğini kodeks kimliğine bağla, sesini sabitle (etiket değişse de aynı ses).
   // codexAdd'den sonra: aynı cevapta eklenen NPC'nin ilk repliği de bağlanır.
   for (const note of bindNpcVoices(state, addedFeedEntries, Array.isArray(reply.feedEntries) ? reply.feedEntries : [])) noteGm('uyarı', note);
+  // Eşlik iznini bu cevapta tamamlanan kamp ve kroki üzerinden doğrula.
+  if (!closingRequest) {
+    const group = reply.liveScenes !== undefined;
+    if (group && reply.liveScene !== undefined) {
+      noteGm('uyarı', 'Canlı konuşma teklifi için liveScene veya liveScenes alanlarından birini kullan.');
+    } else {
+      for (const [level, text] of applyLiveSceneReply(state, group ? reply.liveScenes : reply.liveScene, { group })) noteGm(level, text);
+    }
+  }
   // v4.69: sahnedekiler (mekân değişince sıfırlanır; scenePatch.cast + bu cevapta konuşanlar)
   const unknownCast = updateSceneCast(state, reply, addedFeedEntries);
   if (unknownCast.length) noteGm('uyarı', `scenePatch.cast: ${unknownCast.join(', ')} kodekste yok; sahnedekilere eklenmedi. Önce codexAdd.npcs ile ekle ya da kodeks id'sini yaz.`);

@@ -29,6 +29,7 @@ const live = {
   sceneId: null,
   sub: null,
   talkingNames: [],
+  escort: null,
   pttInput: null,
   pttReleaseTimer: null,
   pendingMic: null,
@@ -90,7 +91,7 @@ function renderSceneRow(band, scene) {
     row.className = 'live-band';
     row.dataset.liveSceneId = scene.id;
     row.setAttribute('aria-label', `${scene.npcName} ile canlı konuşma`);
-    row.innerHTML = '<div class="live-head"></div><div class="live-subs hidden"></div>';
+    row.innerHTML = '<div class="live-head"></div><div class="live-escort hidden"></div><div class="live-subs hidden"></div>';
     band.append(row);
   }
   row.classList.toggle('is-live', model.mode === 'live');
@@ -114,6 +115,37 @@ function renderSceneRow(band, scene) {
   }
   const indicator = head.querySelector('.live-talking');
   if (indicator.textContent !== (talking || '')) indicator.textContent = talking || '';
+  renderEscortControls(row, scene, model.canSpeak);
+}
+
+function renderEscortControls(row, scene, canSpeak) {
+  const box = row.querySelector('.live-escort');
+  const visible = Boolean(canSpeak && scene.escortTargets.length && app.state?.camp);
+  box.classList.toggle('hidden', !visible);
+  if (!visible) return;
+  const escort = live.escort;
+  const key = JSON.stringify([scene.escortTargets, escort]);
+  if (box.dataset.key === key) return;
+  box.dataset.key = key;
+
+  if (escort?.status === 'pending') {
+    box.innerHTML = `<span role="status">${escapeHtml(escort.label)} için NPC’nin yanıtı bekleniyor.</span>`;
+    return;
+  }
+  if (escort?.status === 'approved') {
+    box.innerHTML = `<button type="button" class="btn-primary btn-sm" data-live="escort_walk">Birlikte yürü · ${escapeHtml(escort.label)}</button>`;
+    return;
+  }
+  const selected = box.querySelector('select')?.value;
+  const options = scene.escortTargets.map((target) => {
+    const chosen = target.id === selected ? ' selected' : '';
+    return `<option value="${escapeHtml(target.id)}"${chosen}>${escapeHtml(target.label)}</option>`;
+  }).join('');
+  const status = escort?.status === 'declined' ? 'NPC eşlik etmeyi reddetti.'
+    : escort?.status === 'expired' ? 'Eşlik isteğinin süresi doldu.' : '';
+  box.innerHTML = `<select aria-label="Eşlik hedefi">${options}</select>
+    <button type="button" class="btn-ghost btn-sm" data-live="escort_request">Eşlik iste</button>
+    <span role="status">${status}</span>`;
 }
 
 function renderSubtitles() {
@@ -131,6 +163,13 @@ function renderSubtitles() {
 
 function applyEvent(e) {
   if (!e) return;
+  if (e.type === 'escort_status') {
+    if (e.playerId === app.myPlayerId) {
+      live.escort = e.status === 'used' ? null : e;
+      renderLiveSceneBand();
+    }
+    return;
+  }
   if (e.type === 'speaking') {
     live.talkingNames = e.names || [];
     renderLiveSceneBand();
@@ -154,6 +193,7 @@ export function initLiveScene() {
     if (!scene) return;
     if (act === 'join' || act === 'leave') changeMyLiveScene(act, scene, button);
     else if (act === 'start' || act === 'cancel' || act === 'stop') hostControlScene(act, scene, button);
+    else if (act === 'escort_request' || act === 'escort_walk') myLiveEscort(act, scene, button);
   });
   band.addEventListener('pointerdown', (ev) => {
     if (ev.button !== 0 || !ev.target.closest('[data-live="ptt"]')) return;
@@ -329,6 +369,45 @@ export async function hostLiveMembership(conn, msg) {
   } catch (err) {
     safeSend(conn, { type: 'host_notice', text: `Canlı konuşma: ${err.message}` });
   }
+}
+
+async function myLiveEscort(action, scene, button) {
+  if (scene.id !== live.sceneId) return;
+  const msg = {
+    type: 'live_escort', sceneId: scene.id, action,
+    destinationId: button.closest('.live-escort')?.querySelector('select')?.value,
+    requestId: live.escort?.requestId
+  };
+  if (!isHost()) {
+    sendToHost(msg);
+    return;
+  }
+  button.disabled = true;
+  try {
+    await sendLiveEscort(app.myPlayerId, msg);
+  } catch (err) {
+    showToast(err.message);
+  } finally {
+    button.disabled = false;
+  }
+}
+
+export async function hostLiveEscort(conn, msg) {
+  const playerId = app.peerToPlayer.get(conn.peer);
+  if (!playerId || app.clientConns.get(conn.peer) !== conn) return;
+  try {
+    await sendLiveEscort(playerId, msg);
+  } catch (err) {
+    safeSend(conn, { type: 'host_notice', text: err.message });
+  }
+}
+
+async function sendLiveEscort(playerId, msg) {
+  const scene = sceneById(msg.sceneId);
+  if (scene?.status !== 'live' || !belongsToLiveScene(scene, playerId)) return;
+  const path = msg.action === 'escort_request' ? '/api/live-scene/escort-request'
+    : msg.action === 'escort_walk' ? '/api/live-scene/escort-walk' : null;
+  if (path) await requestLiveChange(path, { playerId, sceneId: scene.id, destinationId: msg.destinationId, requestId: msg.requestId });
 }
 
 async function changeLiveMembership(playerId, sceneId, join) {
@@ -669,6 +748,7 @@ export function hostLiveEvent(e) {
 function hostRelay(scene, pub) {
   if (scene.id === live.sceneId && belongsToLiveScene(scene, app.myPlayerId)) applyEvent(pub);
   for (const [peerId, conn] of app.clientConns) {
+    if (pub.type === 'escort_status' && pub.playerId !== app.peerToPlayer.get(peerId)) continue;
     if (peerIsParticipant(scene, peerId)) safeSend(conn, { type: 'live_event', sceneId: scene.id, e: pub });
   }
 }
@@ -758,5 +838,6 @@ function teardownLocal() {
   live.myMic?.getTracks().forEach((t) => t.stop());
   live.myMic = null;
   live.sub = null;
+  live.escort = null;
   live.talkingNames = [];
 }

@@ -107,6 +107,23 @@ Bir oyuncu **Sohbete katıl** düğmesine bastığında kendi NPC görüşmesi a
 
 `liveSceneResults[]` her NPC için ayrı döküm taşır. `participantIds` görüşmeye en az bir kez katılan karakterleri gösterir. Herkesin bilmesi gereken bilgiyi ortak akışta veya brifingde ver.
 
+### Kampta NPC eşliği (`escort`)
+
+Kampı ve krokisini kurarken bir canlı NPC kartına isteğe bağlı `escort` ekle. `tokenId` mevcut krokideki görünür `npc` veya `ally` jetonunu gösterir. `destinations` içinde en fazla 10 izinli hedefi benzersiz `id`, oyuncunun göreceği `label` ve kroki koordinatları `x`, `y` ile belirt.
+
+```json
+{
+  "escort": {
+    "tokenId": "danisma",
+    "destinations": [{ "id": "arsiv", "label": "Arşiv", "x": 64, "y": 42 }]
+  }
+}
+```
+
+- NPC’nin fiziksel olarak gidemeyeceği hedefleri listeden çıkar. Nöbet, güven ve çekinceleri konuşma kartında belirt. Konuşmaya katılan oyuncu NPC’nin yakınındayken listeden eşlik isteyebilir.
+- NPC kabul edebilir veya inisiyatifiyle reddedebilir. Kabul, daveti yapan oyuncu ile seçilen hedefe bağlıdır. **Birlikte yürü** komutunda köprü kapıları ve keşif kurallarını tekrar denetler. Başka oyuncuların jetonları kendi denetimlerinde kalır.
+- `liveSceneResults[].escorts` ret, varış veya yarıda kalan yürüyüşü GM’e iletir. Yeni sahne, kapı açma ve sonuçları belirleme yetkisi GM’dedir.
+
 ## NPC Ses Hafızası (`writingAid.npcVoices`)
 Son 6 turda konuşan en fazla 3 NPC'nin son 3 repliği oyuncu turu paketlerinde gelir: `[{ speaker, lastTurn, lines }]`. Köprü yalnızca akışta zaten okunmuş replikleri tutar; gizli bilgi içermez.
 - O NPC'yi **aynı sesle** sürdür: aynı kelime dağarcığı, hitap biçimi, argo ya da resmiyet düzeyi, cümle uzunluğu, takıntılar. Marek dün "lan" diyorduysa bugün kibar bir memura dönüşmesin; tabii bunun hikâyesel bir sebebi yoksa.

@@ -4,6 +4,15 @@
 import { CHANGELOG_ARCHIVE } from './changelog-archive.js';
 export const CHANGELOG = [
   {
+    version: '4.84',
+    date: '2026-12-06',
+    title: 'Kampta NPC Eşliği',
+    items: [
+      'GM’in izin verdiği HQ hedefleri için canlı NPC’den eşlik isteyebilirsin.',
+      'NPC kabul ederse Birlikte yürü seçeneği açılır. Köprü rotayı denetler ve sohbet yürüyüşten sonra devam eder.'
+    ]
+  },
+  {
     version: '4.83',
     date: '2026-12-06',
     title: 'Canlı NPC Sahne Sınırları',

@@ -3,6 +3,7 @@ import crypto from 'node:crypto';
 import { cardWarnings, cleanLiveSceneCards, getLiveConfig, liveNpcId } from '../live-npc.mjs';
 import { voiceProfileFor } from './npc-identity.mjs';
 import { pushSystemFeed } from './rules.mjs';
+import { bindLiveEscort } from './live-escort.mjs';
 
 export const LIVE_RESULT_LINES = 80;
 const RESULTS_MAX = 4;
@@ -58,6 +59,7 @@ export function applyLiveSceneReply(state, raw, { hasKey, group = false } = {}) 
   }
 
   const notes = [];
+  const escortTokens = new Set();
   for (const scene of oldScenes) clearScene(state, scene);
   for (const { input, card } of cards) {
     const npcId = liveNpcId(input);
@@ -69,6 +71,16 @@ export function applyLiveSceneReply(state, raw, { hasKey, group = false } = {}) 
     if (warnings.length) notes.push(['uyarı', `${field} kartında NPC'nin bilemeyeceği bilgi olabilir: ${warnings.join(' · ')}`]);
     const dropped = (Array.isArray(input.guards) ? input.guards.length : 0) - card.guards.length;
     if (dropped > 0) notes.push(['uyarı', `${field}: ${dropped} sır karttan çıkarıldı. Her sır için secret ve revealIf gerekli.`]);
+    if (card.escort) {
+      const escort = bindLiveEscort(state, card.escort);
+      if (escort && !escortTokens.has(escort.tokenId)) {
+        card.escort = escort;
+        escortTokens.add(escort.tokenId);
+      } else {
+        delete card.escort;
+        notes.push(['uyarı', `${field} (${card.npc.name}): eşlik için kamp krokisinde ayrı ve görünür bir NPC jetonu gerekli.`]);
+      }
+    }
     const scene = {
       id: makeId(),
       npcName: card.npc.name,
@@ -78,6 +90,7 @@ export function applyLiveSceneReply(state, raw, { hasKey, group = false } = {}) 
       maxMinutes: card.maxMinutes,
       offeredTurn: state.turnNumber || 0
     };
+    if (card.escort) scene.escortTargets = card.escort.destinations.map(({ id, label }) => ({ id, label }));
     if (group) {
       scene.participantIds = [];
       (state.liveScenes ??= []).push(scene);
@@ -135,7 +148,7 @@ export function restoreLiveSceneOffer(state) {
   return changed;
 }
 
-export function finishLiveScene(state, scene, session, joined) {
+export function finishLiveScene(state, scene, session, joined, escorts = []) {
   const npcName = session.card.npc.name;
   const lines = session.lines.map((line) => ({ speaker: line.who === 'npc' ? npcName : (line.speaker || 'Oyuncu'), text: line.text }));
   const limited = Array.isArray(scene.participantIds);
@@ -144,6 +157,7 @@ export function finishLiveScene(state, scene, session, joined) {
     npcName,
     ...(scene.npcId ? { npcId: scene.npcId } : {}),
     ...(limited ? { participantIds: [...joined] } : {}),
+    ...(escorts.length ? { escorts } : {}),
     endReason: session.endReason || '',
     startedAt: session.startedAt,
     endedAt: session.endedAt,

@@ -15,12 +15,28 @@ export const LIVE_DEFAULTS = { model: 'gemini-4-live', language: 'tr', voice: 'K
 export const LIVE_MAX_MINUTES = 9; // tek bağlantı ~10 dk yaşar; deneme oturumu bunu aşmaz
 export const MAX_LIVE_SCENES = 2;
 export const END_TOOL = 'sahneyi_bitir';
+const ESCORT_TOOL = 'eslik_karari';
 const INPUT_MIME = 'audio/pcm;rate=16000';
 const LIST_MAX = 10;
 const ROLE_REFRESH_MS = 120_000;
 
 const clip = (s, n) => String(s ?? '').replace(/[\u0000-\u001f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, n);
 const cleanList = (arr, n, max = LIST_MAX) => (Array.isArray(arr) ? arr : []).map((x) => clip(x, n)).filter(Boolean).slice(0, max);
+const ID_RE = /^[\w-]{2,48}$/;
+
+function cleanEscort(raw) {
+  if (!raw || typeof raw !== 'object' || !ID_RE.test(String(raw.tokenId || '')) || !Array.isArray(raw.destinations)
+    || !raw.destinations.length || raw.destinations.length > LIST_MAX) return null;
+  const destinations = [];
+  for (const entry of raw.destinations) {
+    const { id, x, y } = entry || {};
+    const label = clip(entry?.label, 60);
+    if (typeof id !== 'string' || !ID_RE.test(id) || !label || !Number.isFinite(x) || !Number.isFinite(y)
+      || x < 4 || x > 96 || y < 5 || y > 61 || destinations.some((item) => item.id === id)) return null;
+    destinations.push({ id, label, x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10 });
+  }
+  return { tokenId: raw.tokenId, destinations };
+}
 
 /** Live ayarları (.env / ortam): GEMINI_LIVE_MODEL, GEMINI_LIVE_LANGUAGE, GEMINI_LIVE_VOICE. Anahtarlar TTS ile ortak. */
 export function getLiveConfig(envOverride = null) {
@@ -66,6 +82,10 @@ export function cleanSceneCard(raw) {
     maxMinutes: Number.isFinite(minutes) && minutes > 0 ? Math.min(LIVE_MAX_MINUTES, Math.max(1, Math.round(minutes))) : LIVE_DEFAULTS.maxMinutes
   };
   if (!card.situation) return { error: 'situation (sahnenin NPC gözünden durumu) gerekli.' };
+  if (raw.escort !== undefined) {
+    card.escort = cleanEscort(raw.escort);
+    if (!card.escort) return { error: 'escort için tokenId ve benzersiz id, label, x, y alanları olan destinations gerekli.' };
+  }
   for (const k of Object.keys(card.npc)) if (!card.npc[k]) delete card.npc[k];
   for (const k of ['player', 'opening', 'endWhen']) if (!card[k]) delete card[k];
   return { card };
@@ -73,7 +93,7 @@ export function cleanSceneCard(raw) {
 
 export function liveNpcId(raw) {
   const id = typeof raw?.npcId === 'string' ? raw.npcId.trim() : '';
-  return /^[\w-]{2,48}$/.test(id) ? id : '';
+  return ID_RE.test(id) ? id : '';
 }
 
 export function cleanLiveSceneCards(raw) {
@@ -118,7 +138,7 @@ export function cardWarnings(card) {
 }
 
 /** Live'ın tek talimatı: yalnız kart + masa kuralları. */
-export function buildSystemInstruction(card, tableHint = '', party = []) {
+export function buildSystemInstruction(card, tableHint = '', party = [], escortPosition = '') {
   const n = card.npc;
   const lines = [
     `Sen sesli bir masaüstü FRP oyununda TEK BİR NPC'yi seslendiriyorsun: ${n.name}${n.role ? ` (${n.role})` : ''}.`,
@@ -151,6 +171,13 @@ export function buildSystemInstruction(card, tableHint = '', party = []) {
     '7. Sohbet karttaki yerde geçer. “Şuraya gidelim” bir tekliftir. NPC olarak karşılık ver ve konumu sabit tut. Yola çıkma kararı, hareket ve varış GM’e aittir.',
     `8. Bir öneri tek başına sahneyi bitirmez. Karttaki bitiş koşulu gerçekleşirse, oyuncu konuşmayı açıkça kapatırsa, gerçekten uzaklaşırsa, saldırırsa ya da silah çekerse, tek bir kısa son replik söyle ve "${END_TOOL}" aracını çağır.${card.endWhen ? ` Karttaki koşul: ${card.endWhen}` : ''}`
   );
+  if (card.escort) {
+    lines.push(
+      '9. Köprüden gelen “Eşlik isteği” mesajı, oyuncunun resmi davetidir. Sesli veya yazılı sıradan repliklere karakter içinde cevap ver.',
+      `10. Resmi davette isteği NPC’nin tutumuna göre kabul et veya reddet. Kararını istekteki kimlikle "${ESCORT_TOOL}" aracına yaz ve NPC olarak söyle. Yeni yer öneriyorsan bunu sözlü belirt. Köprünün bildirdiği varışa kadar hareket gerçekleşmiş sayılmaz.`
+    );
+    if (escortPosition) lines.push(`KÖPRÜNÜN SON KONUM BİLDİRİMİ: ${escortPosition}`);
+  }
   return lines.join('\n');
 }
 
@@ -170,6 +197,22 @@ export function endToolDeclaration() {
   };
 }
 
+function escortToolDeclaration() {
+  return {
+    name: ESCORT_TOOL,
+    description: 'Köprüden gelen resmi eşlik isteğine bu NPC’nin kararını bildir.',
+    behavior: 'NON_BLOCKING',
+    parameters: {
+      type: 'OBJECT',
+      properties: {
+        requestId: { type: 'STRING', description: 'Resmi istekteki kimlik.' },
+        accepted: { type: 'BOOLEAN', description: 'Bu NPC belirtilen hedefe eskortluğu kabul ettiyse true, reddettiyse false.' }
+      },
+      required: ['requestId', 'accepted']
+    }
+  };
+}
+
 /** İlk WebSocket mesajı. */
 export function buildSetupMessage(card, cfg, tableHint = '', party = []) {
   return {
@@ -183,7 +226,7 @@ export function buildSetupMessage(card, cfg, tableHint = '', party = []) {
         }
       },
       systemInstruction: { parts: [{ text: buildSystemInstruction(card, tableHint, party) }] },
-      tools: [{ functionDeclarations: [endToolDeclaration()] }],
+      tools: [{ functionDeclarations: [endToolDeclaration(), ...(card.escort ? [escortToolDeclaration()] : [])] }],
       inputAudioTranscription: {},
       outputAudioTranscription: {},
       realtimeInputConfig: { automaticActivityDetection: { silenceDurationMs: 700 } }
@@ -218,6 +261,9 @@ export function parseServerMessage(msg) {
   }
   for (const call of msg.toolCall?.functionCalls || []) {
     if (call?.name === END_TOOL) events.push({ type: 'end_call', id: call.id, sebep: clip(call.args?.sebep, 240), ozet: clip(call.args?.ozet, 600) });
+    if (call?.name === ESCORT_TOOL) {
+      events.push({ type: 'escort_decision', id: call.id, requestId: clip(call.args?.requestId, 64), accepted: call.args?.accepted });
+    }
   }
   if (msg.goAway) events.push({ type: 'go_away', timeLeft: String(msg.goAway.timeLeft || '') });
   if (msg.error) events.push({ type: 'error', message: clip(msg.error.message || JSON.stringify(msg.error), 300) });
@@ -246,7 +292,7 @@ const redactKey = (s, key) => (key ? String(s).split(key).join('***') : String(s
  * Canlı NPC oturumu aç. onEvent(e) tarayıcıya giden olayları alır:
  * ready · audio{data,rate} · heard{text} · said{text} · line{who,text} · interrupted · ended{reason,outcome,transcriptPath} · error{message}
  */
-export function startLiveNpcSession({ card, tableHint = '', party = [], drainAudio = false, cfg = getLiveConfig(), transcriptDir, onEvent = () => {}, WebSocketImpl = globalThis.WebSocket, now = () => new Date() }) {
+export function startLiveNpcSession({ card, tableHint = '', party = [], drainAudio = false, cfg = getLiveConfig(), transcriptDir, onEvent = () => {}, onEscortDecision = () => false, WebSocketImpl = globalThis.WebSocket, now = () => new Date() }) {
   const apiKey = cfg.apiKeys?.[0];
   if (!apiKey) throw new Error('Gemini API anahtarı yok (.env › GEMINI_API_KEY).');
   if (typeof WebSocketImpl !== 'function') throw new Error('Bu Node sürümünde yerleşik WebSocket yok (Node 22+ gerekli).');
@@ -280,6 +326,7 @@ export function startLiveNpcSession({ card, tableHint = '', party = [], drainAud
   let audioUntil = 0;
   let nextRoleRefreshAt = Infinity;
   const setupMessage = buildSetupMessage(card, cfg, tableHint, party);
+  let currentInstruction = setupMessage.setup.systemInstruction;
   const hardStop = setTimeout(() => stop('süre doldu'), card.maxMinutes * 60_000);
   hardStop.unref?.();
 
@@ -351,9 +398,12 @@ export function startLiveNpcSession({ card, tableHint = '', party = [], drainAud
           if (time >= nextRoleRefreshAt) {
             // Tam yanıtın ardından aynı rol ve kartı yenile. Oyuncu replikleri bu mesaja girmez.
             nextRoleRefreshAt = time + ROLE_REFRESH_MS;
-            send({ contextUpdate: { systemInstruction: setupMessage.setup.systemInstruction } });
+            send({ contextUpdate: { systemInstruction: currentInstruction } });
           }
         }
+      } else if (e.type === 'escort_decision') {
+        const handled = card.escort && typeof e.accepted === 'boolean' && onEscortDecision(e);
+        send({ toolResponse: { functionResponses: [{ id: e.id, name: ESCORT_TOOL, response: { ok: Boolean(handled) } }] } });
       } else if (e.type === 'end_call') {
         session.outcome = { sebep: e.sebep, ozet: e.ozet };
         send({ toolResponse: { functionResponses: [{ id: e.id, name: END_TOOL, response: { ok: true } }] } });
@@ -384,6 +434,26 @@ export function startLiveNpcSession({ card, tableHint = '', party = [], drainAud
 
   return {
     session,
+    inviteEscort({ id, name, target }) {
+      if (!card.escort || session.status !== 'live' || session.outcome) return false;
+      const caller = clip(name, 60) || 'Bir oyuncu';
+      flush();
+      buf.speaker = caller;
+      buf.player = `${target.label} noktasına eşlik istiyor.`;
+      flush();
+      send({ realtimeInput: { text: `Eşlik isteği (kimlik: ${id}). ${caller} şu hedefe eşlik etmeni istiyor: ${target.label}. Karakterin olarak bu daveti cevapla ve karar aracını çağır.` } });
+      return true;
+    },
+    reportEscortPosition(position) {
+      if (!card.escort || session.status !== 'live') return;
+      const text = buildSystemInstruction(card, tableHint, party, position);
+      currentInstruction = { parts: [{ text }] };
+      if (cfg.model === LIVE_DEFAULTS.model) {
+        send({ contextUpdate: { systemInstruction: currentInstruction } });
+      } else {
+        send({ clientContent: { turns: [{ role: 'user', parts: [{ text: `(Köprü konum bildirimi: ${position})` }] }], turnComplete: false } });
+      }
+    },
     sendAudio(base64) {
       if (session.status !== 'live' || typeof base64 !== 'string' || !base64) return false;
       send({ realtimeInput: { audio: { data: base64, mimeType: INPUT_MIME } } });

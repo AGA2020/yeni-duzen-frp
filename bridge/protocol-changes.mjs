@@ -7,6 +7,14 @@
 // (Oyuncuya dönük yama notları docs/changelog.js'te ayrıca durur.)
 export const PROTOCOL_CHANGES = [
   {
+    version: '4.84',
+    changes: [
+      'Kamp kartına escort.tokenId ve escort.destinations ekleyerek aynı krokide izin verilen NPC eşlik hedeflerini aç.',
+      'NPC davete karar verir. Oyuncu onayıyla yapılan yürüyüşün sonucu liveSceneResults[].escorts alanına girer.'
+    ],
+    files: ['protokol/YAZIM.md']
+  },
+  {
     version: '4.83',
     changes: [
       'Canlı görüşmede rol ve sahne kartı konuşma uzadığında yenilenir. Yer değiştirme konuşmada teklif olarak kalır ve gerçekleşen hareketi GM işler.'

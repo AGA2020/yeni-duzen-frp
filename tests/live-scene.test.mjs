@@ -1,9 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { checkReply } from '../bridge/reply-check.mjs';
+import { applyLiveEscortWalk, bindLiveEscort } from '../bridge/server/live-escort.mjs';
 import { applySubtitleEvent, isPttKeyEvent, liveBandModel, liveEventForPeers } from '../docs/live-scene-rules.js';
 import { baseState, makePlayer, startBridge } from './helpers.mjs';
-import { LIVE_CARD, LIVE_TEST_ENV, NPC_OPENING, NPC_SUMMARY, PLAYER_LINE, SECOND_LIVE_CARD, SECOND_NPC_OPENING } from './live-scene-fixtures.mjs';
+import { ESCORT_CARD, LIVE_CARD, LIVE_TEST_ENV, NPC_OPENING, NPC_SUMMARY, PLAYER_LINE, SECOND_LIVE_CARD, SECOND_NPC_OPENING, escortMap } from './live-scene-fixtures.mjs';
 
 const player = makePlayer('p_scene', 'Deneme Oyuncusu');
 const offered = { id: 'scene', npcName: 'Görevli', status: 'offered' };
@@ -163,5 +164,70 @@ test('iki NPC bağımsız çalışır, katılımcı değiştirilebilir ve brifin
   })), [
     { id: a.id, participantIds: [player.id], opening: NPC_OPENING },
     { id: c.id, participantIds: [second.id, player.id], opening: SECOND_NPC_OPENING }
+  ]);
+});
+
+test('kapalı geçitte eşlik mevcut keşif yolunda durur ve kapıya dokunmaz', () => {
+  const door = { id: 'gecit', label: 'Kapalı Geçit', kind: 'door', x: 43, y: 42, w: 2, h: 100, locked: true, open: false };
+  const state = baseState({
+    phase: 'playing', turnNumber: 3, camp: { label: 'HQ' }, players: { [player.id]: player },
+    tacticalMap: escortMap([player], [door])
+  });
+  const escort = bindLiveEscort(state, ESCORT_CARD.escort);
+  const result = applyLiveEscortWalk(state, { offeredTurn: 3 }, escort, player.id, escort.destinations[0]);
+  assert.equal(result.ok, true);
+  assert.equal(result.escort.status, 'stopped');
+  assert.ok(state.tacticalMap.tokens.every((token) => token.x < door.x));
+  assert.equal(state.tacticalMap.props[0].open, false);
+  assert.equal(state.tacticalMap.props[0].locked, true);
+  assert.ok(state.exploreMoves[0].to.x > 20);
+});
+
+test('NPC reddedebilir ve başarılı eşlik yalnızca onaylanan oyuncu ile hedefi hareket ettirir', { timeout: 20_000 }, async (t) => {
+  const observer = makePlayer('p_escortobs', 'Diğer Oyuncu');
+  const b = await startBridge({ state: baseState({ phase: 'playing', players: { [player.id]: player, [observer.id]: observer } }), env: LIVE_TEST_ENV });
+  t.after(() => b.stop());
+  await b.gmReply({
+    turnNumber: 3, phase: 'playing', tts: false, campPatch: { open: { label: 'HQ' } },
+    tacticalMapPatch: { ...escortMap([player, observer]), replace: true }, liveScenes: [ESCORT_CARD]
+  });
+  const [scene] = (await b.state()).liveScenes;
+  assert.deepEqual(scene.escortTargets, [{ id: 'arsiv', label: 'Arşiv' }, { id: 'depo', label: 'Depo' }]);
+  const next = await openEvents(b, t);
+  const initial = await next((name) => name === 'state_update');
+  assert.equal(initial.state.liveSceneCards, undefined);
+  const join = (person) => b.post('/api/live-scene/join', { sceneId: scene.id, playerId: person.id });
+  assert.equal((await join(player)).status, 200);
+  assert.equal((await join(observer)).status, 200);
+  await next((name, data) => name === 'live_npc' && data.type === 'ready');
+  const ask = (destinationId) => b.post('/api/live-scene/escort-request', { sceneId: scene.id, playerId: player.id, destinationId });
+  const walk = (person, requestId) => b.post('/api/live-scene/escort-walk', { sceneId: scene.id, playerId: person.id, requestId, destinationId: 'depo' });
+  const status = (want) => next((name, data) => name === 'live_npc' && data.type === 'escort_status' && data.status === want);
+  const positions = async () => (await b.state()).tacticalMap.tokens.map(({ id, x, y }) => ({ id, x, y }));
+  const before = await positions();
+  assert.equal((await ask('kilitli-yer')).status, 409);
+  assert.equal((await ask('depo')).status, 200);
+  const declined = await status('declined');
+  assert.equal(declined.playerId, player.id);
+  assert.equal((await walk(player, declined.requestId)).status, 409);
+  assert.deepEqual(await positions(), before);
+
+  assert.equal((await ask('arsiv')).status, 200);
+  const approved = await status('approved');
+  assert.equal(approved.label, 'Arşiv');
+  assert.equal((await walk(observer, approved.requestId)).status, 409);
+  assert.deepEqual(await positions(), before);
+  const walked = await walk(player, approved.requestId);
+  assert.equal(walked.status, 200);
+  assert.equal(walked.json.status, 'arrived');
+  const after = await positions();
+  assert.deepEqual(after.find((item) => item.id === player.id), { id: player.id, x: 65, y: 42 });
+  assert.ok(after.find((item) => item.id === 'guide').x > 58);
+  assert.deepEqual(after.find((item) => item.id === observer.id), before.find((item) => item.id === observer.id));
+  assert.equal((await b.state()).liveScenes[0].status, 'live');
+  assert.equal((await walk(player, approved.requestId)).status, 409);
+  assert.equal((await b.post('/api/turn', { eventType: 'player_turn', actions: [] })).status, 200);
+  assert.deepEqual(b.latestInbox().liveSceneResults[0].escorts.map(({ status, destination }) => [status, destination]), [
+    ['declined', 'Depo'], ['arrived', 'Arşiv']
   ]);
 });

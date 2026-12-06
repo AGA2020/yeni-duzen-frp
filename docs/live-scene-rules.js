@@ -6,7 +6,7 @@ export const PTT_KEY = 'v';
 export const LIVE_CALL_NPC = 'yd-live-npc';
 export const LIVE_CALL_MIC = 'yd-live-mic';
 export const PTT_TAIL_MS = 600; // tuş bırakıldıktan sonra cümlenin sonu kesilmesin
-const PEER_EVENT_TYPES = new Set(['ready', 'said', 'heard', 'line', 'interrupted', 'ended', 'error', 'speaking']);
+const PEER_EVENT_TYPES = new Set(['ready', 'said', 'heard', 'line', 'interrupted', 'ended', 'error', 'speaking', 'escort_status']);
 const SUB_LINES = 4;
 
 const clip = (s, n) => String(s ?? '').replace(/[\u0000-\u001f]+/g, ' ').slice(0, n);
@@ -23,7 +23,10 @@ export function cleanLiveScene(raw) {
     status: raw.status,
     maxMinutes: Number(raw.maxMinutes) || 0,
     startedAt: typeof raw.startedAt === 'string' ? raw.startedAt : '',
-    participantIds: Array.isArray(raw.participantIds) ? raw.participantIds.filter((id) => typeof id === 'string') : null
+    participantIds: Array.isArray(raw.participantIds) ? raw.participantIds.filter((id) => typeof id === 'string') : null,
+    escortTargets: (Array.isArray(raw.escortTargets) ? raw.escortTargets : [])
+      .filter((target) => typeof target?.id === 'string' && typeof target.label === 'string')
+      .map(({ id, label }) => ({ id: clip(id, 48), label: clip(label, 60) }))
   };
 }
 
@@ -107,6 +110,13 @@ export function liveEventForPeers(e) {
   }
   if (e.type === 'error' && typeof e.message === 'string') out.message = clip(e.message, 200);
   if (e.type === 'speaking') out.names = (Array.isArray(e.names) ? e.names : []).map((n) => clip(n, 40)).filter(Boolean).slice(0, 8);
+  if (e.type === 'escort_status') {
+    if (!e.playerId || !e.requestId || !['pending', 'approved', 'declined', 'expired', 'used'].includes(e.status)) return null;
+    out.playerId = clip(e.playerId, 64);
+    out.requestId = clip(e.requestId, 64);
+    out.label = clip(e.label, 60);
+    out.status = e.status;
+  }
   return out;
 }
 

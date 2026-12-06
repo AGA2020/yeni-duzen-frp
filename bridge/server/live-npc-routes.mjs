@@ -1,9 +1,11 @@
 // Host uçları. Her masa sahnesi kendi Gemini oturumunu ve sunucu olaylarını taşır.
 import path from 'node:path';
+import { randomUUID } from 'node:crypto';
 import { tableLimitsForGm } from '../../docs/client-rules.js';
 import { liveEventForPeers } from '../../docs/live-scene-rules.js';
 import { cardWarnings, cleanSceneCard, MAX_LIVE_SCENES, startLiveNpcSession } from '../live-npc.mjs';
 import { broadcastSSE, corsHeaders, parseBody, sendJson, serveStaticFile, sseEvent } from './http.mjs';
+import { applyLiveEscortWalk, checkLiveEscort } from './live-escort.mjs';
 import {
   dropOfferedLiveScene, finishLiveScene, markLiveSceneStarted, moveLiveParticipant, partyNames, tableLiveCard, tableLiveScenes
 } from './live-scene.mjs';
@@ -12,6 +14,59 @@ import { LOGS_DIR, PUBLIC_STATE_PATH, ROOT, WHISPERS_PATH, readJsonSafe, writeJs
 export const LIVE_NPC_DIR = path.join(LOGS_DIR, 'live_npc');
 const sessions = new Map();
 let demo = null;
+const ESCORT_REPLY_MS = 25_000;
+const ESCORT_APPROVAL_MS = 60_000;
+
+function escortStatus(entry, invite, status) {
+  broadcastSSE('live_npc', {
+    type: 'escort_status', sceneId: entry.sceneId, playerId: invite.playerId,
+    requestId: invite.id, label: invite.target.label, status
+  });
+}
+
+function clearEscortInvite(entry, status) {
+  const invite = entry?.invite;
+  if (!invite) return;
+  clearTimeout(invite.timer);
+  delete entry.invite;
+  if (status) escortStatus(entry, invite, status);
+}
+
+function setEscortExpiry(entry, ms) {
+  const invite = entry.invite;
+  clearTimeout(invite.timer);
+  invite.timer = setTimeout(() => clearEscortInvite(entry, 'expired'), ms);
+  invite.timer.unref?.();
+}
+
+function recordEscort(entry, record) {
+  entry.escorts.push(record);
+  if (entry.escorts.length > 12) entry.escorts.shift();
+}
+
+function participates(scene, playerId) {
+  return Boolean(scene && (!scene.participantIds || scene.participantIds.includes(playerId)));
+}
+
+function decideEscort(entry, { requestId, accepted }) {
+  const invite = entry.invite;
+  if (!invite || invite.id !== requestId || invite.approved) return false;
+  const state = readJsonSafe(PUBLIC_STATE_PATH, {});
+  const scene = tableLiveScenes(state).find((item) => item.id === entry.sceneId && item.status === 'live');
+  if (!participates(scene, invite.playerId) || checkLiveEscort(state, scene, entry.escort, invite.playerId).error) {
+    clearEscortInvite(entry, 'expired');
+    return false;
+  }
+  if (accepted) {
+    invite.approved = true;
+    setEscortExpiry(entry, ESCORT_APPROVAL_MS);
+    escortStatus(entry, invite, 'approved');
+  } else {
+    recordEscort(entry, { playerId: invite.playerId, destination: invite.target.label, status: 'declined' });
+    clearEscortInvite(entry, 'declined');
+  }
+  return true;
+}
 
 function publishState(state) {
   writeJsonAtomic(PUBLIC_STATE_PATH, state);
@@ -39,17 +94,18 @@ function finishEntry(entry) {
     return;
   }
   if (sessions.get(entry.sceneId) !== entry) return;
+  clearEscortInvite(entry);
   sessions.delete(entry.sceneId);
   const state = entry.finishState ?? readJsonSafe(PUBLIC_STATE_PATH, {});
   const scene = tableLiveScenes(state).find((item) => item.id === entry.sceneId && item.status === 'live');
   if (!scene) return;
-  finishLiveScene(state, scene, entry.handle.session, entry.joined);
+  finishLiveScene(state, scene, entry.handle.session, entry.joined, entry.escorts);
   if (!entry.finishState) publishState(state);
 }
 
 function launch(startSession, state, { card, sceneId, party = [] }) {
   const entry = sceneId
-    ? { sceneId, joined: new Set() }
+    ? { sceneId, joined: new Set(), escort: card.escort, escorts: [] }
     : { clients: new Set(), backlog: [] };
   entry.handle = startSession({
     card,
@@ -57,6 +113,7 @@ function launch(startSession, state, { card, sceneId, party = [] }) {
     drainAudio: Boolean(sceneId),
     tableHint: tableLimitsForGm(state.tableLimits).hint,
     transcriptDir: LIVE_NPC_DIR,
+    onEscortDecision: (decision) => sessions.get(sceneId) === entry && decideEscort(entry, decision),
     onEvent: (event) => {
       publishLiveEvent(entry, event);
       if (event.type === 'ended') finishEntry(entry);
@@ -106,8 +163,58 @@ function changeParticipant(state, scene, playerId, join, startSession) {
   }
   if (join) entry.joined.add(playerId);
   if (previous && (!join || previous !== scene)) {
-    sessions.get(previous.id)?.handle.setSpeaker(partyNames(state, [playerId])[0], false);
+    const previousEntry = sessions.get(previous.id);
+    previousEntry?.handle.setSpeaker(partyNames(state, [playerId])[0], false);
+    if (previousEntry?.invite?.playerId === playerId) clearEscortInvite(previousEntry, 'expired');
   }
+}
+
+function handleEscortControl(pathname, body, reply, state, scene, entry) {
+  const { playerId } = body;
+  if (typeof playerId !== 'string' || !entry?.escort || scene.status !== 'live' || !participates(scene, playerId)) {
+    return reply(403, { ok: false, error: 'Bu canlı görüşmede eşlik hakkın yok.' });
+  }
+  const check = checkLiveEscort(state, scene, entry.escort, playerId);
+  if (check.error) return reply(409, { ok: false, error: check.error });
+
+  if (pathname === '/api/live-scene/escort-request') {
+    const target = entry.escort.destinations.find((item) => item.id === body.destinationId);
+    if (!target) return reply(409, { ok: false, error: 'Bu hedef için GM eşlik izni gerekli.' });
+    if (entry.invite) {
+      const current = entry.invite;
+      if (current.playerId === playerId && current.target.id === target.id) {
+        escortStatus(entry, current, current.approved ? 'approved' : 'pending');
+        return reply(200, { ok: true });
+      }
+      return reply(409, { ok: false, error: 'NPC bir eşlik isteğini değerlendiriyor.' });
+    }
+    const invite = { id: randomUUID(), playerId, target };
+    entry.invite = invite;
+    setEscortExpiry(entry, ESCORT_REPLY_MS);
+    escortStatus(entry, invite, 'pending');
+    const [name] = partyNames(state, [playerId]);
+    if (!entry.handle.inviteEscort({ id: invite.id, name, target })) {
+      clearEscortInvite(entry, 'expired');
+      return reply(409, { ok: false, error: 'NPC henüz yeni bir istek alamıyor.' });
+    }
+    return reply(200, { ok: true });
+  }
+
+  const invite = entry.invite;
+  if (!invite?.approved || invite.playerId !== playerId || invite.id !== body.requestId) {
+    return reply(409, { ok: false, error: 'Geçerli NPC onayı gerekli.' });
+  }
+  const result = applyLiveEscortWalk(state, scene, entry.escort, playerId, invite.target);
+  if (!result.ok || !result.move) {
+    return reply(409, { ok: false, error: result.error || 'Birlikte yürüyüş için geçilebilir yol yok.' });
+  }
+  publishState(state);
+  recordEscort(entry, result.escort);
+  clearEscortInvite(entry, 'used');
+  entry.handle.reportEscortPosition(result.escort.status === 'arrived'
+    ? `${invite.target.label} noktasına birlikte vardınız. Konuşma burada sürüyor.`
+    : 'Yürüyüş yolda durdu. Hedefe henüz varılmadı.');
+  return reply(200, { ok: true, status: result.escort.status });
 }
 
 function handleTableControl(pathname, body, reply, startSession) {
@@ -116,6 +223,9 @@ function handleTableControl(pathname, body, reply, startSession) {
   if (!scene) return reply(409, { ok: false, error: 'Canlı konuşma teklifi değişti.' });
   const limited = Array.isArray(scene.participantIds);
   const entry = sessions.get(scene.id);
+  if (pathname === '/api/live-scene/escort-request' || pathname === '/api/live-scene/escort-walk') {
+    return handleEscortControl(pathname, body, reply, state, scene, entry);
+  }
   if (pathname === '/api/live-scene/cancel') {
     if (entry) endScene(entry, 'Host bitirdi', state);
     else if (!dropOfferedLiveScene(state, scene, 'Host vazgeçti')) {
@@ -180,6 +290,7 @@ export async function handleLiveNpcRoute(req, res, url, pathname, requireHostAut
       if (sessions.size) return reply(409, { ok: false, error: 'Masada canlı konuşma sürüyor; önce onu bitir.' });
       const { card, error } = cleanSceneCard(body.card);
       if (error) return reply(400, { ok: false, error });
+      delete card.escort;
       demo?.handle.stop('yeni oturum başladı');
       const entry = launch(startSession, readJsonSafe(PUBLIC_STATE_PATH, {}), { card });
       return reply(200, { ok: true, id: entry.handle.session.id, maxMinutes: card.maxMinutes, warnings: cardWarnings(card) });

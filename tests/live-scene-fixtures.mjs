@@ -22,6 +22,28 @@ export const SECOND_LIVE_CARD = {
   npc: { name: 'Deneme Arşivcisi', role: 'arşiv' },
   situation: 'Bir oyuncu arşive uğradı.'
 };
+export const ESCORT_CARD = {
+  ...LIVE_CARD,
+  escort: {
+    tokenId: 'guide',
+    destinations: [
+      { id: 'arsiv', label: 'Arşiv', x: 65, y: 42 },
+      { id: 'depo', label: 'Depo', x: 65, y: 48 }
+    ]
+  }
+};
+
+export function escortMap(players, props = []) {
+  return {
+    title: 'Test HQ',
+    props,
+    zones: [],
+    tokens: [
+      { id: 'guide', label: LIVE_CARD.npc.name, x: 22, y: 42, side: 'npc' },
+      ...players.map((player, index) => ({ id: player.id, x: 20 - index * 2, y: 42, side: 'player' }))
+    ]
+  };
+}
 
 const tone = Buffer.alloc(24000 * 2);
 for (let i = 0; i < tone.length / 2; i++) tone.writeInt16LE(Math.round(Math.sin(i / 9) * 7000), i * 2);
@@ -53,6 +75,19 @@ class LiveTestSocket extends EventTarget {
         outputTranscription: { text: this.opening },
         turnComplete: true
       } });
+    } else if (request.realtimeInput?.text?.startsWith('Eşlik isteği')) {
+      const text = request.realtimeInput.text;
+      const requestId = text.match(/kimlik: ([\w-]+)/)?.[1];
+      const accepted = text.includes('hedefe eşlik etmeni istiyor: Arşiv.');
+      setImmediate(() => {
+        this.server({ toolCall: { functionCalls: [{
+          id: 'escort-decision', name: 'eslik_karari', args: { requestId, accepted }
+        }] } });
+        this.server({ serverContent: {
+          outputTranscription: { text: accepted ? 'Olur, arşive birlikte yürürüz.' : 'Depoya kadar gelemem.' },
+          turnComplete: true
+        } });
+      });
     } else if (!this.heard && request.realtimeInput?.audio) {
       if (!Buffer.from(request.realtimeInput.audio.data, 'base64').some((byte) => byte !== 0)) return;
       this.heard = true;
