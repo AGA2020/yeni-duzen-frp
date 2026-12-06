@@ -48,7 +48,7 @@ invoke_subagent(
 **Hız ölçüsü:** Alt ajan gerçekten hızlandırıyor mu? Paketin gelişinden `--send` anına kadar geçen süre kısalmıyorsa o işi alt ajana vermeyi bırak.
 
 ## Görsel Ajanı (`mediaRequests`, `mediaJobs`)
-Görsel üretimi yavaştır ve tur boyunca oyuncuları bekletir. Bu yüzden görseller ayrı bir Antigravity ajanına, **Görsel Ajanına**, devredilir. Görsel Ajanı kendi protokolüyle çalışır: `GORSEL_AJAN_PROTOKOLU.md`. Sen anlatıyı yazıp gönderirken o görseli paralelde üretir.
+Görsel üretimi yavaştır ve tur boyunca oyuncuları bekletir. Bu yüzden görseller ayrı bir Antigravity ajanına, **Görsel Ajanına**, devredilir. Görsel Ajanı kendi protokolüyle çalışır: `GORSEL_AJAN_PROTOKOLU.md`. Sen anlatıyı yazıp gönderirken o görseli paralelde üretir. Görsel Ajanı sürekli açık bir asistan da olabilir (ör. OpenAI dot, `--agent dot`): oyun sırasında dakikada bir, oyun dışında yarım saatte bir bakar; oyunun başladığını ve bittiğini ona Host söyler. Hatırlatmayı sen yaparsın (bkz. `GM_PROTOCOL.md` › Canlı Oturum Döngüsü, `session_end`).
 
 Cevabına en fazla 3 iş yaz:
 ```json
@@ -87,3 +87,4 @@ Hazırlık Ajanı (`HAZIRLIK_AJANI_PROTOKOLU.md`) senin için **olay örgüsü d
 (çekirdekten taşındı)
 
 - **Otomatik ön hazırlık (oyuncudan uzun talimat bekleme):** `campaign/gm_secret/hazirlik.md` yoksa, 12 saatten eskiyse veya `public_state.json` Tur 0 (yeni kampanya) ise `wait-for-turn.mjs` çalışırken hemen arka planda bir **hazırlık alt ajanı** (`tam` mod, `HAZIRLIK_AJANI_PROTOKOLU.md`) çıkar; oyuncular lobide karakter kurarken defter sessizce hazırlanır. Kullanıcıya tek kelime spoiler vermeden yalnızca *"Köprü açık, hazırım."* de.
+- **Görsel Ajanı hatırlatması (v4.86):** Sürekli açık bir Görsel Ajanı (ör. dot) oyunun başladığını kendisi bilemez; ona Host söyler. *"Köprü açık, hazırım."* cümlesinin hemen ardına, her oturum başında bir kez, kopyalanabilir biçimde şunu ekle: *"Görsel Ajanına (dot) şunu yaz:"* `GORSEL_AJAN_PROTOKOLU.md'yi oku ve Görsel Ajanı ol, adın dot. Oyun başladı.` Host Görsel Ajanını başka bir ajanla (ör. Codex) çalıştıracağını söylediyse adı ona göre değiştir; görsel için yalnızca alt ajan kullanacaksan ya da Host istemediğini söylediyse bu satırı yazma.

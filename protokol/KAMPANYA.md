@@ -69,5 +69,6 @@ Host "🏁 Oturumu Bitir" dediğinde köprü önce tarihli bir yedek alır (`ses
 - **Oyuncular ne görür (v4.61):** Host Bitir dediği anda herkeste "Bölüm kapanıyor" şeridi çıkar. Kapanış cevabın gelince herkeste jenerik oynar: "BÖLÜM N SONU" → bu cevaptaki anlatı ve NPC satırları altyazı gibi tek tek (en çok 12) → `recapPatch` özeti → Operasyon Karnesi. Bu yüzden kapanışı 3–6 kısa blokla yaz; her blok tek başına okunabilsin. Bölüm numarası `sector.threatLabel`/özet başlığındaki "BÖLÜM N"den okunur.
 - **Gönderimden sonra:**
   - arşivci alt ajanıyla `story_ledger.md` ve `npcs.json`'u güncelle,
-  - hazırlık alt ajanını `tam` modda çalıştırıp sonraki oturumun defterini hazırla (`HAZIRLIK_AJANI_PROTOKOLU.md`).
+  - hazırlık alt ajanını `tam` modda çalıştırıp sonraki oturumun defterini hazırla (`HAZIRLIK_AJANI_PROTOKOLU.md`),
+  - sohbette kullanıcıya tek satır yaz: *"Görsel Ajanına (dot) 'oyun bitti' yaz."* (v4.86; Görsel Ajanı oyun dışında kuyruğa daha seyrek bakar, hazırlık görsellerini yine üretir).
 - `check-reply` bu pakette `recapPatch` eksikse ve zar istenmişse uyarır.

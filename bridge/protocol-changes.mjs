@@ -7,6 +7,13 @@
 // (Oyuncuya dönük yama notları docs/changelog.js'te ayrıca durur.)
 export const PROTOCOL_CHANGES = [
   {
+    version: '4.86',
+    changes: [
+      'Görsel Ajanı sürekli açık bir asistan da olabilir (ör. dot, --agent dot). Oturum başında "Köprü açık, hazırım." cümlesine Host için Görsel Ajanı hatırlatmasını ekle; session_end gönderiminden sonra "oyun bitti" hatırlatmasını yap.'
+    ],
+    files: ['protokol/AJANLAR.md', 'protokol/KAMPANYA.md']
+  },
+  {
     version: '4.85',
     changes: [
       'Yalnız köprü ayarı, GM akışı değişmedi: canlı NPC ve biyografi düzeltme korunan API anahtarını kullanmaz.'

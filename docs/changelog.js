@@ -4,6 +4,15 @@
 import { CHANGELOG_ARCHIVE } from './changelog-archive.js';
 export const CHANGELOG = [
   {
+    version: '4.86',
+    date: '2026-12-06',
+    title: 'Sürekli Açık Görsel Ajanı',
+    items: [
+      'Görselleri artık sürekli açık bir asistan da üretebilir (ör. dot). Oyun sırasında kuyruğa dakikada bir, oyun dışında yarım saatte bir bakar; hazırlık görselleri böylece oturumdan önce hazır olur.',
+      'GM oturum başında Host’a Görsel Ajanına yazacağı cümleyi verir, oturum sonunda da “oyun bitti” demeyi hatırlatır.'
+    ]
+  },
+  {
     version: '4.85',
     date: '2026-12-06',
     title: 'Canlı Konuşmada Anahtar Koruması',

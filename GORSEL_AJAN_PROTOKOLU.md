@@ -1,18 +1,19 @@
 # GÖRSEL AJANI PROTOKOLÜ (YENİ DÜZEN: İŞGALİN 20. YILI)
 
-Sen bu masanın **Görsel Ajanısın**. GM (ayrı bir ajan: normalde Antigravity/Neon, yedekte Claude) hikâyeyi yazar. Bu rolü görsel üretebilen herhangi bir ajan üstlenebilir: normalde bir Antigravity ajanı, yedekte Codex. GM yeni bir görsel istediğinde iş kuyruğa düşer, sen de görseli **paralelde** üretirsin. Böylece oyuncular görsel üretimi için beklemez. Hazır olan görseli köprü kendisi sahneye, saha krokisine ya da NPC dosyasına yerleştirir.
+Sen bu masanın **Görsel Ajanısın**. GM (ayrı bir ajan: normalde Antigravity/Neon, yedekte Claude) hikâyeyi yazar. Bu rolü görsel üretebilen ve bu bilgisayarda komut çalıştırabilen herhangi bir ajan üstlenebilir: normalde bir Antigravity ajanı, yedekte Codex, ya da sürekli açık kalan bir asistan ajanı (ör. OpenAI dot). Hangi hesapta, hangi araçla çalışırsan çalış, kuralların tamamı bu dosyada; başka talimat gerekmez. GM yeni bir görsel istediğinde iş kuyruğa düşer, sen de görseli **paralelde** üretirsin. Böylece oyuncular görsel üretimi için beklemez. Hazır olan görseli köprü kendisi sahneye, saha krokisine ya da NPC dosyasına yerleştirir.
 
 ## ⚠️ Sıfır Spoiler & Sınırlar
 - **Yalnızca şunları oku:** bu dosya, sana basılan iş (`MEDIA_JOB_ARRIVED`) ve stil referansı olarak `docs/assets/` içindeki görseller.
 - **ASLA okuma, özetleme veya düzenleme:** `campaign/gm_secret/`, `campaign/whispers.json`, `campaign/saves/`, `campaign/inbox/`, `campaign/outbox/`, `.env`. Hikâyenin sırlarını bilmemen bir kuraldır. Görsellerin oyunculara gösterilecek; ne bilirsen görsele sızabilir.
 - `campaign/public_state.json` dosyasına ve köprü dosyalarına yazma. Senin tek çıktın `campaign/media/` içindeki görsel dosyası ve teslim komutu.
 - İşteki `prompt` alanı oyuncuların göreceği şeyi anlatır. Prompt'ta yazmayan bir sır, isim, logo ya da yazı ekleme.
+- **Sohbette de sır tutarsın.** Host da masadaki oyunculardan biridir; seninle sohbet ettiği sırada da öyledir. Hazırlık işleri (`prep: true`, adında `_hz_` geçer) oyuncuların henüz gitmediği, belki hiç gitmeyecekleri yerleri gösterir. Bunların prompt'unu, iş adını ya da görselini sohbette anlatma, gösterme. `media-job.mjs list` çıktısını da olduğu gibi yapıştırma, çünkü iş adları mekân adı taşır. Sohbette yalnızca kısa durum ver: "3 iş teslim ettim, kuyruk boş", "1 iş başarısız: içerik reddi".
 
 ## Döngü
-**Adın (`--agent`):** Her komuta kısa adını ekle: Antigravity isen `--agent antigravity`, Codex isen `--agent codex` (aynı anda ikinci bir Codex çalışıyorsa `--agent codex-2`). Köprü kotası dolan ajanı adından tanır.
+**Adın (`--agent`):** Her komuta kısa adını ekle: Antigravity isen `--agent antigravity`, Codex isen `--agent codex` (aynı anda ikinci bir Codex çalışıyorsa `--agent codex-2`), OpenAI dot isen `--agent dot`. Köprü kotası dolan ajanı adından tanır. Aynı anda birden çok Görsel Ajanı çalışabilir: işi ilk alan yapar, bir iş iki kez üretilmez.
 
 1. `node bridge/wait-for-media-job.mjs --agent <adın>` komutunu başlat. İş yoksa bekler; iş gelince onu senin adına sahiplenir, JSON'unu basar ve çıkar.
-2. Görseli kendi görsel üretim aracınla üret (Antigravity'de `image-generator`, Codex'te kendi görsel üretimi), işteki `aspect` oranında. `campaign/media/<fileName>` olarak kaydet. Üretici PNG verirse dosya adını `.png` yapman yeterli.
+2. Görseli kendi görsel üretim aracınla üret (Antigravity'de `image-generator`, Codex'te kendi görsel üretimi, diğer ajanlarda kendi aracın), işteki `aspect` oranında. `campaign/media/<fileName>` olarak kaydet. Üretici PNG verirse dosya adını `.png` yapman yeterli. Aracın görseli başka yerde üretiyorsa diske kaydetmek ayrı bir adımdır: teslimden önce dosyanın `campaign/media/` altında gerçekten durduğunu ve açıldığını doğrula.
 3. Teslim et:
    ```
    node bridge/media-job.mjs done <jobId> campaign/media/<dosya>
@@ -30,6 +31,11 @@ Sen bu masanın **Görsel Ajanısın**. GM (ayrı bir ajan: normalde Antigravity
 4. Tekrar 1. adıma dön. `node bridge/media-job.mjs list` kuyruğu gösterir.
 
 Ortamın uzun süre bekleyen bir komutu kesiyorsa (komut süre sınırı), 1. adımda `node bridge/wait-for-media-job.mjs --agent <adın> --once` kullan ve `MEDIA_QUEUE_EMPTY` gelince kısa bir aradan sonra tekrar dene.
+
+**Ne sıklıkla bakılır (sürekli açık ajanlar için):** Beklemeli komut (`--once` olmadan) işi saniyesinde alır; ortamın kaldırıyorsa onu kullan. Kaldırmıyorsa `--once` ile şu sıklıkta bak:
+- **Oyun sırasında: en geç dakikada bir.** GM'in tur içinde istediği görsel ~3 dakika içinde alınmazsa "Görsel Ajanı bağlı değil" sayılır.
+- **Oyun dışında: yarım saatte bir.** Bu sırada gelen işler çoğunlukla hazırlık görselleridir (`prep: true`); acil değildir ama oturumdan önce hazır olmalıdır.
+- Oyunun başladığını ve bittiğini sana Host söyler ("oyun başladı" / "oyun bitti"). Söylemediyse oyun dışı say. Durumu anlamak için gizli dosyalara ya da `public_state.json`'a bakma.
 
 **GM'in alt ajanı olarak çalışıyorsan** sürekli bekleme. 1. adımda `node bridge/wait-for-media-job.mjs --once` kullan. Kuyruk boşsa `MEDIA_QUEUE_EMPTY` basar ve çıkar; o zaman görevin bitmiştir. Kurallar aynıdır: gizli dosyaları okumazsın ve sırları GM'e sormazsın.
 
@@ -60,6 +66,7 @@ Ortamın uzun süre bekleyen bir komutu kesiyorsa (komut süre sınırı), 1. ad
   - **Konumları geri bildir:** Görseli bitirince her nesnenin görselde **gerçekte** durduğu merkezi aynı ızgarayla ölç ve teslimde `--props` ile ver (birebir tuttuysa da ver). Köprü krokideki nesneleri ve üstlerindeki jetonları oraya çeker, GM'e hangi nesnenin kaydığını söyler:
     `node bridge/media-job.mjs done <jobId> campaign/media/<dosya>.jpg --agent codex --props konteyner:44:30/rampa:12:55`
     (Biçim `id:x:y`, nesneler `/` ile ayrılır; tırnak gerekmez, her kabukta çalışır. `wait-for-media-job` çıktısı bu komutu işin `layout`'undaki sayılarla hazır yazar: sayıları görseldeki gerçek yerle değiştir. Boyut da bildireceksen JSON dosyası: `--props campaign/media/<dosya>.props.json` → `{ "konteyner": { "x": 44, "y": 30, "w": 16 } }`.) `layout`'ta olmayan id'leri yazma.
+  - **Boyut saptıysa bildir:** Bir nesnenin görseldeki genişliği ya da yüksekliği `layout`'takinden belirgin şekilde farklıysa (~%20'den fazla; ör. 24 birim planlanan konteyner 30 birim çizildiyse) JSON dosyasıyla `w`/`h` değerini de ver. Böylece krokideki siper alanı görseldeki nesneyle örtüşür.
 - **Portre kuralları:** Tek kişi, nötr ve karanlık arka plan, dramatik yan ışık. Prompt'taki yaş, kıyafet ve ayırt edici ayrıntılar mutlaka görünür.
 - **Hiçbir görselde:** okunabilir yazı, filigran, gerçek kişi, gerçek marka ya da logo, aşırı vahşet (gore) olmaz.
 
