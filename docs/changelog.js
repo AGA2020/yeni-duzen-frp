@@ -4,6 +4,15 @@
 import { CHANGELOG_ARCHIVE } from './changelog-archive.js';
 export const CHANGELOG = [
   {
+    version: '4.90',
+    date: '2026-12-07',
+    title: 'Kroki Başlığı ve Nesne Kartı Düzeni',
+    items: [
+      'Kroki ortadayken başlık iki düzgün satır: üstte kroki adı, Sis/Gizlilik/Kalan rozetleri ve düğmeler; altta renk açıklaması ve sayaçlar. Rozetler artık renk açıklamasının üstüne binmiyor.',
+      'Krokide bir nesneye ya da jetona tıklayınca açılan kart, yer varsa krokinin yanındaki boş şeride oturur ve krokiyi kapatmaz; içi kaydırma çubuğuyla kesilmez.'
+    ]
+  },
+  {
     version: '4.89',
     date: '2026-12-07',
     title: 'Müttefikler Çatışmada Elini Taşın Altına Koyar',

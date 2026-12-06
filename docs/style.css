@@ -4973,6 +4973,39 @@ body:has(.chapter-three-screen:not(.hidden)) { overflow: hidden; }
 .pinned-tactical-head .clock-card > div { display: flex; align-items: baseline; gap: 5px; }
 .pinned-tactical-head .clock-label { font-size: 0.7rem; max-width: 170px; }
 .pinned-tactical-head .clock-count { font-size: 0.64rem; }
+/* v4.90: kroki ortadayken başlık iki sabit satır. 1: başlık + rozetler + düğmeler, 2: renk açıklaması + saatler.
+   Eskiden hepsi tek satıra sıkışıyordu; başlık kutusu daralınca Sis/Gizlilik/Kalan rozetleri alt alta kayıp
+   lejantın üstüne biniyordu (6 Aralık, Kuzey Demiryolu krokisi). */
+.hud-grid.tactical-stage .pinned-tactical-head { flex-wrap: wrap; row-gap: 4px; }
+.hud-grid.tactical-stage .pinned-tactical-head::after { content: ''; order: 2; flex-basis: 100%; height: 0; }
+.hud-grid.tactical-stage .pinned-tactical-title-wrap { order: 0; flex: 1 1 0; min-width: 0; flex-wrap: nowrap; }
+.hud-grid.tactical-stage .pinned-tactical-title { flex-shrink: 1; min-width: 80px; max-width: 520px; }
+.hud-grid.tactical-stage .pinned-tactical-title-wrap > .badge,
+.hud-grid.tactical-stage .pinned-tactical-title-wrap > .pinned-tactical-scale { flex-shrink: 0; white-space: nowrap; }
+.hud-grid.tactical-stage .pinned-tactical-btns { order: 1; }
+.hud-grid.tactical-stage .pinned-tactical-head .pinned-map-legend { order: 3; flex-shrink: 0; margin: 0 6px 0 0; overflow: visible; }
+.hud-grid.tactical-stage .pinned-tactical-head .clock-strip { order: 4; flex: 1 1 0; }
+/* v4.90: nesne kartı krokinin üstüne binmesin. Kroki 100×66 ve yüksekliğe sığınca iki yanı boş kalır
+   (doğal genişliği = 151.5cqh). Kart sağda kendi şeridini alır (220–320 px); kroki o şeridin solunda kalır
+   ama doğal boyunun altına küçülmez. Yer yoksa (dar panel) kroki tam genişlikte kalır, kart sağ alt köşede
+   yüzer. Kartın içi kaydırma çubuğuyla kesilmez. Kutu ölçüleri gövdenin kendisine göre (container). */
+.hud-grid.tactical-stage .hud-col-center .pinned-tactical-body { container-type: size; }
+.hud-grid.tactical-stage .hud-col-center .pinned-tactical-body > .pinned-battlemap-wrap {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: min(100cqw, max(151.5cqh, 100cqw - clamp(220px, 100cqw - 151.5cqh - 8px, 320px) - 8px));
+  height: 100cqh;
+}
+.hud-grid.tactical-stage .hud-col-center .pinned-tactical-info {
+  left: auto;
+  right: 0;
+  bottom: 0;
+  width: clamp(220px, 100cqw - 151.5cqh - 8px, 320px);
+  max-width: none;
+  max-height: calc(100cqh - 12px);
+}
 /* v4.60: BİRLİKLER sekmesi (kroki varken dördüncü sekme) */
 .tabs-bar.has-units { grid-template-columns: repeat(4, 1fr); gap: 4px; }
 .tabs-bar.has-units .tab-btn { padding: 7px 3px; font-size: 0.68rem; }
