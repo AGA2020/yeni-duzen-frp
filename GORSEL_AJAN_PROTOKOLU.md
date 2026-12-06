@@ -10,6 +10,8 @@ Sen bu masanın **Görsel Ajanısın**. GM (ayrı bir ajan: normalde Antigravity
 - **Sohbette de sır tutarsın.** Host da masadaki oyunculardan biridir; seninle sohbet ettiği sırada da öyledir. Hazırlık işleri (`prep: true`, adında `_hz_` geçer) oyuncuların henüz gitmediği, belki hiç gitmeyecekleri yerleri gösterir. Bunların prompt'unu, iş adını ya da görselini sohbette anlatma, gösterme. `media-job.mjs list` çıktısını da olduğu gibi yapıştırma, çünkü iş adları mekân adı taşır. Sohbette yalnızca kısa durum ver: "3 iş teslim ettim, kuyruk boş", "1 iş başarısız: içerik reddi".
 
 ## Döngü
+**Klasör:** Bütün komutları proje klasöründe, yani bu dosyanın bulunduğu klasörde çalıştır. Bu dosyadaki `campaign/…`, `bridge/…` ve `docs/…` yolları o klasöre göredir. Yolu Host sana verir; vermediyse sor, bilgisayarda klasör aramaya kalkma.
+
 **Adın (`--agent`):** Her komuta kısa adını ekle: Antigravity isen `--agent antigravity`, Codex isen `--agent codex` (aynı anda ikinci bir Codex çalışıyorsa `--agent codex-2`), OpenAI dot isen `--agent dot`. Köprü kotası dolan ajanı adından tanır. Aynı anda birden çok Görsel Ajanı çalışabilir: işi ilk alan yapar, bir iş iki kez üretilmez.
 
 1. `node bridge/wait-for-media-job.mjs --agent <adın>` komutunu başlat. İş yoksa bekler; iş gelince onu senin adına sahiplenir, JSON'unu basar ve çıkar.

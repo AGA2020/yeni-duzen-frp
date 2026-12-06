@@ -4,6 +4,14 @@
 import { CHANGELOG_ARCHIVE } from './changelog-archive.js';
 export const CHANGELOG = [
   {
+    version: '4.87',
+    date: '2026-12-06',
+    title: 'Görsel Ajanı İçin Klasör Yolu',
+    items: [
+      'GM’in oturum başında verdiği Görsel Ajanı satırı artık proje klasörünün tam yolunu da içerir. Başka bir hesapta yeni açılan bir asistan da işe tek satırla başlayabilir.'
+    ]
+  },
+  {
     version: '4.86',
     date: '2026-12-06',
     title: 'Sürekli Açık Görsel Ajanı',

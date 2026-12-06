@@ -7,6 +7,13 @@
 // (Oyuncuya dönük yama notları docs/changelog.js'te ayrıca durur.)
 export const PROTOCOL_CHANGES = [
   {
+    version: '4.87',
+    changes: [
+      'Oturum başındaki Görsel Ajanı hatırlatma satırına proje klasörünün tam yolunu yaz; yeni bir hesaptaki Görsel Ajanı klasörü bilmeyebilir.'
+    ],
+    files: ['protokol/AJANLAR.md']
+  },
+  {
     version: '4.86',
     changes: [
       'Görsel Ajanı sürekli açık bir asistan da olabilir (ör. dot, --agent dot). Oturum başında "Köprü açık, hazırım." cümlesine Host için Görsel Ajanı hatırlatmasını ekle; session_end gönderiminden sonra "oyun bitti" hatırlatmasını yap.'
