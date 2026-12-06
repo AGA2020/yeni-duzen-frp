@@ -9,7 +9,7 @@ import { normalizeReplyAliases } from '../bridge/server/reply-aliases.mjs';
 import { checkReply, nextTurnNumber } from '../bridge/reply-check.mjs';
 import { recordRoll, writingReport } from '../bridge/writing-aid.mjs';
 import { shouldCueTurnSent } from '../docs/client-rules.js';
-import { makePlayer, startTable } from './helpers.mjs';
+import { makePlayer, startTable, waitFor } from './helpers.mjs';
 
 // Tur 44'ün zar isteği biçimi (metin kısaltıldı)
 const t44Roll = () => ({ id: 'roll_t45_dogukan_lever', playerId: 'p1', stat: 'agi', tier: 'orta', dc: 12, label: 'Kırmızı şaltere susturuculu atış' });
@@ -26,7 +26,8 @@ test('zar isteğindeki label reason olur ve GM uyarılır', () => {
 });
 
 test('nextTurnNumber: zar isteyen cevap turu tutar, çözüm cevabı ilerletir', () => {
-  const st = { turnNumber: 44, pendingRolls: [] };
+  const resolved = [{ id: 'roll_t45', resolved: true, result: { success: true } }];
+  const st = { turnNumber: 44, pendingRolls: resolved };
   assert.deepEqual(nextTurnNumber(st, { turnNumber: 44, pendingRolls: [t44Roll()] }), { turn: 44, bumped: false, from: 44 });
   assert.deepEqual(nextTurnNumber(st, { turnNumber: 44 }), { turn: 45, bumped: true, from: 44 });
   assert.deepEqual(nextTurnNumber(st, { turnNumber: 44, pendingRolls: [] }), { turn: 45, bumped: true, from: 44 });
@@ -34,10 +35,12 @@ test('nextTurnNumber: zar isteyen cevap turu tutar, çözüm cevabı ilerletir',
   assert.deepEqual(nextTurnNumber(st, {}), { turn: 45, bumped: false, from: 44 });
   // pendingRolls yazılmadı ama çözülmemiş zar bekliyor: tur aynı kalabilir
   assert.equal(nextTurnNumber({ turnNumber: 44, pendingRolls: [{ id: 'x', resolved: false }] }, { turnNumber: 44 }).bumped, false);
+  // zar çözmeyen kurulum cevabı (ör. canlı NPC sahnesi açmak) turu tutabilir
+  assert.deepEqual(nextTurnNumber({ turnNumber: 12, pendingRolls: [] }, { turnNumber: 12 }), { turn: 12, bumped: false, from: 12 });
 });
 
 test('prova aracı: reason yok ve tur ilerlemiyor uyarıları', () => {
-  const state = { turnNumber: 44, players: { p1: makePlayer('p1', 'Doğukan') }, pendingRolls: [] };
+  const state = { turnNumber: 44, players: { p1: makePlayer('p1', 'Doğukan') }, pendingRolls: [{ id: 'roll_t45', resolved: true, result: { success: false } }] };
   const noReason = checkReply({ sessionId: 's', requestId: 'r', turnNumber: 44, pendingRolls: [{ id: 'r1', playerId: 'p1', stat: 'agi', dc: 12 }], feedEntries: [{ type: 'narration', text: 'Şalter kıvılcım saçıyor.' }] }, state);
   assert.match(noReason.warnings.join('\n'), /"reason" yok/);
   const aliased = checkReply({ sessionId: 's', requestId: 'r', turnNumber: 44, pendingRolls: [t44Roll()], feedEntries: [{ type: 'narration', text: 'Şalter kıvılcım saçıyor.' }] }, state);
@@ -46,7 +49,7 @@ test('prova aracı: reason yok ve tur ilerlemiyor uyarıları', () => {
   assert.match(stalled.warnings.join('\n'), /turu ilerletmeli; köprü #45/);
 });
 
-test('köprü: label → reason, takılan tur ilerler, GM notları yazılır', async () => {
+test('köprü: label → reason, zar çözülünce takılan tur ilerler, GM notları yazılır', async () => {
   const b = await startTable([makePlayer('p1', 'Doğukan')]);
   try {
     let state = await b.gmReply({ turnNumber: 1, pendingRolls: [{ ...t44Roll(), playerId: 'p1' }, { id: 'r_bos', playerId: 'p1', stat: 'agi', dc: 10 }], feedEntries: [{ type: 'narration', text: 'Şalter.' }] });
@@ -57,8 +60,10 @@ test('köprü: label → reason, takılan tur ilerler, GM notları yazılır', a
     const rollNotes = readNotes();
     assert.match(rollNotes, /`label`/);
     assert.match(rollNotes, /"reason" yazılmadı/);
-    state = await b.gmReply({ turnNumber: 1, clearPendingRolls: true, pendingRolls: [], feedEntries: [{ type: 'narration', text: 'Kule karardı.' }] });
-    assert.equal(state.turnNumber, 2, 'zar istemeyen cevap turu ilerletir');
+    for (const r of state.pendingRolls) assert.equal((await b.roll(r.id, 'p1')).status, 200);
+    await waitFor(async () => (await b.state()).phase === 'gm_thinking', { what: 'zar sonuçları GM\'e gitti' });
+    state = await b.gmReply({ turnNumber: 1, feedEntries: [{ type: 'narration', text: 'Kule karardı.' }] });
+    assert.equal(state.turnNumber, 2, 'zarları çözen cevap turu ilerletir');
     assert.match(readNotes(), /köprü turu #2 yaptı/);
   } finally {
     await b.stop();

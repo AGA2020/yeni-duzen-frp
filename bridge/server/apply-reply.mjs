@@ -80,7 +80,7 @@ export function applyOutboxReply(reply, fileName, state) {
     state.turnNumber = nextTurn.turn;
     if (nextTurn.bumped) {
       bumpStat(state, 'turnBumped');
-      noteGm('uyarı', `Zar istemeyen cevapta turnNumber ${reply.turnNumber} yazdın ama tur #${nextTurn.from} zaten oynandı; köprü turu #${nextTurn.turn} yaptı. Zarları çözen ya da yeni hamle isteyen cevapta turnNumber'ı bir artır (zar isterken aynı kalır).`);
+      noteGm('uyarı', `Zarları çözen cevapta turnNumber ${reply.turnNumber} yazdın ama tur #${nextTurn.from} zaten oynandı; köprü turu #${nextTurn.turn} yaptı. Zarları çözen ya da yeni hamle isteyen cevapta turnNumber'ı bir artır (zar isterken aynı kalır).`);
     }
   } else {
     state.turnNumber = (state.turnNumber || 0) + 1;

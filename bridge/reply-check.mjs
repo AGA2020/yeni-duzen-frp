@@ -34,7 +34,7 @@ export function secretNpcFields(npc) {
 /**
  * v4.88: GM'in yazdığı tur numarasından köprünün kullanacağını seçer (köprü ve prova aracı ortak).
  * Zar isteyen cevap (ya da çözülmemiş zar bekleyen durum) turu aynı tutabilir; zar istemeyen cevap
- * yeni hamle ister, bu yüzden tur en az bir ilerler. 6 Aralık tren baskınında GM beş çözüm cevabında
+ * yeni hamle ister (zar çözüldüyse), bu yüzden tur en az bir ilerler. 6 Aralık tren baskınında GM beş çözüm cevabında
  * "44" yazdı; tur sayacı yarım saat takıldı, "GM'e iletildi" sesi çalmadı. Döner: `{ turn, bumped, from }`.
  */
 export function nextTurnNumber(state, reply) {
@@ -44,7 +44,9 @@ export function nextTurnNumber(state, reply) {
   const asksRolls = Array.isArray(reply.pendingRolls)
     ? reply.pendingRolls.some((r) => r && typeof r === 'object')
     : (state?.pendingRolls || []).some((r) => r && !r.resolved);
-  if (asksRolls || wanted > from) return { turn: wanted, bumped: false, from };
+  // Yalnız zar çözen cevap zorla ilerler; canlı sahne açmak gibi aynı turda kalan kurulum cevapları serbest
+  const resolvesRolls = (state?.pendingRolls || []).some((r) => r && r.resolved && r.result);
+  if (asksRolls || wanted > from || !resolvesRolls) return { turn: wanted, bumped: false, from };
   return { turn: from + 1, bumped: true, from };
 }
 
@@ -267,12 +269,12 @@ export function checkReply(reply, state, packet = null) {
     }
   }
 
-  // v4.88: zar istemeyen cevap turu ilerletmeli
+  // v4.88: zarları çözen cevap turu ilerletmeli
   const nextTurn = typeof reply.turnNumber === 'number' && packet?.eventType !== 'session_end'
     ? nextTurnNumber(state || {}, reply)
     : null;
   if (nextTurn?.bumped) {
-    warnings.push(`turnNumber ${reply.turnNumber}: zar istemeyen cevap turu ilerletmeli; köprü #${nextTurn.turn} yapacak.`);
+    warnings.push(`turnNumber ${reply.turnNumber}: zarları çözen cevap turu ilerletmeli; köprü #${nextTurn.turn} yapacak.`);
   }
 
   // Üslup: köprünün cevaptan sonra yapacağı denetimin aynısı (durum kopyası üzerinde)

@@ -99,7 +99,7 @@ Eşya kuralları `docs/items.js` dosyasında tanımlı; köprü ve oyuncu arayü
 - **Masadan kalkan oyuncu:** Host, bekleyen bir zarı o oyuncunun yerine atabilir. Zarı yine köprü attığı için sonuç adil kalır.
 
 ## Zorluk Kademeleri & Sonuç (Köprü İzler)
-- **Zar açıklaması ve tur numarası (v4.88):** Oyuncu zar kartında `reason` alanını görür. Alanın adı `label` değil `reason`; yazmazsan kartta "Kritik kontrol" görünür. Zar isteyen cevapta `turnNumber` aynı kalır. Zarları çözen ya da yeni hamle isteyen cevapta bir artar. Zar istemeyen bir cevapta turu artırmazsan köprü artırır ve sana not düşer.
+- **Zar açıklaması ve tur numarası (v4.88):** Oyuncu zar kartında `reason` alanını görür. Alanın adı `label` değil `reason`; yazmazsan kartta "Kritik kontrol" görünür. Zar isteyen cevapta `turnNumber` aynı kalır. Zarları çözen ya da yeni hamle isteyen cevapta bir artar. Zarları çözen cevapta turu artırmazsan köprü artırır ve sana not düşer.
 - **Kademe (`pendingRolls[].tier`):** Her zara `dc` ya da `tier` yaz. Kademe DC'nin anlamıdır; aynı sahnede bile işin riskine göre değişir:
   | Kademe | DC | Ne zaman | Örnek |
   |---|---|---|---|
