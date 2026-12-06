@@ -10,7 +10,7 @@ export const KNOWN_REPLY_KEYS = new Set([
   'pendingRolls', 'clearPendingRolls', 'playerPatches', 'whispers', 'codexAdd', 'combatPatch',
   'clockPatch', 'mapPatch', 'worldMapPatch', 'tacticalMapPatch', 'triggersPatch', 'stashPatch',
   'promotionPatch', 'recapPatch', 'mediaRequests', 'autoMedia', 'departurePatch', 'campPatch', 'missionId', 'memoryAdd', 'usedCallbacks', 'noises', 'sfx',
-  'tts', 'keepReady', 'needBrief'
+  'tts', 'keepReady', 'needBrief', 'liveScene'
 ]);
 
 /** Zararsız ama kullanılmayan alanlar: GM her tur yazıyor, her tur not düşmek gürültü olur. */

@@ -76,6 +76,28 @@ Köprü kendi çözdüğü unutulmaz anları otomatik kaydeder: doğal 20 ve do�
 ## Yazım Karnesi (Host)
 Köprü oturum boyunca şunları sayar: aldığın üslup notları, karşılık bulan hamle oranı, sessiz oyuncu, alışkanlık ve anı önerilerinden kullandıkların, plan sızıntısı redleri. Host bunu Oturum Kayıtları penceresinde görür (`GET /api/writing-stats`). Amaç ceza değil, eşikleri ve önerileri ayarlamaktır.
 
+## Canlı NPC Konuşması (`liveScene`)
+
+Sorgu veya pazarlık gibi kısa bir konuşmaya alan açmak istediğinde cevaba `liveScene` kartı ekle. Host teklifi başlatabilir veya geri çevirebilir. `liveScene: null` ya da `false` bekleyen teklifi kaldırır. Sesli konuşma başlamazsa sahne yazıyla sürdürülebilir.
+
+```json
+{
+  "liveScene": {
+    "npcId": "danisma",
+    "npc": { "name": "Görevli", "role": "danışma görevlisi", "voiceStyle": "sakin ve kısa cümleli" },
+    "situation": "Bir ziyaretçi tezgâha yaklaştı.",
+    "knows": ["Ziyaretçi kabulü saat 18.00’de bitiyor."],
+    "guards": [{ "secret": "Arşiv randevusu arka masadan alınabilir.", "revealIf": "Ziyaretçi kayıt numarasını doğru söylerse" }],
+    "endWhen": "Ziyaretçi vedalaşırsa ya da kayıt işlemi tamamlanırsa.",
+    "maxMinutes": 3
+  }
+}
+```
+
+- `npc.name` ve `situation` zorunlu. `npcId` varsa mevcut NPC’ye bağlar. `npc` içinde `want`, `fear` ve `voice`, kartta `opening` de kullanılabilir. Süre varsayılan 6, en çok 9 dakikadır.
+- Kart, masa kuralları ve karakter adları ses modeline gider. Karta yalnızca NPC’nin bildiklerini yaz. `guards` girdilerinde hem `secret` hem somut bir `revealIf` ver. Açığa çıkması oyunu bozacak bilgiyi karta ekleme.
+- Host bitirince, süre dolunca veya geçerli tur gönderilince konuşma kapanır. Sonuç bir sonraki GM paketindeki `liveSceneResults[]` alanına girer. `lines` en fazla 80 replik taşır. Oyuncu replikleri ve model çıktısı sahnenin dökümüdür. Zar, ikna, bedel ve oyun durumu değişikliklerini normal GM kurallarıyla işle. Varsa `npcSummary` ve `npcEndReason` GM’e özeldir.
+
 ## NPC Ses Hafızası (`writingAid.npcVoices`)
 Son 6 turda konuşan en fazla 3 NPC'nin son 3 repliği oyuncu turu paketlerinde gelir: `[{ speaker, lastTurn, lines }]`. Köprü yalnızca akışta zaten okunmuş replikleri tutar; gizli bilgi içermez.
 - O NPC'yi **aynı sesle** sürdür: aynı kelime dağarcığı, hitap biçimi, argo ya da resmiyet düzeyi, cümle uzunluğu, takıntılar. Marek dün "lan" diyorduysa bugün kibar bir memura dönüşmesin; tabii bunun hikâyesel bir sebebi yoksa.

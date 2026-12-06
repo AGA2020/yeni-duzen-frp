@@ -18,6 +18,7 @@ import { applyMapPing, hostDropItem, hostSetTyping, hostStashPut, hostStashTake,
 import { APP_VERSION_QS, app, audio, saveHostPlayerSecrets } from './state.js';
 import { stateSyncForPeer } from './sync.js';
 import { hostBoard } from './departure-ui.js';
+import { hostDropLivePeer, hostLivePtt } from './live-scene.js';
 
 // ================= BRIDGE / HOST / CLIENT NETWORKING =================
 export const HOST_DIAGNOSTICS_KEY = 'yd_host_diagnostics';
@@ -539,6 +540,7 @@ export function hostBindConnection(conn, msg) {
   const oldPeer = app.playerToPeer.get(playerId);
   if (oldPeer && oldPeer !== conn.peer) {
     // The player came back on a new connection (reconnect/refresh): retire the old one
+    hostDropLivePeer(oldPeer);
     app.peerToPlayer.delete(oldPeer);
     const stale = app.clientConns.get(oldPeer);
     app.clientConns.delete(oldPeer);
@@ -716,6 +718,8 @@ export function handleClientMessage(conn, msg) {
     hostBoard(playerId, msg.board !== false).then((r) => {
       if (!r.ok) safeSend(conn, { type: 'host_notice', text: r.error });
     });
+  } else if (msg.type === 'live_ptt') {
+    hostLivePtt(conn, msg);
   } else if (msg.type === 'typing_state') {
     if (!p || p.alive === false || p.ready) return;
     hostSetTyping(playerId, Boolean(msg.typing));

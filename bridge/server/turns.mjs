@@ -13,6 +13,8 @@ import { GM_BRIEF, GM_BRIEF_SHORT, compactWritingAid, loadoutOf, noteGm, takeBri
 import { sceneCoverMax, stressTier, validCover } from './rules.mjs';
 import { INBOX_DIR, MEDIA_JOBS_DIR, OUTBOX_DIR, PROCESSED_DIR, PUBLIC_STATE_PATH, STAGED_TURN_PATH, appendLog, prepStatus, readJsonSafe, recordBridgeDiagnostic, writeJsonAtomic } from './store.mjs';
 import { triggersForPacket } from './triggers.mjs';
+import { dropOfferedLiveScene } from './live-scene.mjs';
+import { endTableLiveScene } from './live-npc-routes.mjs';
 import { recoveredThisMission, willpowerMissionId } from '../willpower-rules.mjs';
 import { characterPrinciples } from '../../docs/principles.js';
 import crypto from 'node:crypto';
@@ -55,6 +57,8 @@ export function buildInboxPacket(state, { eventType, actions = [], resolvedRolls
     ...(state.camp ? { camp: campForGm(state.camp) } : {}),
     // v4.71: açık kalkış noktası: kim bindi, kim bekleniyor
     ...(state.departure ? { departure: departureForGm(state) } : {}),
+    // v4.81: bu tur biten canlı NPC konuşmaları (döküm + NPC'nin GM'e özeti)
+    ...(Array.isArray(state.liveSceneResults) && state.liveSceneResults.length ? { liveSceneResults: state.liveSceneResults } : {}),
     // v4.70: Host'un masa sınırları (romantizm, kesin sınırlar)
     tableLimits: tableLimitsForGm(state.tableLimits),
     coverAvailable: sceneCoverMax(state),
@@ -173,6 +177,10 @@ export function publishStagedTurn(state) {
 
 export function queueInboxPacket(state, opts, submissionId) {
   const previous = state.pendingGmRequest;
+  if (['player_turn', 'roll_result', 'session_end'].includes(opts.eventType)) {
+    const reason = opts.eventType === 'session_end' ? 'oturum kapanıyor' : 'tur gönderildi';
+    if (!endTableLiveScene(reason, state)) dropOfferedLiveScene(state);
+  }
   migrateWorldMap(state.worldMap); // v4.55: GM dünya haritasını hep görselle aynı çerçevede görür
   const sessionId = state.gmSessionId ??= crypto.randomUUID();
   const requestId = crypto.randomUUID();

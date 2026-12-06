@@ -3,6 +3,7 @@
 import { $, escapeHtml } from './dom.js';
 import { bindEvents } from './events.js';
 import { detectBridge, hostDiagnostics, readHostToken, recordHostDiagnostic } from './host.js';
+import { initLiveScene } from './live-scene.js';
 import { loadNetSession, startClientMode, startHostMode } from './session.js';
 import { app } from './state.js';
 
@@ -92,6 +93,7 @@ export async function init() {
     recordHostDiagnostic('unhandled_rejection', { errorType: event.reason?.name });
   });
   bindEvents();
+  initLiveScene();
   setupPatchNotes();
   attachSmoothLoopFade($('entryBgVideo'));
   attachSmoothLoopFade($('stageVideo'));

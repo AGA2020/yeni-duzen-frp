@@ -4,6 +4,15 @@
 import { CHANGELOG_ARCHIVE } from './changelog-archive.js';
 export const CHANGELOG = [
   {
+    version: '4.81',
+    date: '2026-12-06',
+    title: 'Masada Canlı NPC Konuşması',
+    items: [
+      'GM canlı konuşma teklif ettiğinde Host sahneyi başlatabilir. Oyuncular V tuşunu veya bas-konuş düğmesini basılı tutarak NPC’ye seslenir.',
+      'NPC’nin sesi ve konuşmanın altyazıları bütün masaya gider. Sahne sonunda döküm bir sonraki tur paketiyle GM’e iletilir.'
+    ]
+  },
+  {
     version: '4.80',
     date: '2026-12-06',
     title: 'Canlı NPC Denemesi',

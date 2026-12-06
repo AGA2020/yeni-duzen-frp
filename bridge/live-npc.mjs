@@ -91,7 +91,7 @@ export function cardWarnings(card) {
 }
 
 /** Live'ın tek talimatı: yalnız kart + masa kuralları. */
-export function buildSystemInstruction(card, tableHint = '') {
+export function buildSystemInstruction(card, tableHint = '', party = []) {
   const n = card.npc;
   const lines = [
     `Sen sesli bir masaüstü FRP oyununda TEK BİR NPC'yi seslendiriyorsun: ${n.name}${n.role ? ` (${n.role})` : ''}.`,
@@ -104,6 +104,10 @@ export function buildSystemInstruction(card, tableHint = '') {
   if (n.fear) lines.push(`- Korktuğun: ${n.fear}`);
   lines.push(`- Şu an (senin gözünden): ${card.situation}`);
   if (card.player) lines.push(`- Karşındaki: ${card.player}`);
+  const names = cleanList(party, 60, 8);
+  if (names.length) {
+    lines.push(`- Karşında birden çok kişi olabilir (${names.join(', ')}). Kimin konuştuğu "(Şimdi konuşan: …)" notuyla gelir. Bu adlar yalnızca konuşanları ayırt etmen için: kendini tanıtmayanın adını bilmiyorsun, adıyla hitap etme.`);
+  }
   lines.push('', 'BİLDİKLERİN (yalnızca bunları biliyorsun; dünyaya dair başka ayrıntı bilmiyorsun):');
   lines.push(...(card.knows.length ? card.knows.map((k) => `- ${k}`) : ['- Sahnede gördüğünden fazlasını bilmiyorsun.']));
   if (card.guards.length) {
@@ -139,7 +143,7 @@ export function endToolDeclaration() {
 }
 
 /** İlk WebSocket mesajı. */
-export function buildSetupMessage(card, cfg, tableHint = '') {
+export function buildSetupMessage(card, cfg, tableHint = '', party = []) {
   return {
     setup: {
       model: `models/${cfg.model}`,
@@ -150,7 +154,7 @@ export function buildSetupMessage(card, cfg, tableHint = '') {
           languageCode: cfg.language
         }
       },
-      systemInstruction: { parts: [{ text: buildSystemInstruction(card, tableHint) }] },
+      systemInstruction: { parts: [{ text: buildSystemInstruction(card, tableHint, party) }] },
       tools: [{ functionDeclarations: [endToolDeclaration()] }],
       inputAudioTranscription: {},
       outputAudioTranscription: {},
@@ -204,7 +208,7 @@ export function transcriptMarkdown(session) {
   ];
   if (session.outcome) out.push(`**NPC'nin özeti:** ${session.outcome.ozet}`, `**Bitiş sebebi:** ${session.outcome.sebep}`, '');
   out.push('> Bu döküm sonucu kesinleştirmez. Verilen sözleri, ikna/baskı sonucunu ve bedeli GM işler.', '', '## Döküm', '');
-  for (const l of session.lines) out.push(`**${l.who === 'npc' ? session.card.npc.name : 'Oyuncu'}:** ${l.text}`, '');
+  for (const l of session.lines) out.push(`**${l.who === 'npc' ? session.card.npc.name : (l.speaker || 'Oyuncu')}:** ${l.text}`, '');
   return out.join('\n');
 }
 
@@ -214,7 +218,7 @@ const redactKey = (s, key) => (key ? String(s).split(key).join('***') : String(s
  * Canlı NPC oturumu aç. onEvent(e) tarayıcıya giden olayları alır:
  * ready · audio{data,rate} · heard{text} · said{text} · line{who,text} · interrupted · ended{reason,outcome,transcriptPath} · error{message}
  */
-export function startLiveNpcSession({ card, tableHint = '', cfg = getLiveConfig(), transcriptDir, onEvent = () => {}, WebSocketImpl = globalThis.WebSocket, now = () => new Date() }) {
+export function startLiveNpcSession({ card, tableHint = '', party = [], drainAudio = false, cfg = getLiveConfig(), transcriptDir, onEvent = () => {}, WebSocketImpl = globalThis.WebSocket, now = () => new Date() }) {
   const apiKey = cfg.apiKeys?.[0];
   if (!apiKey) throw new Error('Gemini API anahtarı yok (.env › GEMINI_API_KEY).');
   if (typeof WebSocketImpl !== 'function') throw new Error('Bu Node sürümünde yerleşik WebSocket yok (Node 22+ gerekli).');
@@ -224,14 +228,18 @@ export function startLiveNpcSession({ card, tableHint = '', cfg = getLiveConfig(
     startedAt: now().toISOString(), endedAt: null, endReason: null, outcome: null,
     lines: [], transcriptPath: null
   };
-  const buf = { player: '', npc: '' };
+  const buf = { player: '', npc: '', speaker: '' };
+  const speakers = new Set(); // şu an bas-konuş tuşunu tutanlar (karakter adları)
+  let lastSpeaker = '';
+  const speakerLabel = () => [...speakers].join(' / ') || lastSpeaker;
   const emit = (e) => { try { onEvent(e); } catch { /* dinleyici hatası oturumu düşürmez */ } };
   const flush = () => {
     for (const who of ['player', 'npc']) {
       const text = buf[who].replace(/\s+/g, ' ').trim();
       buf[who] = '';
       if (!text) continue;
-      const line = { who, text, at: now().toISOString() };
+      const line = { who, text, at: now().toISOString(), ...(who === 'player' && buf.speaker ? { speaker: buf.speaker } : {}) };
+      if (who === 'player') buf.speaker = '';
       session.lines.push(line);
       emit({ type: 'line', ...line });
     }
@@ -241,6 +249,7 @@ export function startLiveNpcSession({ card, tableHint = '', cfg = getLiveConfig(
   try { ws.binaryType = 'arraybuffer'; } catch { /* sahte soketlerde yok */ }
   const send = (obj) => { if (ws.readyState === 1) ws.send(JSON.stringify(obj)); };
   let endingTimer = null;
+  let audioUntil = 0;
   const hardStop = setTimeout(() => stop('süre doldu'), card.maxMinutes * 60_000);
   hardStop.unref?.();
 
@@ -261,15 +270,15 @@ export function startLiveNpcSession({ card, tableHint = '', cfg = getLiveConfig(
         session.transcriptPath = path.join(transcriptDir, `${base}.md`);
         fs.writeFileSync(session.transcriptPath, transcriptMarkdown(session));
         fs.writeFileSync(path.join(transcriptDir, `${base}.json`), JSON.stringify({ ...session, card }, null, 2));
-      } catch (err) {
-        emit({ type: 'error', message: `Döküm yazılamadı: ${err.message}` });
+      } catch {
+        emit({ type: 'error', message: 'Döküm dosyası yazılamadı.' });
       }
     }
     emit({ type: 'ended', reason, outcome: session.outcome, transcriptPath: session.transcriptPath });
     return session;
   }
 
-  ws.addEventListener('open', () => send(buildSetupMessage(card, cfg, tableHint)));
+  ws.addEventListener('open', () => send(buildSetupMessage(card, cfg, tableHint, party)));
   ws.addEventListener('message', (ev) => {
     let msg;
     try {
@@ -285,8 +294,9 @@ export function startLiveNpcSession({ card, tableHint = '', cfg = getLiveConfig(
         send(openingMessage(card));
       } else if (e.type === 'heard') {
         if (buf.npc) flush();
+        if (!buf.speaker) buf.speaker = speakerLabel();
         buf.player += e.text;
-        emit(e);
+        emit({ ...e, ...(buf.speaker ? { speaker: buf.speaker } : {}) });
       } else if (e.type === 'said') {
         if (buf.player) flush();
         buf.npc += e.text;
@@ -294,12 +304,21 @@ export function startLiveNpcSession({ card, tableHint = '', cfg = getLiveConfig(
       } else if (e.type === 'turn_complete' || e.type === 'interrupted') {
         flush();
         emit(e);
-        // NPC sahneyi bitirdiyse son repliği bitince kapat
-        if (session.outcome && e.type === 'turn_complete') stop('NPC sahneyi bitirdi');
+        if (e.type === 'interrupted') audioUntil = 0;
+        if (session.outcome && e.type === 'turn_complete') {
+          clearTimeout(endingTimer);
+          // Masada WebRTC son ses parçası çalınana kadar açık kalır.
+          if (drainAudio) {
+            const delay = Math.max(0, audioUntil - Date.now()) + 750;
+            endingTimer = setTimeout(() => stop('NPC sahneyi bitirdi'), delay);
+            endingTimer.unref?.();
+          } else stop('NPC sahneyi bitirdi');
+        }
       } else if (e.type === 'end_call') {
         session.outcome = { sebep: e.sebep, ozet: e.ozet };
         send({ toolResponse: { functionResponses: [{ id: e.id, name: END_TOOL, response: { ok: true } }] } });
         // son replik gelmezse en geç 8 sn sonra kapat
+        clearTimeout(endingTimer);
         endingTimer = setTimeout(() => stop('NPC sahneyi bitirdi'), 8000);
         endingTimer.unref?.();
       } else if (e.type === 'go_away') {
@@ -307,6 +326,10 @@ export function startLiveNpcSession({ card, tableHint = '', cfg = getLiveConfig(
       } else if (e.type === 'error') {
         emit({ type: 'error', message: redactKey(e.message, apiKey) });
       } else {
+        if (drainAudio && e.type === 'audio') {
+          const duration = Buffer.byteLength(e.data, 'base64') * 500 / (e.rate || 24000);
+          audioUntil = Math.max(Date.now(), audioUntil) + duration;
+        }
         emit(e);
       }
     }
@@ -326,15 +349,31 @@ export function startLiveNpcSession({ card, tableHint = '', cfg = getLiveConfig(
       send({ realtimeInput: { audio: { data: base64, mimeType: INPUT_MIME } } });
       return true;
     },
-    sendText(text) {
+    sendText(text, speaker = '') {
       const t = clip(text, 500);
       if (session.status !== 'live' || !t) return false;
-      if (buf.npc) flush();
+      flush();
+      buf.speaker = clip(speaker, 60);
       buf.player += t;
       send({ realtimeInput: { text: t } });
       return true;
     },
     audioPaused() { send({ realtimeInput: { audioStreamEnd: true } }); },
+    /** Bas-konuş: kim konuşuyor. Tek yeni konuşan varsa Live'a bağlam notu gider (tur tetiklemez). */
+    setSpeaker(name, on) {
+      const n = clip(name, 60);
+      if (!n) return;
+      if (on) {
+        const fresh = !speakers.has(n) && n !== lastSpeaker;
+        speakers.add(n);
+        if (fresh && session.status === 'live') {
+          send({ clientContent: { turns: [{ role: 'user', parts: [{ text: `(Şimdi konuşan: ${n})` }] }], turnComplete: false } });
+        }
+        lastSpeaker = n;
+      } else {
+        speakers.delete(n);
+      }
+    },
     stop
   };
 }

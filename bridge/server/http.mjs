@@ -28,13 +28,13 @@ export const MIME_TYPES = {
 export const sseClients = new Set();
 
 export function sseEvent(eventName, payload) {
-  return `event: ${eventName}\ndata: ${JSON.stringify(payload)}\n\n`;
+  return `event: ${eventName}\ndata: ${JSON.stringify(browserPayload(payload))}\n\n`;
 }
 
 // Tarayıcıya giden durumdan GM'e özel defter tutma alanlarını çıkar. Host bu durumu her
 // güncellemede P2P ile HER oyuncuya ayrı ayrı yollar; zayıf yükleme hattında her bayt önemli.
 // v4.38: gmTriggers / gmTriggerEvents GM'in gizli tetikleyicileri (tuzak, sonuç metni, not) — oyuncuya asla gitmez
-export const BRIDGE_ONLY_FIELDS = ['writingMemory', 'gmBriefState', 'gmTriggers', 'gmTriggerEvents', 'doorPicks', 'willpowerAid', 'willpowerProgress', 'sceneCast', 'npcThreads'];
+export const BRIDGE_ONLY_FIELDS = ['writingMemory', 'gmBriefState', 'gmTriggers', 'gmTriggerEvents', 'doorPicks', 'willpowerAid', 'willpowerProgress', 'sceneCast', 'npcThreads', 'liveSceneCard', 'liveSceneResults'];
 // v4.42: savaş sisi — ekibin görmediği düşmanlar tarayıcıya hiç gitmez (fog.mjs › fogView)
 export function browserState(state) {
   if (!state || typeof state !== 'object' || Array.isArray(state)) return state;
@@ -50,7 +50,7 @@ export function browserPayload(data) {
 }
 
 export function broadcastSSE(eventName, payload) {
-  const chunk = sseEvent(eventName, browserPayload(payload));
+  const chunk = sseEvent(eventName, payload);
   for (const res of sseClients) {
     try {
       res.write(chunk);

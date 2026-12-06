@@ -15,6 +15,7 @@ import { closePromotionModal, connectHostSSE } from './promotion.js';
 import { getStoryEntries, renderFeed } from './reader.js';
 import { enterRoomUI, finishDiceSpin, renderAll, renderSquadAndSheet, renderStage, showGameScreen, showLobbyScreen, triggerCritRollOverlay } from './render.js';
 import { soloEnsureTeammates } from './solo-gm.js';
+import { clientHandleLiveCall, clientLiveEvent, hostDropLivePeer, hostHandleLiveCall, resetLiveScene } from './live-scene.js';
 import { applyMapPing, closeStashModal, closeTeammateModal, hostSetTyping } from './squad.js';
 import { app, audio, loadHostPlayerSecrets } from './state.js';
 import { isStaleState, pendingReadyAction } from './sync.js';
@@ -260,6 +261,9 @@ export function hostStartPeer(code) {
     }
   });
 
+  // v4.81: canlı NPC konuşması: oyuncuların bas-konuş mikrofon çağrıları
+  peer.on('call', (call) => { if (app.peer === peer) hostHandleLiveCall(call); });
+
   peer.on('connection', (conn) => {
     const isMediaChannel = conn.label === 'yd-media' || conn.metadata?.kind === 'media';
     if (isMediaChannel) {
@@ -288,6 +292,7 @@ export function hostStartPeer(code) {
     conn.on('data', (msg) => handleClientMessage(conn, msg));
     const cleanupCtrl = (error) => {
       if (app.clientConns.get(conn.peer) === conn) {
+        hostDropLivePeer(conn.peer);
         app.clientConns.delete(conn.peer);
         recordHostDiagnostic('p2p_closed', { errorType: error?.type || error?.name });
       }
@@ -582,6 +587,8 @@ export function clientConnect() {
   try { old?.destroy(); } catch { /* ignore */ }
   const peer = new window.Peer();
   app.peer = peer;
+  // v4.81: canlı NPC konuşması: Host'tan NPC sesi
+  peer.on('call', (call) => { if (app.peer === peer) clientHandleLiveCall(call); });
   peer.on('open', () => {
     // 'open' fires again after peer.reconnect(); dial only if we are not already talking
     if (app.peer === peer && !app.hostConn) clientDialHost(peer);
@@ -795,6 +802,8 @@ export function handleHostMessage(msg) {
     if (msg.ping.byId !== app.myPlayerId) applyMapPing(msg.ping);
   } else if (msg.type === 'host_notice' && msg.text) {
     showToast(String(msg.text));
+  } else if (msg.type === 'live_event') {
+    clientLiveEvent(msg.sceneId, msg.e);
   } else if (msg.type === 'gathering_sync') {
     const g = cleanGatheringPayload(msg);
     app.gathering = { active: g.active, onlineIds: new Set(g.onlineIds), readyIds: new Set(g.readyIds) };
@@ -902,6 +911,7 @@ export function handleHostMessage(msg) {
 }
 
 export function exitToEntryScreen(statusMessage = '') {
+  resetLiveScene();
   recordHostDiagnostic('host_closed');
   app.joinRejected = true;
   clearInterval(app.netTimer);

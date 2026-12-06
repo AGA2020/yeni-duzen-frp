@@ -12,7 +12,7 @@ import { audioCodecInfo } from '../tts.mjs';
 import { balanceHint, detectHabits, npcVoices, parseActionExtras, pickCallbacks, recordActions, recordMoment, recordRoll, sessionBeats, tempoHint, writingReport } from '../writing-aid.mjs';
 import { applyExploreMove, commitCombatMove } from './battle.mjs';
 import { applyInteract } from './triggers.mjs';
-import { handleLiveNpcRoute } from './live-npc-routes.mjs';
+import { endTableLiveScene, handleLiveNpcRoute } from './live-npc-routes.mjs';
 import { applyThrow } from './noise.mjs';
 import { broadcastSSE, corsHeaders, isAuthorizedHost, isOriginAllowed, parseBody, sendJson, serveStaticFile, sseClients, sseEvent } from './http.mjs';
 import { COVER_LABEL, addItemToStash, carriedDraftsOf, addStress, applyItemUse, capCover, coverRollMod, ensureStash, mergeHostRoster, pushSystemFeed, queueBreakingRolls, resolveBreakingRoll, rollDie, sceneCoverMax, stressPenalty, tickClock, validCover } from './rules.mjs';
@@ -60,7 +60,7 @@ export const server = http.createServer(async (req, res) => {
     return false;
   };
 
-  // v4.80 DENEME: canlı NPC konuşması (Gemini 4 Live) — /live-npc ve /api/live-npc/*
+  // v4.80–4.81: canlı NPC konuşması (Gemini 4 Live) — /live-npc, /api/live-npc/*, /api/live-scene/*
   if (await handleLiveNpcRoute(req, res, url, pathname, requireHostAuth)) return;
 
   // Health
@@ -269,6 +269,7 @@ export const server = http.createServer(async (req, res) => {
     try {
       const body = await parseBody(req);
       const state = loadSnapshot(body?.id);
+      endTableLiveScene('kayıt yüklendi');
       return sendJson(res, 200, { ok: true, state, saves: listSnapshots() }, req);
     } catch (err) {
       return sendJson(res, 400, { ok: false, error: err.message }, req);
@@ -278,6 +279,7 @@ export const server = http.createServer(async (req, res) => {
     if (!requireHostAuth()) return;
     try {
       const { state, backup } = resetCampaignToTurn0();
+      endTableLiveScene('kampanya sıfırlandı');
       return sendJson(res, 200, { ok: true, state, backup, saves: listSnapshots() }, req);
     } catch (err) {
       return sendJson(res, 400, { ok: false, error: err.message }, req);

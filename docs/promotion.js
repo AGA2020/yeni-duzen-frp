@@ -6,6 +6,7 @@ import { bridgeFetch, bridgeUrl, broadcastStateToPeers, readHostToken, recordHos
 import { PERKS, STAT_MAX, formatMod, isLegacyStats, statModOf, statModifier, statScoreOf } from './items.js';
 import { applyIncomingState, sendToHost, setConnBanner } from './session.js';
 import { app, audio } from './state.js';
+import { hostLiveEvent } from './live-scene.js';
 
 // ================= CHAPTER PROMOTION & PERKS =================
 export async function hostClaimPromotion(playerId, { stat, perkId }) {
@@ -261,6 +262,11 @@ export function connectHostSSE() {
         connectHostSSE();
       }
     });
+  });
+  // v4.81: canlı NPC konuşması: NPC sesi + altyazı (Host çalar ve oyunculara aktarır)
+  stream.addEventListener('live_npc', (ev) => {
+    if (app.sse !== stream) return;
+    try { hostLiveEvent(JSON.parse(ev.data)); } catch { /* bozuk olay atlanır */ }
   });
   stream.addEventListener('report_status', (ev) => {
     if (app.sse !== stream) return;

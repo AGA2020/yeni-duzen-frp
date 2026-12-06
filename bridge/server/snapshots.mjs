@@ -4,6 +4,7 @@ import { migrateLegacyPlayer } from '../../docs/items.js';
 import { defaultOpeningTacticalMap } from './battle.mjs';
 import { clearGmNotes } from './gm-feedback.mjs';
 import { broadcastSSE } from './http.mjs';
+import { restoreLiveSceneOffer } from './live-scene.mjs';
 import { pushSystemFeed } from './rules.mjs';
 import { GM_SECRET_DIR, INBOX_DIR, LOGS_DIR, OUTBOX_DIR, PUBLIC_STATE_PATH, SAVES_DIR, STORY_PATH, WHISPERS_PATH, readJsonSafe, writeJsonAtomic } from './store.mjs';
 import crypto from 'node:crypto';
@@ -201,6 +202,7 @@ export function loadSnapshot(id) {
   restoredState.turnSubmissionEpoch = crypto.randomUUID();
   delete restoredState.gmSessionId;
   delete restoredState.pendingGmRequest;
+  restoreLiveSceneOffer(restoredState);
   // Never leave a restored session deadlocked in gm_thinking after clearing stale inbox files
   if (restoredState.phase === 'gm_thinking') {
     const hasUnresolvedRolls = Array.isArray(restoredState.pendingRolls)

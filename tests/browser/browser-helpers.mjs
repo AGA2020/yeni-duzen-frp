@@ -152,7 +152,7 @@ export async function joinRoom(host, client) {
  * Köprü + sinyal sunucusu + iki tarayıcı (Host ve oyuncu) kurar, odayı açar, kampanyayı başlatır ve
  * GM'in ilk cevabıyla iki ekranı da `turn` numaralı tura getirir. Kapanışlar `t.after` ile kaydedilir.
  */
-export async function startTwoPlayerGame(t, { hostPlayer, clientPlayer, dice = [], state = {}, env = {}, turn = 2, firstReply = {} }) {
+export async function startTwoPlayerGame(t, { hostPlayer, clientPlayer, dice = [], state = {}, env = {}, turn = 2, firstReply = {}, clientArgs = [] }) {
   const b = await startBridge({
     dice, env,
     state: baseState({ players: { [hostPlayer.id]: hostPlayer, [clientPlayer.id]: clientPlayer }, ...state })
@@ -162,7 +162,7 @@ export async function startTwoPlayerGame(t, { hostPlayer, clientPlayer, dice = [
   t.after(() => signaling.close());
   const hostBrowser = await chromium.launch({ channel: process.env.YD_HOST_BROWSER || 'chrome' });
   t.after(() => hostBrowser.close());
-  const clientBrowser = await chromium.launch({ channel: process.env.YD_CLIENT_BROWSER || 'msedge' });
+  const clientBrowser = await chromium.launch({ channel: process.env.YD_CLIENT_BROWSER || 'msedge', args: clientArgs });
   t.after(() => clientBrowser.close());
   const host = await newPlayerPage(hostBrowser, { player: hostPlayer, bridge: b, signalPort: signaling.port, isHost: true });
   const client = await newPlayerPage(clientBrowser, { player: clientPlayer, bridge: b, signalPort: signaling.port });

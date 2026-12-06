@@ -27,6 +27,7 @@ import { noteGm } from './gm-feedback.mjs';
 import { normalizeReplyAliases } from './reply-aliases.mjs';
 import { checkFeedPortrait } from './portraits.mjs';
 import { applyTriggersPatch, resetTurnTriggers, syncInteractables } from './triggers.mjs';
+import { applyLiveSceneReply } from './live-scene.mjs';
 import { broadcastSSE } from './http.mjs';
 import { COVER_DAMAGE_REDUCTION, COVER_LABEL, COVER_RANK, addStress, applyClockPatch, applyStashPatch, capCover, droppedDangerClocks, isOpenDangerClock, pushSystemFeed, queueBreakingRolls, sceneCoverMax, validCover } from './rules.mjs';
 import { DOCS_DIR, INBOX_DIR, MEDIA_DIR, MEDIA_JOBS_DIR, PUBLIC_STATE_PATH, STORY_PATH, WHISPERS_PATH, appendLog, readJsonSafe, recordBridgeDiagnostic, writeJsonAtomic } from './store.mjs';
@@ -413,6 +414,10 @@ export function applyOutboxReply(reply, fileName, state) {
   state.patrolEvents = [];
   state.noiseEvents = [];
   state.doorEvents = [];
+  // v4.81: canlı NPC konuşması teklifi (kart köprüde kalır)
+  if (!closingRequest) {
+    for (const [level, text] of applyLiveSceneReply(state, reply.liveScene)) noteGm(level, text);
+  }
   // v4.38: trigger events / stealth checks / halt were in the packet; spent one-shot triggers go
   resetTurnTriggers(state);
 
@@ -997,6 +1002,11 @@ export function applyOutboxReply(reply, fileName, state) {
   const request = state.pendingGmRequest;
   // Writing review: style notes for the GM's next packet + spotlight/opening memory
   const requestPacket = request?.inboxFile ? readJsonSafe(path.join(INBOX_DIR, request.inboxFile), null) : null;
+  if (Array.isArray(state.liveSceneResults) && Array.isArray(requestPacket?.liveSceneResults)) {
+    const seen = new Set(requestPacket.liveSceneResults.map((result) => result.id));
+    state.liveSceneResults = state.liveSceneResults.filter((result) => !seen.has(result.id));
+    if (!state.liveSceneResults.length) delete state.liveSceneResults;
+  }
   // v4.61: NPC repliğini kodeks kimliğine bağla, sesini sabitle (etiket değişse de aynı ses).
   // codexAdd'den sonra: aynı cevapta eklenen NPC'nin ilk repliği de bağlanır.
   for (const note of bindNpcVoices(state, addedFeedEntries, Array.isArray(reply.feedEntries) ? reply.feedEntries : [])) noteGm('uyarı', note);

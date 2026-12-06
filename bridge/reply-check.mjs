@@ -7,6 +7,7 @@ import { normalizeMediaRequests } from './media-jobs.mjs';
 import { normalizeTrigger } from './server/triggers.mjs';
 import { normalizePatrol } from './server/battle.mjs';
 import { normalizeReplyAliases } from './server/reply-aliases.mjs';
+import { cardWarnings, cleanSceneCard } from './live-npc.mjs';
 import { planWillpowerChange, validMissionId, willpowerMissionId } from './willpower-rules.mjs';
 
 export const VALID_STATS = ALL_STAT_KEYS;
@@ -221,6 +222,21 @@ export function checkReply(reply, state, packet = null) {
   const offered = new Set((packet?.writingAid?.callbacks || []).map((c) => c.id));
   for (const id of Array.isArray(reply.usedCallbacks) ? reply.usedCallbacks : []) {
     if (!offered.has(id)) infos.push(`usedCallbacks: "${id}" bu paketin önerdiği anılardan değil (yine de kaydedilir).`);
+  }
+
+  // v4.81: canlı NPC konuşması kartı (Live'a yalnız bu kart gider)
+  if (reply.liveScene !== undefined && reply.liveScene !== false && reply.liveScene !== null) {
+    const { card, error } = cleanSceneCard(reply.liveScene);
+    if (error) {
+      errors.push(`liveScene: ${error}`);
+    } else {
+      for (const w of cardWarnings(card)) warnings.push(`liveScene kartı Live'a gider; NPC'nin bilemeyeceği bilgi olabilir: ${w}`);
+      const rawGuards = Array.isArray(reply.liveScene.guards) ? reply.liveScene.guards.length : 0;
+      if (rawGuards > card.guards.length) warnings.push(`liveScene: ${rawGuards - card.guards.length} sırda secret/revealIf eksik; köprü onu karttan çıkarır.`);
+      if (!card.endWhen) warnings.push('liveScene: endWhen yok; NPC sahneyi ancak saldırı, kaçış ya da vedada bitirir.');
+      if (!card.knows.length) infos.push('liveScene: knows boş; NPC sahnede gördüğünden fazlasını bilmeyecek.');
+    }
+    if (state?.liveScene?.status === 'live') warnings.push('Canlı konuşma sürüyor; yeni liveScene yok sayılır.');
   }
 
   // Üslup: köprünün cevaptan sonra yapacağı denetimin aynısı (durum kopyası üzerinde)

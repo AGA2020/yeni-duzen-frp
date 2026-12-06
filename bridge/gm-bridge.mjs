@@ -2,15 +2,18 @@
 // Kod bridge/server/*.mjs modüllerinde; burada yalnızca başlatma: eski inbox göçü, zamanlayıcılar, dinleme.
 import { CURRENT_VERSION } from '../docs/changelog.js';
 import { broadcastSSE } from './server/http.mjs';
+import { restoreLiveSceneOffer } from './server/live-scene.mjs';
 import { pollMediaJobs } from './server/media-poll.mjs';
 import { server } from './server/routes.mjs';
-import { HOST_TOKEN, INBOX_DIR, LOGS_DIR, OUTBOX_DIR, PORT, recordBridgeDiagnostic } from './server/store.mjs';
+import { HOST_TOKEN, INBOX_DIR, LOGS_DIR, OUTBOX_DIR, PORT, PUBLIC_STATE_PATH, readJsonSafe, recordBridgeDiagnostic, writeJsonAtomic } from './server/store.mjs';
 import { migrateLegacyInbox, pollOutbox } from './server/turns.mjs';
 import { audioCodecInfo, getTtsConfig } from './tts.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 
 migrateLegacyInbox();
+const state = readJsonSafe(PUBLIC_STATE_PATH, {});
+if (restoreLiveSceneOffer(state)) writeJsonAtomic(PUBLIC_STATE_PATH, state);
 setInterval(pollOutbox, 250);
 setInterval(pollMediaJobs, 700);
 setInterval(() => broadcastSSE('ping', { ts: Date.now() }), 20000);

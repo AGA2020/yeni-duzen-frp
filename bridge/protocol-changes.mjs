@@ -7,6 +7,14 @@
 // (Oyuncuya dönük yama notları docs/changelog.js'te ayrıca durur.)
 export const PROTOCOL_CHANGES = [
   {
+    version: '4.81',
+    changes: [
+      'GM cevabındaki liveScene, Host’a canlı NPC konuşması teklif eder. Kartı yalnızca NPC’nin bilebileceği bilgilerle yaz.',
+      'liveSceneResults bir sonraki tur paketinde konuşmayı ve NPC’nin özel özetini taşır. Oyun sonucunu GM belirler.'
+    ],
+    files: ['GM_PROTOCOL.md', 'protokol/YAZIM.md']
+  },
+  {
     version: '4.80',
     changes: [
       'Yalnız deneme, GM akışı değişmedi: Host köprüde /live-npc sayfasından bir NPC’yle sesli konuşmayı deniyor (Gemini 4 Live). Döküm campaign/logs/live_npc/ altına düşer; şimdilik pakete girmez.'

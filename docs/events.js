@@ -13,6 +13,7 @@ import { gatheringLaunchSummary } from './host-rules.js';
 import { canStartChapterThree, characterPrinciples, submittedPrinciples } from './principles.js';
 import { closeIntroSequence, hostStartWatchPartyVideo, jumpIntroNextChapter, openIntroSequence, openRecapVideoSequence, syncIntroOverlays } from './intro.js';
 import { STAT_MAX_LOBBY, STAT_MIN_LOBBY, cleanMoveIntent } from './items.js';
+import { syncLiveNarrationVolume } from './live-scene.js';
 import { isAudioPlayable, requestMediaFromHost, resolveMediaUrl } from './p2p-media.js';
 import { FIELD_NOTES_COLLAPSED_KEY, clearWhisperAlert, closeMapModal, closeTacticalInspectModal, loadPersonalFieldNotes, openMapModal, openTacticalInspectModal, renderCodex, renderMap, renderMapModal, renderTacticalMap, renderWhispers, renderWorldMap, savePersonalFieldNotes, syncMapSubtabUI, syncMoveIntentControls } from './panels.js';
 import { resolveTacticalActors } from './tactical-svg.js';
@@ -1575,6 +1576,7 @@ export function bindEvents() {
   });
   $('narrationVolSlider')?.addEventListener('input', (e) => {
     audio.setNarrationVolume(e.target.value);
+    syncLiveNarrationVolume();
     syncMixerUI();
   });
   $('videoVolSlider')?.addEventListener('input', (e) => {

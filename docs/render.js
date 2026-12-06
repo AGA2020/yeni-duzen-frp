@@ -22,6 +22,7 @@ import { soloAfterRoll } from './solo-gm.js';
 import { renderStashModal, renderTeammateModal } from './squad.js';
 import { app, audio } from './state.js';
 import { maybeShowTransition, renderCampBanner, renderDepartureBanner } from './departure-ui.js';
+import { renderLiveSceneBand } from './live-scene.js';
 import { trainBonusFor } from './camp.js';
 
 // ================= SCREEN SWITCHING =================
@@ -64,6 +65,7 @@ export function renderAll() {
   renderRollBanner();
   renderDepartureBanner();
   renderCampBanner();
+  renderLiveSceneBand();
   maybeShowTransition();
   renderFeed();
   renderComposer();
