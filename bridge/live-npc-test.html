@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<title>Canlı NPC — Deneme</title>
+<style>
+  :root { color-scheme: dark; --bg:#0d1110; --panel:#151b19; --line:#2a3531; --fg:#d6e2dc; --dim:#8a9a93; --acc:#7fd6a4; --warn:#e8b86b; --bad:#e8786b; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--fg); font:15px/1.5 system-ui, "Segoe UI", sans-serif; }
+  main { max-width: 1100px; margin: 0 auto; padding: 20px; display:grid; grid-template-columns: 420px 1fr; gap: 20px; }
+  h1 { grid-column: 1 / -1; margin: 0; font-size: 20px; }
+  h1 small { color: var(--dim); font-weight: 400; font-size: 14px; }
+  section { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 14px; }
+  label { display:block; color: var(--dim); font-size: 13px; margin: 8px 0 4px; }
+  input, textarea { width:100%; background:#0a0e0d; color:var(--fg); border:1px solid var(--line); border-radius:6px; padding:8px; font: 13px/1.45 ui-monospace, Consolas, monospace; }
+  textarea { height: 430px; resize: vertical; }
+  .row { display:flex; gap:8px; flex-wrap: wrap; margin-top: 10px; }
+  button { background:#1f2a26; color:var(--fg); border:1px solid var(--line); border-radius:6px; padding:8px 14px; font:inherit; cursor:pointer; }
+  button.primary { background: var(--acc); color:#0b1410; border-color: var(--acc); font-weight:600; }
+  button:disabled { opacity:.45; cursor: default; }
+  button.on { background: var(--bad); color:#140b0a; border-color: var(--bad); }
+  #status { color: var(--dim); min-height: 1.5em; }
+  #warnings { color: var(--warn); font-size: 13px; }
+  #log { height: 470px; overflow-y: auto; padding-right: 6px; }
+  .line { margin: 0 0 10px; }
+  .line b { color: var(--acc); }
+  .line.player b { color: #9fc3f0; }
+  .line.partial { opacity: .7; }
+  .sys { color: var(--dim); font-size: 13px; margin: 0 0 10px; }
+  .meter { height: 6px; background:#0a0e0d; border-radius: 3px; overflow:hidden; margin-top:10px; }
+  .meter i { display:block; height:100%; width:0; background: var(--acc); transition: width .08s; }
+  .note { color: var(--dim); font-size: 13px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>🎙️ Canlı NPC — Deneme <small>Gemini 4 Live · yalnız Host · kulaklık tak (NPC kendi sesini duyup sözünü kesmesin)</small></h1>
+  <section>
+    <label for="token">Host yetki anahtarı</label>
+    <input id="token" autocomplete="off" placeholder="köprünün yazdığı Host Yetki Anahtarı">
+    <label for="card">Sahne kartı (GM yazar; NPC yalnız bunu bilir)</label>
+    <textarea id="card" spellcheck="false"></textarea>
+    <div class="row">
+      <button id="start" class="primary">Sahneyi başlat</button>
+      <button id="stop" disabled>Durdur</button>
+    </div>
+    <p class="note">Örnek kart yalnız deneme içindir, kanon değil. Döküm <code>campaign/logs/live_npc/</code> altına yazılır.</p>
+  </section>
+  <section>
+    <div id="status">Hazır değil.</div>
+    <div id="warnings"></div>
+    <div class="row">
+      <button id="mic" disabled>🎤 Mikrofonu aç</button>
+      <input id="text" placeholder="…ya da yazarak konuş (Enter)" style="flex:1" disabled>
+    </div>
+    <div class="meter"><i id="level"></i></div>
+    <hr style="border-color:var(--line)">
+    <div id="log"></div>
+  </section>
+</main>
+<script>
+const SAMPLE = {
+  npc: { name: 'Nöbetçi Kerem', role: 'kontrol noktasındaki genç asker', voiceStyle: 'yorgun, kısa cümleli; sıkılınca sertleşiyor, arada esniyor', want: 'vardiyasını olaysız bitirmek', fear: 'komutanının onu gevşek bulması', voice: 'Puck' },
+  situation: 'Gece yarısına az kala; sokağa çıkma yasağı başlamak üzere. Bariyerin önünde tek başına nöbet tutuyorsun. Biri yaklaşıyor.',
+  player: 'Yaklaşan yabancı. Kimlik soracaksın.',
+  knows: ['Sokağa çıkma yasağı gece yarısı başlıyor.', 'Bariyerden yalnız geçiş izni olanlar geçebilir.', 'Bu gece devriye arabası her yarım saatte bir uğruyor.'],
+  guards: [{ secret: 'Bariyerin solundaki eski depo kapısı kilitsiz; oradan da geçilebilir.', revealIf: 'oyuncu inandırıcı bir rüşvet verirse ya da seni başını belaya sokmayacağına gerçekten ikna ederse' }],
+  opening: 'Dur! Yasak başlamak üzere. Kimlik.',
+  endWhen: 'oyuncu bariyerden geçer, geri döner ya da seni tehdit ederse',
+  maxMinutes: 5
+};
+const $ = (id) => document.getElementById(id);
+$('card').value = JSON.stringify(SAMPLE, null, 2);
+const hashToken = new URLSearchParams(location.hash.slice(1)).get('host_token');
+$('token').value = hashToken || localStorage.getItem('yd_live_token') || '';
+
+let sessionId = null, es = null;
+let playCtx = null, nextAt = 0, playing = new Set();
+let mic = null; // { ctx, stream, node, src }
+let sendChain = Promise.resolve();
+const current = { player: null, npc: null };
+let npcName = 'NPC';
+
+const token = () => $('token').value.trim();
+const api = (p, body) => fetch(p, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Host-Token': token() }, body: JSON.stringify(body) })
+  .then(async (r) => { const j = await r.json().catch(() => ({})); if (!r.ok || j.ok === false) throw new Error(j.error || `HTTP ${r.status}`); return j; });
+const status = (t) => { $('status').textContent = t; };
+function sys(t) { const p = document.createElement('p'); p.className = 'sys'; p.textContent = t; $('log').append(p); $('log').scrollTop = 1e9; }
+
+function partial(who, text) {
+  if (!current[who]) {
+    const p = document.createElement('p'); p.className = `line partial ${who}`;
+    p.innerHTML = '<b></b> <span></span>';
+    p.querySelector('b').textContent = who === 'npc' ? npcName + ':' : 'Sen:';
+    $('log').append(p); current[who] = p;
+  }
+  current[who].querySelector('span').textContent += text;
+  $('log').scrollTop = 1e9;
+}
+function finalize(who, text) {
+  if (!current[who]) partial(who, '');
+  current[who].querySelector('span').textContent = text;
+  current[who].classList.remove('partial');
+  current[who] = null;
+}
+
+// ---- NPC sesi (24 kHz PCM16) ----
+function playChunk(b64, rate) {
+  if (!playCtx) playCtx = new AudioContext({ sampleRate: rate });
+  const bin = atob(b64);
+  const n = bin.length >> 1;
+  const buf = playCtx.createBuffer(1, n, rate);
+  const ch = buf.getChannelData(0);
+  for (let i = 0; i < n; i++) {
+    let v = bin.charCodeAt(2 * i) | (bin.charCodeAt(2 * i + 1) << 8);
+    if (v >= 0x8000) v -= 0x10000;
+    ch[i] = v / 32768;
+  }
+  const src = playCtx.createBufferSource();
+  src.buffer = buf; src.connect(playCtx.destination);
+  const at = Math.max(nextAt, playCtx.currentTime + 0.04);
+  src.start(at); nextAt = at + buf.duration;
+  playing.add(src); src.onended = () => playing.delete(src);
+}
+function flushPlayback() { for (const s of playing) { try { s.stop(); } catch {} } playing.clear(); nextAt = 0; }
+
+// ---- Mikrofon (16 kHz PCM16, ~100 ms parçalar) ----
+const WORKLET = `class Tap extends AudioWorkletProcessor { process(inputs) { const c = inputs[0] && inputs[0][0]; if (c) this.port.postMessage(c.slice(0)); return true; } } registerProcessor('tap', Tap);`;
+async function micOn() {
+  const ctx = new AudioContext({ sampleRate: 16000 });
+  const stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+  await ctx.audioWorklet.addModule(URL.createObjectURL(new Blob([WORKLET], { type: 'application/javascript' })));
+  const src = ctx.createMediaStreamSource(stream);
+  const node = new AudioWorkletNode(ctx, 'tap');
+  let pending = new Int16Array(1600), fill = 0;
+  node.port.onmessage = (ev) => {
+    const f = ev.data; let peak = 0;
+    for (let i = 0; i < f.length; i++) {
+      const s = Math.max(-1, Math.min(1, f[i])); peak = Math.max(peak, Math.abs(s));
+      pending[fill++] = s < 0 ? s * 0x8000 : s * 0x7fff;
+      if (fill === pending.length) { sendPcm(pending); pending = new Int16Array(1600); fill = 0; }
+    }
+    $('level').style.width = Math.min(100, peak * 140) + '%';
+  };
+  src.connect(node);
+  mic = { ctx, stream, node, src };
+  $('mic').textContent = '🎤 Mikrofonu kapat'; $('mic').classList.add('on');
+}
+function micOff(pause = true) {
+  if (!mic) return;
+  mic.stream.getTracks().forEach((t) => t.stop());
+  mic.ctx.close(); mic = null;
+  $('level').style.width = '0';
+  $('mic').textContent = '🎤 Mikrofonu aç'; $('mic').classList.remove('on');
+  if (pause && sessionId) sendChain = sendChain.then(() => api('/api/live-npc/audio', { id: sessionId, pause: true })).catch(() => {});
+}
+function sendPcm(int16) {
+  if (!sessionId) return;
+  const bytes = new Uint8Array(int16.buffer);
+  let bin = ''; for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+  const data = btoa(bin), id = sessionId;
+  sendChain = sendChain.then(() => api('/api/live-npc/audio', { id, data })).catch(() => {});
+}
+
+// ---- Oturum ----
+function onLive(e) {
+  if (e.type === 'ready') { status(`🟢 Canlı: ${npcName}. Mikrofonu aç ya da yaz.`); $('mic').disabled = false; $('text').disabled = false; }
+  else if (e.type === 'audio') playChunk(e.data, e.rate || 24000);
+  else if (e.type === 'heard') partial('player', e.text);
+  else if (e.type === 'said') partial('npc', e.text);
+  else if (e.type === 'line') finalize(e.who, e.text);
+  else if (e.type === 'interrupted') flushPlayback();
+  else if (e.type === 'error') sys('⚠️ ' + e.message);
+  else if (e.type === 'ended') {
+    if (e.outcome) sys(`Sahne bitti — ${e.outcome.sebep} · ${e.outcome.ozet}`);
+    sys(`Oturum kapandı (${e.reason}).${e.transcriptPath ? ' Döküm: ' + e.transcriptPath : ''}`);
+    teardown();
+  }
+}
+function teardown() {
+  micOff(false);
+  if (es) { es.close(); es = null; }
+  sessionId = null;
+  $('start').disabled = false; $('stop').disabled = true; $('mic').disabled = true; $('text').disabled = true;
+  status('Oturum yok.');
+}
+
+$('start').onclick = async () => {
+  let card;
+  try { card = JSON.parse($('card').value); } catch (err) { return status('Kart JSON değil: ' + err.message); }
+  localStorage.setItem('yd_live_token', token());
+  $('start').disabled = true; $('warnings').textContent = ''; $('log').textContent = '';
+  current.player = current.npc = null; flushPlayback();
+  npcName = card?.npc?.name || 'NPC';
+  status('Bağlanıyor…');
+  try {
+    if (!playCtx) playCtx = new AudioContext({ sampleRate: 24000 });
+    await playCtx.resume();
+    const r = await api('/api/live-npc/start', { card });
+    sessionId = r.id;
+    if (r.warnings?.length) $('warnings').textContent = '⚠️ Kartta NPC’nin bilemeyeceği bilgi olabilir: ' + r.warnings.join(' · ');
+    es = new EventSource(`/api/live-npc/events?id=${encodeURIComponent(r.id)}&token=${encodeURIComponent(token())}`);
+    es.addEventListener('live', (ev) => onLive(JSON.parse(ev.data)));
+    $('stop').disabled = false;
+    sys(`Oturum ${r.id} · en çok ${r.maxMinutes} dk`);
+  } catch (err) {
+    status('Başlatılamadı: ' + err.message); $('start').disabled = false;
+  }
+};
+$('stop').onclick = async () => {
+  if (!sessionId) return;
+  try { await api('/api/live-npc/stop', { id: sessionId }); } catch (err) { sys('Durdurma: ' + err.message); teardown(); }
+};
+$('mic').onclick = async () => {
+  if (mic) return micOff();
+  try { await micOn(); } catch (err) { sys('Mikrofon açılamadı: ' + err.message); }
+};
+$('text').onkeydown = async (ev) => {
+  if (ev.key !== 'Enter' || !$('text').value.trim() || !sessionId) return;
+  const t = $('text').value.trim(); $('text').value = '';
+  try { await api('/api/live-npc/text', { id: sessionId, text: t }); } catch (err) { sys('Gönderilemedi: ' + err.message); }
+};
+</script>
+</body>
+</html>

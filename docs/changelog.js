@@ -4,6 +4,15 @@
 import { CHANGELOG_ARCHIVE } from './changelog-archive.js';
 export const CHANGELOG = [
   {
+    version: '4.80',
+    date: '2026-12-06',
+    title: 'Canlı NPC Denemesi',
+    items: [
+      '🎙️ Deneme: Host, köprünün /live-npc sayfasından mikrofonla tek bir NPC’yle gerçek zamanlı konuşabilir (Gemini 4 Live). NPC yalnızca sahne kartında yazanları bilir. Konuşmanın sonucunu anlatmaz; döküm GM’e kalır.',
+      'Kulaklık takman önerilir; yoksa NPC kendi sesini duyup sözünü kesebilir. Oyunculara henüz açık değil.'
+    ]
+  },
+  {
     version: '4.79',
     date: '2026-12-05',
     title: 'Bölüm 3 Açılışı',

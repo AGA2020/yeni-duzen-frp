@@ -12,6 +12,7 @@ import { audioCodecInfo } from '../tts.mjs';
 import { balanceHint, detectHabits, npcVoices, parseActionExtras, pickCallbacks, recordActions, recordMoment, recordRoll, sessionBeats, tempoHint, writingReport } from '../writing-aid.mjs';
 import { applyExploreMove, commitCombatMove } from './battle.mjs';
 import { applyInteract } from './triggers.mjs';
+import { handleLiveNpcRoute } from './live-npc-routes.mjs';
 import { applyThrow } from './noise.mjs';
 import { broadcastSSE, corsHeaders, isAuthorizedHost, isOriginAllowed, parseBody, sendJson, serveStaticFile, sseClients, sseEvent } from './http.mjs';
 import { COVER_LABEL, addItemToStash, carriedDraftsOf, addStress, applyItemUse, capCover, coverRollMod, ensureStash, mergeHostRoster, pushSystemFeed, queueBreakingRolls, resolveBreakingRoll, rollDie, sceneCoverMax, stressPenalty, tickClock, validCover } from './rules.mjs';
@@ -58,6 +59,9 @@ export const server = http.createServer(async (req, res) => {
     sendJson(res, 401, { ok: false, error: 'Host yetkisi (X-Host-Token) gerekli.' }, req);
     return false;
   };
+
+  // v4.80 DENEME: canlı NPC konuşması (Gemini 4 Live) — /live-npc ve /api/live-npc/*
+  if (await handleLiveNpcRoute(req, res, url, pathname, requireHostAuth)) return;
 
   // Health
   if (req.method === 'GET' && pathname === '/api/health') {

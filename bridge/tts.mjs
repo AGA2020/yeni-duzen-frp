@@ -9,7 +9,7 @@ const __dirname = path.dirname(__filename);
 const ROOT = path.resolve(__dirname, '..');
 
 // Load local .env once (never overrides already-set process.env variables)
-function loadDotEnv() {
+export function loadDotEnv() {
   const envPath = path.join(ROOT, '.env');
   if (!fs.existsSync(envPath)) return {};
   const out = {};

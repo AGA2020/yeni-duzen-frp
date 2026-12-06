@@ -7,6 +7,13 @@
 // (Oyuncuya dönük yama notları docs/changelog.js'te ayrıca durur.)
 export const PROTOCOL_CHANGES = [
   {
+    version: '4.80',
+    changes: [
+      'Yalnız deneme, GM akışı değişmedi: Host köprüde /live-npc sayfasından bir NPC’yle sesli konuşmayı deniyor (Gemini 4 Live). Döküm campaign/logs/live_npc/ altına düşer; şimdilik pakete girmez.'
+    ],
+    files: []
+  },
+  {
     version: '4.79',
     changes: [
       'Bölüm 3’ün tek seferlik açılışında oyuncular üç ilke yazar. Köprü rosterSnapshot[].principles dizisini tur paketine ekler. İlgili ilkeyi masada kullan. Bir karar birden çok ilkeye dokunsa bile karaktere tek willpowerEvent uygula. Niyet belirsizse oyuncuya sor.'
