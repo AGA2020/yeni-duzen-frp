@@ -124,9 +124,13 @@ export function moveLiveParticipant(state, playerId, target) {
   return changed;
 }
 
-// Köprü yeniden açıldığında ve yedek yüklendiğinde önceki WebSocket artık yoktur.
+// Köprü yeniden açıldığında ve yedek yüklendiğinde önceki WebSocket ve yarım kalan TTS artık yoktur.
 export function restoreLiveSceneOffer(state) {
   let changed = false;
+  if (state.ttsPending) {
+    delete state.ttsPending;
+    changed = true;
+  }
   for (const scene of tableLiveScenes(state)) {
     if (scene.status !== 'live') continue;
     changed = true;

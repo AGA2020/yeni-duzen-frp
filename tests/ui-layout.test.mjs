@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { applyExploreMove, settleBesideOthers, TOKEN_SPACING_U } from '../bridge/server/battle.mjs';
-import { shouldCueTurnSent } from '../docs/client-rules.js';
+import { nextTabForInitiative, shouldCueTurnSent } from '../docs/client-rules.js';
 import { fanOutStacked, groupUnits, insideVehicle, vehicleCrews } from '../docs/token-layout.js';
 import { baseState, makePlayer } from './helpers.mjs';
 
@@ -114,6 +114,8 @@ test('arayüz iskeleti: kroki ızgarası, Birlikler sekmesi, Kalan göstergesi, 
   assert.doesNotMatch(html, /id="btnExpandMedia"/, 'sahne görseline tıklamak büyütür');
   assert.match(html, /data-tab="units"/);
   assert.match(html, /id="tabUnits"/);
+  assert.match(html, /data-tab="initiative"/);
+  assert.match(html, /id="tabInitiative"/);
   assert.match(html, /id="tacticalWalkBudget"/);
   assert.match(html, /id="tacticalWalkTip"/);
   assert.match(html, /id="turnSentFlash"/);
@@ -125,4 +127,25 @@ test('arayüz iskeleti: kroki ızgarası, Birlikler sekmesi, Kalan göstergesi, 
   assert.match(css, /\.hud-grid\.tactical-stage \.hud-col-center > \.stage-card \{ order: 5; grid-column: 1; \}/);
   assert.match(css, /\.hud-grid\.tactical-stage \.hud-col-center > \.action-composer \{ order: 6; grid-column: 2;/);
   assert.match(css, /\.squad-member \{\s*height: 104px;/, 'takım kartı sabit yükseklik');
+});
+
+test('v5.0: inisiyatif gelince ⚡ SIRA sekmesi açılır, gidince önceki sekmeye döner', () => {
+  const opened = nextTabForInitiative({ hasInitiative: true, wasActive: false, activeTab: 'codex', savedTab: null, hasUnits: true });
+  assert.deepEqual(opened, { switchTo: 'initiative', savedTab: 'codex' });
+
+  // Çatışma sürerken kullanıcı başka sekmeye geçtiyse zorla geri çekmez
+  const stayed = nextTabForInitiative({ hasInitiative: true, wasActive: true, activeTab: 'whispers', savedTab: 'codex', hasUnits: true });
+  assert.deepEqual(stayed, { switchTo: null, savedTab: 'codex' });
+
+  // Çatışma bitince SIRA sekmesindeyse önceki sekmeye döner
+  const restored = nextTabForInitiative({ hasInitiative: false, wasActive: true, activeTab: 'initiative', savedTab: 'codex', hasUnits: true });
+  assert.deepEqual(restored, { switchTo: 'codex', savedTab: null });
+
+  // Çatışma bitince kullanıcı zaten başka sekmedeyse (whispers) ona dokunmaz
+  const keptManual = nextTabForInitiative({ hasInitiative: false, wasActive: true, activeTab: 'whispers', savedTab: 'codex', hasUnits: true });
+  assert.deepEqual(keptManual, { switchTo: null, savedTab: null });
+
+  // Önceki sekme units idiyse ama kroki de kalktıysa whispers'a düşer
+  const fallback = nextTabForInitiative({ hasInitiative: false, wasActive: true, activeTab: 'initiative', savedTab: 'units', hasUnits: false });
+  assert.deepEqual(fallback, { switchTo: 'whispers', savedTab: null });
 });

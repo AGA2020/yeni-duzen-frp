@@ -8,6 +8,7 @@ import { sendToHost } from './session.js';
 import { app, audio } from './state.js';
 import { createUploadBudget } from './sync.js';
 import { narrationBlocked } from './client-rules.js';
+import { isMyLiveSceneActive } from './live-scene-rules.js';
 
 // ================= SAFE P2P SEND & MEDIA P2P ENGINE =================
 export const MEDIA_CHUNK_BYTES = 16384; // 16 KB binary chunks — WebRTC SCTP sweet spot
@@ -352,11 +353,28 @@ export function requestMediaFromHost(url, playInfo = null) {
   }
 }
 
+export function cancelPendingNarrationCues() {
+  if (app.pendingAudioCue) {
+    clearTimeout(app.pendingAudioCue.timer);
+    app.pendingAudioCue = null;
+  }
+  clearTimeout(app.narrationLeadInTimer);
+  app.narrationLeadInTimer = null;
+  clearTimeout(app.clientCueFallbackTimer);
+  app.clientCueFallbackTimer = null;
+  app.lateAudioCue = null;
+  app.pendingPlayAudio = null;
+}
+
 export function hostFireAudioCue(entryId) {
   const cue = app.pendingAudioCue;
   if (!cue || cue.entryId !== entryId) return;
   clearTimeout(cue.timer);
   app.pendingAudioCue = null;
+  if (isNarrationBlocked()) {
+    app.onLiveNarrationStateChange?.();
+    return;
+  }
 
   let sentToPeers = 0;
   for (const conn of app.clientConns.values()) {
@@ -366,13 +384,17 @@ export function hostFireAudioCue(entryId) {
     }
   }
   const playLocally = () => {
+    app.narrationLeadInTimer = null;
     if (audio.ttsEnabled && !isNarrationBlocked() && !app.playedAudioIds.has(cue.entryId) && isAudioPlayable(cue.url)) {
       app.playedAudioIds.add(cue.entryId);
       audio.enqueueNarration(cue.entryId, resolveMediaUrl(cue.url), cue.filter || 'clean');
+    } else {
+      app.onLiveNarrationStateChange?.();
     }
   };
+  clearTimeout(app.narrationLeadInTimer);
   // Brief lead-in delay when clients are connected so WebRTC cue delivery + decode aligns with host playback
-  if (sentToPeers > 0) setTimeout(playLocally, 120);
+  if (sentToPeers > 0) app.narrationLeadInTimer = setTimeout(playLocally, 120);
   else playLocally();
 }
 
@@ -440,7 +462,8 @@ export function isNarrationBlocked() {
   return narrationBlocked({
     gatheringActive: app.gathering?.active,
     introOpen: isShown('introOverlay'),
-    lobbyOpen: isShown('lobbyScreen')
+    lobbyOpen: isShown('lobbyScreen'),
+    liveActive: isMyLiveSceneActive(app.state, app.myPlayerId)
   });
 }
 
@@ -449,8 +472,10 @@ export function scheduleClientCueFallback(entry) {
   clearTimeout(app.clientCueFallbackTimer);
   app.clientCueFallbackTimer = setTimeout(() => {
     app.clientCueFallbackTimer = null;
-    if (!audio.ttsEnabled || isNarrationBlocked() || app.playedAudioIds.has(entry.id)) return;
-    if (!isAudioPlayable(entry.audioUrl)) return;
+    if (!audio.ttsEnabled || isNarrationBlocked() || app.playedAudioIds.has(entry.id) || !isAudioPlayable(entry.audioUrl)) {
+      app.onLiveNarrationStateChange?.();
+      return;
+    }
     app.playedAudioIds.add(entry.id);
     audio.enqueueNarration(entry.id, resolveMediaUrl(entry.audioUrl), entry.audioFilter || 'clean');
   }, 8500);

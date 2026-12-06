@@ -820,7 +820,7 @@ input:focus, textarea:focus, select:focus {
   flex: 1;
   min-height: 0;
   display: grid;
-  grid-template-columns: 290px minmax(460px, 1fr) 330px;
+  grid-template-columns: 258px minmax(460px, 1fr) 296px;
   gap: 10px;
   padding: 10px;
 }
@@ -1436,17 +1436,22 @@ input:focus, textarea:focus, select:focus {
 .composer-row {
   display: flex;
   gap: 8px;
-  align-items: flex-end;
+  align-items: stretch;
 }
 
 .composer-row textarea {
   flex: 1;
   resize: none;
-  min-height: 46px;
+  min-height: 54px;
   max-height: 96px;
   padding: 7px 10px;
   line-height: 1.38;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(148, 163, 184, 0.3) transparent;
 }
+.composer-row textarea::-webkit-scrollbar { width: 5px; }
+.composer-row textarea::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.3); border-radius: 999px; }
+.composer-row textarea::-webkit-scrollbar-track { background: transparent; }
 
 .composer-foot {
   display: flex;
@@ -1457,21 +1462,59 @@ input:focus, textarea:focus, select:focus {
   font-size: 0.72rem;
   color: var(--text-dim);
 }
+.composer-foot > #composerHint {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.composer-shortcut {
+  font-size: 0.68rem;
+  white-space: nowrap;
+  flex-shrink: 0;
+  color: var(--text-muted);
+}
 
-/* Right Column: Tabs (Whispers / Map / Codex) */
+/* Right Column: Tabs (Whispers / Map / Codex / Units / Initiative) */
 .tabs-bar {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 5px;
+  display: flex;
+  gap: 4px;
   margin-bottom: 10px;
 }
 
 .tab-btn {
-  padding: 7px 6px;
-  font-size: 0.74rem;
+  flex: 1 1 0;
+  min-width: 0;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 5px 2px;
+  font-size: 0.64rem;
+  line-height: 1.1;
   font-family: var(--font-mono);
   text-align: center;
   position: relative;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.tab-btn .tab-ico {
+  font-size: 0.85rem;
+  line-height: 1;
+}
+.tabs-bar.has-initiative .tab-btn {
+  padding: 5px 1px;
+  font-size: 0.6rem;
+}
+.tab-btn.tab-btn-init {
+  border-color: rgba(245, 158, 11, 0.45);
+  color: #fde68a;
+}
+.tab-btn.tab-btn-init.active {
+  background: rgba(245, 158, 11, 0.2);
+  border-color: var(--amber);
+  color: #fff;
 }
 
 .tab-btn.active {
@@ -3130,7 +3173,12 @@ body:has(.chapter-three-screen:not(.hidden)) { overflow: hidden; }
   border: 1px solid rgba(245, 158, 11, 0.4);
   background: linear-gradient(90deg, rgba(245, 158, 11, 0.12), rgba(15, 23, 38, 0.9));
   overflow-x: auto;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(148, 163, 184, 0.35) transparent;
 }
+.initiative-strip::-webkit-scrollbar { height: 4px; }
+.initiative-strip::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.35); border-radius: 999px; }
+.initiative-strip::-webkit-scrollbar-track { background: transparent; }
 .init-label {
   flex: 0 0 auto;
   font-size: 0.7rem;
@@ -4992,23 +5040,172 @@ body:has(.chapter-three-screen:not(.hidden)) { overflow: hidden; }
 .hud-grid.tactical-stage .hud-col-center .pinned-tactical-body { container-type: size; }
 .hud-grid.tactical-stage .hud-col-center .pinned-tactical-body > .pinned-battlemap-wrap {
   position: absolute;
-  top: 0;
-  bottom: 0;
-  left: 0;
-  width: min(100cqw, max(151.5cqh, 100cqw - clamp(220px, 100cqw - 151.5cqh - 8px, 320px) - 8px));
-  height: 100cqh;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+/* v5.0: sağ paneldeki ⚡ SIRA (inisiyatif) sekmesi gövdesi */
+.initiative-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.initiative-panel .init-label {
+  display: block;
+  font-size: 0.74rem;
+  padding-bottom: 6px;
+  border-bottom: 1px solid rgba(245, 158, 11, 0.28);
+}
+.initiative-panel .init-surprise {
+  display: inline-block;
+  align-self: flex-start;
+  font-size: 0.68rem;
+  padding: 3px 8px;
+}
+.initiative-panel .init-pills {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+}
+.initiative-panel .init-pill {
+  width: 100%;
+  padding: 6px 9px;
+  border-radius: 8px;
+  font-size: 0.76rem;
+  gap: 7px;
+  min-width: 0;
+}
+.initiative-panel .init-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.initiative-panel .init-val {
+  margin-left: auto;
+  flex-shrink: 0;
+  font-weight: 700;
 }
 .hud-grid.tactical-stage .hud-col-center .pinned-tactical-info {
   left: auto;
-  right: 0;
-  bottom: 0;
-  width: clamp(220px, 100cqw - 151.5cqh - 8px, 320px);
-  max-width: none;
-  max-height: calc(100cqh - 12px);
+  right: 8px;
+  bottom: 8px;
+  width: clamp(230px, 32cqw, 310px);
+  max-width: calc(100% - 16px);
+  max-height: calc(100cqh - 16px);
 }
+.hud-grid.tactical-stage .hud-col-center .pinned-tactical-info:not(:has(.tac-detail-head)) {
+  display: none;
+}
+/* v5.0: kroki ortadayken alttaki anlatı/hamle satırı, inisiyatif ve zar bandı sıkı kalır;
+   böylece orta-küçük ekranlarda bile kroki dar şeride ezilmez, tam genişliği kullanır. */
+.hud-grid.tactical-stage .hud-col-center { gap: 5px; }
+.hud-grid.tactical-stage .hud-col-center > .pinned-tactical-panel { padding: 5px 8px; }
+.hud-grid.tactical-stage .pinned-tactical-head { row-gap: 2px; }
+.hud-grid.tactical-stage .hud-col-center .pinned-tactical-body { margin-top: 4px; }
+.hud-grid.tactical-stage .initiative-strip { padding: 4px 8px; gap: 6px; }
+.hud-grid.tactical-stage .init-pill { padding: 2px 7px; font-size: 0.7rem; }
+.hud-grid.tactical-stage .roll-banner { padding: 5px 10px; gap: 6px; }
+.hud-grid.tactical-stage .roll-banner .dice-box { width: 28px; height: 28px; font-size: 0.86rem; }
+.hud-grid.tactical-stage .roll-banner-reason { font-size: 0.78rem; line-height: 1.2; }
+.hud-grid.tactical-stage .roll-banner-meta { font-size: 0.64rem; margin-top: 1px; line-height: 1.2; }
+/* v5.0: zar aşamasında hamle kutusu zaten kilitli; zar kartı doğrudan sağ altta onun yerine geçer, kroki +45px büyür. */
+.hud-grid.tactical-stage.roll-in-composer .hud-col-center > .action-composer { display: none; }
+.hud-grid.tactical-stage.roll-in-composer .hud-col-center > .roll-banner {
+  order: 6;
+  grid-column: 2;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 7px 10px;
+  min-height: 0;
+}
+.hud-grid.tactical-stage.roll-in-composer .roll-banner-main { align-items: flex-start; gap: 8px; flex: 0 1 auto; }
+.hud-grid.tactical-stage.roll-in-composer .roll-banner .dice-box { width: 32px; height: 32px; font-size: 0.9rem; }
+.hud-grid.tactical-stage.roll-in-composer .roll-banner-top { flex-direction: column; gap: 2px; }
+.hud-grid.tactical-stage.roll-in-composer .roll-banner-reason { font-size: 0.8rem; line-height: 1.25; }
+.hud-grid.tactical-stage.roll-in-composer .roll-banner-meta { font-size: 0.65rem; margin-top: 2px; line-height: 1.25; }
+.hud-grid.tactical-stage.roll-in-composer .roll-banner-actions {
+  display: flex;
+  justify-content: stretch;
+  gap: 6px;
+  width: 100%;
+  flex-shrink: 0;
+}
+.hud-grid.tactical-stage.roll-in-composer .roll-banner-actions > button {
+  flex: 1 1 auto;
+  width: 100%;
+  white-space: nowrap;
+  padding: 6px 10px;
+  font-size: 0.78rem;
+}
+.hud-col > .panel:not(.squad-panel) .panel-title {
+  flex-wrap: wrap;
+  row-gap: 4px;
+}
+.hud-col > .panel:not(.squad-panel) .panel-title > div {
+  gap: 4px !important;
+  flex-wrap: wrap;
+}
+.hud-col > .panel:not(.squad-panel) .panel-title button {
+  white-space: nowrap;
+  padding: 2px 6px;
+  font-size: 0.68rem;
+}
+.hud-grid.tactical-stage .stage-card.vn-stage { max-height: clamp(148px, 24vh, 196px); transition: none; }
+.hud-grid.tactical-stage .stage-card.vn-stage .stage-overlay-top { padding: 3px 8px 0; align-items: center; gap: 6px; }
+.hud-grid.tactical-stage .stage-card.vn-stage .stage-title { display: none; }
+.hud-grid.tactical-stage .stage-card.vn-stage .vn-dialogue-box {
+  margin: 3px 6px 5px;
+  padding: 6px 9px 5px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(148, 163, 184, 0.28) transparent;
+}
+.hud-grid.tactical-stage .stage-card.vn-stage .vn-dialogue-box::-webkit-scrollbar { width: 5px; }
+.hud-grid.tactical-stage .stage-card.vn-stage .vn-dialogue-box::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.28); border-radius: 999px; }
+.hud-grid.tactical-stage .stage-card.vn-stage .vn-text {
+  max-height: none;
+  font-size: 0.8rem;
+  line-height: 1.38;
+}
+.hud-grid.tactical-stage .stage-card.vn-stage .stage-speaker-banner { top: 2px; right: 98px; }
+.hud-grid.tactical-stage .action-composer { padding: 6px 8px; }
+.hud-grid.tactical-stage #aliveComposerWrap {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+.hud-grid.tactical-stage .composer-toolbar {
+  justify-content: flex-start;
+  gap: 4px;
+  margin-bottom: 5px;
+}
+.hud-grid.tactical-stage .composer-toolbar > .style-chips { display: contents; }
+.hud-grid.tactical-stage .composer-toolbar .style-chips-label { font-size: 0.64rem; margin-right: 1px; }
+.hud-grid.tactical-stage .quick-chip { padding: 2px 6px; font-size: 0.65rem; }
+.hud-grid.tactical-stage .quick-chip.speech-chip { margin-left: 0; }
+.hud-grid.tactical-stage .assist-picker-wrap { gap: 4px; margin-left: auto; }
+.hud-grid.tactical-stage .assist-select { padding: 1px 6px; font-size: 0.67rem; }
+.hud-grid.tactical-stage .composer-row { flex: 1; min-height: 0; gap: 6px; align-items: stretch; }
+.hud-grid.tactical-stage .composer-row textarea {
+  min-height: 52px;
+  max-height: 82px;
+  padding: 6px 8px;
+  font-size: 0.78rem;
+}
+.hud-grid.tactical-stage .composer-row button {
+  padding: 5px 10px;
+  font-size: 0.74rem;
+  min-width: 118px !important;
+}
+.hud-grid.tactical-stage .composer-foot { margin-top: 4px; font-size: 0.64rem; }
+.hud-grid.tactical-stage .composer-shortcut { font-size: 0.62rem; }
 /* v4.60: BİRLİKLER sekmesi (kroki varken dördüncü sekme) */
-.tabs-bar.has-units { grid-template-columns: repeat(4, 1fr); gap: 4px; }
-.tabs-bar.has-units .tab-btn { padding: 7px 3px; font-size: 0.68rem; }
+.tabs-bar.has-units .tab-btn { padding: 6px 2px; font-size: 0.65rem; }
 .units-list { display: flex; flex-direction: column; gap: 10px; }
 .unit-group { display: flex; flex-direction: column; gap: 4px; }
 .unit-group-head {

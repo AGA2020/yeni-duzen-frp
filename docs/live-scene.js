@@ -1,12 +1,13 @@
 // Host her canlı konuşma için ayrı WebRTC ses ve mikrofon hattı kurar.
 import { $, escapeHtml, showToast } from './dom.js';
 import { bridgeFetch } from './host.js';
-import { safeSend } from './p2p-media.js';
+import { cancelPendingNarrationCues, safeSend } from './p2p-media.js';
 import { sendToHost } from './session.js';
 import { app, audio } from './state.js';
 import {
   LIVE_CALL_MIC, LIVE_CALL_NPC, PTT_KEY, PTT_TAIL_MS, applySubtitleEvent, base64Pcm16ToFloat32,
-  belongsToLiveScene, floatToPcm16, isPttKeyEvent, liveBandModel, liveEventForPeers, pcm16ToBase64,
+  belongsToLiveScene, floatToPcm16, hasUnplayedTurnAudio, isPttKeyEvent, isTtsPendingForScene,
+  liveBandModel, liveEventForPeers, liveNarrationBusy, pcm16ToBase64,
   shouldStreamMic, visibleLiveScenes
 } from './live-scene-rules.js';
 
@@ -33,6 +34,8 @@ const live = {
   pttInput: null,
   pttReleaseTimer: null,
   pendingMic: null,
+  queuedStartSceneId: null,
+  startingSceneId: null,
   // Host
   host: new Map(),
   // Oyuncu
@@ -47,16 +50,40 @@ const sceneNow = () => visibleLiveScenes(app.state).find((scene) => belongsToLiv
 const isHost = () => app.role === 'host';
 const sceneBand = (id) => [...($('liveSceneBand')?.children || [])].find((row) => row.dataset.liveSceneId === id);
 
+function isNarrationBusyForLive(scene = null) {
+  const turn = scene?.offeredTurn || app.state?.turnNumber || 0;
+  return liveNarrationBusy({
+    ttsEnabled: Boolean(audio.ttsEnabled),
+    narrationPlaying: Boolean(audio.narrationId) || audio.narrationQueue.length > 0,
+    audioCuePending: Boolean(
+      app.pendingAudioCue || app.narrationLeadInTimer || app.lateAudioCue
+      || app.clientCueFallbackTimer || app.pendingPlayAudio
+    ),
+    ttsPending: isTtsPendingForScene(app.state, scene),
+    unplayedTurnAudio: hasUnplayedTurnAudio(app.state, app.playedAudioIds, turn)
+  });
+}
+
+function stopConflictingNarration() {
+  cancelPendingNarrationCues();
+  if (audio.narrationId || audio.narrationQueue.length) audio.stopNarration();
+}
+
 // ---------------- Bant ----------------
 export function renderLiveSceneBand() {
   const band = $('liveSceneBand');
   if (!band) return;
   const scenes = visibleLiveScenes(app.state);
+  if (live.queuedStartSceneId && !scenes.some((scene) => scene.id === live.queuedStartSceneId && scene.status === 'offered' && !scene.participantIds)) {
+    live.queuedStartSceneId = null;
+  }
   const mine = scenes.find((scene) => belongsToLiveScene(scene, app.myPlayerId));
   if ((mine?.id ?? null) !== live.sceneId) {
     teardownLocal();
     live.sceneId = mine?.id ?? null;
   }
+  // Aktif canlı konuşmaya girince anlatıcı sesi üstüne binmesin
+  if (mine?.status === 'live') stopConflictingNarration();
   band.classList.toggle('hidden', !scenes.length);
   for (const row of [...band.children]) {
     if (!scenes.some((scene) => scene.id === row.dataset.liveSceneId)) row.remove();
@@ -80,9 +107,10 @@ export function renderLiveSceneBand() {
 }
 
 function renderSceneRow(band, scene) {
+  const waitingForNarration = isNarrationBusyForLive(scene);
   const { talking, ...model } = liveBandModel(scene, {
     role: app.role, playerId: app.myPlayerId, talkingNames: scene.id === live.sceneId ? live.talkingNames : [],
-    bridgeOk: Boolean(app.bridgeAvailable)
+    bridgeOk: Boolean(app.bridgeAvailable), waitingForNarration, startQueued: live.queuedStartSceneId === scene.id
   });
   if (!model.show) return;
   let row = sceneBand(scene.id);
@@ -102,6 +130,8 @@ function renderSceneRow(band, scene) {
     const active = scene.id === live.sceneId && live.pttInput !== null;
     const buttons = [
       model.canStart ? '<button type="button" class="btn-primary btn-sm" data-live="start">▶ Konuşmayı başlat</button>' : '',
+      model.canQueueStart ? '<button type="button" class="btn-primary btn-sm" data-live="queue_start">⏳ Anlatım bitince başlat</button>' : '',
+      model.canCancelQueue ? '<button type="button" class="btn-ghost btn-sm" data-live="unqueue_start">Sıradan çıkar</button>' : '',
       model.canCancel ? '<button type="button" class="btn-ghost btn-sm" data-live="cancel">Vazgeç</button>' : '',
       model.canJoin ? '<button type="button" class="btn-primary btn-sm" data-live="join">Sohbete katıl</button>' : '',
       model.canSpeak ? `<button type="button" class="btn-primary btn-sm live-ptt" data-live="ptt" aria-pressed="${active}" aria-keyshortcuts="V">🎤 Bas-konuş (V)</button>` : '',
@@ -182,7 +212,22 @@ function applyEvent(e) {
 }
 
 // ---------------- Bas-konuş ----------------
+export function onLiveNarrationStateChange() {
+  if (!app.state) return;
+  renderLiveSceneBand();
+  if (!isHost() || !live.queuedStartSceneId) return;
+  const scene = sceneById(live.queuedStartSceneId);
+  if (!scene || scene.status !== 'offered' || scene.participantIds) {
+    live.queuedStartSceneId = null;
+    return;
+  }
+  if (isNarrationBusyForLive(scene)) return;
+  live.queuedStartSceneId = null;
+  hostControlScene('start', scene, null);
+}
+
 export function initLiveScene() {
+  app.onLiveNarrationStateChange = onLiveNarrationStateChange;
   const band = $('liveSceneBand');
   if (!band || band.dataset.bound) return;
   band.dataset.bound = '1';
@@ -192,7 +237,9 @@ export function initLiveScene() {
     const scene = sceneById(button?.closest('[data-live-scene-id]')?.dataset.liveSceneId);
     if (!scene) return;
     if (act === 'join' || act === 'leave') changeMyLiveScene(act, scene, button);
-    else if (act === 'start' || act === 'cancel' || act === 'stop') hostControlScene(act, scene, button);
+    else if (act === 'start' || act === 'queue_start' || act === 'unqueue_start' || act === 'cancel' || act === 'stop') {
+      hostControlScene(act, scene, button);
+    }
     else if (act === 'escort_request' || act === 'escort_walk') myLiveEscort(act, scene, button);
   });
   band.addEventListener('pointerdown', (ev) => {
@@ -347,6 +394,11 @@ export function clientLiveEvent(sceneId, e) {
 
 // ---------------- Host ----------------
 async function changeMyLiveScene(action, scene, button) {
+  if (action === 'join' && isNarrationBusyForLive(scene)) {
+    showToast('🎙️ Önce anlatıcının bitmesini bekle.');
+    return;
+  }
+  if (action === 'join') stopConflictingNarration();
   if (!isHost()) {
     sendToHost({ type: 'live_membership', sceneId: scene.id, join: action === 'join' });
     return;
@@ -426,8 +478,31 @@ async function changeLiveMembership(playerId, sceneId, join) {
 }
 
 async function hostControlScene(action, scene, button) {
-  if (!scene || !isHost() || button.disabled) return;
-  button.disabled = true;
+  if (!scene || !isHost() || button?.disabled) return;
+  if (action === 'queue_start') {
+    if (!isNarrationBusyForLive(scene)) return hostControlScene('start', scene, button);
+    live.queuedStartSceneId = scene.id;
+    renderLiveSceneBand();
+    return;
+  }
+  if (action === 'unqueue_start') {
+    live.queuedStartSceneId = null;
+    renderLiveSceneBand();
+    return;
+  }
+  if (action === 'start' && isNarrationBusyForLive(scene)) {
+    live.queuedStartSceneId = scene.id;
+    renderLiveSceneBand();
+    showToast('🎙️ Anlatıcı konuşuyor — bitince canlı konuşma kendiliğinden başlayacak.');
+    return;
+  }
+  if (action === 'start' && live.startingSceneId === scene.id) return;
+  live.queuedStartSceneId = null;
+  if (action === 'start') {
+    live.startingSceneId = scene.id;
+    stopConflictingNarration();
+  }
+  if (button) button.disabled = true;
   try {
     if (action === 'start') {
       const h = ensureHostPipeline(scene.id);
@@ -440,7 +515,8 @@ async function hostControlScene(action, scene, button) {
     if (h && action === 'start' && sceneById(scene.id)?.status === 'offered') closeHostPipeline(h);
     showToast(`Canlı konuşma: ${err.message}`);
   } finally {
-    button.disabled = false;
+    if (action === 'start' && live.startingSceneId === scene.id) live.startingSceneId = null;
+    if (button) button.disabled = false;
   }
 }
 
@@ -786,6 +862,8 @@ export function resetLiveScene() {
   teardownLocal();
   for (const h of live.host.values()) closeHostPipeline(h);
   live.sceneId = null;
+  live.queuedStartSceneId = null;
+  live.startingSceneId = null;
   const band = $('liveSceneBand');
   if (band) {
     band.classList.add('hidden');

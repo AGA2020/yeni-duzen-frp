@@ -54,11 +54,31 @@ export function audioCueDecision(msg, { ttsEnabled = true, introOpen = false, al
 }
 
 /**
- * v4.54: Anlatıcı sesi şu an kendiliğinden çalabilir mi? Toplanma lobisi, intro ya da lobi ekranı
- * açıkken önceki turun sesi çalmaz (oyuncu henüz masada değil).
+ * v5.0: Sağ panelde İnisiyatif ("⚡ SIRA") sekmesi geçişi (saf).
+ * Çatışma açılınca mevcut sekmeyi kaydedip "initiative" sekmesine geçer;
+ * çatışma bitince kullanıcı hâlâ "initiative" sekmesindeyse önceki sekmeye döner.
  */
-export function narrationBlocked({ gatheringActive = false, introOpen = false, lobbyOpen = false } = {}) {
-  return Boolean(gatheringActive || introOpen || lobbyOpen);
+export function nextTabForInitiative({ hasInitiative = false, wasActive = false, activeTab = 'whispers', savedTab = null, hasUnits = false } = {}) {
+  const validSaved = savedTab && savedTab !== 'initiative' && (savedTab !== 'units' || hasUnits) ? savedTab : 'whispers';
+  if (hasInitiative) {
+    if (!wasActive) {
+      const remembered = activeTab && activeTab !== 'initiative' ? activeTab : validSaved;
+      return { switchTo: 'initiative', savedTab: remembered };
+    }
+    return { switchTo: null, savedTab };
+  }
+  if (activeTab === 'initiative') {
+    return { switchTo: validSaved, savedTab: null };
+  }
+  return { switchTo: null, savedTab: null };
+}
+
+/**
+ * v4.54 / v5.0: Anlatıcı sesi şu an kendiliğinden çalabilir mi? Toplanma lobisi, intro, lobi ekranı
+ * ya da aktif canlı NPC konuşması açıkken anlatıcı sesi üstüne binmez.
+ */
+export function narrationBlocked({ gatheringActive = false, introOpen = false, lobbyOpen = false, liveActive = false } = {}) {
+  return Boolean(gatheringActive || introOpen || lobbyOpen || liveActive);
 }
 
 /** v4.54: Host devam eden oturumu açarken akıştaki eski seslerin kimlikleri (yeniden çalınmasınlar). */

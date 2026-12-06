@@ -12,7 +12,7 @@ import { renderCodex, renderMap, renderWhispers } from './panels.js';
 import { hostDecideRoll, hostResolveRoll } from './promotion.js';
 import { SCENE_CONDITIONS, conditionRollMod } from './conditions.js';
 import { renderFeed } from './reader.js';
-import { shouldCueTurnSent, willpowerPortraitTrace } from './client-rules.js';
+import { nextTabForInitiative, shouldCueTurnSent, willpowerPortraitTrace } from './client-rules.js';
 import { renderClosingBanner } from './credits.js';
 import { renderMediaQuotaBanner } from './host-tools.js';
 import { applyIncomingState, requestStateSync, sendToHost, syncChapterThreeOpening } from './session.js';
@@ -796,8 +796,41 @@ export function renderInitiative() {
   if (!strip) return;
   const combat = app.state?.combat;
   const order = combat?.active && Array.isArray(combat.order) ? combat.order : [];
-  strip.classList.toggle('hidden', order.length === 0);
-  if (!order.length) return;
+  const hasInitiative = order.length > 0;
+  strip.classList.toggle('hidden', !hasInitiative);
+  const tabBtn = document.querySelector('.tab-btn[data-tab="initiative"]');
+  tabBtn?.classList.toggle('hidden', !hasInitiative);
+  document.querySelector('.tabs-bar')?.classList.toggle('has-initiative', hasInitiative);
+
+  const plan = nextTabForInitiative({
+    hasInitiative,
+    wasActive: app.initiativeActive,
+    activeTab: app.activeTab,
+    savedTab: app.tabBeforeInitiative,
+    hasUnits: Boolean(app.state?.tacticalMap)
+  });
+  app.initiativeActive = hasInitiative;
+  app.tabBeforeInitiative = plan.savedTab;
+  if (plan.switchTo) {
+    const targetBtn = document.querySelector(`.tab-btn[data-tab="${plan.switchTo}"]`);
+    if (targetBtn) {
+      targetBtn.click();
+      // bindEvents henüz bağlanmadıysa sekmeyi doğrudan güncelle
+      if (app.activeTab !== plan.switchTo) {
+        app.activeTab = plan.switchTo;
+        document.querySelectorAll('.tab-btn').forEach((b) => b.classList.toggle('active', b.dataset.tab === plan.switchTo));
+        $('tabWhispers')?.classList.toggle('hidden', plan.switchTo !== 'whispers');
+        $('tabMap')?.classList.toggle('hidden', plan.switchTo !== 'map');
+        $('tabCodex')?.classList.toggle('hidden', plan.switchTo !== 'codex');
+        $('tabUnits')?.classList.toggle('hidden', plan.switchTo !== 'units');
+        $('tabInitiative')?.classList.toggle('hidden', plan.switchTo !== 'initiative');
+      }
+    }
+  }
+  if (!hasInitiative) {
+    strip.innerHTML = '';
+    return;
+  }
   const sp = combat.surprise;
   const spReason = sp?.reason ? ` (${sp.reason})` : '';
   const spBadge = sp?.side === 'players'
@@ -850,11 +883,14 @@ export function renderRollBanner() {
   const pending = (app.state.pendingRolls || []).filter((r) => !r.resolved || r.awaitingDecision);
   if (app.decidingRollId && !pending.some((r) => r.id === app.decidingRollId && r.awaitingDecision)) app.decidingRollId = null;
   const banner = $('rollBanner');
+  const grid = document.querySelector('.hud-grid');
   if (pending.length === 0) {
     banner.classList.add('hidden');
+    grid?.classList.remove('roll-in-composer');
     return;
   }
   banner.classList.remove('hidden');
+  grid?.classList.toggle('roll-in-composer', app.state.phase === 'awaiting_roll');
 
   const myRoll = pending.find((r) => r.playerId === app.myPlayerId);
   const me = app.state.players?.[app.myPlayerId];

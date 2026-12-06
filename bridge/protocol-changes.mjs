@@ -7,6 +7,13 @@
 // (Oyuncuya dönük yama notları docs/changelog.js'te ayrıca durur.)
 export const PROTOCOL_CHANGES = [
   {
+    version: '5.0',
+    changes: [
+      'Kural değişikliği yok: anlatıcı konuşurken ya da turun sesi hazırlanırken canlı NPC konuşması anlatım bitene kadar bekler, aktif canlı konuşma sırasında anlatıcı sesi üstüne binmez.'
+    ],
+    files: []
+  },
+  {
     version: '4.99',
     changes: [
       'Canlı NPC kartında npc.temperament, npc.softensTo ve npc.angeredBy isteğe bağlıdır. NPC oyuncunun açtığı konuyu ve önceki teklifleri takip eder. Rol, bilgi sınırları ve görüşme sonrası GM kararları için protokol/YAZIM.md.'

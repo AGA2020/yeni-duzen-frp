@@ -4,6 +4,16 @@
 import { CHANGELOG_ARCHIVE } from './changelog-archive.js';
 export const CHANGELOG = [
   {
+    version: '5.0',
+    date: '2026-12-07',
+    title: 'Önce Anlatıcı, Sonra Canlı Konuşma & Geniş Kroki',
+    items: [
+      'Anlatıcı konuşurken ya da yeni turun sesi hazırlanırken canlı NPC konuşması üstüne binmiyor: önce anlatım tamamlanıyor, ardından canlı konuşma açılıyor.',
+      'Host anlatım sürerken “Anlatım bitince başlat” ile canlı konuşmayı sıraya alabilir; anlatıcı bittiği anda konuşma kendiliğinden başlar.',
+      'Çatışmada inisiyatif sırası sağ panelde otomatik açılan “⚡ SIRA” sekmesine taşındı (çatışma bitince önceki sekmeye döner); zar aşamasında zar kartı sağ alttaki kilitli hamle kutusunun yerine geçer, kroki tam genişlikte ve çok daha yüksek görünür.'
+    ]
+  },
+  {
     version: '4.99',
     date: '2026-12-07',
     title: 'Canlı NPC Diyaloğu',

@@ -1,3 +1,5 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { baseState, makePlayer, startBridge, waitFor } from '../helpers.mjs';
@@ -172,4 +174,60 @@ test('beş kişi HQ’da iki NPC sohbetini ayrı duyar, oyuncu sohbet değiştir
   assert.equal(turn.status, 200);
   assert.equal(b.latestInbox().liveSceneResults.length, 2);
   await Promise.all(everyone.map(({ page }) => page.locator('#liveSceneBand').waitFor({ state: 'hidden' })));
+});
+
+function makeSilentWav(seconds = 2.5, sampleRate = 8000) {
+  const numSamples = Math.round(seconds * sampleRate);
+  const dataBytes = numSamples * 2;
+  const buf = Buffer.alloc(44 + dataBytes);
+  buf.write('RIFF', 0);
+  buf.writeUInt32LE(36 + dataBytes, 4);
+  buf.write('WAVEfmt ', 8);
+  buf.writeUInt32LE(16, 16);
+  buf.writeUInt16LE(1, 20);
+  buf.writeUInt16LE(1, 22);
+  buf.writeUInt32LE(sampleRate, 24);
+  buf.writeUInt32LE(sampleRate * 2, 28);
+  buf.writeUInt16LE(2, 32);
+  buf.writeUInt16LE(16, 34);
+  buf.write('data', 36);
+  buf.writeUInt32LE(dataBytes, 40);
+  return buf;
+}
+
+test('önce anlatıcı konuşur, canlı konuşma anlatım bitince kendiliğinden devreye girer', { timeout: 90_000 }, async (t) => {
+  const hostPlayer = makePlayer('p_orderhost', 'Sıra Host', { locked: true });
+  const clientPlayer = makePlayer('p_orderclient', 'Sıra Oyuncu', { locked: true });
+  const { b, host, client } = await startTwoPlayerGame(t, {
+    hostPlayer, clientPlayer, env: LIVE_TEST_ENV,
+    state: {
+      feed: [{ id: 'narr_t1', turn: 1, type: 'narration', speaker: 'ANLATICI', text: 'Tünel çıkışı sisle kaplı.', audioUrl: '/media/test_narr.wav' }]
+    },
+    firstReply: { liveScene: LIVE_CARD }
+  });
+  fs.mkdirSync(path.join(b.dir, 'media'), { recursive: true });
+  fs.writeFileSync(path.join(b.dir, 'media', 'test_narr.wav'), makeSilentWav(2.8));
+
+  const hostBand = host.page.locator('#liveSceneBand');
+  const clientBand = client.page.locator('#liveSceneBand');
+  await Promise.all([hostBand.waitFor({ state: 'visible' }), clientBand.waitFor({ state: 'visible' })]);
+
+  // Host anlatıcı sesini oynatır (gerçek WAV): canlı konuşma hemen başlatılamaz, sıraya alınabilir
+  await host.page.locator('[data-play-audio="narr_t1"]').first().click();
+  await host.page.locator('#btnStopNarration').waitFor({ state: 'visible', timeout: 5_000 });
+  await hostBand.locator('[data-live="queue_start"]').waitFor({ state: 'visible', timeout: 5_000 });
+  assert.equal(await hostBand.locator('[data-live="start"]').count(), 0);
+
+  await hostBand.locator('[data-live="queue_start"]').click();
+  await hostBand.locator('[data-live="unqueue_start"]').waitFor({ state: 'visible', timeout: 5_000 });
+  assert.equal((await b.state()).liveScene.status, 'offered');
+
+  // Anlatıcı bitince canlı konuşma kendiliğinden başlar ve iki tarayıcı da NPC açılışını alır
+  await host.page.locator('#btnStopNarration').waitFor({ state: 'hidden', timeout: 10_000 });
+  await Promise.all([
+    hostBand.getByText(NPC_OPENING, { exact: false }).waitFor({ timeout: 15_000 }),
+    clientBand.getByText(NPC_OPENING, { exact: false }).waitFor({ timeout: 15_000 })
+  ]);
+  assert.equal((await b.state()).liveScene.status, 'live');
+  assert.equal(await host.page.locator('#btnStopNarration').isVisible(), false);
 });

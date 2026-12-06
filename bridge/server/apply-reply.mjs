@@ -1086,6 +1086,16 @@ export function applyOutboxReply(reply, fileName, state) {
     state.sessionClosed = { turn: state.turnNumber || 0, at: now, ...(feedIds.length ? { feedIds } : {}) };
     delete state.sessionClosing;
   }
+  // Non-blocking Gemini TTS narration: mark pending before initial state_update so liveScene waits for narrator first
+  const speakable = addedFeedEntries.filter((e) =>
+    (e.type === 'narration' || e.type === 'npc' || e.type === 'broadcast') && e.text?.trim()
+  );
+  const willSynthesizeTts = speakable.length > 0 && reply.tts !== false && getTtsConfig().enabled;
+  if (willSynthesizeTts) {
+    state.ttsPending = { turn: state.turnNumber || 0, entryId: speakable[0].id };
+  } else {
+    delete state.ttsPending;
+  }
   writeJsonAtomic(PUBLIC_STATE_PATH, state);
   writeJsonAtomic(WHISPERS_PATH, whispersMap);
 
@@ -1120,22 +1130,28 @@ export function applyOutboxReply(reply, fileName, state) {
   console.log(`[bridge] Applied GM reply (${fileName}) -> Turn #${state.turnNumber} (${state.phase})`);
 
   // Non-blocking Gemini TTS narration (text appears immediately; BG3 narrator audio streams ~2-4s later)
-  const speakable = addedFeedEntries.filter((e) =>
-    (e.type === 'narration' || e.type === 'npc' || e.type === 'broadcast') && e.text?.trim()
-  );
-  if (speakable.length > 0 && reply.tts !== false && getTtsConfig().enabled) {
+  if (willSynthesizeTts) {
     const anchorId = speakable[0].id;
     const stem = `tts_t${String(state.turnNumber || 0).padStart(3, '0')}_${Date.now()}`;
+    const clearPendingTts = () => {
+      const freshState = readJsonSafe(PUBLIC_STATE_PATH, null);
+      if (!freshState || freshState.gmSessionId !== state.gmSessionId) return;
+      if (freshState.ttsPending?.entryId !== anchorId) return;
+      delete freshState.ttsPending;
+      writeJsonAtomic(PUBLIC_STATE_PATH, freshState);
+      broadcastSSE('state_update', { state: freshState, whispersByPlayer: readJsonSafe(WHISPERS_PATH, {}) });
+    };
     synthesizeTurnAudio(speakable.map((e) => {
       const voiceProfile = voiceProfileFor(state, e);
       return voiceProfile ? { ...e, voiceProfile } : e;
     }), MEDIA_DIR, stem)
       .then((res) => {
-        if (!res) return;
+        if (!res) { clearPendingTts(); return; }
         const freshState = readJsonSafe(PUBLIC_STATE_PATH, null);
         if (!freshState || freshState.gmSessionId !== state.gmSessionId || !Array.isArray(freshState.feed)) return;
         const target = freshState.feed.find((e) => e.id === anchorId);
-        if (!target) return;
+        if (!target) { if (freshState.ttsPending?.entryId === anchorId) clearPendingTts(); return; }
+        if (freshState.ttsPending?.entryId === anchorId) delete freshState.ttsPending;
         target.audioUrl = res.url;
         target.audioFilter = res.filter;
         if (Array.isArray(res.cues) && res.cues.length) target.audioCues = res.cues;
@@ -1149,6 +1165,7 @@ export function applyOutboxReply(reply, fileName, state) {
         console.log(`[tts] Ready (${res.model}, ${Math.round(res.bytes / 1024)} KB) -> ${res.url}`);
       })
       .catch((err) => {
+        clearPendingTts();
         recordBridgeDiagnostic('tts_failed', state, { errorType: err?.name });
         console.warn(`[tts] Skipped for Turn #${state.turnNumber}:`, err.message);
       });

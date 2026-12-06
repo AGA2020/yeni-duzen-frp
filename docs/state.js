@@ -75,6 +75,8 @@ export const app = {
   peerMediaReady: new Map(), // peerId -> Set<mediaKey> (host only, for synced audio cue)
   peerPrefs: new Map(), // peerId -> { ttsEnabled } (host only)
   pendingAudioCue: null, // host only: { url, entryId, filter, expectedPeers, readyPeers, timer }
+  narrationLeadInTimer: null, // host only: brief lead-in timer before local synced narration starts
+  onLiveNarrationStateChange: null, // callback registered by live-scene.js to react to narration changes
   clientCueFallbackTimer: null, // client only: safety timer if audio_cue is missed
   lateAudioCue: null, // client only: cue that arrived just before our final audio chunk finished
   profilePortraitDraft: null, // in-game profile edit modal portrait selection
@@ -146,6 +148,8 @@ export const app = {
 
   // UI state
   activeTab: 'whispers',
+  initiativeActive: false,
+  tabBeforeInitiative: null,
   lastFeedId: null,
   lastMediaUrl: null,
   vnIndex: -1,

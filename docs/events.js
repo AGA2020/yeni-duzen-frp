@@ -13,8 +13,8 @@ import { gatheringLaunchSummary } from './host-rules.js';
 import { canStartChapterThree, characterPrinciples, submittedPrinciples } from './principles.js';
 import { closeIntroSequence, hostStartWatchPartyVideo, jumpIntroNextChapter, openIntroSequence, openRecapVideoSequence, syncIntroOverlays } from './intro.js';
 import { STAT_MAX_LOBBY, STAT_MIN_LOBBY, cleanMoveIntent } from './items.js';
-import { syncLiveNarrationVolume } from './live-scene.js';
-import { isAudioPlayable, requestMediaFromHost, resolveMediaUrl } from './p2p-media.js';
+import { onLiveNarrationStateChange, syncLiveNarrationVolume } from './live-scene.js';
+import { cancelPendingNarrationCues, isAudioPlayable, requestMediaFromHost, resolveMediaUrl } from './p2p-media.js';
 import { FIELD_NOTES_COLLAPSED_KEY, clearWhisperAlert, closeMapModal, closeTacticalInspectModal, loadPersonalFieldNotes, openMapModal, openTacticalInspectModal, renderCodex, renderMap, renderMapModal, renderTacticalMap, renderWhispers, renderWorldMap, savePersonalFieldNotes, syncMapSubtabUI, syncMoveIntentControls } from './panels.js';
 import { resolveTacticalActors } from './tactical-svg.js';
 import { closePromotionModal, openPromotionModal, renderPromotionModal, submitPromotionClaim } from './promotion.js';
@@ -1177,6 +1177,7 @@ export function bindEvents() {
     $('tabMap').classList.toggle('hidden', app.activeTab !== 'map');
     $('tabCodex').classList.toggle('hidden', app.activeTab !== 'codex');
     $('tabUnits')?.classList.toggle('hidden', app.activeTab !== 'units');
+    $('tabInitiative')?.classList.toggle('hidden', app.activeTab !== 'initiative');
     if (app.activeTab === 'whispers') {
       app.unreadWhispers = 0;
       clearWhisperAlert();
@@ -1596,13 +1597,21 @@ export function bindEvents() {
   });
   $('btnTtsToggle').addEventListener('click', () => {
     audio.ttsEnabled = !audio.ttsEnabled;
-    if (!audio.ttsEnabled) audio.stopNarration();
+    if (!audio.ttsEnabled) {
+      cancelPendingNarrationCues();
+      audio.stopNarration();
+    }
     $('btnTtsToggle').textContent = audio.ttsEnabled ? '🎙️ Anlatıcı: ON' : '🔇 Anlatıcı: OFF';
     if (app.role === 'client') {
       sendToHost({ type: 'client_prefs', ttsEnabled: audio.ttsEnabled }, { silent: true });
     }
+    onLiveNarrationStateChange();
   });
-  $('btnStopNarration')?.addEventListener('click', () => audio.stopNarration());
+  $('btnStopNarration')?.addEventListener('click', () => {
+    cancelPendingNarrationCues();
+    audio.stopNarration();
+    onLiveNarrationStateChange();
+  });
   audio.onNarrationChange = (entryId, playing) => {
     $('btnStopNarration')?.classList.toggle('hidden', !playing);
     if (playing && entryId) {
@@ -1611,6 +1620,7 @@ export function bindEvents() {
     }
     if (app.state) renderFeed();
     renderSpeakingBanner();
+    onLiveNarrationStateChange();
     if ($('recapModal') && !$('recapModal').classList.contains('hidden')) renderRecapModal();
   };
   audio.onNarrationProgress = (entryId, curSec, durSec) => {

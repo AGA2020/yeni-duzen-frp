@@ -22,6 +22,7 @@ export function cleanLiveScene(raw) {
     npcRole: clip(raw.npcRole, 80).trim(),
     status: raw.status,
     maxMinutes: Number(raw.maxMinutes) || 0,
+    offeredTurn: Number(raw.offeredTurn) || 0,
     startedAt: typeof raw.startedAt === 'string' ? raw.startedAt : '',
     participantIds: Array.isArray(raw.participantIds) ? raw.participantIds.filter((id) => typeof id === 'string') : null,
     escortTargets: (Array.isArray(raw.escortTargets) ? raw.escortTargets : [])
@@ -39,8 +40,39 @@ export function belongsToLiveScene(scene, playerId) {
   return Boolean(scene && (scene.participantIds === null || scene.participantIds.includes(playerId)));
 }
 
+/** Oyuncu şu an aktif (live) bir canlı konuşmanın içinde mi? */
+export function isMyLiveSceneActive(state, playerId) {
+  return visibleLiveScenes(state).some((scene) => scene.status === 'live' && belongsToLiveScene(scene, playerId));
+}
+
+/** Köprü bu sahnenin turu için hâlâ TTS anlatıcı sesi üretiyor mu? */
+export function isTtsPendingForScene(state, scene) {
+  const pending = state?.ttsPending;
+  if (!pending || typeof pending !== 'object' || !pending.entryId) return false;
+  const sceneTurn = Number(scene?.offeredTurn) || 0;
+  return !sceneTurn || (Number(pending.turn) || 0) >= sceneTurn;
+}
+
+/** Sahnenin turunda (ya da sonrasında) henüz çalınmamış bir anlatıcı sesi var mı? */
+export function hasUnplayedTurnAudio(state, playedAudioIds, turnNumber = 0) {
+  const feed = Array.isArray(state?.feed) ? state.feed : [];
+  const minTurn = Number(turnNumber) || Number(state?.turnNumber) || 0;
+  return feed.some((entry) => entry?.id && entry.audioUrl
+    && (!minTurn || (Number(entry.turn) || 0) >= minTurn)
+    && !(playedAudioIds?.has?.(entry.id)));
+}
+
+/** Anlatıcı şu an konuşuyor ya da konuşmaya hazırlanıyor mu? (Evetse canlı konuşma önce anlatıcıyı bekler.) */
+export function liveNarrationBusy({
+  ttsEnabled = true, narrationPlaying = false, audioCuePending = false, ttsPending = false, unplayedTurnAudio = false
+} = {}) {
+  return Boolean(narrationPlaying || (ttsEnabled && (audioCuePending || ttsPending || unplayedTurnAudio)));
+}
+
 /** Bandın içeriği. role: 'host' | 'client'. */
-export function liveBandModel(rawScene, { role, playerId, talkingNames = [], bridgeOk = true } = {}) {
+export function liveBandModel(rawScene, {
+  role, playerId, talkingNames = [], bridgeOk = true, waitingForNarration = false, startQueued = false
+} = {}) {
   const scene = cleanLiveScene(rawScene);
   if (!scene) return { show: false };
   const isHost = role === 'host';
@@ -49,14 +81,16 @@ export function liveBandModel(rawScene, { role, playerId, talkingNames = [], bri
     const joined = belongsToLiveScene(scene, playerId);
     const count = scene.participantIds.length;
     const canConnect = !isHost || bridgeOk;
+    const waitJoin = !joined && waitingForNarration;
     return {
       show: true,
       mode: scene.status,
       title: who,
       hint: joined ? 'Konuşmak için V tuşunu veya düğmeyi basılı tut.'
+        : waitJoin ? 'Anlatıcı konuşuyor. Anlatım bitince sohbete katılabilirsin.'
         : (count ? `${count} oyuncu sohbette.` : 'Sohbete açık.'),
       talking: joined && talkingNames.length ? `${talkingNames.join(', ')} konuşuyor` : '',
-      canJoin: !joined && canConnect,
+      canJoin: !joined && canConnect && !waitJoin,
       canLeave: joined && canConnect,
       canSpeak: joined && scene.status === 'live',
       canCancel: isHost && scene.status === 'offered',
@@ -64,6 +98,24 @@ export function liveBandModel(rawScene, { role, playerId, talkingNames = [], bri
     };
   }
   if (scene.status === 'offered') {
+    if (waitingForNarration) {
+      return {
+        show: true,
+        mode: 'offered',
+        title: `🎙️ Canlı konuşma bekliyor: ${who}`,
+        hint: isHost
+          ? (bridgeOk
+            ? (startQueued
+              ? 'Anlatıcı konuşuyor. Anlatım bitince canlı konuşma kendiliğinden başlayacak.'
+              : 'Anlatıcı konuşuyor. Anlatım bitince canlı konuşmayı başlatabilirsin.')
+            : 'Canlı konuşma için GM köprüsü gerekli.')
+          : 'Anlatıcı konuşuyor. Anlatım bitince Host canlı konuşmayı başlatacak.',
+        canStart: false,
+        canQueueStart: isHost && bridgeOk && !startQueued,
+        canCancelQueue: isHost && startQueued,
+        canCancel: isHost
+      };
+    }
     return {
       show: true,
       mode: 'offered',
@@ -72,6 +124,8 @@ export function liveBandModel(rawScene, { role, playerId, talkingNames = [], bri
         ? (bridgeOk ? 'GM bu NPC ile sesli konuşma açtı. Başlatınca masadaki herkes V tuşunu basılı tutarak konuşabilir.' : 'Canlı konuşma için GM köprüsü gerekli.')
         : 'GM bu NPC ile sesli konuşma açtı. Host başlatınca V tuşunu basılı tutarak konuşabilirsin.',
       canStart: isHost && bridgeOk,
+      canQueueStart: false,
+      canCancelQueue: false,
       canCancel: isHost
     };
   }

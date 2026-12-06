@@ -15,7 +15,7 @@ import { closePromotionModal, connectHostSSE } from './promotion.js';
 import { getStoryEntries, renderFeed } from './reader.js';
 import { enterRoomUI, finishDiceSpin, renderAll, renderSquadAndSheet, renderStage, showGameScreen, showLobbyScreen, triggerCritRollOverlay } from './render.js';
 import { soloEnsureTeammates } from './solo-gm.js';
-import { clientHandleLiveCall, clientLiveEvent, hostDropLivePeer, hostHandleLiveCall, resetLiveScene } from './live-scene.js';
+import { clientHandleLiveCall, clientLiveEvent, hostDropLivePeer, hostHandleLiveCall, onLiveNarrationStateChange, resetLiveScene } from './live-scene.js';
 import { applyMapPing, closeStashModal, closeTeammateModal, hostSetTyping } from './squad.js';
 import { app, audio, loadHostPlayerSecrets } from './state.js';
 import { isStaleState, pendingReadyAction } from './sync.js';
@@ -871,7 +871,11 @@ export function handleHostMessage(msg) {
     app.requestedMedia.delete(msg.key);
     app.incomingChunks.delete(msg.key);
     if (app.pendingPlayAudio?.url === msg.key) app.pendingPlayAudio = null;
+    for (const e of app.state?.feed || []) {
+      if (e?.id && e.audioUrl === msg.key) app.playedAudioIds.add(e.id);
+    }
     renderFeed();
+    onLiveNarrationStateChange();
     if ($('recapModal') && !$('recapModal').classList.contains('hidden')) renderRecapModal();
     showToast('Ses dosyası Hosttan alınamadı.');
   } else if (msg.type === 'media_chunk' && isValidMediaChunk(msg)) {
@@ -905,6 +909,7 @@ export function handleHostMessage(msg) {
           sendToHost({ type: 'media_ready', key: msg.key }, { silent: true });
         }
         tryAutoPlayLatestNarration();
+        onLiveNarrationStateChange();
       }
     }
   }
@@ -1140,6 +1145,7 @@ export function applyIncomingState(newState, whispersMap) {
 
   renderAll();
   tryAutoPlayLatestNarration();
+  onLiveNarrationStateChange();
   // v4.61: kapanış cevabı geldi → herkeste jenerik (sayfa yeni açıldıysa oynamaz)
   if (credits) playCredits(credits);
 }
