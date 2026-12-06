@@ -11,6 +11,7 @@ import { autoMediaRequests, rememberAutoMedia } from './auto-media.mjs';
 import { reviewWillpowerWhispers } from '../willpower-aid.mjs';
 import { planWillpowerChange, validMissionId, willpowerMissionId } from '../willpower-rules.mjs';
 import { updateSceneCast } from '../npc-cast.mjs';
+import { PRESENCE_FIELDS, markNpcsSeen } from '../npc-presence.mjs';
 import { VALID_STATS, nextTurnNumber, secretNpcFields } from '../reply-check.mjs';
 import { appendStory, storyRecordFromFeed } from '../story-book.mjs';
 import { getTtsConfig, synthesizeTurnAudio } from '../tts.mjs';
@@ -651,6 +652,8 @@ export function applyOutboxReply(reply, fileName, state) {
         }
 
         // Oyunculara giden dosyaya adı gizli bilgiye işaret eden alan girmez (secret, gizli, agenda, plan…)
+        // v4.91: son görülme/durum turu köprünündür
+        for (const k of PRESENCE_FIELDS) delete rest[k];
         const leaked = secretNpcFields(rest);
         for (const k of leaked) delete rest[k];
         // v4.70: NPC kartı (istek, korku, ilişkiler) gm_secret/npcs.json'a yazılır; kodeks oyunculara gider
@@ -673,6 +676,8 @@ export function applyOutboxReply(reply, fileName, state) {
           ...rest
         };
         if (mergedFacts.length > 0) mergedNpc.facts = mergedFacts;
+        // v4.91: GM durumu/yeri yazdı → "unutulan NPC" notu susar
+        if (typeof rest.status === 'string' && rest.status.trim() && rest.status !== existing?.status) mergedNpc.statusTurn = state.turnNumber || 0;
         if (typeof unknownSlots === 'number') mergedNpc.unknownSlots = unknownSlots;
 
         const prevTrust = normalizeNpcTrust(existing?.trust);
@@ -1033,6 +1038,8 @@ export function applyOutboxReply(reply, fileName, state) {
   }
   // v4.69: sahnedekiler (mekân değişince sıfırlanır; scenePatch.cast + bu cevapta konuşanlar)
   const unknownCast = updateSceneCast(state, reply, addedFeedEntries);
+  // v4.91: NPC'nin son görüldüğü tur ve sahne (dosyada "📍 Son görülme"; uzun süre görünmeyen dost NPC için GM notu)
+  markNpcsSeen(state, addedFeedEntries, state.turnNumber || 0, state.scene?.title);
   if (unknownCast.length) noteGm('uyarı', `scenePatch.cast: ${unknownCast.join(', ')} kodekste yok; sahnedekilere eklenmedi. Önce codexAdd.npcs ile ekle ya da kodeks id'sini yaz.`);
   // v4.67: portresiz konuşan NPC'ye ve görselsiz yeni mekâna köprü kendisi görsel ısmarlar (yalnız açık bilgiden)
   const autoReqs = autoMediaRequests(state, reply, { pending: listJobs(MEDIA_JOBS_DIR), prevSceneTitle });

@@ -34,7 +34,7 @@ export function sseEvent(eventName, payload) {
 // Tarayıcıya giden durumdan GM'e özel defter tutma alanlarını çıkar. Host bu durumu her
 // güncellemede P2P ile HER oyuncuya ayrı ayrı yollar; zayıf yükleme hattında her bayt önemli.
 // v4.38: gmTriggers / gmTriggerEvents GM'in gizli tetikleyicileri (tuzak, sonuç metni, not) — oyuncuya asla gitmez
-export const BRIDGE_ONLY_FIELDS = ['writingMemory', 'gmBriefState', 'gmTriggers', 'gmTriggerEvents', 'doorPicks', 'willpowerAid', 'willpowerProgress', 'sceneCast', 'npcThreads', 'liveSceneCard', 'liveSceneCards', 'liveSceneResults'];
+export const BRIDGE_ONLY_FIELDS = ['writingMemory', 'gmBriefState', 'gmTriggers', 'gmTriggerEvents', 'doorPicks', 'willpowerAid', 'willpowerProgress', 'sceneCast', 'npcThreads', 'liveSceneCard', 'liveSceneCards', 'liveSceneResults', 'npcPresence'];
 // v4.42: savaş sisi — ekibin görmediği düşmanlar tarayıcıya hiç gitmez (fog.mjs › fogView)
 export function browserState(state) {
   if (!state || typeof state !== 'object' || Array.isArray(state)) return state;

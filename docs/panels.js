@@ -2,7 +2,7 @@
 // (docs/app.js'ten bölündü; ortak durum: state.js › app, DOM yardımcıları: dom.js)
 import { $, escapeHtml, showToast } from './dom.js';
 import { defaultOfflineState } from './host.js';
-import { buildTacticalInspectData, cleanMoveIntent, npcTrustInfo } from './items.js';
+import { buildTacticalInspectData, cleanMoveIntent, npcSeenInfo, npcTrustInfo } from './items.js';
 import { resolveMediaUrl } from './p2p-media.js';
 import { syncStageLayout } from './stage-layout.js';
 import { interactButtonHtml } from './explore.js';
@@ -865,6 +865,7 @@ export function renderCodex() {
     const hasFresh = facts.some((f) => !f.public && curTurn > 0 && Number(f.turn || 0) === curTurn);
     const metaBadges = [];
     const trustInfo = npcTrustInfo(n.trust);
+    const seen = npcSeenInfo(n, curTurn);
     if (trustInfo) {
       metaBadges.push(`<span class="badge ${trustInfo.cls}" title="${escapeHtml(trustInfo.tip)}">${trustInfo.icon} ${trustInfo.label}</span>`);
     }
@@ -878,6 +879,7 @@ export function renderCodex() {
           <div style="font-weight:700; font-size:0.86rem;">${escapeHtml(n.name)}</div>
           <div class="mono" style="font-size:0.68rem; color:var(--cyan); margin:2px 0 4px;">${escapeHtml(n.role || '')}${n.status ? ` · ${escapeHtml(n.status)}` : ''}</div>
           <div style="font-size:0.76rem; color:var(--text-dim); line-height:1.4;">${escapeHtml(n.notes || '')}</div>
+          ${seen ? `<div class="npc-seen${seen.stale ? ' stale' : ''}" title="${escapeHtml(seen.tip)}">${escapeHtml(seen.text)}</div>` : ''}
           ${metaBadges.length ? `<div style="display:flex; flex-wrap:wrap; gap:4px; margin-top:6px;">${metaBadges.join('')}</div>` : ''}
           ${n.broadcastVideo ? `<button type="button" class="btn-sm" style="margin-top:6px;" data-play-video="${escapeHtml(n.broadcastVideo)}">📺 Propaganda Yayınını İzle</button>` : ''}
         </div>

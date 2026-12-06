@@ -4,7 +4,7 @@ import { findSyncedVnPageIndex, formatCompactRollPill, formatNarrationRate, pagi
 import { formatActionHtml } from './composer.js';
 import { $, escapeHtml } from './dom.js';
 import { bridgeUrl } from './host.js';
-import { npcMoodInfo, npcTrustInfo } from './items.js';
+import { npcMoodInfo, npcSeenInfo, npcTrustInfo } from './items.js';
 import { isAudioPlayable, resolveMediaUrl, safeSend } from './p2p-media.js';
 import { KNOWN_TACTICAL_PORTRAITS } from './tactical-svg.js';
 import { app, audio } from './state.js';
@@ -144,6 +144,7 @@ export function openNpcModal(npcId) {
   if (titleEl) titleEl.textContent = `👤 ${npc.name}`;
   const portraitUrl = npc.portrait ? resolveMediaUrl(npc.portrait) : '';
   const trustInfo = npcTrustInfo(npc.trust);
+  const seen = npcSeenInfo(npc, app.state?.turnNumber || 0);
   const trustPipsHtml = trustInfo
     ? `<span class="npc-trust-pips" title="${escapeHtml(trustInfo.tip)}">${[-2, -1, 0, 1, 2].map((lvl) => `<i class="tp ${lvl <= trustInfo.level ? `on cls-${trustInfo.cls || 'mid'}` : ''}"></i>`).join('')}</span>`
     : '';
@@ -159,6 +160,7 @@ export function openNpcModal(npcId) {
         </div>
       </div>
     </div>
+    ${seen ? `<div class="npc-seen${seen.stale ? ' stale' : ''}" title="${escapeHtml(seen.tip)}">${escapeHtml(seen.text)}</div>` : ''}
     ${npc.firstImpression && npc.firstImpression !== npc.notes ? `<div class="npc-first-impression"><span class="mono">👁️ İLK İZLENİM${Number.isFinite(npc.firstImpressionTurn) ? ` · TUR ${npc.firstImpressionTurn}` : ''}</span>${escapeHtml(npc.firstImpression)}</div>` : ''}
     <div class="npc-modal-notes">${escapeHtml(npc.notes || 'Bu kişi hakkında henüz ek saha notu yok.')}</div>
     ${renderNpcFactsHtml(npc)}

@@ -5372,3 +5372,14 @@ body:has(.chapter-three-screen:not(.hidden)) { overflow: hidden; }
 .sector-place { font-size: 0.68rem; color: var(--text-dim); margin: -3px 0 6px; }
 /* v4.76: masanın sabit romantizm kuralı (bilgi satırı) */
 .table-limits-fixed { font-size: 0.72rem; color: var(--text-dim); margin-top: 6px; }
+
+/* v4.91: NPC son görülme satırı (kodeks kartı + NPC dosyası) */
+.npc-seen {
+  margin-top: 5px;
+  font-family: var(--font-mono, monospace);
+  font-size: 0.68rem;
+  color: var(--text-dim);
+  line-height: 1.35;
+}
+.npc-seen.stale { color: var(--amber, #f59e0b); }
+.npc-modal-hero + .npc-seen { margin: -4px 0 10px; }

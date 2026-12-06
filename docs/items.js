@@ -1566,6 +1566,23 @@ export function npcTrustInfo(rawTrust) {
   return map[String(level)] || null;
 }
 
+/**
+ * v4.91: NPC'nin son görüldüğü an (köprü yazar: seenTurn/seenAt). Bu tur ya da geçen tur görüldüyse null
+ * (zaten sahnede). → { text, tip, stale } — stale: 10+ turdur görünmüyor.
+ */
+export function npcSeenInfo(npc, curTurn = 0) {
+  const seen = Number(npc?.seenTurn);
+  if (!Number.isFinite(seen) || seen <= 0) return null;
+  const ago = Math.max(0, (Number(curTurn) || 0) - seen);
+  if (ago <= 1) return null;
+  const at = String(npc.seenAt || '').trim();
+  return {
+    text: `📍 Son görülme: Tur ${seen}${at ? ` · ${at}` : ''}`,
+    tip: `${ago} tur önce görüldü${npc.status ? ` · dosyadaki durum: ${npc.status}` : ''}`,
+    stale: ago >= 10
+  };
+}
+
 export const NPC_MOODS = {
   gergin: { id: 'gergin', label: 'GERGİN', icon: '⚡', cls: 'amber', ttsHint: 'tense, guarded, speaking through clenched teeth' },
   öfkeli: { id: 'öfkeli', label: 'ÖFKELİ', icon: '🔥', cls: 'red', ttsHint: 'angry, sharp, intense raised voice' },

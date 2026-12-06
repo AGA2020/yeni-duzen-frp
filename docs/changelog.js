@@ -4,6 +4,16 @@
 import { CHANGELOG_ARCHIVE } from './changelog-archive.js';
 export const CHANGELOG = [
   {
+    version: '4.91',
+    date: '2026-12-07',
+    title: 'Unutulan NPC Kalmasın',
+    items: [
+      "DOSYA sekmesinde her NPC'nin altında son görüldüğü tur ve yer yazıyor (\"📍 Son görülme: Tur 15 · İstasyon 9\"); uzun süredir görünmeyenler sarıyla işaretli. NPC dosyasını açınca da görünür.",
+      "Bir süredir ortalıkta olmayan dost NPC'yi GM unutmaz: köprü hatırlatır, GM ya onu sahneye alır ya da nerede olduğunu dosyasına yazar.",
+      "NPC'nin gizli kartı farklı bir kimlikle kaydedildiyse köprü adından tanıyıp bağlar; NPC'ler kendi huyuyla konuşmaya devam eder."
+    ]
+  },
+  {
     version: '4.90',
     date: '2026-12-07',
     title: 'Kroki Başlığı ve Nesne Kartı Düzeni',

@@ -59,6 +59,17 @@ export function readNpcCards(file) {
   }
 }
 
+/** v4.91: gm_secret/npcs.json → [{ id, name }] (kart eşleme için yalnız kimlik ve ad). */
+export function readNpcList(file) {
+  try {
+    const j = JSON.parse(fs.readFileSync(file, 'utf8'));
+    const list = Array.isArray(j) ? j : (Array.isArray(j?.npcs) ? j.npcs : []);
+    return list.filter((n) => n?.id).map((n) => ({ id: String(n.id), name: clip(n.name, 80) }));
+  } catch {
+    return [];
+  }
+}
+
 const codexNpcs = (state) => (Array.isArray(state?.codex?.npcs) ? state.codex.npcs.filter((n) => n?.id) : []);
 
 function castMem(state) {

@@ -17,7 +17,8 @@ import { applyThrow } from './noise.mjs';
 import { broadcastSSE, corsHeaders, isAuthorizedHost, isOriginAllowed, parseBody, sendJson, serveStaticFile, sseClients, sseEvent } from './http.mjs';
 import { COVER_LABEL, addItemToStash, carriedDraftsOf, addStress, applyItemUse, capCover, coverRollMod, ensureStash, mergeHostRoster, pushSystemFeed, queueBreakingRolls, resolveBreakingRoll, rollDie, sceneCoverMax, stressPenalty, tickClock, validCover } from './rules.mjs';
 import { createSnapshot, listSnapshots, loadSnapshot, resetCampaignToTurn0 } from './snapshots.mjs';
-import { castAid, readNpcCards } from '../npc-cast.mjs';
+import { castAid, readNpcCards, readNpcList } from '../npc-cast.mjs';
+import { aliasNote, backfillNpcSeen, bindCardsToCodex, forgottenNote, forgottenNpcs } from '../npc-presence.mjs';
 import { noteGm } from './gm-feedback.mjs';
 import { TABLE_ROMANCE, cleanTableLimits } from '../../docs/client-rules.js';
 import { canStartChapterThree, chapterThreePending, submittedPrinciples } from '../../docs/principles.js';
@@ -1239,7 +1240,18 @@ export const server = http.createServer(async (req, res) => {
         voices = npcVoices(state, turnNo);
         balance = balanceHint(state, turnNo);
         // v4.69: sahnedekiler (kart, tepki ipucu) ve tıkanan ilişki iplikleri
-        npcCast = castAid(state, body.actions, readNpcCards(NPCS_SECRET_PATH), turnNo);
+        // v4.91: kodekste olmayan kart id'si adıyla bağlanır (ör. lukas_mole → lukas_hq)
+        const bound = bindCardsToCodex(readNpcCards(NPCS_SECRET_PATH), readNpcList(NPCS_SECRET_PATH), state.codex?.npcs);
+        const cardAlias = aliasNote(state, bound.aliases);
+        if (cardAlias) noteGm('bilgi', cardAlias);
+        npcCast = castAid(state, body.actions, bound.cards, turnNo);
+        // v4.91: uzun süredir görünmeyen dost NPC (eski kampanyada son görülme bir kez hikâye kitabından dolar)
+        if (!state.npcPresence?.backfilled) {
+          backfillNpcSeen(state, readStory(STORY_PATH));
+          state.npcPresence = { ...(state.npcPresence || {}), backfilled: true };
+        }
+        const forgotten = forgottenNote(forgottenNpcs(state, turnNo));
+        if (forgotten) noteGm('uyarı', forgotten);
       }
 
       const { inboxFile, inboxPacket } = queueInboxPacket(state, {

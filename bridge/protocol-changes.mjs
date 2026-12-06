@@ -7,6 +7,14 @@
 // (Oyuncuya dönük yama notları docs/changelog.js'te ayrıca durur.)
 export const PROTOCOL_CHANGES = [
   {
+    version: '4.91',
+    changes: [
+      "codexAdd.npcs[].status NPC'nin şimdiki durumu ve yeridir; ekip mekân değiştirince geride kalan dost NPC'nin status'unu güncelle. Köprü son görülmeyi (seenTurn/seenAt) izler, oyunculara \"Son görülme\" gösterir; dost NPC 10 turdan uzun görünmezse not düşer.",
+      "gm_secret/npcs.json'daki id kodekste yoksa köprü kartı adıyla bağlar ve bir kez not düşer; id'yi kodeksteki gibi yaz."
+    ],
+    files: ['protokol/KAMPANYA.md']
+  },
+  {
     version: '4.90',
     changes: ['Kural değişikliği yok: kroki başlığı ve nesne kartı düzeni (yalnız arayüz).'],
     files: []
