@@ -5383,3 +5383,7 @@ body:has(.chapter-three-screen:not(.hidden)) { overflow: hidden; }
 }
 .npc-seen.stale { color: var(--amber, #f59e0b); }
 .npc-modal-hero + .npc-seen { margin: -4px 0 10px; }
+
+/* v4.94: tim paneliyle Karakter paneli arasındaki boşluk (son kartın altı + panel alt dolgusu) */
+.squad-panel { padding-bottom: 6px; }
+#hudSquadList .squad-member:last-child { margin-bottom: 0; }

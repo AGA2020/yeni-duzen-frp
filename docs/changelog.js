@@ -4,6 +4,14 @@
 import { CHANGELOG_ARCHIVE } from './changelog-archive.js';
 export const CHANGELOG = [
   {
+    version: '4.94',
+    date: '2026-12-07',
+    title: 'Tim Paneli Sıkılaştı',
+    items: [
+      "Sol üstteki TİM DURUMU paneliyle altındaki KARAKTER & TEÇHİZAT paneli arasındaki boşluk kapandı; küçük ekranlarda listeye biraz daha kart sığıyor."
+    ]
+  },
+  {
     version: '4.93',
     date: '2026-12-07',
     title: 'NPC Sesi Cinsiyetine Uyuyor',

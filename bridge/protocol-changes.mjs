@@ -7,6 +7,11 @@
 // (Oyuncuya dönük yama notları docs/changelog.js'te ayrıca durur.)
 export const PROTOCOL_CHANGES = [
   {
+    version: '4.94',
+    changes: ['Kural değişikliği yok: tim paneli boşluğu (yalnız arayüz).'],
+    files: []
+  },
+  {
     version: '4.93',
     changes: [
       "Yeni NPC'yi kodekse eklerken codexAdd.npcs[].gender (\"kadın\"/\"erkek\") yaz; köprü sesi cinsiyete uydurur (yoksa addan ve dosyadaki tanımdan çıkarır, belirsizse not düşer). Kodekse girmeden konuşan telsiz/yayın sesinde ilk replikte voice: \"kadın\" yaz. voice cinsiyet olarak da yazılabilir (\"female\", \"erkek sesi\")."

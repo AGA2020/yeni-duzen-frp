@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=4.93" />
+  <link rel="stylesheet" href="style.css?v=4.94" />
   <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 </head>
 <body>
@@ -47,7 +47,7 @@
       <div style="display:flex; justify-content:space-between; align-items:center; margin-top:14px; gap:8px;">
         <button id="btnSoloPreview" class="btn-ghost btn-sm">🧪 Tek Başına Önizleme / Karakter Testi</button>
         <button id="btnVersion" type="button" class="version-btn" title="Yama notlarını aç" aria-haspopup="dialog">
-          <span id="versionLabel">v4.93</span> · Yama Notları<span id="versionNewDot" class="version-new hidden">YENİ</span>
+          <span id="versionLabel">v4.94</span> · Yama Notları<span id="versionNewDot" class="version-new hidden">YENİ</span>
         </button>
       </div>
 
@@ -328,7 +328,7 @@
     <main class="hud-grid">
       <!-- LEFT: Squad & Active Player Sheet -->
       <aside class="hud-col">
-        <div class="panel" style="flex:0 0 auto; max-height:46%; display:flex; flex-direction:column;">
+        <div class="panel squad-panel" style="flex:0 0 auto; max-height:46%; display:flex; flex-direction:column;">
           <div class="panel-title">
             <span>🪖 TİM DURUMU</span>
             <span id="readyCounterBadge" class="badge green">0/0 HAZIR</span>
@@ -1090,53 +1090,53 @@
   <script type="importmap">
   {
     "imports": {
-      "./actions.js": "./actions.js?v=4.93",
-      "./audio.js": "./audio.js?v=4.93",
-      "./boot.js": "./boot.js?v=4.93",
-      "./changelog-archive.js": "./changelog-archive.js?v=4.93",
-      "./changelog.js": "./changelog.js?v=4.93",
-      "./character.js": "./character.js?v=4.93",
-      "./client-rules.js": "./client-rules.js?v=4.93",
-      "./credits.js": "./credits.js?v=4.93",
-      "./departure.js": "./departure.js?v=4.93",
-      "./departure-ui.js": "./departure-ui.js?v=4.93",
-      "./camp.js": "./camp.js?v=4.93",
-      "./live-scene.js": "./live-scene.js?v=4.93",
-      "./live-scene-rules.js": "./live-scene-rules.js?v=4.93",
-      "./composer.js": "./composer.js?v=4.93",
-      "./conditions.js": "./conditions.js?v=4.93",
-      "./diagnostics.js": "./diagnostics.js?v=4.93",
-      "./dom.js": "./dom.js?v=4.93",
-      "./events.js": "./events.js?v=4.93",
-      "./explore.js": "./explore.js?v=4.93",
-      "./token-motion.js": "./token-motion.js?v=4.93",
-      "./token-layout.js": "./token-layout.js?v=4.93",
-      "./tactical-svg.js": "./tactical-svg.js?v=4.93",
-      "./walk-hint.js": "./walk-hint.js?v=4.93",
-      "./game-data.js": "./game-data.js?v=4.93",
-      "./host-tools.js": "./host-tools.js?v=4.93",
-      "./host-rules.js": "./host-rules.js?v=4.93",
-      "./host.js": "./host.js?v=4.93",
-      "./intro.js": "./intro.js?v=4.93",
-      "./assist.js": "./assist.js?v=4.93",
-      "./items.js": "./items.js?v=4.93",
-      "./p2p-media.js": "./p2p-media.js?v=4.93",
-      "./panels.js": "./panels.js?v=4.93",
-      "./promotion.js": "./promotion.js?v=4.93",
-      "./principles.js": "./principles.js?v=4.93",
-      "./reader.js": "./reader.js?v=4.93",
-      "./render.js": "./render.js?v=4.93",
-      "./session.js": "./session.js?v=4.93",
-      "./solo-gm.js": "./solo-gm.js?v=4.93",
-      "./squad.js": "./squad.js?v=4.93",
-      "./units-panel.js": "./units-panel.js?v=4.93",
-      "./stage-layout.js": "./stage-layout.js?v=4.93",
-      "./state.js": "./state.js?v=4.93",
-      "./sync.js": "./sync.js?v=4.93",
-      "./world-map.js": "./world-map.js?v=4.93"
+      "./actions.js": "./actions.js?v=4.94",
+      "./audio.js": "./audio.js?v=4.94",
+      "./boot.js": "./boot.js?v=4.94",
+      "./changelog-archive.js": "./changelog-archive.js?v=4.94",
+      "./changelog.js": "./changelog.js?v=4.94",
+      "./character.js": "./character.js?v=4.94",
+      "./client-rules.js": "./client-rules.js?v=4.94",
+      "./credits.js": "./credits.js?v=4.94",
+      "./departure.js": "./departure.js?v=4.94",
+      "./departure-ui.js": "./departure-ui.js?v=4.94",
+      "./camp.js": "./camp.js?v=4.94",
+      "./live-scene.js": "./live-scene.js?v=4.94",
+      "./live-scene-rules.js": "./live-scene-rules.js?v=4.94",
+      "./composer.js": "./composer.js?v=4.94",
+      "./conditions.js": "./conditions.js?v=4.94",
+      "./diagnostics.js": "./diagnostics.js?v=4.94",
+      "./dom.js": "./dom.js?v=4.94",
+      "./events.js": "./events.js?v=4.94",
+      "./explore.js": "./explore.js?v=4.94",
+      "./token-motion.js": "./token-motion.js?v=4.94",
+      "./token-layout.js": "./token-layout.js?v=4.94",
+      "./tactical-svg.js": "./tactical-svg.js?v=4.94",
+      "./walk-hint.js": "./walk-hint.js?v=4.94",
+      "./game-data.js": "./game-data.js?v=4.94",
+      "./host-tools.js": "./host-tools.js?v=4.94",
+      "./host-rules.js": "./host-rules.js?v=4.94",
+      "./host.js": "./host.js?v=4.94",
+      "./intro.js": "./intro.js?v=4.94",
+      "./assist.js": "./assist.js?v=4.94",
+      "./items.js": "./items.js?v=4.94",
+      "./p2p-media.js": "./p2p-media.js?v=4.94",
+      "./panels.js": "./panels.js?v=4.94",
+      "./promotion.js": "./promotion.js?v=4.94",
+      "./principles.js": "./principles.js?v=4.94",
+      "./reader.js": "./reader.js?v=4.94",
+      "./render.js": "./render.js?v=4.94",
+      "./session.js": "./session.js?v=4.94",
+      "./solo-gm.js": "./solo-gm.js?v=4.94",
+      "./squad.js": "./squad.js?v=4.94",
+      "./units-panel.js": "./units-panel.js?v=4.94",
+      "./stage-layout.js": "./stage-layout.js?v=4.94",
+      "./state.js": "./state.js?v=4.94",
+      "./sync.js": "./sync.js?v=4.94",
+      "./world-map.js": "./world-map.js?v=4.94"
     }
   }
   </script>
-  <script type="module" src="app.js?v=4.93"></script>
+  <script type="module" src="app.js?v=4.94"></script>
 </body>
 </html>
