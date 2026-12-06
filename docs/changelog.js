@@ -4,6 +4,14 @@
 import { CHANGELOG_ARCHIVE } from './changelog-archive.js';
 export const CHANGELOG = [
   {
+    version: '4.95',
+    date: '2026-12-07',
+    title: 'Konuşan Tek Yerde',
+    items: [
+      "Sesli okuma sırasında konuşan NPC artık iki kez görünmüyor: alttaki metin kutusu açıkken başlıktaki \"konuşuyor\" şeridi gizleniyor, sahne adı da örtülmüyor. Metin kutusunu küçültürsen ya da eski bir tura bakarken ses çalarsa şerit yine çıkıyor."
+    ]
+  },
+  {
     version: '4.94',
     date: '2026-12-07',
     title: 'Tim Paneli Sıkılaştı',

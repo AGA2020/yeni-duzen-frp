@@ -280,7 +280,11 @@ export function renderSpeakingBanner(currentEntry = null) {
   const banner = $('stageSpeakerBanner');
   if (!banner) return;
   const info = resolveActiveSpeakerInfo(app.state, audio.narrationId, currentEntry, KNOWN_TACTICAL_PORTRAITS);
-  if (!info) {
+  // v4.95: metin kutusu açık ve okunan turu gösteriyorsa konuşan zaten orada (portre, ad, ses çubuğu);
+  // başlıktaki ikinci şerit hem tekrar hem sahne adını örtüyordu. Kutu küçültülünce ya da eski tura bakılırken görünür.
+  const vnBox = $('vnDialogueBox');
+  const vnShowsSpeaker = Boolean(vnBox && !app.vnCollapsed && vnBox.classList.contains('is-speaking') && vnBox.getClientRects().length);
+  if (!info || vnShowsSpeaker) {
     banner.classList.add('hidden');
     banner.innerHTML = '';
     return;

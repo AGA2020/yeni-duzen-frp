@@ -7,6 +7,11 @@
 // (Oyuncuya dönük yama notları docs/changelog.js'te ayrıca durur.)
 export const PROTOCOL_CHANGES = [
   {
+    version: '4.95',
+    changes: ['Kural değişikliği yok: konuşan şeridi metin kutusuyla tekrar etmiyor (yalnız arayüz).'],
+    files: []
+  },
+  {
     version: '4.94',
     changes: ['Kural değişikliği yok: tim paneli boşluğu (yalnız arayüz).'],
     files: []
