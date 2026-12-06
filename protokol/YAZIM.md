@@ -98,6 +98,14 @@ Sorgu veya pazarlık gibi kısa bir konuşmaya alan açmak istediğinde cevaba `
 - Kart, masa kuralları ve karakter adları ses modeline gider. Karta yalnızca NPC’nin bildiklerini yaz. `guards` girdilerinde hem `secret` hem somut bir `revealIf` ver. Açığa çıkması oyunu bozacak bilgiyi karta ekleme.
 - Host bitirince, süre dolunca veya geçerli tur gönderilince konuşma kapanır. Sonuç bir sonraki GM paketindeki `liveSceneResults[]` alanına girer. `lines` en fazla 80 replik taşır. Oyuncu replikleri ve model çıktısı sahnenin dökümüdür. Zar, ikna, bedel ve oyun durumu değişikliklerini normal GM kurallarıyla işle. Varsa `npcSummary` ve `npcEndReason` GM’e özeldir.
 
+### Ayrı kamp sohbetleri (`liveScenes`)
+
+HQ veya kamp gibi serbest anlarda `liveScenes` dizisine en fazla iki kart yaz. Her kart yukarıdaki yapıyı kullanır ve ayrı bir NPC'ye ait olur. Cevapta `liveScene` ile `liveScenes` alanlarından birini seç. Boş dizi, açılmayı bekleyen teklifleri kaldırır.
+
+Bir oyuncu **Sohbete katıl** düğmesine bastığında kendi NPC görüşmesi açılır veya sürmekte olan görüşmeye girer. Her oyuncu bir görüşmeye katılabilir. İki görüşme aynı anda sürebilir ve ses ile altyazı ilgili katılımcılara ulaşır. Host görüşmeleri bitirebilir. Toplanıp tur gönderildiğinde açık görüşmeler kapanır.
+
+`liveSceneResults[]` her NPC için ayrı döküm taşır. `participantIds` görüşmeye en az bir kez katılan karakterleri gösterir. Herkesin bilmesi gereken bilgiyi ortak akışta veya brifingde ver.
+
 ## NPC Ses Hafızası (`writingAid.npcVoices`)
 Son 6 turda konuşan en fazla 3 NPC'nin son 3 repliği oyuncu turu paketlerinde gelir: `[{ speaker, lastTurn, lines }]`. Köprü yalnızca akışta zaten okunmuş replikleri tutar; gizli bilgi içermez.
 - O NPC'yi **aynı sesle** sürdür: aynı kelime dağarcığı, hitap biçimi, argo ya da resmiyet düzeyi, cümle uzunluğu, takıntılar. Marek dün "lan" diyorduysa bugün kibar bir memura dönüşmesin; tabii bunun hikâyesel bir sebebi yoksa.

@@ -1,16 +1,13 @@
-// v4.81: Masada canlı NPC konuşması (Gemini 4 Live) — bant, bas-konuş, ses yolu.
-//  Host: köprünün `live_npc` SSE olaylarından NPC sesini çalar, aynı sesi WebRTC ses çağrısıyla (PeerJS)
-//        her oyuncuya aktarır; oyuncuların bas-konuş mikrofonlarını karıştırıp 16 kHz PCM olarak köprüye yollar.
-//  Oyuncu: V tuşunu (ya da 🎤 düğmesini) basılı tutunca mikrofonu Host'a açılır; NPC sesi ve altyazı Host'tan gelir.
-// Kararlar saf olarak live-scene-rules.js'te (Node'da test edilir).
+// Host her canlı konuşma için ayrı WebRTC ses ve mikrofon hattı kurar.
 import { $, escapeHtml, showToast } from './dom.js';
 import { bridgeFetch } from './host.js';
 import { safeSend } from './p2p-media.js';
 import { sendToHost } from './session.js';
 import { app, audio } from './state.js';
 import {
-  LIVE_CALL_MIC, LIVE_CALL_NPC, PTT_KEY, PTT_TAIL_MS, applySubtitleEvent, base64Pcm16ToFloat32, cleanLiveScene,
-  floatToPcm16, isPttKeyEvent, liveBandModel, liveEventForPeers, pcm16ToBase64, shouldStreamMic
+  LIVE_CALL_MIC, LIVE_CALL_NPC, PTT_KEY, PTT_TAIL_MS, applySubtitleEvent, base64Pcm16ToFloat32,
+  belongsToLiveScene, floatToPcm16, isPttKeyEvent, liveBandModel, liveEventForPeers, pcm16ToBase64,
+  shouldStreamMic, visibleLiveScenes
 } from './live-scene-rules.js';
 
 const MIC_CHUNK = 1600; // 100 ms @ 16 kHz
@@ -36,7 +33,7 @@ const live = {
   pttReleaseTimer: null,
   pendingMic: null,
   // Host
-  host: null,
+  host: new Map(),
   // Oyuncu
   npcCall: null,
   npcEl: null,
@@ -44,32 +41,70 @@ const live = {
   micCall: null
 };
 
-const sceneNow = () => cleanLiveScene(app.state?.liveScene);
+const sceneById = (id) => visibleLiveScenes(app.state).find((scene) => scene.id === id);
+const sceneNow = () => visibleLiveScenes(app.state).find((scene) => belongsToLiveScene(scene, app.myPlayerId));
 const isHost = () => app.role === 'host';
+const sceneBand = (id) => [...($('liveSceneBand')?.children || [])].find((row) => row.dataset.liveSceneId === id);
 
 // ---------------- Bant ----------------
 export function renderLiveSceneBand() {
   const band = $('liveSceneBand');
-  const head = band?.querySelector('.live-head');
-  if (!head) return;
-  const scene = sceneNow();
-  if (!scene || scene.id !== live.sceneId) {
-    if (live.sceneId) teardown();
-    live.sceneId = scene?.id || null;
-    live.sub = null;
-    live.talkingNames = [];
+  if (!band) return;
+  const scenes = visibleLiveScenes(app.state);
+  const mine = scenes.find((scene) => belongsToLiveScene(scene, app.myPlayerId));
+  if ((mine?.id ?? null) !== live.sceneId) {
+    teardownLocal();
+    live.sceneId = mine?.id ?? null;
   }
-  const { talking, ...model } = liveBandModel(scene, { role: isHost() ? 'host' : 'client', talkingNames: live.talkingNames, bridgeOk: Boolean(app.bridgeAvailable) });
-  band.classList.toggle('hidden', !model.show);
-  band.classList.toggle('is-live', model.mode === 'live');
+  band.classList.toggle('hidden', !scenes.length);
+  for (const row of [...band.children]) {
+    if (!scenes.some((scene) => scene.id === row.dataset.liveSceneId)) row.remove();
+  }
+  for (const scene of scenes) renderSceneRow(band, scene);
+  if (isHost()) {
+    for (const [id, h] of live.host) {
+      if (!scenes.some((scene) => scene.id === id)) closeHostPipeline(h);
+    }
+    for (const scene of scenes) {
+      if (scene.status !== 'live') continue;
+      const h = ensureHostPipeline(scene.id);
+      h?.ready.catch(() => {});
+      if (h) {
+        h.localGain.gain.value = localVolume(scene);
+        hostCallPeers(h);
+      }
+    }
+  }
+  renderSubtitles();
+}
+
+function renderSceneRow(band, scene) {
+  const { talking, ...model } = liveBandModel(scene, {
+    role: app.role, playerId: app.myPlayerId, talkingNames: scene.id === live.sceneId ? live.talkingNames : [],
+    bridgeOk: Boolean(app.bridgeAvailable)
+  });
   if (!model.show) return;
+  let row = sceneBand(scene.id);
+  if (!row) {
+    row = document.createElement('section');
+    row.className = 'live-band';
+    row.dataset.liveSceneId = scene.id;
+    row.setAttribute('aria-label', `${scene.npcName} ile canlı konuşma`);
+    row.innerHTML = '<div class="live-head"></div><div class="live-subs hidden"></div>';
+    band.append(row);
+  }
+  row.classList.toggle('is-live', model.mode === 'live');
+  const head = row.querySelector('.live-head');
   const key = JSON.stringify(model);
-  if (band.dataset.key !== key) {
-    band.dataset.key = key;
+  if (row.dataset.key !== key) {
+    row.dataset.key = key;
+    const active = scene.id === live.sceneId && live.pttInput !== null;
     const buttons = [
       model.canStart ? '<button type="button" class="btn-primary btn-sm" data-live="start">▶ Konuşmayı başlat</button>' : '',
       model.canCancel ? '<button type="button" class="btn-ghost btn-sm" data-live="cancel">Vazgeç</button>' : '',
-      model.mode === 'live' ? '<button type="button" class="btn-primary btn-sm live-ptt" data-live="ptt" aria-pressed="false" aria-keyshortcuts="V">🎤 Bas-konuş (V)</button>' : '',
+      model.canJoin ? '<button type="button" class="btn-primary btn-sm" data-live="join">Sohbete katıl</button>' : '',
+      model.canSpeak ? `<button type="button" class="btn-primary btn-sm live-ptt" data-live="ptt" aria-pressed="${active}" aria-keyshortcuts="V">🎤 Bas-konuş (V)</button>` : '',
+      model.canLeave ? '<button type="button" class="btn-ghost btn-sm" data-live="leave">Sohbetten ayrıl</button>' : '',
       model.canStop ? '<button type="button" class="btn-ghost btn-sm" data-live="stop">■ Bitir</button>' : ''
     ].join('');
     head.innerHTML = `
@@ -79,16 +114,10 @@ export function renderLiveSceneBand() {
   }
   const indicator = head.querySelector('.live-talking');
   if (indicator.textContent !== (talking || '')) indicator.textContent = talking || '';
-  if (scene.status === 'live' && isHost()) {
-    const h = ensureHostPipeline();
-    h?.ready.catch(() => {});
-    if (h) hostCallPeers(h);
-  }
-  renderSubtitles();
 }
 
 function renderSubtitles() {
-  const box = $('liveSceneBand')?.querySelector('.live-subs');
+  const box = sceneBand(live.sceneId)?.querySelector('.live-subs');
   if (!box) return;
   const scene = sceneNow();
   const npc = scene?.npcName || 'NPC';
@@ -118,11 +147,13 @@ export function initLiveScene() {
   const band = $('liveSceneBand');
   if (!band || band.dataset.bound) return;
   band.dataset.bound = '1';
-  band.innerHTML = '<div class="live-head"></div><div class="live-subs hidden"></div>';
   band.addEventListener('click', (ev) => {
     const button = ev.target.closest('[data-live]');
     const act = button?.dataset.live;
-    if (act === 'start' || act === 'cancel' || act === 'stop') hostControlScene(act, button);
+    const scene = sceneById(button?.closest('[data-live-scene-id]')?.dataset.liveSceneId);
+    if (!scene) return;
+    if (act === 'join' || act === 'leave') changeMyLiveScene(act, scene, button);
+    else if (act === 'start' || act === 'cancel' || act === 'stop') hostControlScene(act, scene, button);
   });
   band.addEventListener('pointerdown', (ev) => {
     if (ev.button !== 0 || !ev.target.closest('[data-live="ptt"]')) return;
@@ -150,7 +181,7 @@ export function initLiveScene() {
 
 function markPtt(input) {
   live.pttInput = input;
-  const band = $('liveSceneBand');
+  const band = sceneBand(live.sceneId);
   band?.classList.toggle('is-talking', input !== null);
   band?.querySelector('.live-ptt')?.setAttribute('aria-pressed', String(input !== null));
 }
@@ -168,8 +199,9 @@ async function pttPress(input) {
     }
     if (scene.id !== live.sceneId || live.pttInput !== input) return;
     if (isHost()) {
-      setLocalTrack(live.host?.local?.stream, true);
-      hostSetTalking(app.myPlayerId, true);
+      const h = live.host.get(scene.id);
+      setLocalTrack(h?.local?.stream, true);
+      hostSetTalking(h, app.myPlayerId, true);
     } else {
       setLocalTrack(live.myMic, true);
       sendToHost({ type: 'live_ptt', sceneId: scene.id, on: true }, { silent: true });
@@ -189,8 +221,9 @@ function pttRelease() {
   live.pttReleaseTimer = setTimeout(() => {
     if (live.pttInput !== null || live.sceneId !== sceneId) return;
     if (isHost()) {
-      setLocalTrack(live.host?.local?.stream, false);
-      hostSetTalking(app.myPlayerId, false);
+      const h = live.host.get(sceneId);
+      setLocalTrack(h?.local?.stream, false);
+      hostSetTalking(h, app.myPlayerId, false);
     } else {
       setLocalTrack(live.myMic, false);
       sendToHost({ type: 'live_ptt', sceneId, on: false }, { silent: true });
@@ -273,88 +306,207 @@ export function clientLiveEvent(sceneId, e) {
 }
 
 // ---------------- Host ----------------
-async function hostControlScene(action, button) {
-  const scene = sceneNow();
-  if (!scene || !isHost() || button.disabled) return;
+async function changeMyLiveScene(action, scene, button) {
+  if (!isHost()) {
+    sendToHost({ type: 'live_membership', sceneId: scene.id, join: action === 'join' });
+    return;
+  }
   button.disabled = true;
   try {
-    if (action === 'start') {
-      const h = ensureHostPipeline();
-      if (!h) throw new Error('Tarayıcı canlı sesi desteklemiyor.');
-      await Promise.all([h.playCtx.resume(), h.micCtx.resume(), h.ready]);
-    }
-    const res = await postLive(action === 'start' ? '/api/live-scene/start' : '/api/live-scene/cancel', { sceneId: scene.id });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok || data.ok === false) throw new Error(data.error || `HTTP ${res.status}`);
+    await changeLiveMembership(app.myPlayerId, scene.id, action === 'join');
   } catch (err) {
-    if (action === 'start' && sceneNow()?.status === 'offered') teardown();
     showToast(`Canlı konuşma: ${err.message}`);
   } finally {
     button.disabled = false;
   }
 }
 
+export async function hostLiveMembership(conn, msg) {
+  const playerId = app.peerToPlayer.get(conn.peer);
+  if (!playerId || app.clientConns.get(conn.peer) !== conn || typeof msg.join !== 'boolean') return;
+  try {
+    await changeLiveMembership(playerId, msg.sceneId, msg.join);
+  } catch (err) {
+    safeSend(conn, { type: 'host_notice', text: `Canlı konuşma: ${err.message}` });
+  }
+}
+
+async function changeLiveMembership(playerId, sceneId, join) {
+  const scene = sceneById(sceneId);
+  if (!scene?.participantIds) throw new Error('Canlı konuşma teklifi değişti.');
+  const h = join ? ensureHostPipeline(scene.id) : null;
+  if (join && !h) throw new Error('Host tarayıcısı canlı sesi desteklemiyor.');
+  if (h) resumePipeline(h);
+  try {
+    if (h) await h.ready;
+    await requestLiveChange(join ? '/api/live-scene/join' : '/api/live-scene/leave', { sceneId: scene.id, playerId });
+  } catch (err) {
+    if (h && sceneById(sceneId)?.status === 'offered') closeHostPipeline(h);
+    throw err;
+  }
+}
+
+async function hostControlScene(action, scene, button) {
+  if (!scene || !isHost() || button.disabled) return;
+  button.disabled = true;
+  try {
+    if (action === 'start') {
+      const h = ensureHostPipeline(scene.id);
+      if (!h) throw new Error('Tarayıcı canlı sesi desteklemiyor.');
+      await Promise.all([h.playCtx.resume(), h.micCtx.resume(), h.ready]);
+    }
+    await requestLiveChange(action === 'start' ? '/api/live-scene/start' : '/api/live-scene/cancel', { sceneId: scene.id });
+  } catch (err) {
+    const h = live.host.get(scene.id);
+    if (h && action === 'start' && sceneById(scene.id)?.status === 'offered') closeHostPipeline(h);
+    showToast(`Canlı konuşma: ${err.message}`);
+  } finally {
+    button.disabled = false;
+  }
+}
+
+async function requestLiveChange(path, body) {
+  const response = await postLive(path, body);
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok || data.ok === false) throw new Error(data.error || `HTTP ${response.status}`);
+}
+
 function resumeLiveAudio() {
-  const h = live.host;
-  if (h?.playCtx.state === 'suspended') h.playCtx.resume().catch(() => {});
-  if (h?.micCtx.state === 'suspended') h.micCtx.resume().catch(() => {});
+  for (const h of live.host.values()) resumePipeline(h);
   if (live.npcEl?.srcObject && live.npcEl.paused) live.npcEl.play().catch(() => {});
 }
 
-function ensureHostPipeline() {
-  if (live.host) return live.host;
+function resumePipeline(h) {
+  if (h.playCtx.state === 'suspended') h.playCtx.resume().catch(() => {});
+  if (h.micCtx.state === 'suspended') h.micCtx.resume().catch(() => {});
+}
+
+function localVolume(scene) {
+  return belongsToLiveScene(scene, app.myPlayerId) ? (audio.narrationVolume ?? 1) : 0;
+}
+
+function ensureHostPipeline(sceneId) {
+  const current = live.host.get(sceneId);
+  if (current) return current;
   if (!isHost() || !globalThis.AudioContext || !globalThis.AudioWorkletNode) return null;
   const playCtx = new AudioContext({ sampleRate: 24000 });
-  const npcDest = playCtx.createMediaStreamDestination();
+  const npcBus = playCtx.createGain();
+  const tableOutput = sceneById(sceneId)?.participantIds ? null : playCtx.createMediaStreamDestination();
   const localGain = playCtx.createGain();
-  localGain.gain.value = audio.narrationVolume ?? 1;
+  localGain.gain.value = localVolume(sceneById(sceneId));
   localGain.connect(playCtx.destination);
+  npcBus.connect(localGain);
+  if (tableOutput) npcBus.connect(tableOutput);
   const micCtx = new AudioContext({ sampleRate: 16000 });
   const mixer = micCtx.createGain();
-  const h = live.host = {
-    playCtx, npcDest, localGain, nextAt: 0, sources: new Set(),
+  const h = {
+    sceneId, playCtx, npcBus, tableOutput, localGain, nextAt: 0, sources: new Set(),
     micCtx, mixer, npcCalls: new Map(), micInputs: new Map(), local: null,
     talking: new Map(), lastReleaseAt: 0, pending: new Int16Array(MIC_CHUNK), fill: 0, paused: true,
     chain: Promise.resolve(), abort: new AbortController(), queuedChunks: 0, timer: null, pauseTimer: null
   };
+  live.host.set(sceneId, h);
   const moduleUrl = URL.createObjectURL(new Blob([TAP_WORKLET], { type: 'application/javascript' }));
   h.ready = micCtx.audioWorklet.addModule(moduleUrl).then(() => {
-    if (live.host !== h) return;
+    if (live.host.get(sceneId) !== h) return;
     const tap = new AudioWorkletNode(micCtx, 'yd-tap', { numberOfOutputs: 0, channelCount: 1 });
     mixer.connect(tap);
     tap.port.onmessage = (ev) => hostMicFrame(h, ev.data);
   }).finally(() => URL.revokeObjectURL(moduleUrl));
   h.timer = setInterval(() => hostCallPeers(h), 1500);
+  resumePipeline(h);
   hostCallPeers(h);
   return h;
 }
 
-/** Masadaki her oyuncuya NPC sesini aç (yeni katılan da alır). */
+function peerIsParticipant(scene, peerId) {
+  const playerId = app.peerToPlayer.get(peerId);
+  return Boolean(playerId && app.clientConns.get(peerId)?.open && belongsToLiveScene(scene, playerId));
+}
+
+// Katılımcı kendi mikrofonunun dönüşünü duymaz. Host sadece dahil olduğu sohbeti duyar.
+function attachVoiceRelay(h, stream, peerId, talking) {
+  if (h.tableOutput) return null;
+  const source = h.playCtx.createMediaStreamSource(stream);
+  const gain = h.playCtx.createGain();
+  gain.gain.value = Number(talking);
+  source.connect(gain);
+  if (peerId) gain.connect(h.localGain);
+  for (const [listener, entry] of h.npcCalls) {
+    if (listener !== peerId) gain.connect(entry.output);
+  }
+  return { source, gain };
+}
+
+function createPeerOutput(h, peerId) {
+  if (h.tableOutput) return null;
+  const output = h.playCtx.createMediaStreamDestination();
+  h.npcBus.connect(output);
+  h.local?.relay?.gain.connect(output);
+  for (const [speaker, input] of h.micInputs) {
+    if (speaker !== peerId) input.relay?.gain.connect(output);
+  }
+  return output;
+}
+
+function disconnectOutput(node, output) {
+  try { node?.disconnect(output); } catch { /* bağlantı zaten kapalı */ }
+}
+
+function releasePeerOutput(h, peerId, output) {
+  if (!output) return;
+  disconnectOutput(h.npcBus, output);
+  disconnectOutput(h.local?.relay?.gain, output);
+  for (const [speaker, input] of h.micInputs) {
+    if (speaker !== peerId) disconnectOutput(input.relay?.gain, output);
+  }
+  for (const track of output.stream.getTracks()) track.stop();
+}
+
+function closeNpcCall(h, peerId, entry) {
+  if (h.npcCalls.get(peerId) !== entry) return;
+  h.npcCalls.delete(peerId);
+  releasePeerOutput(h, peerId, entry.output);
+  try { entry.call.close(); } catch { /* çağrı zaten kapalı */ }
+}
+
 function hostCallPeers(h) {
-  if (live.host !== h || !app.peer || app.peer.destroyed || sceneNow()?.status !== 'live') return;
-  for (const [peerId, { call, startedAt }] of h.npcCalls) {
-    if (!app.clientConns.has(peerId) || (!call.open && Date.now() - startedAt > CALL_NEGOTIATION_MS)) {
-      try { call.close(); } catch { /* ignore */ }
-      h.npcCalls.delete(peerId);
+  const scene = sceneById(h.sceneId);
+  if (live.host.get(h.sceneId) !== h || !app.peer || app.peer.destroyed || scene?.status !== 'live') return;
+  for (const peerId of h.micInputs.keys()) {
+    if (!peerIsParticipant(scene, peerId)) dropPeerFromPipeline(h, peerId);
+  }
+  for (const playerId of h.talking.keys()) {
+    if (!belongsToLiveScene(scene, playerId)) hostSetTalking(h, playerId, false);
+  }
+  for (const [peerId, entry] of h.npcCalls) {
+    if (!peerIsParticipant(scene, peerId) || (!entry.call.open && Date.now() - entry.startedAt > CALL_NEGOTIATION_MS)) {
+      closeNpcCall(h, peerId, entry);
     }
   }
-  for (const [peerId, conn] of app.clientConns) {
-    if (!conn?.open || !app.peerToPlayer.has(peerId) || h.npcCalls.has(peerId)) continue;
+  for (const peerId of app.clientConns.keys()) {
+    if (!peerIsParticipant(scene, peerId) || h.npcCalls.has(peerId)) continue;
+    const output = createPeerOutput(h, peerId);
     try {
-      const call = app.peer.call(peerId, h.npcDest.stream, { metadata: { kind: LIVE_CALL_NPC, sceneId: live.sceneId } });
-      if (!call) continue;
-      const entry = { call, startedAt: Date.now() };
+      const call = app.peer.call(peerId, (output ?? h.tableOutput).stream, { metadata: { kind: LIVE_CALL_NPC, sceneId: scene.id } });
+      if (!call) {
+        releasePeerOutput(h, peerId, output);
+        continue;
+      }
+      const entry = { call, output, startedAt: Date.now() };
       h.npcCalls.set(peerId, entry);
-      const drop = () => { if (h.npcCalls.get(peerId) === entry) h.npcCalls.delete(peerId); };
+      const drop = () => closeNpcCall(h, peerId, entry);
       call.on('close', drop);
       call.on('error', drop);
-    } catch { /* bir sonraki turda yeniden denenir */ }
+    } catch {
+      releasePeerOutput(h, peerId, output);
+    }
   }
 }
 
 function hostMicFrame(h, f32) {
-  if (live.host !== h) return;
-  const scene = sceneNow();
+  if (live.host.get(h.sceneId) !== h) return;
+  const scene = sceneById(h.sceneId);
   if (scene?.status !== 'live' || !shouldStreamMic(h.talking.size, h.lastReleaseAt, Date.now())) return;
   h.paused = false;
   const pcm = floatToPcm16(f32);
@@ -383,22 +535,21 @@ function queueLive(h, path, body) {
 }
 
 async function ensureHostLocalMic(sceneId) {
-  const h = ensureHostPipeline();
+  const h = ensureHostPipeline(sceneId);
   if (!h) throw new Error('Tarayıcı canlı sesi desteklemiyor.');
   await Promise.all([h.micCtx.resume(), h.ready]);
-  if (live.host !== h || sceneId !== live.sceneId) return;
+  if (live.host.get(sceneId) !== h || sceneId !== live.sceneId) return;
   if (h.local) return;
   const stream = await requestMic(sceneId);
-  if (!stream || live.host !== h || h.local) return;
+  if (!stream || live.host.get(sceneId) !== h || h.local) return;
   const src = h.micCtx.createMediaStreamSource(stream);
   src.connect(h.mixer);
-  h.local = { stream, src };
+  h.local = { stream, src, relay: attachVoiceRelay(h, stream, null, true) };
 }
 
 /** Host: kim konuşuyor (köprüye: dökümde ad; oyunculara: banttaki gösterge). */
-function hostSetTalking(playerId, on) {
-  const h = live.host;
-  const scene = sceneNow();
+function hostSetTalking(h, playerId, on) {
+  const scene = sceneById(h?.sceneId);
   if (!h || scene?.status !== 'live' || !playerId) return;
   const name = String(app.state?.players?.[playerId]?.name || '').trim() || 'Ekip';
   const had = h.talking.has(playerId);
@@ -420,26 +571,27 @@ function hostSetTalking(playerId, on) {
   }
   const remote = h.micInputs.get(app.playerToPeer.get(playerId));
   if (remote?.gate) remote.gate.gain.value = Number(on);
+  if (remote?.relay) remote.relay.gain.gain.value = Number(on);
   if (had === Boolean(on)) return;
-  queueLive(h, '/api/live-npc/speaker', { id: scene.id, playerId, on });
-  hostRelay({ type: 'speaking', names: [...h.talking.values()] });
+  if (belongsToLiveScene(scene, playerId)) queueLive(h, '/api/live-npc/speaker', { id: scene.id, playerId, on });
+  hostRelay(scene, { type: 'speaking', names: [...h.talking.values()] });
 }
 
 /** Host: oyuncunun bas-konuş mesajı. */
 export function hostLivePtt(conn, msg) {
   const playerId = app.peerToPlayer.get(conn.peer);
-  const scene = sceneNow();
-  if (!playerId || app.clientConns.get(conn.peer) !== conn || scene?.status !== 'live' || msg.sceneId !== scene.id) return;
-  hostSetTalking(playerId, msg?.on === true);
+  const scene = sceneById(msg.sceneId);
+  if (app.clientConns.get(conn.peer) !== conn || scene?.status !== 'live' || !peerIsParticipant(scene, conn.peer)) return;
+  hostSetTalking(live.host.get(scene.id), playerId, msg.on === true);
 }
 
 /** Host: oyuncunun mikrofon çağrısı (yalnız masadaki oyuncudan, canlı sahne sürerken). */
 export function hostHandleLiveCall(call) {
-  const h = live.host;
-  const scene = sceneNow();
+  const scene = sceneById(call?.metadata?.sceneId);
+  const h = live.host.get(scene?.id);
   const playerId = app.peerToPlayer.get(call?.peer);
-  const ok = isHost() && h && call?.metadata?.kind === LIVE_CALL_MIC && playerId && app.clientConns.get(call.peer)?.open
-    && scene?.status === 'live' && call.metadata.sceneId === scene.id;
+  const ok = isHost() && h && call?.metadata?.kind === LIVE_CALL_MIC && scene?.status === 'live'
+    && peerIsParticipant(scene, call.peer);
   if (!ok) {
     try { call?.close(); } catch { /* ignore */ }
     return;
@@ -449,7 +601,7 @@ export function hostHandleLiveCall(call) {
   h.micInputs.set(call.peer, input);
   if (prev) cleanupMicInput(prev);
   call.on('stream', (stream) => {
-    if (live.host !== h || h.micInputs.get(call.peer) !== input) return;
+    if (live.host.get(h.sceneId) !== h || h.micInputs.get(call.peer) !== input) return;
     // Chrome: uzak WebRTC akışı Web Audio'ya ancak bir <audio> öğesine de bağlıyken akar
     input.el = new Audio();
     input.el.muted = true;
@@ -460,12 +612,13 @@ export function hostHandleLiveCall(call) {
     input.gate.gain.value = Number(h.talking.has(playerId));
     input.src.connect(input.gate);
     input.gate.connect(h.mixer);
+    input.relay = attachVoiceRelay(h, stream, call.peer, h.talking.has(playerId));
   });
   const drop = () => {
     if (h.micInputs.get(call.peer) !== input) return;
     h.micInputs.delete(call.peer);
     cleanupMicInput(input);
-    if (live.host === h) hostSetTalking(playerId, false);
+    if (live.host.get(h.sceneId) === h) hostSetTalking(h, playerId, false);
   };
   call.on('close', drop);
   call.on('error', drop);
@@ -475,55 +628,59 @@ export function hostHandleLiveCall(call) {
 function cleanupMicInput(input) {
   try { input.src?.disconnect(); } catch { /* ignore */ }
   input.gate?.disconnect();
+  input.relay?.source.disconnect();
+  input.relay?.gain.disconnect();
   if (input.el) input.el.srcObject = null;
   try { input.call?.close(); } catch { /* ignore */ }
 }
 
-export function hostDropLivePeer(peerId) {
-  const h = live.host;
-  if (!h) return;
+function dropPeerFromPipeline(h, peerId) {
   const mic = h.micInputs.get(peerId);
   if (mic) {
     h.micInputs.delete(peerId);
     cleanupMicInput(mic);
   }
   const playerId = mic?.playerId ?? app.peerToPlayer.get(peerId);
-  if (playerId) hostSetTalking(playerId, false);
-  h.npcCalls.get(peerId)?.call.close();
-  h.npcCalls.delete(peerId);
+  if (playerId) hostSetTalking(h, playerId, false);
+  const outbound = h.npcCalls.get(peerId);
+  if (outbound) closeNpcCall(h, peerId, outbound);
+}
+
+export function hostDropLivePeer(peerId) {
+  for (const h of live.host.values()) dropPeerFromPipeline(h, peerId);
 }
 
 /** Host: köprüden gelen olay (ana SSE › live_npc). */
 export function hostLiveEvent(e) {
-  if (!isHost() || !e?.sceneId || e.sceneId !== sceneNow()?.id) return;
+  if (!isHost() || !e?.sceneId) return;
+  const scene = sceneById(e.sceneId);
+  if (scene?.status !== 'live') return;
+  const h = live.host.get(scene.id);
   if (e.type === 'audio') {
-    hostPlayAudio(e.data, e.rate || 24000);
+    if (h) hostPlayAudio(h, e.data, e.rate || 24000);
     return;
   }
-  if (e.type === 'interrupted') hostFlushAudio();
+  if (e.type === 'interrupted' && h) hostFlushAudio(h);
   const pub = liveEventForPeers(e);
   if (!pub) return;
-  hostRelay(pub);
+  hostRelay(scene, pub);
 }
 
-function hostRelay(pub) {
-  applyEvent(pub);
+function hostRelay(scene, pub) {
+  if (scene.id === live.sceneId && belongsToLiveScene(scene, app.myPlayerId)) applyEvent(pub);
   for (const [peerId, conn] of app.clientConns) {
-    if (app.peerToPlayer.has(peerId)) safeSend(conn, { type: 'live_event', sceneId: live.sceneId, e: pub });
+    if (peerIsParticipant(scene, peerId)) safeSend(conn, { type: 'live_event', sceneId: scene.id, e: pub });
   }
 }
 
-function hostPlayAudio(b64, rate) {
-  const h = ensureHostPipeline();
-  if (!h) return;
+function hostPlayAudio(h, b64, rate) {
   const samples = base64Pcm16ToFloat32(b64);
   if (!samples.length) return;
   const buf = h.playCtx.createBuffer(1, samples.length, rate);
   buf.getChannelData(0).set(samples);
   const src = h.playCtx.createBufferSource();
   src.buffer = buf;
-  src.connect(h.localGain);
-  src.connect(h.npcDest);
+  src.connect(h.npcBus);
   const delay = h.nextAt ? 0.05 : 0.25;
   const at = Math.max(h.nextAt, h.playCtx.currentTime + delay);
   src.start(at);
@@ -532,9 +689,7 @@ function hostPlayAudio(b64, rate) {
   src.onended = () => h.sources.delete(src);
 }
 
-function hostFlushAudio() {
-  const h = live.host;
-  if (!h) return;
+function hostFlushAudio(h) {
   for (const s of h.sources) {
     try { s.stop(); } catch { /* ignore */ }
   }
@@ -543,39 +698,58 @@ function hostFlushAudio() {
 }
 
 export function syncLiveNarrationVolume() {
-  if (live.host) live.host.localGain.gain.value = audio.narrationVolume;
+  for (const [id, h] of live.host) h.localGain.gain.value = localVolume(sceneById(id));
   if (live.npcEl) live.npcEl.volume = audio.narrationVolume;
 }
 
 export function resetLiveScene() {
-  teardown();
+  teardownLocal();
+  for (const h of live.host.values()) closeHostPipeline(h);
   live.sceneId = null;
-  live.sub = null;
   const band = $('liveSceneBand');
   if (band) {
     band.classList.add('hidden');
-    delete band.dataset.key;
+    band.replaceChildren();
   }
 }
 
 // ---------------- Kapanış ----------------
-function teardown() {
+function releaseHostMic(h) {
+  if (!h?.local) return;
+  h.local.stream.getTracks().forEach((track) => track.stop());
+  h.local.src.disconnect();
+  h.local.relay?.source.disconnect();
+  h.local.relay?.gain.disconnect();
+  h.local = null;
+}
+
+function closeHostPipeline(h) {
+  if (live.host.get(h.sceneId) !== h) return;
+  live.host.delete(h.sceneId);
+  clearInterval(h.timer);
+  clearTimeout(h.pauseTimer);
+  h.abort.abort();
+  hostFlushAudio(h);
+  for (const [peerId, entry] of h.npcCalls) closeNpcCall(h, peerId, entry);
+  for (const input of h.micInputs.values()) cleanupMicInput(input);
+  releaseHostMic(h);
+  h.playCtx.close().catch(() => {});
+  h.micCtx.close().catch(() => {});
+}
+
+function teardownLocal() {
   markPtt(null);
   live.pendingMic = null;
   clearTimeout(live.pttReleaseTimer);
-  const h = live.host;
+  const h = live.host.get(live.sceneId);
   if (h) {
-    live.host = null;
-    clearInterval(h.timer);
-    clearTimeout(h.pauseTimer);
-    h.abort.abort();
-    for (const s of h.sources) { try { s.stop(); } catch { /* ignore */ } }
-    for (const { call } of h.npcCalls.values()) { try { call.close(); } catch { /* ignore */ } }
-    for (const input of h.micInputs.values()) cleanupMicInput(input);
-    h.local?.stream.getTracks().forEach((t) => t.stop());
-    h.playCtx.close().catch(() => {});
-    h.micCtx.close().catch(() => {});
+    releaseHostMic(h);
+    // Katılım değişirken eski konuşmanın sesi aynı anda kesilir.
+    h.localGain.gain.value = 0;
   }
+  const box = sceneBand(live.sceneId)?.querySelector('.live-subs');
+  box?.replaceChildren();
+  box?.classList.add('hidden');
   try { live.npcCall?.close(); } catch { /* ignore */ }
   live.npcCall = null;
   if (live.npcEl) live.npcEl.srcObject = null;
@@ -583,5 +757,6 @@ function teardown() {
   live.micCall = null;
   live.myMic?.getTracks().forEach((t) => t.stop());
   live.myMic = null;
+  live.sub = null;
   live.talkingNames = [];
 }

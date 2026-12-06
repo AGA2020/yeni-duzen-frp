@@ -7,6 +7,14 @@
 // (Oyuncuya dönük yama notları docs/changelog.js'te ayrıca durur.)
 export const PROTOCOL_CHANGES = [
   {
+    version: '4.82',
+    changes: [
+      'Kamp gibi serbest anlarda liveScenes ile en fazla iki ayrı NPC sohbeti teklif edebilirsin. İlk katılan oyuncu ilgili sohbeti açar.',
+      'Dökümler ayrı ayrı liveSceneResults içine girer. participantIds alanı görüşmeye katılan karakterleri gösterir.'
+    ],
+    files: ['protokol/YAZIM.md']
+  },
+  {
     version: '4.81',
     changes: [
       'GM cevabındaki liveScene, Host’a canlı NPC konuşması teklif eder. Kartı yalnızca NPC’nin bilebileceği bilgilerle yaz.',

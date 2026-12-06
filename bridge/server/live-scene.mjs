@@ -1,102 +1,149 @@
-// v4.81: Masada canlı NPC konuşması (Gemini 4 Live) — durum kuralları (saf; ağ yok).
-//  - GM cevabına `liveScene` (sahne kartı) yazar. Kart SIR içerir (saklananlar, açılma koşulları):
-//    yalnız köprüde durur (state.liveSceneCard, BRIDGE_ONLY_FIELDS). Oyunculara state.liveScene gider: kartsız özet.
-//  - Host başlatır → status 'live'. Bitince döküm state.liveSceneResults'a (köprüde) düşer, sonraki tur paketine girer.
-//  - NPC'nin kendi özeti (npcSummary) sakladıklarını anabilir: yalnız GM'e gider, oyunculara asla.
+// GM kartları köprüde kalır. Oyuncu durumunda yalnızca sahne özetleri ve katılım bilgisi bulunur.
 import crypto from 'node:crypto';
-import { cardWarnings, cleanSceneCard, getLiveConfig } from '../live-npc.mjs';
+import { cardWarnings, cleanLiveSceneCards, getLiveConfig, liveNpcId } from '../live-npc.mjs';
 import { voiceProfileFor } from './npc-identity.mjs';
 import { pushSystemFeed } from './rules.mjs';
 
 export const LIVE_RESULT_LINES = 80;
-const RESULTS_MAX = 3;
-const RESULT_HINT = 'Canlı konuşmanın dökümü: NPC bunları masada söyledi, oyuncular duydu. Verdiği sözler, ikna sonucu, güven değişimi ve bedel senin kararın; gerekirse zar iste ya da playerPatches/codexAdd ile işle. npcSummary yalnız sana: oyunculara aktarma.';
+const RESULTS_MAX = 4;
+const RESULT_HINT = 'Dökümdeki sözlerin, iknanın, güven değişiminin ve bedelin oyun sonucunu GM belirler. npcSummary GM’e özeldir.';
+const makeId = () => crypto.randomBytes(5).toString('hex');
 
-const pushResult = (state, result) => {
-  state.liveSceneResults = [...(Array.isArray(state.liveSceneResults) ? state.liveSceneResults : []), result].slice(-RESULTS_MAX);
-};
-const clearScene = (state) => {
-  delete state.liveScene;
-  delete state.liveSceneCard;
-};
+export function tableLiveScenes(state) {
+  if (state.liveScene) return [state.liveScene];
+  return Array.isArray(state.liveScenes) ? state.liveScenes : [];
+}
 
-/**
- * GM cevabındaki `liveScene`: nesne → teklif (Host başlatınca canlı), false/null → bekleyen teklifi kaldır.
- * Döner: GM notları [[düzey, metin]].
- */
-export function applyLiveSceneReply(state, raw, { hasKey } = {}) {
-  const notes = [];
-  if (raw === undefined) return notes;
-  if (raw === false || raw === null) {
-    if (state.liveScene?.status === 'offered') {
-      clearScene(state);
-      notes.push(['bilgi', 'Bekleyen canlı konuşma kaldırıldı.']);
+export function tableLiveCard(state, scene) {
+  return state.liveScene?.id === scene.id ? state.liveSceneCard : state.liveSceneCards?.[scene.id];
+}
+
+function clearScene(state, scene) {
+  if (state.liveScene?.id === scene.id) {
+    delete state.liveScene;
+    delete state.liveSceneCard;
+    return;
+  }
+  state.liveScenes = state.liveScenes.filter((item) => item.id !== scene.id);
+  if (state.liveSceneCards) delete state.liveSceneCards[scene.id];
+  if (!state.liveScenes.length) {
+    delete state.liveScenes;
+    delete state.liveSceneCards;
+  }
+}
+
+function pushResult(state, result) {
+  const previous = Array.isArray(state.liveSceneResults) ? state.liveSceneResults : [];
+  state.liveSceneResults = [...previous, result].slice(-RESULTS_MAX);
+}
+
+/** Tek masa sahnesi veya katılımla açılan en çok iki ayrı NPC teklifi. */
+export function applyLiveSceneReply(state, raw, { hasKey, group = false } = {}) {
+  if (raw === undefined) return [];
+  const field = group ? 'liveScenes' : 'liveScene';
+  const oldScenes = tableLiveScenes(state);
+  if (raw === false || raw === null || (group && Array.isArray(raw) && !raw.length)) {
+    for (const scene of oldScenes) {
+      if (scene.status === 'offered') clearScene(state, scene);
     }
-    return notes;
+    return [];
   }
-  if (state.liveScene?.status === 'live') {
-    notes.push(['uyarı', 'Canlı konuşma sürerken yeni liveScene yazıldı; yok sayıldı.']);
-    return notes;
+  if (oldScenes.some((scene) => scene.status === 'live')) {
+    return [['uyarı', `Canlı konuşma sürerken yeni ${field} uygulanamadı.`]];
   }
-  const { card, error } = cleanSceneCard(raw);
-  if (error) {
-    notes.push(['uyarı', `liveScene uygulanamadı: ${error}`]);
-    return notes;
-  }
+  const { cards, error } = cleanLiveSceneCards(group ? raw : [raw]);
+  if (error) return [['uyarı', `${field}: ${error}`]];
   if (!(hasKey ?? getLiveConfig().apiKeys.length > 0)) {
-    notes.push(['uyarı', 'liveScene: köprüde Gemini API anahtarı yok, canlı konuşma açılamaz. Konuşmayı yazıyla sür.']);
-    return notes;
+    return [['uyarı', `${field}: köprüde Gemini API anahtarı yok. Konuşmayı yazıyla sür.`]];
   }
-  const npcId = typeof raw.npcId === 'string' && /^[\w-]{2,48}$/.test(raw.npcId.trim()) ? raw.npcId.trim() : '';
-  // TTS'te bu NPC'ye bağlı ses varsa canlıda da aynı ses konuşsun
-  if (!card.npc.voice) {
-    const prof = voiceProfileFor(state, { type: 'npc', npcId: npcId || undefined, speaker: card.npc.name });
-    if (prof?.voiceName) card.npc.voice = prof.voiceName;
+
+  const notes = [];
+  for (const scene of oldScenes) clearScene(state, scene);
+  for (const { input, card } of cards) {
+    const npcId = liveNpcId(input);
+    if (!card.npc.voice) {
+      const profile = voiceProfileFor(state, { type: 'npc', npcId: npcId || undefined, speaker: card.npc.name });
+      if (profile?.voiceName) card.npc.voice = profile.voiceName;
+    }
+    const warnings = cardWarnings(card);
+    if (warnings.length) notes.push(['uyarı', `${field} kartında NPC'nin bilemeyeceği bilgi olabilir: ${warnings.join(' · ')}`]);
+    const dropped = (Array.isArray(input.guards) ? input.guards.length : 0) - card.guards.length;
+    if (dropped > 0) notes.push(['uyarı', `${field}: ${dropped} sır karttan çıkarıldı. Her sır için secret ve revealIf gerekli.`]);
+    const scene = {
+      id: makeId(),
+      npcName: card.npc.name,
+      ...(npcId ? { npcId } : {}),
+      ...(card.npc.role ? { npcRole: card.npc.role } : {}),
+      status: 'offered',
+      maxMinutes: card.maxMinutes,
+      offeredTurn: state.turnNumber || 0
+    };
+    if (group) {
+      scene.participantIds = [];
+      (state.liveScenes ??= []).push(scene);
+      (state.liveSceneCards ??= {})[scene.id] = card;
+    } else {
+      state.liveScene = scene;
+      state.liveSceneCard = card;
+    }
   }
-  const warnings = cardWarnings(card);
-  if (warnings.length) notes.push(['uyarı', `liveScene kartında NPC'nin bilemeyeceği bilgi olabilir (kart Live'a gider): ${warnings.join(' · ')}`]);
-  const dropped = (Array.isArray(raw.guards) ? raw.guards.length : 0) - card.guards.length;
-  if (dropped > 0) notes.push(['uyarı', `liveScene: ${dropped} sır açılma koşulu (revealIf) olmadığı için karttan çıkarıldı.`]);
-  state.liveSceneCard = card;
-  state.liveScene = {
-    id: crypto.randomBytes(5).toString('hex'),
-    npcName: card.npc.name,
-    ...(npcId ? { npcId } : {}),
-    ...(card.npc.role ? { npcRole: card.npc.role } : {}),
-    status: 'offered',
-    maxMinutes: card.maxMinutes,
-    offeredTurn: state.turnNumber || 0
-  };
   return notes;
 }
 
-/** Host başlattı: kamuya açık alan canlıya geçer. */
-export function markLiveSceneStarted(state, now = new Date()) {
-  if (state.liveScene?.status !== 'offered') return false;
-  state.liveScene = { ...state.liveScene, status: 'live', startedAt: now.toISOString() };
-  return true;
+export function markLiveSceneStarted(scene, now = new Date()) {
+  scene.status = 'live';
+  scene.startedAt = now.toISOString();
+}
+
+/** Aynı oyuncunun bir anda tek ayrı sohbete katılmasını sağlar. */
+export function moveLiveParticipant(state, playerId, target) {
+  let changed = false;
+  for (const scene of state.liveScenes || []) {
+    const member = scene.participantIds.includes(playerId);
+    if (scene === target && !member) {
+      scene.participantIds.push(playerId);
+      changed = true;
+    } else if (scene !== target && member) {
+      scene.participantIds = scene.participantIds.filter((id) => id !== playerId);
+      changed = true;
+    }
+  }
+  return changed;
 }
 
 // Köprü yeniden açıldığında ve yedek yüklendiğinde önceki WebSocket artık yoktur.
 export function restoreLiveSceneOffer(state) {
-  if (state.liveScene?.status !== 'live') return false;
-  if (state.liveSceneCard) {
-    const { startedAt, sessionId, ...offer } = state.liveScene;
-    state.liveScene = { ...offer, id: crypto.randomBytes(5).toString('hex'), status: 'offered' };
-  } else {
-    clearScene(state);
+  let changed = false;
+  for (const scene of tableLiveScenes(state)) {
+    if (scene.status !== 'live') continue;
+    changed = true;
+    const card = tableLiveCard(state, scene);
+    if (!card) {
+      clearScene(state, scene);
+      continue;
+    }
+    if (Array.isArray(scene.participantIds)) {
+      delete state.liveSceneCards[scene.id];
+      scene.id = makeId();
+      scene.participantIds = [];
+      state.liveSceneCards[scene.id] = card;
+    } else scene.id = makeId();
+    scene.status = 'offered';
+    delete scene.startedAt;
+    delete scene.sessionId;
   }
-  return true;
+  return changed;
 }
 
-/** Oturum bitti: sonuç GM paketine, oyunculara yalnız kısa bir akış notu. */
-export function finishLiveScene(state, session) {
+export function finishLiveScene(state, scene, session, joined) {
   const npcName = session.card.npc.name;
-  const lines = session.lines.map((l) => ({ speaker: l.who === 'npc' ? npcName : (l.speaker || 'Oyuncu'), text: l.text }));
+  const lines = session.lines.map((line) => ({ speaker: line.who === 'npc' ? npcName : (line.speaker || 'Oyuncu'), text: line.text }));
+  const limited = Array.isArray(scene.participantIds);
   const result = {
-    id: state.liveScene.id,
+    id: scene.id,
     npcName,
-    ...(state.liveScene?.npcId ? { npcId: state.liveScene.npcId } : {}),
+    ...(scene.npcId ? { npcId: scene.npcId } : {}),
+    ...(limited ? { participantIds: [...joined] } : {}),
     endReason: session.endReason || '',
     startedAt: session.startedAt,
     endedAt: session.endedAt,
@@ -106,28 +153,27 @@ export function finishLiveScene(state, session) {
     hint: RESULT_HINT
   };
   pushResult(state, result);
-  clearScene(state);
-  pushSystemFeed(state, 'CANLI KONUŞMA', lines.length
-    ? `🎙️ ${npcName} ile canlı konuşma bitti (${lines.length} replik). Döküm bir sonraki GM paketine eklenecek.`
-    : `🎙️ ${npcName} ile canlı konuşma kapandı.`);
-  return result;
+  clearScene(state, scene);
+  if (!limited) {
+    pushSystemFeed(state, 'CANLI KONUŞMA', lines.length
+      ? `🎙️ ${npcName} ile canlı konuşma bitti (${lines.length} replik). Döküm bir sonraki GM paketine eklenecek.`
+      : `🎙️ ${npcName} ile canlı konuşma kapandı.`);
+  }
 }
 
-/** Tur gönderilirken başlatılmamış teklif düşer; GM'e bildirilir. */
-export function dropOfferedLiveScene(state, reason = 'başlatılmadı') {
-  if (state.liveScene?.status !== 'offered') return false;
+export function dropOfferedLiveScene(state, scene, reason = 'başlatılmadı') {
+  if (scene.status !== 'offered') return false;
   pushResult(state, {
-    id: state.liveScene.id,
-    npcName: state.liveScene.npcName,
+    id: scene.id,
+    npcName: scene.npcName,
     endReason: reason,
     lines: [],
-    hint: 'Host canlı konuşmayı başlatmadan tur gönderildi. Konuşmayı yazıyla sür ya da gerekiyorsa yeniden liveScene yaz.'
+    hint: 'Sesli görüşme başlamadı. NPC ile konuşma yazıyla sürdürülebilir.'
   });
-  clearScene(state);
+  clearScene(state, scene);
   return true;
 }
 
-/** Masadaki karakter adları (NPC kimin konuştuğunu ayırt etsin diye). */
-export function partyNames(state) {
-  return Object.values(state.players || {}).map((p) => String(p?.name || '').trim()).filter(Boolean).slice(0, 8);
+export function partyNames(state, ids = Object.keys(state.players || {})) {
+  return ids.map((id) => String(state.players?.[id]?.name || '').trim()).filter(Boolean).slice(0, 8);
 }

@@ -4,6 +4,15 @@
 import { CHANGELOG_ARCHIVE } from './changelog-archive.js';
 export const CHANGELOG = [
   {
+    version: '4.82',
+    date: '2026-12-06',
+    title: 'Kamp Sohbetleri',
+    items: [
+      'Neon aynı anda iki NPC sohbeti teklif edebilir. Sohbete katılan ilk oyuncu konuşmayı açar.',
+      'Her sohbetin sesi ve altyazısı katılımcılarına gider. Oyuncular sohbetten ayrılıp diğerine katılabilir.'
+    ]
+  },
+  {
     version: '4.81',
     date: '2026-12-06',
     title: 'Masada Canlı NPC Konuşması',

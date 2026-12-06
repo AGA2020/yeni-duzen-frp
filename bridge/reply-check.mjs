@@ -7,7 +7,7 @@ import { normalizeMediaRequests } from './media-jobs.mjs';
 import { normalizeTrigger } from './server/triggers.mjs';
 import { normalizePatrol } from './server/battle.mjs';
 import { normalizeReplyAliases } from './server/reply-aliases.mjs';
-import { cardWarnings, cleanSceneCard } from './live-npc.mjs';
+import { cardWarnings, cleanLiveSceneCards } from './live-npc.mjs';
 import { planWillpowerChange, validMissionId, willpowerMissionId } from './willpower-rules.mjs';
 
 export const VALID_STATS = ALL_STAT_KEYS;
@@ -224,19 +224,27 @@ export function checkReply(reply, state, packet = null) {
     if (!offered.has(id)) infos.push(`usedCallbacks: "${id}" bu paketin önerdiği anılardan değil (yine de kaydedilir).`);
   }
 
-  // v4.81: canlı NPC konuşması kartı (Live'a yalnız bu kart gider)
-  if (reply.liveScene !== undefined && reply.liveScene !== false && reply.liveScene !== null) {
-    const { card, error } = cleanSceneCard(reply.liveScene);
+  const groupedLive = reply.liveScenes !== undefined;
+  const liveField = groupedLive ? 'liveScenes' : 'liveScene';
+  const liveInput = reply[liveField];
+  if (groupedLive && reply.liveScene !== undefined) {
+    errors.push('Canlı konuşma için liveScene veya liveScenes alanlarından birini kullan.');
+  } else if (liveInput !== undefined && liveInput !== null && liveInput !== false) {
+    const { cards, error } = cleanLiveSceneCards(groupedLive ? liveInput : [liveInput]);
     if (error) {
-      errors.push(`liveScene: ${error}`);
-    } else {
-      for (const w of cardWarnings(card)) warnings.push(`liveScene kartı Live'a gider; NPC'nin bilemeyeceği bilgi olabilir: ${w}`);
-      const rawGuards = Array.isArray(reply.liveScene.guards) ? reply.liveScene.guards.length : 0;
-      if (rawGuards > card.guards.length) warnings.push(`liveScene: ${rawGuards - card.guards.length} sırda secret/revealIf eksik; köprü onu karttan çıkarır.`);
-      if (!card.endWhen) warnings.push('liveScene: endWhen yok; NPC sahneyi ancak saldırı, kaçış ya da vedada bitirir.');
-      if (!card.knows.length) infos.push('liveScene: knows boş; NPC sahnede gördüğünden fazlasını bilmeyecek.');
+      errors.push(`${liveField}: ${error}`);
+    } else for (const { input, card } of cards) {
+      const label = `${liveField} (${card.npc.name})`;
+      for (const w of cardWarnings(card)) warnings.push(`${label} kartında NPC'nin bilemeyeceği bilgi olabilir: ${w}`);
+      const rawGuards = Array.isArray(input.guards) ? input.guards.length : 0;
+      if (rawGuards > card.guards.length) warnings.push(`${label}: ${rawGuards - card.guards.length} sırda secret/revealIf eksik.`);
+      if (!card.endWhen) warnings.push(`${label}: endWhen eksik. NPC'nin konuşmayı hangi durumda bitireceğini yaz.`);
+      if (!card.knows.length) infos.push(`${label}: knows boş, NPC'nin bilgisi sahneyle sınırlı.`);
     }
-    if (state?.liveScene?.status === 'live') warnings.push('Canlı konuşma sürüyor; yeni liveScene yok sayılır.');
+    const activeGroup = Array.isArray(state?.liveScenes) && state.liveScenes.some((scene) => scene.status === 'live');
+    if (cards?.length && (state?.liveScene?.status === 'live' || activeGroup)) {
+      warnings.push(`Canlı konuşma sürüyor; yeni ${liveField} uygulanmaz.`);
+    }
   }
 
   // Üslup: köprünün cevaptan sonra yapacağı denetimin aynısı (durum kopyası üzerinde)

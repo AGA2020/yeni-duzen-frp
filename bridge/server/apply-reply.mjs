@@ -416,7 +416,12 @@ export function applyOutboxReply(reply, fileName, state) {
   state.doorEvents = [];
   // v4.81: canlı NPC konuşması teklifi (kart köprüde kalır)
   if (!closingRequest) {
-    for (const [level, text] of applyLiveSceneReply(state, reply.liveScene)) noteGm(level, text);
+    const group = reply.liveScenes !== undefined;
+    if (group && reply.liveScene !== undefined) {
+      noteGm('uyarı', 'Canlı konuşma teklifi için liveScene veya liveScenes alanlarından birini kullan.');
+    } else {
+      for (const [level, text] of applyLiveSceneReply(state, group ? reply.liveScenes : reply.liveScene, { group })) noteGm(level, text);
+    }
   }
   // v4.38: trigger events / stealth checks / halt were in the packet; spent one-shot triggers go
   resetTurnTriggers(state);

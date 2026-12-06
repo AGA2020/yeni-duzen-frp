@@ -13,6 +13,7 @@ import { getTtsConfig, loadDotEnv } from './tts.mjs';
 export const LIVE_ENDPOINT = 'wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent';
 export const LIVE_DEFAULTS = { model: 'gemini-4-live', language: 'tr', voice: 'Kore', maxMinutes: 6 };
 export const LIVE_MAX_MINUTES = 9; // tek bağlantı ~10 dk yaşar; deneme oturumu bunu aşmaz
+export const MAX_LIVE_SCENES = 2;
 export const END_TOOL = 'sahneyi_bitir';
 const INPUT_MIME = 'audio/pcm;rate=16000';
 const LIST_MAX = 10;
@@ -67,6 +68,31 @@ export function cleanSceneCard(raw) {
   for (const k of Object.keys(card.npc)) if (!card.npc[k]) delete card.npc[k];
   for (const k of ['player', 'opening', 'endWhen']) if (!card[k]) delete card[k];
   return { card };
+}
+
+export function liveNpcId(raw) {
+  const id = typeof raw?.npcId === 'string' ? raw.npcId.trim() : '';
+  return /^[\w-]{2,48}$/.test(id) ? id : '';
+}
+
+export function cleanLiveSceneCards(raw) {
+  if (!Array.isArray(raw) || raw.length > MAX_LIVE_SCENES) {
+    return { error: `En fazla ${MAX_LIVE_SCENES} sahne kartından oluşan bir dizi olmalı.` };
+  }
+  const cards = [];
+  const ids = new Set();
+  const names = new Set();
+  for (const [index, input] of raw.entries()) {
+    const { card, error } = cleanSceneCard(input);
+    if (error) return { error: `Kart ${index + 1}: ${error}` };
+    const id = liveNpcId(input);
+    const name = card.npc.name.toLocaleLowerCase('tr');
+    if ((id && ids.has(id)) || names.has(name)) return { error: `Kart ${index + 1}: aynı NPC zaten teklif edildi.` };
+    ids.add(id);
+    names.add(name);
+    cards.push({ input, card });
+  }
+  return { cards };
 }
 
 // Kartta NPC'nin bilemeyeceği (GM'e ait) bilgi işaretleri: kesin denetim değil, Host'a uyarı.

@@ -22,16 +22,44 @@ export function cleanLiveScene(raw) {
     npcRole: clip(raw.npcRole, 80).trim(),
     status: raw.status,
     maxMinutes: Number(raw.maxMinutes) || 0,
-    startedAt: typeof raw.startedAt === 'string' ? raw.startedAt : ''
+    startedAt: typeof raw.startedAt === 'string' ? raw.startedAt : '',
+    participantIds: Array.isArray(raw.participantIds) ? raw.participantIds.filter((id) => typeof id === 'string') : null
   };
 }
 
+export function visibleLiveScenes(state) {
+  const raw = state?.liveScene ? [state.liveScene] : state?.liveScenes;
+  return Array.isArray(raw) ? raw.map(cleanLiveScene).filter(Boolean) : [];
+}
+
+export function belongsToLiveScene(scene, playerId) {
+  return Boolean(scene && (scene.participantIds === null || scene.participantIds.includes(playerId)));
+}
+
 /** Bandın içeriği. role: 'host' | 'client'. */
-export function liveBandModel(rawScene, { role, talkingNames = [], bridgeOk = true } = {}) {
+export function liveBandModel(rawScene, { role, playerId, talkingNames = [], bridgeOk = true } = {}) {
   const scene = cleanLiveScene(rawScene);
   if (!scene) return { show: false };
   const isHost = role === 'host';
   const who = scene.npcRole ? `${scene.npcName} (${scene.npcRole})` : scene.npcName;
+  if (scene.participantIds) {
+    const joined = belongsToLiveScene(scene, playerId);
+    const count = scene.participantIds.length;
+    const canConnect = !isHost || bridgeOk;
+    return {
+      show: true,
+      mode: scene.status,
+      title: who,
+      hint: joined ? 'Konuşmak için V tuşunu veya düğmeyi basılı tut.'
+        : (count ? `${count} oyuncu sohbette.` : 'Sohbete açık.'),
+      talking: joined && talkingNames.length ? `${talkingNames.join(', ')} konuşuyor` : '',
+      canJoin: !joined && canConnect,
+      canLeave: joined && canConnect,
+      canSpeak: joined && scene.status === 'live',
+      canCancel: isHost && scene.status === 'offered',
+      canStop: isHost && scene.status === 'live'
+    };
+  }
   if (scene.status === 'offered') {
     return {
       show: true,
@@ -51,6 +79,7 @@ export function liveBandModel(rawScene, { role, talkingNames = [], bridgeOk = tr
     title: `🔴 CANLI · ${who}`,
     hint: 'Konuşmak için V tuşunu ya da 🎤 düğmesini basılı tut. Kulaklık takarsan NPC kendi sesini duymaz.',
     talking: names.length ? `🎤 ${names.join(', ')} konuşuyor` : '',
+    canSpeak: true,
     canStop: isHost
   };
 }

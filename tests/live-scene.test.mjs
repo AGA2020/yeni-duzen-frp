@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { checkReply } from '../bridge/reply-check.mjs';
 import { applySubtitleEvent, isPttKeyEvent, liveBandModel, liveEventForPeers } from '../docs/live-scene-rules.js';
 import { baseState, makePlayer, startBridge } from './helpers.mjs';
-import { LIVE_CARD, LIVE_TEST_ENV, NPC_OPENING, NPC_SUMMARY, PLAYER_LINE } from './live-scene-fixtures.mjs';
+import { LIVE_CARD, LIVE_TEST_ENV, NPC_OPENING, NPC_SUMMARY, PLAYER_LINE, SECOND_LIVE_CARD, SECOND_NPC_OPENING } from './live-scene-fixtures.mjs';
 
 const player = makePlayer('p_scene', 'Deneme Oyuncusu');
 const offered = { id: 'scene', npcName: 'Görevli', status: 'offered' };
@@ -15,6 +16,21 @@ test('canlı konuşma denetimleri Host’a özeldir ve bas-konuş yazı alanın�
   assert.equal(isPttKeyEvent({ key: 'V' }, { tagName: 'BUTTON' }), true);
   assert.equal(isPttKeyEvent({ key: 'v' }, { tagName: 'TEXTAREA' }), false);
   assert.equal(isPttKeyEvent({ key: 'v', ctrlKey: true }), false);
+  const group = { ...offered, status: 'live', participantIds: [player.id] };
+  assert.equal(liveBandModel(group, { role: 'host', playerId: 'p_host' }).canSpeak, false);
+  assert.equal(liveBandModel(group, { role: 'host', playerId: 'p_host' }).canJoin, true);
+  assert.equal(liveBandModel(group, { role: 'client', playerId: player.id }).canSpeak, true);
+  assert.equal(liveBandModel(group, { role: 'client', playerId: player.id }).canLeave, true);
+});
+
+test('GM prova aracı ayrı kartları, NPC tekrarlarını ve tek alan kuralını denetler', () => {
+  const request = { sessionId: 'session', requestId: 'request' };
+  const state = baseState({ gmSessionId: request.sessionId, pendingGmRequest: request });
+  const check = (reply) => checkReply({ ...request, ...reply }, state).errors;
+  assert.deepEqual(check({ liveScenes: [LIVE_CARD, SECOND_LIVE_CARD] }), []);
+  assert.match(check({ liveScenes: [LIVE_CARD, LIVE_CARD] }).join(' '), /aynı NPC/);
+  assert.match(check({ liveScenes: [LIVE_CARD, SECOND_LIVE_CARD, LIVE_CARD] }).join(' '), /En fazla 2/);
+  assert.match(check({ liveScenes: [SECOND_LIVE_CARD], liveScene: LIVE_CARD }).join(' '), /alanlarından birini/);
 });
 
 test('altyazı tamamlanan repliği tek kez gösterir, oyuncu olayı özel alanları taşımıyor', () => {
@@ -105,4 +121,47 @@ test('köprü yeniden açılınca eski canlı sahne yeni bir Host teklifi olur',
   assert.equal((await b.state()).liveScene, undefined);
   await b.post('/api/turn', { eventType: 'player_turn', actions: [] });
   assert.equal(b.latestInbox().liveSceneResults[0].endReason, 'Host vazgeçti');
+});
+
+test('iki NPC bağımsız çalışır, katılımcı değiştirilebilir ve brifing iki ayrı döküm taşır', { timeout: 20_000 }, async (t) => {
+  const second = makePlayer('p_second', 'İkinci Oyuncu');
+  const b = await startBridge({
+    state: baseState({ phase: 'playing', players: { [player.id]: player, [second.id]: second } }),
+    env: { ...LIVE_TEST_ENV, YD_LIVE_KEEP_OPEN: '1' }
+  });
+  t.after(() => b.stop());
+  await b.gmReply({ tts: false, liveScenes: [LIVE_CARD, SECOND_LIVE_CARD] });
+  const next = await openEvents(b, t);
+  const { state } = await next((name) => name === 'state_update');
+  const [a, c] = state.liveScenes;
+  assert.equal(state.liveSceneCards, undefined);
+  assert.equal(b.diskState().liveSceneCards[a.id].guards[0].secret, 'KARTTA-ÖZEL');
+
+  const join = (scene, person) => b.post('/api/live-scene/join', { sceneId: scene.id, playerId: person.id });
+  assert.equal((await b.rawPost('/api/live-scene/join', { sceneId: a.id, playerId: player.id })).status, 401);
+  assert.equal((await join(a, player)).status, 200);
+  assert.equal((await join(c, second)).status, 200);
+  for (const [scene, line] of [[a, NPC_OPENING], [c, SECOND_NPC_OPENING]]) {
+    const event = await next((name, data) => name === 'live_npc' && data.type === 'line' && data.sceneId === scene.id);
+    assert.equal(event.text, line);
+  }
+  assert.deepEqual((await b.state()).liveScenes.map((scene) => scene.status), ['live', 'live']);
+  assert.equal((await b.post('/api/live-npc/speaker', { id: a.id, playerId: second.id, on: true })).status, 403);
+  assert.equal((await join(c, player)).status, 200);
+  assert.deepEqual((await b.state()).liveScenes.map((scene) => scene.participantIds), [[], [second.id, player.id]]);
+
+  const closed = await b.post('/api/live-scene/cancel', { sceneId: a.id });
+  assert.equal(closed.status, 200);
+  assert.deepEqual((await b.state()).liveScenes.map((scene) => scene.id), [c.id]);
+  assert.equal((await b.post('/api/live-npc/audio', { id: c.id, data: 'AQI=' })).json.ok, true);
+  const turn = await b.post('/api/turn', { eventType: 'player_turn', actions: [] });
+  assert.equal(turn.status, 200);
+  assert.equal(turn.json.state.liveScenes, undefined);
+  assert.equal(turn.json.state.liveSceneResults, undefined);
+  assert.deepEqual(b.latestInbox().liveSceneResults.map(({ id, participantIds, lines }) => ({
+    id, participantIds, opening: lines[0].text
+  })), [
+    { id: a.id, participantIds: [player.id], opening: NPC_OPENING },
+    { id: c.id, participantIds: [second.id, player.id], opening: SECOND_NPC_OPENING }
+  ]);
 });

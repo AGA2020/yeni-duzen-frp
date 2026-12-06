@@ -18,7 +18,7 @@ import { applyMapPing, hostDropItem, hostSetTyping, hostStashPut, hostStashTake,
 import { APP_VERSION_QS, app, audio, saveHostPlayerSecrets } from './state.js';
 import { stateSyncForPeer } from './sync.js';
 import { hostBoard } from './departure-ui.js';
-import { hostDropLivePeer, hostLivePtt } from './live-scene.js';
+import { hostDropLivePeer, hostLiveMembership, hostLivePtt } from './live-scene.js';
 
 // ================= BRIDGE / HOST / CLIENT NETWORKING =================
 export const HOST_DIAGNOSTICS_KEY = 'yd_host_diagnostics';
@@ -720,6 +720,8 @@ export function handleClientMessage(conn, msg) {
     });
   } else if (msg.type === 'live_ptt') {
     hostLivePtt(conn, msg);
+  } else if (msg.type === 'live_membership') {
+    hostLiveMembership(conn, msg);
   } else if (msg.type === 'typing_state') {
     if (!p || p.alive === false || p.ready) return;
     hostSetTyping(playerId, Boolean(msg.typing));

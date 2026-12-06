@@ -1,81 +1,153 @@
-// Canlı NPC (Gemini 4 Live) uçları. Hepsi yalnız Host (X-Host-Token / ?token=).
-//  GET  /live-npc                  v4.80 deneme sayfası (bridge/live-npc-test.html; GitHub Pages'te yok)
-//  POST /api/live-npc/start        deneme: { card } → { id, warnings }
-//  POST /api/live-scene/start      v4.81 masada: GM'in teklif ettiği sahneyi başlat → { id }
-//  POST /api/live-scene/cancel     teklifi geri çevir ya da süren konuşmayı bitir
-//  GET  /api/live-npc/events?id=   SSE (deneme sayfası); masadaki sahnenin olayları ana SSE'ye `live_npc` olarak da gider
-//  POST /api/live-npc/audio        { id, data, pause? }  16 kHz PCM16 base64 parça (Host'un karıştırdığı mikrofonlar)
-//  POST /api/live-npc/speaker      { id, playerId, on }  bas-konuş: kim konuşuyor
-//  POST /api/live-npc/text         { id, text, playerId? }
-//  POST /api/live-npc/stop         { id }
-// Live'a yalnız sahne kartı + masa kuralları + karakter adları gider; gm_secret/ burada hiç okunmaz.
+// Host uçları. Her masa sahnesi kendi Gemini oturumunu ve sunucu olaylarını taşır.
 import path from 'node:path';
 import { tableLimitsForGm } from '../../docs/client-rules.js';
 import { liveEventForPeers } from '../../docs/live-scene-rules.js';
-import { cardWarnings, cleanSceneCard, startLiveNpcSession } from '../live-npc.mjs';
-import { noteGm } from './gm-feedback.mjs';
+import { cardWarnings, cleanSceneCard, MAX_LIVE_SCENES, startLiveNpcSession } from '../live-npc.mjs';
 import { broadcastSSE, corsHeaders, parseBody, sendJson, serveStaticFile, sseEvent } from './http.mjs';
-import { dropOfferedLiveScene, finishLiveScene, markLiveSceneStarted, partyNames } from './live-scene.mjs';
+import {
+  dropOfferedLiveScene, finishLiveScene, markLiveSceneStarted, moveLiveParticipant, partyNames, tableLiveCard, tableLiveScenes
+} from './live-scene.mjs';
 import { LOGS_DIR, PUBLIC_STATE_PATH, ROOT, WHISPERS_PATH, readJsonSafe, writeJsonAtomic } from './store.mjs';
 
 export const LIVE_NPC_DIR = path.join(LOGS_DIR, 'live_npc');
-let active = null; // { handle, clients:Set, backlog:[], id, sceneId }
+const sessions = new Map();
+let demo = null;
 
-const publishState = (state) => {
+function publishState(state) {
   writeJsonAtomic(PUBLIC_STATE_PATH, state);
   broadcastSSE('state_update', { state, whispersByPlayer: readJsonSafe(WHISPERS_PATH, {}) });
-};
+}
 
-function launch({ card, party = [], sceneId = null }, startSession) {
-  const state = readJsonSafe(PUBLIC_STATE_PATH, {});
-  const entry = { clients: new Set(), backlog: [], id: null, handle: null, sceneId };
+function publishLiveEvent(entry, event) {
+  if (entry.sceneId) {
+    if (sessions.get(entry.sceneId) !== entry) return;
+    const pub = event.type === 'audio' ? { type: 'audio', data: event.data, rate: event.rate } : liveEventForPeers(event);
+    if (pub) broadcastSSE('live_npc', { ...pub, sceneId: entry.sceneId });
+  } else if (demo === entry) {
+    if (!entry.clients.size && event.type !== 'audio' && entry.backlog.length < 50) entry.backlog.push(event);
+    const chunk = sseEvent('live', event);
+    for (const res of entry.clients) {
+      try { res.write(chunk); } catch { entry.clients.delete(res); }
+    }
+  }
+}
+
+function finishEntry(entry) {
+  if (!entry.sceneId) {
+    for (const res of entry.clients) res.end();
+    setTimeout(() => { if (demo === entry) demo = null; }, 2000).unref?.();
+    return;
+  }
+  if (sessions.get(entry.sceneId) !== entry) return;
+  sessions.delete(entry.sceneId);
+  const state = entry.finishState ?? readJsonSafe(PUBLIC_STATE_PATH, {});
+  const scene = tableLiveScenes(state).find((item) => item.id === entry.sceneId && item.status === 'live');
+  if (!scene) return;
+  finishLiveScene(state, scene, entry.handle.session, entry.joined);
+  if (!entry.finishState) publishState(state);
+}
+
+function launch(startSession, state, { card, sceneId, party = [] }) {
+  const entry = sceneId
+    ? { sceneId, joined: new Set() }
+    : { clients: new Set(), backlog: [] };
   entry.handle = startSession({
     card,
     party,
     drainAudio: Boolean(sceneId),
     tableHint: tableLimitsForGm(state.tableLimits).hint,
     transcriptDir: LIVE_NPC_DIR,
-    onEvent: (e) => {
-      if (active === entry) {
-        if (sceneId) {
-          const pub = e.type === 'audio' ? { type: 'audio', data: e.data, rate: e.rate } : liveEventForPeers(e);
-          if (pub) broadcastSSE('live_npc', { ...pub, sceneId });
-        } else {
-          if (!entry.clients.size && e.type !== 'audio' && entry.backlog.length < 50) entry.backlog.push(e);
-          const chunk = sseEvent('live', e);
-          for (const res of entry.clients) {
-            try { res.write(chunk); } catch { entry.clients.delete(res); }
-          }
-        }
-      }
-      if (e.type === 'ended') {
-        if (sceneId) {
-          if (active === entry) active = null;
-          const current = entry.finishState ?? readJsonSafe(PUBLIC_STATE_PATH, {});
-          if (current.liveScene?.id !== sceneId || current.liveScene.status !== 'live') return;
-          finishLiveScene(current, entry.handle.session);
-          if (!entry.finishState) publishState(current);
-        } else {
-          for (const res of entry.clients) res.end();
-          setTimeout(() => { if (active === entry) active = null; }, 2000).unref?.();
-        }
-      }
+    onEvent: (event) => {
+      publishLiveEvent(entry, event);
+      if (event.type === 'ended') finishEntry(entry);
     }
   });
-  entry.id = entry.handle.session.id;
-  active = entry;
+  if (sceneId) sessions.set(sceneId, entry);
+  else demo = entry;
   return entry;
 }
 
-/** Paket hazırlanırken sonuç aynı durum yazımında kaydedilir. */
-export function endTableLiveScene(reason, state) {
-  if (!active?.sceneId || (state && active.sceneId !== state.liveScene?.id)) return false;
-  active.finishState = state;
-  active.handle.stop(reason);
-  return true;
+function endScene(entry, reason, state) {
+  entry.finishState = state;
+  entry.handle.stop(reason);
 }
 
-/** Uç bu modüle aitse işler ve true döner. startSession testte sahte oturumla değiştirilebilir. */
+/** Tur açılırken sonuçlar aynı durum yazımında kaydedilir. */
+export function endTableLiveScenes(reason, state) {
+  for (const entry of sessions.values()) endScene(entry, reason, state);
+}
+
+function openScene(startSession, state, scene, card, playerId) {
+  if (sessions.size >= MAX_LIVE_SCENES) throw new Error('İki canlı konuşma zaten açık.');
+  demo?.handle.stop('masada canlı konuşma başladı');
+  const party = partyNames(state, playerId ? [playerId] : undefined);
+  const entry = launch(startSession, state, { card, party, sceneId: scene.id });
+  markLiveSceneStarted(scene);
+  return entry;
+}
+
+function changeParticipant(state, scene, playerId, join, startSession) {
+  const previous = tableLiveScenes(state).find((item) => item.participantIds?.includes(playerId));
+  if (!join && previous !== scene) return;
+  let entry = sessions.get(scene.id);
+  let opened = false;
+  if (join && !entry) {
+    const card = tableLiveCard(state, scene);
+    if (!card || scene.status !== 'offered') throw new Error('Canlı konuşma bulunamadı.');
+    entry = openScene(startSession, state, scene, card, playerId);
+    opened = true;
+  }
+  if (!moveLiveParticipant(state, playerId, join ? scene : null) && !opened) return;
+  try {
+    publishState(state);
+  } catch (err) {
+    if (opened) endScene(entry, 'sahne kaydedilemedi');
+    throw err;
+  }
+  if (join) entry.joined.add(playerId);
+  if (previous && (!join || previous !== scene)) {
+    sessions.get(previous.id)?.handle.setSpeaker(partyNames(state, [playerId])[0], false);
+  }
+}
+
+function handleTableControl(pathname, body, reply, startSession) {
+  const state = readJsonSafe(PUBLIC_STATE_PATH, {});
+  const scene = tableLiveScenes(state).find((item) => item.id === body.sceneId);
+  if (!scene) return reply(409, { ok: false, error: 'Canlı konuşma teklifi değişti.' });
+  const limited = Array.isArray(scene.participantIds);
+  const entry = sessions.get(scene.id);
+  if (pathname === '/api/live-scene/cancel') {
+    if (entry) endScene(entry, 'Host bitirdi', state);
+    else if (!dropOfferedLiveScene(state, scene, 'Host vazgeçti')) {
+      return reply(409, { ok: false, error: 'Canlı konuşma bulunamadı.' });
+    }
+    publishState(state);
+    return reply(200, { ok: true, ...(entry ? { ended: true } : { cancelled: true }) });
+  }
+  if (state.sessionClosing || state.sessionClosed) return reply(409, { ok: false, error: 'Oturum kapanıyor.' });
+  if (pathname === '/api/live-scene/start') {
+    const card = tableLiveCard(state, scene);
+    if (limited || scene.status !== 'offered' || !card) return reply(409, { ok: false, error: 'Başlatılacak masa konuşması yok.' });
+    const opened = openScene(startSession, state, scene, card);
+    try {
+      publishState(state);
+    } catch {
+      endScene(opened, 'sahne kaydedilemedi');
+      return reply(500, { ok: false, error: 'Canlı konuşma kaydedilemedi.' });
+    }
+    return reply(200, { ok: true, id: scene.id, maxMinutes: scene.maxMinutes });
+  }
+  const join = pathname === '/api/live-scene/join';
+  if (!join && pathname !== '/api/live-scene/leave') return reply(404, { ok: false, error: 'Bilinmeyen uç.' });
+  const player = Object.hasOwn(state.players || {}, body.playerId) ? state.players[body.playerId] : null;
+  if (!limited || !player || (join && (player.alive === false || player.afk))) {
+    return reply(403, { ok: false, error: 'Bu oyuncu canlı konuşmaya katılamaz.' });
+  }
+  changeParticipant(state, scene, body.playerId, join, startSession);
+  return reply(200, { ok: true, id: scene.id });
+}
+
+/** Uç bu modüle aitse işler ve true döner. */
 export async function handleLiveNpcRoute(req, res, url, pathname, requireHostAuth, startSession = startLiveNpcSession) {
   if (req.method === 'GET' && pathname === '/live-npc') {
     serveStaticFile(res, path.join(ROOT, 'bridge'), 'live-npc-test.html', req);
@@ -84,106 +156,61 @@ export async function handleLiveNpcRoute(req, res, url, pathname, requireHostAut
   if (!pathname.startsWith('/api/live-npc/') && !pathname.startsWith('/api/live-scene/')) return false;
   if (!requireHostAuth()) return true;
   const reply = (status, data) => { sendJson(res, status, data, req); return true; };
-  const sameId = (id) => active && id === (active.sceneId ?? active.id);
 
   if (req.method === 'GET' && pathname === '/api/live-npc/events') {
-    if (active?.sceneId || !sameId(url.searchParams.get('id'))) return reply(404, { ok: false, error: 'Oturum yok.' });
+    const entry = demo;
+    if (!entry || url.searchParams.get('id') !== entry.handle.session.id) return reply(404, { ok: false, error: 'Oturum yok.' });
     res.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache', 'Connection': 'keep-alive', ...corsHeaders(req) });
     res.write(': connected\n\n');
-    const mine = active;
-    mine.clients.add(res);
-    for (const e of mine.backlog) res.write(sseEvent('live', e));
-    if (mine.handle.session.status === 'closed') res.end();
-    res.on('close', () => mine.clients.delete(res));
+    entry.clients.add(res);
+    for (const event of entry.backlog) res.write(sseEvent('live', event));
+    if (entry.handle.session.status === 'closed') res.end();
+    res.on('close', () => entry.clients.delete(res));
     return true;
   }
+  if (req.method !== 'POST') return reply(404, { ok: false, error: 'Bilinmeyen uç.' });
 
   let body;
-  try {
-    body = req.method === 'POST' ? await parseBody(req) : {};
-  } catch {
-    return reply(400, { ok: false, error: 'Geçersiz JSON.' });
-  }
+  try { body = await parseBody(req); } catch { return reply(400, { ok: false, error: 'Geçersiz JSON.' }); }
   if (!body || typeof body !== 'object' || Array.isArray(body)) return reply(400, { ok: false, error: 'Geçersiz istek.' });
 
-  if (req.method === 'POST' && pathname === '/api/live-npc/start') {
-    if (active?.sceneId) return reply(409, { ok: false, error: 'Masada canlı konuşma sürüyor; önce onu bitir.' });
-    const { card, error } = cleanSceneCard(body.card);
-    if (error) return reply(400, { ok: false, error });
-    if (active) active.handle.stop('yeni oturum başladı');
-    let entry;
-    try {
-      entry = launch({ card }, startSession);
-    } catch (err) {
-      return reply(400, { ok: false, error: err.message });
+  try {
+    if (pathname.startsWith('/api/live-scene/')) return handleTableControl(pathname, body, reply, startSession);
+    if (pathname === '/api/live-npc/start') {
+      if (sessions.size) return reply(409, { ok: false, error: 'Masada canlı konuşma sürüyor; önce onu bitir.' });
+      const { card, error } = cleanSceneCard(body.card);
+      if (error) return reply(400, { ok: false, error });
+      demo?.handle.stop('yeni oturum başladı');
+      const entry = launch(startSession, readJsonSafe(PUBLIC_STATE_PATH, {}), { card });
+      return reply(200, { ok: true, id: entry.handle.session.id, maxMinutes: card.maxMinutes, warnings: cardWarnings(card) });
     }
-    console.log(`[live-npc] deneme · ${card.npc.name} · oturum ${entry.id} · en çok ${card.maxMinutes} dk`);
-    return reply(200, { ok: true, id: entry.id, maxMinutes: card.maxMinutes, warnings: cardWarnings(card) });
-  }
-
-  if (req.method === 'POST' && pathname === '/api/live-scene/start') {
-    const state = readJsonSafe(PUBLIC_STATE_PATH, {});
-    const scene = state.liveScene;
-    if (scene?.status !== 'offered' || !state.liveSceneCard) return reply(409, { ok: false, error: 'Başlatılacak canlı konuşma yok.' });
-    if (body.sceneId !== scene.id || state.sessionClosing || state.sessionClosed) return reply(409, { ok: false, error: 'Canlı konuşma teklifi değişti.' });
-    if (active) active.handle.stop('masada canlı konuşma başladı');
-    const sceneId = scene.id;
-    let entry;
-    try {
-      entry = launch({
-        card: state.liveSceneCard,
-        party: partyNames(state),
-        sceneId
-      }, startSession);
-    } catch (err) {
-      return reply(400, { ok: false, error: err.message });
+    const entry = sessions.get(body.id) ?? (demo?.handle.session.id === body.id ? demo : null);
+    if (!entry || entry.handle.session.status === 'closed') return reply(404, { ok: false, error: 'Oturum yok ya da bitti.' });
+    if (pathname === '/api/live-npc/audio') {
+      const data = typeof body.data === 'string' && body.data.length <= 200_000 ? body.data : '';
+      if (body.pause) entry.handle.audioPaused();
+      return reply(200, { ok: data ? entry.handle.sendAudio(data) : true });
     }
-    markLiveSceneStarted(state);
-    try {
-      publishState(state);
-    } catch (err) {
-      entry.handle.stop('sahne kaydedilemedi');
-      return reply(500, { ok: false, error: 'Canlı konuşma kaydedilemedi.' });
+    if (pathname === '/api/live-npc/speaker') {
+      const state = readJsonSafe(PUBLIC_STATE_PATH, {});
+      const scene = entry.sceneId && tableLiveScenes(state).find((item) => item.id === entry.sceneId);
+      if (scene?.participantIds && !scene.participantIds.includes(body.playerId)) {
+        return reply(403, { ok: false, error: 'Oyuncu bu canlı konuşmaya katılmadı.' });
+      }
+      const [name] = partyNames(state, [body.playerId]);
+      if (name) entry.handle.setSpeaker(name, body.on === true);
+      return reply(200, { ok: Boolean(name) });
     }
-    console.log(`[live-npc] masa · ${scene.npcName} · oturum ${entry.id} · en çok ${scene.maxMinutes} dk`);
-    return reply(200, { ok: true, id: sceneId, maxMinutes: scene.maxMinutes });
-  }
-
-  if (req.method === 'POST' && pathname === '/api/live-scene/cancel') {
-    const state = readJsonSafe(PUBLIC_STATE_PATH, {});
-    if (body.sceneId !== state.liveScene?.id || !state.liveScene) return reply(409, { ok: false, error: 'Canlı konuşma değişti.' });
-    if (endTableLiveScene('Host bitirdi', state)) {
-      publishState(state);
-      return reply(200, { ok: true, ended: true });
+    if (!entry.sceneId && pathname === '/api/live-npc/text') {
+      const [name] = partyNames(readJsonSafe(PUBLIC_STATE_PATH, {}), [body.playerId]);
+      return reply(200, { ok: entry.handle.sendText(body.text, name) });
     }
-    if (!dropOfferedLiveScene(state, 'Host vazgeçti')) return reply(409, { ok: false, error: 'Canlı konuşma bulunamadı.' });
-    noteGm('bilgi', 'Host canlı konuşmayı başlatmadı. Konuşmayı yazıyla sür.');
-    publishState(state);
-    return reply(200, { ok: true, cancelled: true });
+    if (!entry.sceneId && pathname === '/api/live-npc/stop') {
+      const s = entry.handle.stop('Host durdurdu');
+      return reply(200, { ok: true, transcriptPath: s.transcriptPath, lines: s.lines.length });
+    }
+    return reply(404, { ok: false, error: 'Bilinmeyen uç.' });
+  } catch (err) {
+    return reply(400, { ok: false, error: err.message });
   }
-
-  if (!sameId(body.id) || active.handle.session.status === 'closed') return reply(404, { ok: false, error: 'Oturum yok ya da bitti.' });
-  const nameOf = (playerId) => {
-    const p = readJsonSafe(PUBLIC_STATE_PATH, {}).players?.[String(playerId || '')];
-    return String(p?.name || '').trim();
-  };
-
-  if (req.method === 'POST' && pathname === '/api/live-npc/audio') {
-    const data = typeof body.data === 'string' && body.data.length <= 200_000 ? body.data : '';
-    if (body.pause) active.handle.audioPaused();
-    return reply(200, { ok: data ? active.handle.sendAudio(data) : true });
-  }
-  if (req.method === 'POST' && pathname === '/api/live-npc/speaker') {
-    const name = nameOf(body.playerId);
-    if (name) active.handle.setSpeaker(name, body.on === true);
-    return reply(200, { ok: Boolean(name) });
-  }
-  if (!active.sceneId && req.method === 'POST' && pathname === '/api/live-npc/text') {
-    return reply(200, { ok: active.handle.sendText(body.text, nameOf(body.playerId)) });
-  }
-  if (!active.sceneId && req.method === 'POST' && pathname === '/api/live-npc/stop') {
-    const s = active.handle.stop('Host durdurdu');
-    return reply(200, { ok: true, transcriptPath: s.transcriptPath, lines: s.lines.length });
-  }
-  return reply(404, { ok: false, error: 'Bilinmeyen uç.' });
 }
