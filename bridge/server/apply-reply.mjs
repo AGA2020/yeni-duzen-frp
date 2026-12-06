@@ -15,7 +15,7 @@ import { PRESENCE_FIELDS, markNpcsSeen } from '../npc-presence.mjs';
 import { VALID_STATS, nextTurnNumber, secretNpcFields } from '../reply-check.mjs';
 import { appendStory, storyRecordFromFeed } from '../story-book.mjs';
 import { getTtsConfig, synthesizeTurnAudio } from '../tts.mjs';
-import { bindNpcVoices, voiceProfileFor } from './npc-identity.mjs';
+import { bindNpcVoices, parseGender, voiceProfileFor } from './npc-identity.mjs';
 import { bindTeamAssists } from '../../docs/assist.js';
 import { cleanTransition, departureStatus, openDeparture } from '../../docs/departure.js';
 import { freezeDangerTicks, openCamp } from '../../docs/camp.js';
@@ -654,6 +654,12 @@ export function applyOutboxReply(reply, fileName, state) {
         // Oyunculara giden dosyaya adı gizli bilgiye işaret eden alan girmez (secret, gizli, agenda, plan…)
         // v4.91: son görülme/durum turu köprünündür
         for (const k of PRESENCE_FIELDS) delete rest[k];
+        // v4.93: cinsiyet sesi belirler; "kadın"/"erkek" olarak saklanır
+        if (Object.prototype.hasOwnProperty.call(rest, 'gender')) {
+          const g = parseGender(rest.gender);
+          if (g) rest.gender = g === 'f' ? 'kadın' : 'erkek';
+          else delete rest.gender;
+        }
         const leaked = secretNpcFields(rest);
         for (const k of leaked) delete rest[k];
         // v4.70: NPC kartı (istek, korku, ilişkiler) gm_secret/npcs.json'a yazılır; kodeks oyunculara gider

@@ -4,6 +4,15 @@
 import { CHANGELOG_ARCHIVE } from './changelog-archive.js';
 export const CHANGELOG = [
   {
+    version: '4.93',
+    date: '2026-12-07',
+    title: 'NPC Sesi Cinsiyetine Uyuyor',
+    items: [
+      "Kadın NPC'ler artık erkek sesle konuşmuyor: köprü sesi NPC'nin dosyasındaki bilgiye (\"kadın ses\" gibi tanımlar), adına ya da GM'in yazdığı cinsiyete göre seçiyor. Önceden yanlış sesle kaydedilmiş NPC'ler bir sonraki repliklerinde doğru sese geçiyor.",
+      "Ses değişirken başka bir NPC'nin sesi verilmiyor; herkes kendi sesini koruyor. GM'in özellikle seçtiği ses olduğu gibi kalıyor."
+    ]
+  },
+  {
     version: '4.92',
     date: '2026-12-07',
     title: 'Bölüm Sonu Sesi Bekliyor',
