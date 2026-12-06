@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { playerSafeKeys } from './tts.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -30,6 +31,8 @@ export function getBioPolishConfig() {
   const apiKey = (process.env.GEMINI_API_KEY || fileEnv.GEMINI_API_KEY || '').trim();
   const model = (process.env.GEMINI_TEXT_MODEL || fileEnv.GEMINI_TEXT_MODEL || 'gemini-2.5-flash').trim();
   const disabled = process.env.YD_DISABLE_AI === '1' || Boolean(process.env.YD_CAMPAIGN_DIR);
+  // Oyuncunun yazdığı biyografi korunan anahtara (ana hesaptaki paralı yedek) gitmez
+  if (playerSafeKeys({ ...fileEnv, ...process.env }).has(apiKey)) return { apiKey: '', model, enabled: false };
   return { apiKey, model, enabled: Boolean(apiKey) && !disabled };
 }
 

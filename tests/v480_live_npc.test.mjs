@@ -184,3 +184,27 @@ test('köprü uçları: sayfa açık, API Host yetkisi ister, geçersiz kart Liv
     await b.stop();
   }
 });
+
+test('korunan anahtar (ana hesaptaki paralı yedek) oyuncu sesine ve biyografisine asla gitmez', async () => {
+  const { getLiveConfig } = await import('../bridge/live-npc.mjs');
+  const { getTtsConfig } = await import('../bridge/tts.mjs');
+  const env = { GEMINI_API_KEY: 'free-1', GEMINI_API_KEY_BACKUP_2: 'free-2', GEMINI_API_KEY_BACKUP_99: 'paid-99' };
+  assert.ok(getTtsConfig(env).apiKeys.includes('paid-99'), 'TTS (GM metni) yedek olarak kullanabilir');
+  assert.deepEqual(getLiveConfig(env).apiKeys, ['free-1', 'free-2']);
+  assert.deepEqual(getLiveConfig({ GEMINI_API_KEY_BACKUP_99: 'paid-99' }).apiKeys, [], 'yalnız korunan anahtar varsa Live kapalı');
+  assert.deepEqual(getLiveConfig({ ...env, GEMINI_API_KEY: 'paid-99' }).apiKeys, ['free-2'], 'aynı anahtar başka adla da girmez');
+  assert.deepEqual(getLiveConfig({ ...env, GEMINI_PLAYER_SAFE_KEYS: 'GEMINI_API_KEY_BACKUP_2' }).apiKeys, ['free-1']);
+
+  const { getBioPolishConfig } = await import('../bridge/bio-polish.mjs');
+  const saved = { a: process.env.GEMINI_API_KEY, b: process.env.GEMINI_API_KEY_BACKUP_99 };
+  try {
+    process.env.GEMINI_API_KEY = 'same-paid';
+    process.env.GEMINI_API_KEY_BACKUP_99 = 'same-paid';
+    assert.equal(getBioPolishConfig().apiKey, '');
+    assert.equal(getBioPolishConfig().enabled, false);
+  } finally {
+    for (const [k, v] of [['GEMINI_API_KEY', saved.a], ['GEMINI_API_KEY_BACKUP_99', saved.b]]) {
+      if (v === undefined) delete process.env[k]; else process.env[k] = v;
+    }
+  }
+});

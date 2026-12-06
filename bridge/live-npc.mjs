@@ -8,7 +8,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { getTtsConfig, loadDotEnv } from './tts.mjs';
+import { getTtsConfig, loadDotEnv, playerSafeKeys } from './tts.mjs';
 
 export const LIVE_ENDPOINT = 'wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent';
 export const LIVE_DEFAULTS = { model: 'gemini-4-live', language: 'tr', voice: 'Kore', maxMinutes: 6 };
@@ -38,12 +38,17 @@ function cleanEscort(raw) {
   return { tokenId: raw.tokenId, destinations };
 }
 
-/** Live ayarları (.env / ortam): GEMINI_LIVE_MODEL, GEMINI_LIVE_LANGUAGE, GEMINI_LIVE_VOICE. Anahtarlar TTS ile ortak. */
+/**
+ * Live ayarları (.env / ortam): GEMINI_LIVE_MODEL, GEMINI_LIVE_LANGUAGE, GEMINI_LIVE_VOICE.
+ * Anahtarlar TTS ile ortak; ama oyuncunun sesi doğrudan gittiği için korunan anahtarlar (tts.mjs ›
+ * PLAYER_SAFE_KEY_VARS, ör. Host'un ana hesabındaki paralı yedek) Live'da ASLA kullanılmaz.
+ */
 export function getLiveConfig(envOverride = null) {
   const tts = getTtsConfig(envOverride);
   const src = envOverride || { ...loadDotEnv(), ...process.env };
+  const safe = playerSafeKeys(src);
   return {
-    apiKeys: tts.apiKeys || [],
+    apiKeys: (tts.apiKeys || []).filter((k) => !safe.has(k)),
     model: clip(src.GEMINI_LIVE_MODEL, 80) || LIVE_DEFAULTS.model,
     language: clip(src.GEMINI_LIVE_LANGUAGE, 16) || LIVE_DEFAULTS.language,
     voice: clip(src.GEMINI_LIVE_VOICE, 60) || LIVE_DEFAULTS.voice

@@ -4,6 +4,14 @@
 import { CHANGELOG_ARCHIVE } from './changelog-archive.js';
 export const CHANGELOG = [
   {
+    version: '4.85',
+    date: '2026-12-06',
+    title: 'Canlı Konuşmada Anahtar Koruması',
+    items: [
+      'Canlı NPC konuşması ve biyografi düzeltme, Host’un korumaya aldığı API anahtarını hiç kullanmaz. Seslendirme bu anahtarı yine yedek olarak kullanabilir.'
+    ]
+  },
+  {
     version: '4.84',
     date: '2026-12-06',
     title: 'Kampta NPC Eşliği',

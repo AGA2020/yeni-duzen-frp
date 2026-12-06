@@ -54,6 +54,17 @@ function collectNumberedEnvKeys(src) {
   return numbered.flatMap((item) => parseKeyList(item.val));
 }
 
+// Oyuncunun HAM sözlerini (canlı NPC sesi, biyografi) asla taşımayacak anahtarlar: env adları.
+// Varsayılan: Host'un ana hesabına bağlı paralı yedek. Ek adlar: GEMINI_PLAYER_SAFE_KEYS="ADI1,ADI2".
+// (TTS bu anahtarı yedek olarak kullanabilir: seslendirilen metni oyuncu değil GM yazar.)
+export const PLAYER_SAFE_KEY_VARS = ['GEMINI_API_KEY_BACKUP_99'];
+
+/** Oyuncu girdisi taşımaması gereken anahtar DEĞERLERİ (Set). */
+export function playerSafeKeys(src) {
+  const vars = [...PLAYER_SAFE_KEY_VARS, ...parseKeyList(src?.GEMINI_PLAYER_SAFE_KEYS)];
+  return new Set(vars.flatMap((v) => parseKeyList(src?.[v])));
+}
+
 export function getTtsConfig(envOverride = null) {
   const fileEnv = envOverride ? {} : loadDotEnv();
   const src = envOverride || { ...fileEnv, ...process.env };

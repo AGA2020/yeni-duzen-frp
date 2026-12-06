@@ -7,6 +7,13 @@
 // (Oyuncuya dönük yama notları docs/changelog.js'te ayrıca durur.)
 export const PROTOCOL_CHANGES = [
   {
+    version: '4.85',
+    changes: [
+      'Yalnız köprü ayarı, GM akışı değişmedi: canlı NPC ve biyografi düzeltme korunan API anahtarını kullanmaz.'
+    ],
+    files: []
+  },
+  {
     version: '4.84',
     changes: [
       'Kamp kartına escort.tokenId ve escort.destinations ekleyerek aynı krokide izin verilen NPC eşlik hedeflerini aç.',
