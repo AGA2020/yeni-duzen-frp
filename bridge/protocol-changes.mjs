@@ -7,6 +7,13 @@
 // (Oyuncuya dönük yama notları docs/changelog.js'te ayrıca durur.)
 export const PROTOCOL_CHANGES = [
   {
+    version: '4.83',
+    changes: [
+      'Canlı görüşmede rol ve sahne kartı konuşma uzadığında yenilenir. Yer değiştirme konuşmada teklif olarak kalır ve gerçekleşen hareketi GM işler.'
+    ],
+    files: ['protokol/YAZIM.md']
+  },
+  {
     version: '4.82',
     changes: [
       'Kamp gibi serbest anlarda liveScenes ile en fazla iki ayrı NPC sohbeti teklif edebilirsin. İlk katılan oyuncu ilgili sohbeti açar.',

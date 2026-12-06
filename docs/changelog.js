@@ -4,6 +4,15 @@
 import { CHANGELOG_ARCHIVE } from './changelog-archive.js';
 export const CHANGELOG = [
   {
+    version: '4.83',
+    date: '2026-12-06',
+    title: 'Canlı NPC Sahne Sınırları',
+    items: [
+      'Uzun canlı görüşmelerde rol ve sahne kartı bir yanıt tamamlandığında yenilenir.',
+      'NPC, yer değiştirme teklifine karakter içinde cevap verir. Hareket ve sahne geçişini GM yönetir.'
+    ]
+  },
+  {
     version: '4.82',
     date: '2026-12-06',
     title: 'Kamp Sohbetleri',

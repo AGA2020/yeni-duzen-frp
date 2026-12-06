@@ -97,6 +97,7 @@ Sorgu veya pazarlık gibi kısa bir konuşmaya alan açmak istediğinde cevaba `
 - `npc.name` ve `situation` zorunlu. `npcId` varsa mevcut NPC’ye bağlar. `npc` içinde `want`, `fear` ve `voice`, kartta `opening` de kullanılabilir. Süre varsayılan 6, en çok 9 dakikadır.
 - Kart, masa kuralları ve karakter adları ses modeline gider. Karta yalnızca NPC’nin bildiklerini yaz. `guards` girdilerinde hem `secret` hem somut bir `revealIf` ver. Açığa çıkması oyunu bozacak bilgiyi karta ekleme.
 - Host bitirince, süre dolunca veya geçerli tur gönderilince konuşma kapanır. Sonuç bir sonraki GM paketindeki `liveSceneResults[]` alanına girer. `lines` en fazla 80 replik taşır. Oyuncu replikleri ve model çıktısı sahnenin dökümüdür. Zar, ikna, bedel ve oyun durumu değişikliklerini normal GM kurallarıyla işle. Varsa `npcSummary` ve `npcEndReason` GM’e özeldir.
+- `situation` içinde konuşmanın geçtiği yeri belirt. NPC yer değiştirme teklifine karakteriyle karşılık verebilir. Ekip gerçekten yola çıkarsa hareketi ve sonraki sahneyi oyun durumuna GM işler. Gemini 4 Live görüşmesi uzadığında köprü rolü ve mevcut kartı tamamlanan bir yanıtın ardından yeniden iletir.
 
 ### Ayrı kamp sohbetleri (`liveScenes`)
 

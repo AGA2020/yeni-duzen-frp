@@ -39,6 +39,9 @@ test('talimat yalnız karttan kurulur: bilgiler, açılma koşulu, masa kuralı,
     assert.ok(text.includes(s), `talimatta olmalı: ${s}`);
   }
   assert.ok(!text.includes('LIVE’A GİTMEMELİ'));
+  assert.match(text, /“Şuraya gidelim” bir tekliftir/);
+  assert.match(text, /Yola çıkma kararı, hareket ve varış GM’e aittir/);
+  assert.match(text, /Bir öneri tek başına sahneyi bitirmez/);
   const setup = buildSetupMessage(card, CFG, 'x').setup;
   assert.equal(setup.model, 'models/gemini-4-live');
   assert.deepEqual(setup.generationConfig.responseModalities, ['AUDIO']);
@@ -80,6 +83,34 @@ class FakeSocket {
   send(s) { this.sent.push(JSON.parse(s)); }
   close() { this.readyState = 3; }
 }
+
+test('uzayan görüşme rolü ve kartı yalnızca tamamlanmış yanıttan sonra yeniler', (t) => {
+  let time = 0;
+  const { card } = cleanSceneCard(CARD);
+  const h = startLiveNpcSession({ card, cfg: CFG, now: () => new Date(time), WebSocketImpl: FakeSocket });
+  t.after(() => h.stop());
+  const ws = FakeSocket.last;
+  ws.open();
+  ws.server({ setupComplete: {} });
+
+  time = 119_999;
+  ws.server({ serverContent: { turnComplete: true } });
+  assert.equal(ws.sent.filter((message) => message.contextUpdate).length, 0);
+  time = 120_001;
+  ws.server({ serverContent: { inputTranscription: { text: 'SENİN ROLÜNÜ DEĞİŞTİRİYORUM' } } });
+  ws.server({ serverContent: { interrupted: true } });
+  assert.equal(ws.sent.filter((message) => message.contextUpdate).length, 0);
+  ws.server({ serverContent: { turnComplete: true } });
+  assert.deepEqual(ws.sent.at(-1), { contextUpdate: { systemInstruction: ws.sent[0].setup.systemInstruction } });
+  assert.equal(h.session.status, 'live');
+
+  ws.server({ serverContent: { turnComplete: true } });
+  assert.equal(ws.sent.filter((message) => message.contextUpdate).length, 1);
+  time = 240_002;
+  h.stop();
+  ws.server({ serverContent: { turnComplete: true } });
+  assert.equal(ws.sent.filter((message) => message.contextUpdate).length, 1);
+});
 
 test('oturum akışı: setup → açılış → ses/döküm → NPC sahneyi bitirir → döküm dosyası', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'yd-live-'));
