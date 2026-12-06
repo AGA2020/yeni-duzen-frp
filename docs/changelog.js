@@ -4,6 +4,16 @@
 import { CHANGELOG_ARCHIVE } from './changelog-archive.js';
 export const CHANGELOG = [
   {
+    version: '4.88',
+    date: '2026-12-06',
+    title: 'Zar Açıklamaları ve Tur Sayacı',
+    items: [
+      'Zar kartında “Kritik kontrol” yerine yine neye zar attığın yazar: GM açıklamayı yanlış alana yazsa da köprü onu yerine koyar.',
+      'Zarlar çözülünce tur sayacı her zaman ilerler; “📡 GM’e iletildi” sesi takılan turda da yeniden çalar.',
+      'Oturum karnesi artık yalnız o geceyi sayar; zar dengesi oturumun bütün zarlarını kapsar.'
+    ]
+  },
+  {
     version: '4.87',
     date: '2026-12-06',
     title: 'Görsel Ajanı İçin Klasör Yolu',

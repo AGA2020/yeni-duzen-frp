@@ -114,13 +114,15 @@ export function buildSessionReport({ label = '', now = new Date(), config = repo
     files.push(rel);
   };
 
-  // Karne
-  const report = writingReport(JSON.parse(JSON.stringify(state)));
+  // Karne: v4.88 yalnız son rapordan bu yana (sayaçlar kampanya boyunca birikir)
+  const reportStatePath = path.join(logsDir, 'report-state.json');
+  const rstate = readJson(reportStatePath, {});
+  const report = writingReport(JSON.parse(JSON.stringify(state)), { baseline: rstate.writingBaseline || null });
   write('karne.md', [
     `# GM Yazım Karnesi — ${state.campaignTitle || 'YENİ DÜZEN'}`,
     '', `- Tarih: ${now.toLocaleString('tr-TR')}`, `- Tur: #${state.turnNumber || 0}`, label ? `- Etiket: ${label}` : null,
     '', '## Özet', ...report.lines.map((l) => `- ${l}`),
-    '', '## Ham Sayaçlar', '```json', JSON.stringify({ stats: report.stats, rates: report.rates, timing: report.timing, balance: report.balance }, null, 2), '```', ''
+    '', '## Ham Sayaçlar', '```json', JSON.stringify({ stats: report.stats, rates: report.rates, timing: report.timing, sessionBalance: report.sessionBalance, balance: report.balance }, null, 2), '```', ''
   ].filter((l) => l !== null).join('\n'));
 
   // Hikâye kitabı (tüm kampanya)
@@ -128,8 +130,6 @@ export function buildSessionReport({ label = '', now = new Date(), config = repo
   write('hikaye.md', renderStoryMarkdown(story, { title: state.campaignTitle || 'YENİ DÜZEN: İŞGALİN 20. YILI' }));
 
   // GM günlüğü: son rapordan bu yana (fısıltı metinleri ayıklanmış)
-  const reportStatePath = path.join(logsDir, 'report-state.json');
-  const rstate = readJson(reportStatePath, {});
   const log = sessionLogSince(path.join(logsDir, 'session_01.jsonl'), Number(rstate.logOffset) || 0);
   write('gm-gunlugu.jsonl', log.lines.join('\n') + (log.lines.length ? '\n' : ''));
 
@@ -175,7 +175,8 @@ export function buildSessionReport({ label = '', now = new Date(), config = repo
     ''
   ].filter((l) => l !== null).join('\n'));
 
-  fs.writeFileSync(reportStatePath, JSON.stringify({ ...rstate, logOffset: log.end, diagOffset: diag.end, lastReport: name, lastBuiltAt: now.toISOString() }, null, 2));
+  const writingBaseline = { stats: report.totals, at: now.toISOString() };
+  fs.writeFileSync(reportStatePath, JSON.stringify({ ...rstate, logOffset: log.end, diagOffset: diag.end, writingBaseline, lastReport: name, lastBuiltAt: now.toISOString() }, null, 2));
   return { dir, name, files };
 }
 

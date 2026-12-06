@@ -10,7 +10,7 @@ import { autoMediaRequests, rememberAutoMedia } from './auto-media.mjs';
 import { reviewWillpowerWhispers } from '../willpower-aid.mjs';
 import { planWillpowerChange, validMissionId, willpowerMissionId } from '../willpower-rules.mjs';
 import { updateSceneCast } from '../npc-cast.mjs';
-import { VALID_STATS, secretNpcFields } from '../reply-check.mjs';
+import { VALID_STATS, nextTurnNumber, secretNpcFields } from '../reply-check.mjs';
 import { appendStory, storyRecordFromFeed } from '../story-book.mjs';
 import { getTtsConfig, synthesizeTurnAudio } from '../tts.mjs';
 import { bindNpcVoices, voiceProfileFor } from './npc-identity.mjs';
@@ -76,7 +76,12 @@ export function applyOutboxReply(reply, fileName, state) {
   if (closingRequest) {
     // tur numarası olduğu gibi kalır
   } else if (typeof reply.turnNumber === 'number') {
-    state.turnNumber = reply.turnNumber;
+    const nextTurn = nextTurnNumber(state, reply);
+    state.turnNumber = nextTurn.turn;
+    if (nextTurn.bumped) {
+      bumpStat(state, 'turnBumped');
+      noteGm('uyarı', `Zar istemeyen cevapta turnNumber ${reply.turnNumber} yazdın ama tur #${nextTurn.from} zaten oynandı; köprü turu #${nextTurn.turn} yaptı. Zarları çözen ya da yeni hamle isteyen cevapta turnNumber'ı bir artır (zar isterken aynı kalır).`);
+    }
   } else {
     state.turnNumber = (state.turnNumber || 0) + 1;
   }
@@ -317,6 +322,9 @@ export function applyOutboxReply(reply, fileName, state) {
       }
       if (!VALID_STATS.includes(r.stat)) {
         noteGm('uyarı', `${label}: stat "${r.stat}" geçersiz (${VALID_STATS.join(', ')}); stat bonusu 0 sayılacak.`);
+      }
+      if (!(typeof r.reason === 'string' && r.reason.trim())) {
+        noteGm('uyarı', `${label}: "reason" yazılmadı; oyuncu zarı "Kritik kontrol" diye gördü. Her zara neye atıldığını anlatan kısa bir reason yaz.`);
       }
       // v4.58: zorluk kademesi; DC yoksa kademeden dolar, ikisi çelişirse GM'in DC'si kalır ve not düşülür
       const tierKey = r.contested ? null : difficultyTierOf(r.tier);

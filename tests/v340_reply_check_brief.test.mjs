@@ -28,7 +28,7 @@ describe('prova denetimi (checkReply)', () => {
     const r = checkReply({
       ...ids,
       feedEntries: [{ type: 'narration', text: 'Ali tetiğe asılıyor; Ayşe telsizden bir fısıltı yakalıyor.' }],
-      pendingRolls: [{ id: 'r1', playerId: 'p_ali', stat: 'aim', dc: 12, weaponId: 'ak47', clockOnFail: 'alarm' }]
+      pendingRolls: [{ id: 'r1', playerId: 'p_ali', stat: 'aim', dc: 12, reason: 'Nöbetçiye ateş', weaponId: 'ak47', clockOnFail: 'alarm' }]
     }, pendingState(), packet);
     assert.deepEqual(r, { errors: [], warnings: [], infos: [], style: [] });
     assert.match(formatReport(r), /Temiz/);
@@ -73,7 +73,7 @@ describe('prova denetimi (checkReply)', () => {
     const r = checkReply({
       ...ids,
       clockPatch: { add: [{ id: 'kacis', label: 'Kaçış', segments: 4 }] },
-      pendingRolls: [{ id: 'r1', playerId: 'p_ayse', stat: 'agi', dc: 10, clockOnSuccess: 'kacis' }],
+      pendingRolls: [{ id: 'r1', playerId: 'p_ayse', stat: 'agi', dc: 10, reason: 'Duvardan atla', clockOnSuccess: 'kacis' }],
       feedEntries: [
         { type: 'narration', text: 'Ali barikata koşuyor.' },
         { type: 'npc', speaker: 'MAREK', text: '*öksürüyor* Çabuk olun!' }

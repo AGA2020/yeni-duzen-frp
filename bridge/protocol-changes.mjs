@@ -7,6 +7,14 @@
 // (Oyuncuya dönük yama notları docs/changelog.js'te ayrıca durur.)
 export const PROTOCOL_CHANGES = [
   {
+    version: '4.88',
+    changes: [
+      'Zar isteğinde oyuncunun gördüğü açıklama alanı `reason`dır (`label` değil); köprü `label`ı çevirir ve uyarır.',
+      'Tur numarası: zar isteyen cevapta `turnNumber` aynı kalır, zarları çözen ya da yeni hamle isteyen cevapta bir artar. Zar istemeyen cevapta turu artırmazsan köprü kendisi artırır ve not düşer.'
+    ],
+    files: ['protokol/MEKANIK.md']
+  },
+  {
     version: '4.87',
     changes: [
       'Oturum başındaki Görsel Ajanı hatırlatma satırına proje klasörünün tam yolunu yaz; yeni bir hesaptaki Görsel Ajanı klasörü bilmeyebilir.'

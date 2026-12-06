@@ -24,6 +24,9 @@ export const KNOWN_SCENE_KEYS = new Set([
 
 const VIDEO_RE = /\.(mp4|webm)(\?|$)/i;
 
+/** Zar isteğinde `reason` yerine yazılan alan adları (ilk dolu olan `reason` olur). */
+export const ROLL_REASON_ALIASES = ['label', 'text', 'description', 'title', 'action'];
+
 /** GM'in serbest yazdığı ortam adını ses motorunun bildiği ruh haline çevirir (yoksa null). */
 export function ambientMoodFromHint(raw) {
   const s = String(raw || '').toLowerCase();
@@ -52,6 +55,25 @@ export function normalizeReplyAliases(reply) {
     if (converted && !reply.clockPatch) reply.clockPatch = converted;
     delete reply.clockPatches;
     fixes.push('`clockPatches` diye bir alan yok, `clockPatch` yaz ({ add: [...], tick: { id: n }, remove: [id] }); bu tur çevrilip uygulandı.');
+  }
+
+  // v4.88: 6 Aralık tren baskınında GM zar isteklerine `reason` yerine `label` yazdı; 28 zar
+  // oyunculara "Kritik kontrol" diye göründü. Bilinen eş anlamlıları `reason`a çevir.
+  if (Array.isArray(reply.pendingRolls)) {
+    const used = new Set();
+    for (const r of reply.pendingRolls) {
+      if (!r || typeof r !== 'object' || Array.isArray(r)) continue;
+      const hasReason = typeof r.reason === 'string' && r.reason.trim();
+      for (const key of ROLL_REASON_ALIASES) {
+        if (!Object.hasOwn(r, key)) continue;
+        if (!hasReason && !r.reason && typeof r[key] === 'string' && r[key].trim()) r.reason = r[key].trim();
+        delete r[key];
+        used.add(key);
+      }
+    }
+    if (used.size) {
+      fixes.push(`Zar isteğinde ${[...used].map((k) => `\`${k}\``).join(', ')} diye alan yok; oyuncunun gördüğü zar açıklaması \`reason\` alanıdır. Bu tur çevrilip uygulandı.`);
+    }
   }
 
   const sp = reply.scenePatch;

@@ -96,7 +96,9 @@ export const STAT_KEYS = [
   'planLeak', 'planField',
   'quietOffered', 'quietAnswered', 'habitsOffered', 'habitsAnswered', 'callbacksOffered', 'callbacksAnswered', 'moments',
   'tempoOffered', 'tempoAnswered', 'recapOffered', 'recapWritten', 'actionsWithStyle', 'actionsWithSpeech', 'actionsTotal',
-  'prepHints', 'prepRefreshes', 'balanceHints'
+  'prepHints', 'prepRefreshes', 'balanceHints',
+  // v4.88: oturum karnesi için zar sayaçları (rolls listesi yalnız son 40 zarı tutar)
+  'rollsTotal', 'rollSuccesses', 'rollDcSum', 'rollDcCount', 'turnBumped'
 ];
 
 const isObj = (v) => v && typeof v === 'object' && !Array.isArray(v);
@@ -219,7 +221,7 @@ const TIMING_MAX_MS = 2 * 60 * 60 * 1000; // 2 saatten uzunu (masa ara verdi) ö
 export function recordTiming(state, { ms, eventType, media = false, rejected = false }) {
   if (!Number.isFinite(ms) || ms < 0 || ms > TIMING_MAX_MS) return;
   const mem = memoryOf(state);
-  mem.timings = [...mem.timings, { turn: state.turnNumber || 0, ms: Math.round(ms), eventType: eventType || null, media: Boolean(media), rejected: Boolean(rejected) }].slice(-TIMINGS_LIMIT);
+  mem.timings = [...mem.timings, { turn: state.turnNumber || 0, at: new Date().toISOString(), ms: Math.round(ms), eventType: eventType || null, media: Boolean(media), rejected: Boolean(rejected) }].slice(-TIMINGS_LIMIT);
 }
 
 const secs = (ms) => Math.round(ms / 1000);
@@ -229,8 +231,9 @@ const fmtSec = (ms) => {
   return s >= 90 ? `${Math.floor(s / 60)} dk ${s % 60} sn` : `${s} sn`;
 };
 
-export function timingSummary(state) {
-  const t = memoryOf(state).timings;
+/** `since` (ISO) verilirse yalnız o andan sonraki cevaplar sayılır (oturum karnesi). */
+export function timingSummary(state, since = null) {
+  const t = memoryOf(state).timings.filter((x) => !since || (typeof x.at === 'string' && x.at > since));
   if (!t.length) return null;
   const all = t.map((x) => x.ms);
   const sorted = [...all].sort((a, b) => a - b);
@@ -269,10 +272,18 @@ export function percentTr(n, locative = false) {
   return `%${v}'${locative ? `${suf}nd${{ ı: 'a', i: 'e', u: 'a', ü: 'e' }[suf.at(-1)]}` : suf}`;
 }
 
-/** Host'a gösterilen oturum özeti: ham sayaçlar + okunabilir satırlar. */
-export function writingReport(state) {
+/**
+ * Host'a gösterilen oturum özeti: ham sayaçlar + okunabilir satırlar.
+ * v4.88: `baseline` ({ stats, at }: son raporun anındaki sayaçlar) verilirse yalnız o rapordan bu yana
+ * olanlar sayılır. Sayaçlar kampanya boyunca birikiyor; 6 Aralık karnesi bu geceki 37 cevaba "87" diyordu.
+ */
+export function writingReport(state, { baseline = null } = {}) {
   const mem = memoryOf(state);
-  const s = mem.stats;
+  const base = isObj(baseline?.stats) ? baseline.stats : null;
+  const s = base
+    ? Object.fromEntries(STAT_KEYS.map((k) => [k, Math.max(0, (Number(mem.stats[k]) || 0) - (Number(base[k]) || 0))]))
+    : { ...Object.fromEntries(STAT_KEYS.map((k) => [k, 0])), ...mem.stats };
+  const since = base && typeof baseline.at === 'string' ? baseline.at : null;
   const styleIssues = s.unaddressed + s.npcStage + s.repeatOpening + s.tooLong
     + s.wallParagraph + s.exclamationFlood + s.npcMenu + s.clicheRepeat + s.styleEcho + s.preRollLong;
   const lines = [];
@@ -295,11 +306,14 @@ export function writingReport(state) {
   if (s.callbacksOffered) lines.push(`Anı önerisi: ${s.callbacksOffered} · anlatıda anılan: ${s.callbacksAnswered} (%${pct(s.callbacksAnswered, s.callbacksOffered)}).`);
   if (s.tempoOffered) lines.push(`Tempo uyarısı: ${s.tempoOffered} · ardından sahne ilerledi: ${s.tempoAnswered} (%${pct(s.tempoAnswered, s.tempoOffered)}).`);
   if (s.recapOffered) lines.push(`Özet taslağı önerisi: ${s.recapOffered} · yazılan özet: ${s.recapWritten}.`);
+  const sessionBal = sessionBalance(s);
+  if (sessionBal) lines.push(`Zar dengesi (${base ? 'bu oturum' : 'toplam'}): ${sessionBal.rolls} zarın ${percentTr(sessionBal.successRate)} başarılı, ortalama zorluk ${sessionBal.avgDc ?? '?'} (hedef %60–75).`);
+  if (s.turnBumped) lines.push(`Tur numarasını ilerletmeyen çözüm cevabı (köprü ilerletti): ${s.turnBumped} kez.`);
   const bal = balanceSummary(state);
   if (bal) lines.push(`Zar dengesi: son ${bal.rolls} zarın ${percentTr(bal.successRate)} başarılı, ortalama zorluk ${bal.avgDc ?? '?'}${s.balanceHints ? ` · GM'e ${s.balanceHints} denge uyarısı verildi` : ''}.`);
   if (s.prepHints) lines.push(`Hazırlık defteri hatırlatması: ${s.prepHints} · defter tazelendi: ${s.prepRefreshes} kez.`);
   if (s.actionsTotal) lines.push(`Oyuncu hamlelerinin ${percentTr(pct(s.actionsWithStyle, s.actionsTotal), true)} tarz, ${percentTr(pct(s.actionsWithSpeech, s.actionsTotal), true)} replik vardı (${s.actionsTotal} hamle).`);
-  const tm = timingSummary(state);
+  const tm = timingSummary(state, since);
   if (tm) {
     lines.push(`GM cevap süresi: ortalama ${fmtSec(tm.avgSec * 1000)} · medyan ${fmtSec(tm.medianSec * 1000)} · en hızlı ${fmtSec(tm.minSec * 1000)} · en yavaş ${fmtSec(tm.maxSec * 1000)} (${tm.count} cevap).`);
     if (tm.withMediaAvgSec != null && tm.withoutMediaAvgSec != null) {
@@ -325,8 +339,10 @@ export function writingReport(state) {
       styleNotesPerReply: s.gmReplies ? Number((styleIssues / s.gmReplies).toFixed(2)) : 0
     },
     momentCount: mem.moments.length,
-    timing: timingSummary(state),
+    timing: tm,
     balance: balanceSummary(state),
+    sessionBalance: sessionBal,
+    totals: { ...mem.stats },
     lines
   };
 }
@@ -556,6 +572,24 @@ export function recordRoll(state, roll, turn = state.turnNumber || 0) {
     stat: roll.stat || null, outOfAmmo: Boolean(roll.outOfAmmo),
     ...(roll.tier ? { tier: roll.tier } : {}), ...(roll.outcome ? { outcome: roll.outcome } : {})
   }].slice(-40);
+  bumpStat(state, 'rollsTotal');
+  if (roll.success) bumpStat(state, 'rollSuccesses');
+  if (Number(roll.dc) > 0) {
+    bumpStat(state, 'rollDcSum', Number(roll.dc));
+    bumpStat(state, 'rollDcCount');
+  }
+}
+
+/** v4.88: karne sayaçlarından (oturum farkı ya da toplam) zar başarı oranı; zar yoksa null. */
+export function sessionBalance(stats) {
+  const n = Number(stats?.rollsTotal) || 0;
+  if (!n) return null;
+  const dcN = Number(stats.rollDcCount) || 0;
+  return {
+    rolls: n,
+    successRate: Math.round(((Number(stats.rollSuccesses) || 0) / n) * 100),
+    avgDc: dcN ? Math.round(((Number(stats.rollDcSum) || 0) / dcN) * 10) / 10 : null
+  };
 }
 
 export function balanceSummary(state, window = BALANCE_WINDOW) {

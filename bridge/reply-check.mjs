@@ -6,7 +6,7 @@ import { findPlanLeak, reviewReply } from './writing-aid.mjs';
 import { normalizeMediaRequests } from './media-jobs.mjs';
 import { normalizeTrigger } from './server/triggers.mjs';
 import { normalizePatrol } from './server/battle.mjs';
-import { normalizeReplyAliases } from './server/reply-aliases.mjs';
+import { ROLL_REASON_ALIASES, normalizeReplyAliases } from './server/reply-aliases.mjs';
 import { cardWarnings, cleanLiveSceneCards } from './live-npc.mjs';
 import { planWillpowerChange, validMissionId, willpowerMissionId } from './willpower-rules.mjs';
 
@@ -29,6 +29,23 @@ export const SECRET_FIELD_RE = /secret|gizli|hidden|agenda|plan|truth|ger[cç]ek
 export function secretNpcFields(npc) {
   if (!npc || typeof npc !== 'object') return [];
   return Object.keys(npc).filter((k) => k !== 'id' && SECRET_FIELD_RE.test(k));
+}
+
+/**
+ * v4.88: GM'in yazdığı tur numarasından köprünün kullanacağını seçer (köprü ve prova aracı ortak).
+ * Zar isteyen cevap (ya da çözülmemiş zar bekleyen durum) turu aynı tutabilir; zar istemeyen cevap
+ * yeni hamle ister, bu yüzden tur en az bir ilerler. 6 Aralık tren baskınında GM beş çözüm cevabında
+ * "44" yazdı; tur sayacı yarım saat takıldı, "GM'e iletildi" sesi çalmadı. Döner: `{ turn, bumped, from }`.
+ */
+export function nextTurnNumber(state, reply) {
+  const from = Number(state?.turnNumber) || 0;
+  const wanted = Number(reply?.turnNumber);
+  if (typeof reply?.turnNumber !== 'number' || !Number.isFinite(wanted)) return { turn: from + 1, bumped: false, from };
+  const asksRolls = Array.isArray(reply.pendingRolls)
+    ? reply.pendingRolls.some((r) => r && typeof r === 'object')
+    : (state?.pendingRolls || []).some((r) => r && !r.resolved);
+  if (asksRolls || wanted > from) return { turn: wanted, bumped: false, from };
+  return { turn: from + 1, bumped: true, from };
 }
 
 export function checkReply(reply, state, packet = null) {
@@ -101,6 +118,9 @@ export function checkReply(reply, state, packet = null) {
       if (!target) { warnings.push(`${label}: bilinmeyen oyuncu id'si "${r?.playerId}" (zar atlanır).`); continue; }
       if (target.alive === false) { warnings.push(`${label}: ölü (KIA) oyuncu ${target.name} (zar atlanır).`); continue; }
       if (!VALID_STATS.includes(r.stat)) warnings.push(`${label}: stat "${r.stat}" geçersiz (${VALID_STATS.join(', ')}).`);
+      if (![r.reason, ...ROLL_REASON_ALIASES.map((k) => r[k])].some((v) => typeof v === 'string' && v.trim())) {
+        warnings.push(`${label}: "reason" yok; oyuncu zarı "Kritik kontrol" diye görür. Neye atıldığını kısaca yaz.`);
+      }
       if (!r.contested && !(Number(r.dc) > 0)) warnings.push(`${label}: "dc" yok; 13 varsayılacak.`);
       const badTags = (Array.isArray(r.tags) ? r.tags : []).filter((t) => typeof t === 'string' && !ROLL_TAGS[t]);
       if (badTags.length) warnings.push(`${label}: bilinmeyen etiket(ler) ${badTags.join(', ')}. Geçerli: ${Object.keys(ROLL_TAGS).join(', ')}.`);
@@ -247,9 +267,17 @@ export function checkReply(reply, state, packet = null) {
     }
   }
 
+  // v4.88: zar istemeyen cevap turu ilerletmeli
+  const nextTurn = typeof reply.turnNumber === 'number' && packet?.eventType !== 'session_end'
+    ? nextTurnNumber(state || {}, reply)
+    : null;
+  if (nextTurn?.bumped) {
+    warnings.push(`turnNumber ${reply.turnNumber}: zar istemeyen cevap turu ilerletmeli; köprü #${nextTurn.turn} yapacak.`);
+  }
+
   // Üslup: köprünün cevaptan sonra yapacağı denetimin aynısı (durum kopyası üzerinde)
   const clone = structuredClone(state || {});
-  clone.turnNumber = typeof reply.turnNumber === 'number' ? reply.turnNumber : (clone.turnNumber || 0) + 1;
+  clone.turnNumber = nextTurn ? nextTurn.turn : typeof reply.turnNumber === 'number' ? reply.turnNumber : (clone.turnNumber || 0) + 1;
   if (sp && typeof sp === 'object') clone.scene = { ...(clone.scene || {}), ...sp };
   const entries = (Array.isArray(reply.feedEntries) ? reply.feedEntries : []).map((e) => ({
     type: e?.type || 'narration', speaker: e?.speaker || 'GM', text: e?.text || ''
@@ -279,3 +307,5 @@ export function formatReport({ errors, warnings, infos, style }) {
   if (!out.length) out.push('✅ Temiz: hata, uyarı veya üslup notu yok.');
   return out.join('\n');
 }
+
+
