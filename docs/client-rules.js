@@ -179,7 +179,7 @@ export function creditsPlan(prevState, newState) {
     entries = feed.filter((e) => (e?.type === 'narration' || e?.type === 'npc') && e.turn === closed.turn).slice(-4);
   }
   const lines = entries
-    .map((e) => ({ speaker: e.type === 'npc' ? String(e.speaker || '').slice(0, 48) : '', text: String(e.text || '').trim() }))
+    .map((e) => ({ id: e.id ?? null, speaker: e.type === 'npc' ? String(e.speaker || '').slice(0, 48) : '', text: String(e.text || '').trim() }))
     .filter((l) => l.text);
   const recap = newState.recap?.summary?.trim() ? { title: String(newState.recap.title || 'Önceki Bölümde'), summary: newState.recap.summary.trim() } : null;
   return { key: String(closed.at || closed.turn || ''), chapter: chapterNumberOf(newState), lines, recap };
@@ -188,6 +188,37 @@ export function creditsPlan(prevState, newState) {
 /** v4.61: Altyazı satırının ekranda kalma süresi (okuma hızı ~16 harf/sn; 4–14 sn). */
 export function creditLineMs(text) {
   return Math.round(Math.max(4000, Math.min(14000, String(text || '').length * 62)));
+}
+
+/** v4.92: Jenerik, kapanış sahnesinin sesi gelmediyse en çok bu kadar bekler (köprüde ses kapalı olabilir). */
+export const CREDITS_AUDIO_WAIT_MS = 15000;
+
+/**
+ * v4.92: Jenerikte altyazı satırı ne yapsın? Kapanış sahnesi sesli okunurken altyazı süreyle değil sesle
+ * ilerler (6 Aralık: satırlar 14 sn'de geçiyor, karne ses bitmeden geliyordu).
+ * - Kapanışın sesi çalıyorsa: zaman damgasına (audioCues) göre okunan satır; ses ilerdeyse oraya atla, değilse bekle.
+ * - Ses henüz gelmediyse (seslendirme açık, jenerik başlayalı CREDITS_AUDIO_WAIT_MS dolmadı): bekle.
+ * - Ses bitti / durduruldu / hiç yok: satır kendi süresini doldurunca geç.
+ * @returns {{ action: 'wait' } | { action: 'advance' } | { action: 'jump', index: number }}
+ */
+export function creditsLineAction({ lineIds = [], lineIndex = 0, narration = null, heard = false, ttsOn = false, stepElapsedMs = 0, stepMs = 0, waitedMs = 0 } = {}) {
+  const ids = lineIds.map((id) => (id == null ? null : String(id)));
+  const cues = Array.isArray(narration?.cues) ? narration.cues : [];
+  const ours = narration && (ids.includes(String(narration.entryId)) || cues.some((c) => ids.includes(String(c?.entryId))));
+  if (ours) {
+    const cur = Number(narration.curSec) || 0;
+    let at = -1;
+    for (const c of cues) {
+      const i = ids.indexOf(String(c?.entryId));
+      if (i >= 0 && Number(c.startSec) <= cur + 0.1 && i > at) at = i;
+    }
+    // Zaman damgası yoksa (eski ses) altyazı süresiyle ilerler ama ses bitmeden son satırdan çıkmaz
+    if (!cues.length) return stepElapsedMs >= stepMs && lineIndex < ids.length - 1 ? { action: 'advance' } : { action: 'wait' };
+    return at > lineIndex ? { action: 'jump', index: at } : { action: 'wait' };
+  }
+  if (stepElapsedMs < stepMs) return { action: 'wait' };
+  if (!heard && ttsOn && waitedMs < CREDITS_AUDIO_WAIT_MS) return { action: 'wait' };
+  return { action: 'advance' };
 }
 
 /** GM düşünürken yeni anlatı geldiyse "sıra sende" sesi çalar. */

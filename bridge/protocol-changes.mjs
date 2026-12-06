@@ -7,6 +7,11 @@
 // (Oyuncuya dönük yama notları docs/changelog.js'te ayrıca durur.)
 export const PROTOCOL_CHANGES = [
   {
+    version: '4.92',
+    changes: ['Kural değişikliği yok: bölüm sonu jeneriği kapanış sahnesinin sesini bekliyor (yalnız arayüz).'],
+    files: []
+  },
+  {
     version: '4.91',
     changes: [
       "codexAdd.npcs[].status NPC'nin şimdiki durumu ve yeridir; ekip mekân değiştirince geride kalan dost NPC'nin status'unu güncelle. Köprü son görülmeyi (seenTurn/seenAt) izler, oyunculara \"Son görülme\" gösterir; dost NPC 10 turdan uzun görünmezse not düşer.",

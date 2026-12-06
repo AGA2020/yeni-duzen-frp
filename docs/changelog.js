@@ -4,6 +4,15 @@
 import { CHANGELOG_ARCHIVE } from './changelog-archive.js';
 export const CHANGELOG = [
   {
+    version: '4.92',
+    date: '2026-12-07',
+    title: 'Bölüm Sonu Sesi Bekliyor',
+    items: [
+      "Bölüm sonu jeneriği artık kapanış sahnesinin sesli okunmasıyla birlikte ilerliyor: altyazıda hep o an okunan satır duruyor, özet ve Operasyon Karnesi ses bitmeden gelmiyor.",
+      "Ses birkaç saniye geç gelirse jenerik ilk satırda onu bekliyor (en çok 15 sn); seslendirme kapalıysa eskisi gibi kendi hızında akıyor. Ekrana tıklamak ya da ⏭ Atla her zaman çalışıyor."
+    ]
+  },
+  {
     version: '4.91',
     date: '2026-12-07',
     title: 'Unutulan NPC Kalmasın',

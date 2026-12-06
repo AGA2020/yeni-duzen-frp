@@ -2,7 +2,7 @@
 // 4 Aralık: kapanış sıradan bir tur gibi geldi; Kael iki farklı etiketle konuştu, Maya'nın ilk replikleri başka sesle okundu.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { chapterNumberOf, creditLineMs, creditsPlan, shouldCueTurnSent } from '../docs/client-rules.js';
+import { CREDITS_AUDIO_WAIT_MS, chapterNumberOf, creditLineMs, creditsLineAction, creditsPlan, shouldCueTurnSent } from '../docs/client-rules.js';
 import { bindNpcVoices, cleanVoiceName, npcForSpeaker, voiceProfileFor } from '../bridge/server/npc-identity.mjs';
 import { pickVoiceForEntry } from '../bridge/tts.mjs';
 import { carryDraftAtClose, draftForTurn } from '../docs/sync.js';
@@ -35,7 +35,7 @@ test('jenerik yalnız bölüm kapandığı an oynar; satırlar kapanış cevabı
   const plan = creditsPlan(before, after);
   assert.equal(plan.chapter, 2);
   assert.equal(plan.key, 't1');
-  assert.deepEqual(plan.lines, [{ speaker: '', text: 'Konvoy tünelde durdu.' }, { speaker: 'Marek', text: 'Uyuyun.' }]);
+  assert.deepEqual(plan.lines, [{ id: 'c1', speaker: '', text: 'Konvoy tünelde durdu.' }, { id: 'c2', speaker: 'Marek', text: 'Uyuyun.' }]);
   assert.deepEqual(plan.recap, { title: 'Önceki Bölümde', summary: 'Ekip tünelde.' });
   assert.equal(creditsPlan(null, after), null, 'sayfa yeni açıldı: jenerik kendiliğinden oynamaz');
   assert.equal(creditsPlan(after, after), null, 'zaten kapalıydı');
@@ -154,4 +154,30 @@ test('köprü: Bitir → herkeste "kapanıyor" bayrağı; kapanış cevabı sat�
   } finally {
     await b.stop();
   }
+});
+
+// v4.92: 6 Aralık bölüm sonu: kapanış sahnesi sesli okunurken jenerik satırları 14 sn'de geçiyor, karne ses bitmeden geliyordu
+test('jenerik satırları kapanışın sesini bekler ve onunla ilerler', () => {
+  const lineIds = ['c1', 'c2', 'c3'];
+  const cues = [{ entryId: 'c1', startSec: 0, endSec: 30 }, { entryId: 'c2', startSec: 30.3, endSec: 50 }, { entryId: 'c3', startSec: 50.3, endSec: 70 }];
+  const base = { lineIds, stepMs: 4000, ttsOn: true };
+  // ses çalıyor: satırın süresi dolsa da okunan satırda kalır
+  assert.deepEqual(creditsLineAction({ ...base, lineIndex: 0, heard: true, stepElapsedMs: 20000, waitedMs: 25000, narration: { entryId: 'c1', curSec: 20, cues } }), { action: 'wait' });
+  // ses ikinci satıra geçti: altyazı da geçer; ses ilerdeyse doğrudan oraya atlar
+  assert.deepEqual(creditsLineAction({ ...base, lineIndex: 0, heard: true, stepElapsedMs: 500, narration: { entryId: 'c1', curSec: 31, cues } }), { action: 'jump', index: 1 });
+  assert.deepEqual(creditsLineAction({ ...base, lineIndex: 0, heard: true, narration: { entryId: 'c1', curSec: 55, cues } }), { action: 'jump', index: 2 });
+  // son satır okunurken özet/karne gelmez
+  assert.deepEqual(creditsLineAction({ ...base, lineIndex: 2, heard: true, stepElapsedMs: 60000, narration: { entryId: 'c1', curSec: 65, cues } }), { action: 'wait' });
+  // ses henüz gelmedi: seslendirme açıksa bir süre bekler, sonra kendi süresiyle geçer
+  assert.deepEqual(creditsLineAction({ ...base, lineIndex: 0, stepElapsedMs: 5000, waitedMs: 8000 }), { action: 'wait' });
+  assert.deepEqual(creditsLineAction({ ...base, lineIndex: 0, stepElapsedMs: 5000, waitedMs: CREDITS_AUDIO_WAIT_MS }), { action: 'advance' });
+  assert.deepEqual(creditsLineAction({ ...base, ttsOn: false, lineIndex: 0, stepElapsedMs: 5000, waitedMs: 8000 }), { action: 'advance' }, 'seslendirme kapalı: beklemez');
+  assert.deepEqual(creditsLineAction({ ...base, lineIndex: 0, stepElapsedMs: 3000, waitedMs: 8000 }), { action: 'wait' }, 'satır süresi dolmadı');
+  // ses bitti ya da durduruldu: süreyle devam
+  assert.deepEqual(creditsLineAction({ ...base, lineIndex: 1, heard: true, stepElapsedMs: 4000, waitedMs: 9000 }), { action: 'advance' });
+  // başka bir sesin çalması jeneriği tutmaz
+  assert.deepEqual(creditsLineAction({ ...base, lineIndex: 0, heard: true, stepElapsedMs: 4000, narration: { entryId: 'eski', curSec: 3, cues: [] } }), { action: 'advance' });
+  // zaman damgası olmayan ses: süreyle geçer ama son satırda sesi bekler
+  assert.deepEqual(creditsLineAction({ ...base, lineIndex: 0, heard: true, stepElapsedMs: 4000, narration: { entryId: 'c1', curSec: 3, cues: [] } }), { action: 'advance' });
+  assert.deepEqual(creditsLineAction({ ...base, lineIndex: 2, heard: true, stepElapsedMs: 90000, narration: { entryId: 'c1', curSec: 80, cues: [] } }), { action: 'wait' });
 });

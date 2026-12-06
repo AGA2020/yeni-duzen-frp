@@ -1,15 +1,54 @@
 // v4.61: Bölüm sonu — herkeste "Bölüm kapanıyor" şeridi, kapanış gelince jenerik:
 // kararan ekran → "BÖLÜM N SONU" → altyazılı kapanış sahnesi → "Önceki Bölümde" → Operasyon Karnesi.
 // İçerik saf kurallardan gelir (client-rules.js › creditsPlan); burası yalnız ekran.
+// v4.92: kapanış sahnesi sesli okunurken altyazı satırları sesle ilerler (client-rules.js › creditsLineAction).
 import { $, escapeHtml } from './dom.js';
-import { creditLineMs } from './client-rules.js';
+import { creditLineMs, creditsLineAction } from './client-rules.js';
 import { closeSavesModal, openSessionSummaryModal } from './host-tools.js';
-import { app } from './state.js';
+import { app, audio } from './state.js';
 
 const TITLE_MS = 3200;
+const TICK_MS = 400;
 let timer = null;
 let steps = [];
 let index = -1;
+let startedAt = 0;
+let stepAt = 0;
+let heard = false; // kapanışın sesi bu jenerikte çaldı mı
+
+/** Şu an çalan anlatı sesi (kimlik, saniye, zaman damgaları) ya da null. */
+function currentNarration() {
+  const entryId = audio.narrationId;
+  if (!entryId) return null;
+  const anchor = (app.state?.feed || []).find((e) => e?.id === entryId);
+  return { entryId, curSec: audio.getNarrationCurrentTime(), cues: anchor?.audioCues || [] };
+}
+
+function lineTick() {
+  clearTimeout(timer);
+  const step = steps[index];
+  if (!step || step.kind !== 'line') return;
+  const lineIds = app.creditsPlan.lines.map((l) => l.id);
+  const narration = currentNarration();
+  const ours = narration && (lineIds.includes(narration.entryId) || narration.cues.some((c) => lineIds.includes(c?.entryId)));
+  if (ours) heard = true;
+  const now = Date.now();
+  const act = creditsLineAction({
+    lineIds,
+    lineIndex: step.lineIndex,
+    narration: ours ? narration : null,
+    heard,
+    ttsOn: audio.ttsEnabled,
+    stepElapsedMs: now - stepAt,
+    stepMs: step.ms,
+    waitedMs: now - startedAt
+  });
+  if (act.action === 'advance') nextCreditStep();
+  else if (act.action === 'jump') {
+    index = steps.findIndex((s) => s.kind === 'line' && s.lineIndex === act.index);
+    showStep();
+  } else timer = setTimeout(lineTick, TICK_MS);
+}
 
 /** Kapanış GM'deyken herkeste üstte duran şerit (jenerik başlayınca ya da bölüm açılınca kalkar). */
 export function renderClosingBanner() {
@@ -20,7 +59,7 @@ export function renderClosingBanner() {
 
 function buildSteps(plan) {
   const out = [{ kind: 'title', ms: TITLE_MS }];
-  for (const line of plan.lines) out.push({ kind: 'line', line, ms: creditLineMs(line.text) });
+  plan.lines.forEach((line, lineIndex) => out.push({ kind: 'line', line, lineIndex, ms: creditLineMs(line.text) }));
   if (plan.recap) out.push({ kind: 'recap', ms: creditLineMs(plan.recap.summary) + 2000 });
   out.push({ kind: 'end', ms: 0 });
   return out;
@@ -46,7 +85,9 @@ function showStep() {
   void body.offsetWidth;
   body.classList.add('credits-fade');
   $('btnCreditsNext')?.classList.toggle('hidden', step.kind === 'end');
-  if (step.ms > 0) timer = setTimeout(nextCreditStep, step.ms);
+  stepAt = Date.now();
+  if (step.kind === 'line') timer = setTimeout(lineTick, TICK_MS);
+  else if (step.ms > 0) timer = setTimeout(nextCreditStep, step.ms);
 }
 
 export function nextCreditStep() {
@@ -70,6 +111,8 @@ export function playCredits(plan) {
   app.creditsPlan = plan;
   steps = buildSteps(plan);
   index = 0;
+  startedAt = Date.now();
+  heard = false;
   $('creditsOverlay')?.classList.remove('hidden');
   renderClosingBanner();
   showStep();
