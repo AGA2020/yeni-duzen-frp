@@ -4,6 +4,12 @@
 import { CHANGELOG_ARCHIVE } from './changelog-archive.js';
 export const CHANGELOG = [
   {
+    version: '5.12',
+    date: '2026-12-07',
+    title: 'Hazır Parçalarla 2.5D Tren Krokisi',
+    items: ['Köprü, vagon, kule ve siperler canlı krokide birleşir; köprü üstü ile kuru dere ayrı okunur. Hareket ve menzil kuralları değişmez.']
+  },
+  {
     version: '5.11',
     date: '2026-12-07',
     title: 'Bölüm 4: Harita Masasından Devam',

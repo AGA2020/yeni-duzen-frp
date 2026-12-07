@@ -4,6 +4,7 @@
 // kodeksteki ad/rol/not ve sahnenin başlığı/özeti. Gizli dosya okunmaz, sır prompt'a giremez.
 // GM bir cevapta `autoMedia: false` yazarsa o cevapta otomatik istek yok. Kota doluyken hiç yok.
 import { MAX_REQUESTS_PER_REPLY, battlemapLayout } from '../media-jobs.mjs';
+import { tacticalReliefEnabled } from '../../docs/tactical-assets.js';
 
 export const AUTO_PORTRAIT_MIN_LINES = 2;
 const clip = (s, n) => String(s || '').replace(/\s+/g, ' ').trim().slice(0, n);
@@ -82,7 +83,7 @@ export function autoMediaRequests(state, reply, { pending = [], prevSceneTitle =
   // v4.73: Yeni saha krokisi battlemap'siz kaldı: GM bu cevapta krokiyi kurdu/değiştirdi, görsel seçmedi, istemedi
   const tm = state.tacticalMap;
   const tp = reply?.tacticalMapPatch;
-  if (room > 0 && tm && tp && typeof tp === 'object' && !tm.backdropUrl && !tm.backdropPending
+  if (room > 0 && tm && tp && typeof tp === 'object' && !tm.backdropUrl && !tm.backdropPending && !tacticalReliefEnabled(tm)
     && !asked.some((r) => r.kind === 'battlemap')
     && !pending.some((j) => j.kind === 'battlemap' && !j.result && j.target?.mapTitle === tm.title)
     && !(memo.battlemaps || []).includes(tm.title)) {
