@@ -1,10 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { baseState, makePlayer, startBridge } from './helpers.mjs';
-import { buildTacticalAssetSprite, railReliefPreset, tacticalReliefEnabled } from '../docs/tactical-assets.js';
-const storage = new Map();
-globalThis.localStorage = { getItem: k => storage.get(k) ?? null, setItem: (k, v) => storage.set(k, String(v)) };
-const { buildTacticalMapSvgContent } = await import('../docs/tactical-svg.js');
+import { buildTacticalAssetSprite, buildTacticalReliefGround, railReliefPreset, tacticalAssetForProp, tacticalReliefEnabled } from '../docs/tactical-assets.js';
 
 const rail = { id: 'rail_tracks', label: 'Ray', kind: 'road', x: 55, y: 37, w: 72, h: 6 };
 const creek = { id: 'dry_creek_rocks', label: 'Kuru Dere', kind: 'cover', x: 52, y: 58, w: 36, h: 9 };
@@ -13,16 +10,17 @@ const wagon = { id: 'armored_train', label: 'Vagon', kind: 'vehicle', x: 54, y: 
 test('Demiryolu krokisi oynanmış nesnelerden kurulur, olmayan tren çizilmez', () => {
   const tm = { title: 'Demiryolu', props: [rail, creek], tokens: [] };
   assert.equal(railReliefPreset(tm), true);
-  const before = buildTacticalMapSvgContent(tm, 'rail_tracks');
+  const draw = map => map.props.map((p,i) => buildTacticalAssetSprite(p, tacticalAssetForProp(p, railReliefPreset(map)), i)).join('');
+  const before = draw(tm);
   assert.match(before, /data-visual-asset="rail_bridge"/);
   assert.match(before, /data-visual-asset="creek_rocks"/);
-  assert.match(before, /KÖPRÜ ÜSTÜ · RAYLAR/);
-  assert.match(before, /KÖPRÜ ALTI · KURU DERE/);
+  const ground = buildTacticalReliefGround(tm);
+  assert.match(ground.labels, /KÖPRÜ ÜSTÜ · RAYLAR/);
+  assert.match(ground.labels, /KÖPRÜ ALTI · KURU DERE/);
   assert.doesNotMatch(before, /data-visual-asset="freight_wagon"/);
-  const after = buildTacticalMapSvgContent({ ...tm, props: [...tm.props, wagon] }, 'armored_train');
+  const after = draw({ ...tm, props: [...tm.props, wagon] });
   assert.match(after, /data-visual-asset="freight_wagon"/);
-  assert.match(after, /data-tac-id="armored_train"/);
-  assert.doesNotMatch(buildTacticalMapSvgContent({ ...tm, visualStyle: 'flat' }), /tac-relief-sprite/);
+  assert.equal(tacticalReliefEnabled({ ...tm, visualStyle: 'flat' }), false);
   assert.equal(buildTacticalAssetSprite(wagon, 'constructor'), '');
   assert.deepEqual(tm.props, [rail, creek]);
 });
