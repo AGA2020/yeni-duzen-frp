@@ -4,6 +4,8 @@
 import { ALL_STAT_KEYS, ROLL_TAGS } from '../docs/items.js';
 import { findPlanLeak, reviewReply } from './writing-aid.mjs';
 import { planContinuityPatch } from './scene-continuity.mjs';
+import { enemyProfile } from '../docs/enemy-profiles.js';
+import { enemyHitWarning, resolveEnemyProfile } from './server/enemy-units.mjs';
 import { normalizeMediaRequests } from './media-jobs.mjs';
 import { normalizeTrigger } from './server/triggers.mjs';
 import { normalizePatrol } from './server/battle.mjs';
@@ -242,6 +244,24 @@ export function checkReply(reply, state, packet = null) {
   }
 
   warnings.push(...planContinuityPatch(state, reply.continuityPatch, sp?.title ?? state?.scene?.title).warnings);
+
+  // Profil biçimi ve Gözetmen Alpha'nın zırhı, uygulamayla aynı kuralları kullanır.
+  const combat = reply.combatPatch;
+  const map = reply.tacticalMapPatch;
+  const newTokens = Array.isArray(map?.tokens) ? map.tokens : [];
+  for (const unit of newTokens) {
+    if (unit?.profile !== undefined && !enemyProfile(unit.profile)) warnings.push(`Krokide bilinmeyen düşman profili (${unit.profile}).`);
+  }
+  const combatUnits = [combat?.enemies, combat?.enemiesAdd].flatMap((list) => Array.isArray(list) ? list : []);
+  for (const unit of combatUnits) {
+    if (!unit || typeof unit !== 'object') continue;
+    if (unit.profile !== undefined && !enemyProfile(unit.profile)) warnings.push(`Çatışmada bilinmeyen düşman profili (${unit.profile}).`);
+    const previous = state?.combat?.enemies?.find((e) => e.id === unit.id);
+    const token = newTokens.find((t) => t?.id === unit.id && enemyProfile(t.profile))
+      || (!map?.replace && !map?.clear ? state?.tacticalMap?.tokens?.find((t) => t.id === unit.id) : undefined);
+    const warning = enemyHitWarning(unit, previous, resolveEnemyProfile(unit, previous, token));
+    if (warning) warnings.push(warning);
+  }
 
   // Kullanılan anılar
   const offered = new Set((packet?.writingAid?.callbacks || []).map((c) => c.id));

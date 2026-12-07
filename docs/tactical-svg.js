@@ -9,12 +9,15 @@ import { isCommittedMoveActive } from './stage-layout.js';
 import { buildDoorSvg, buildFogSvg, buildInteractMarkersSvg, buildNoiseSvg, buildPatrolSvg } from './explore.js';
 import { fanOutStacked, vehicleCrews } from './token-layout.js';
 import { app } from './state.js';
+import { enemyProfileForLabel, TRACKER_HOUND } from './enemy-profiles.js';
 
 export const KNOWN_TACTICAL_PORTRAITS = SHARED_TACTICAL_PORTRAITS;
 
 export function shortTacticalLabel(label, side = 'npc') {
   const raw = String(label || '').trim();
   if (!raw) return '?';
+  const profile = side === 'enemy' && enemyProfileForLabel(raw);
+  if (profile) return profile.id === TRACKER_HOUND ? 'Tazı' : profile.name;
   const low = raw.toLowerCase();
   if (low.includes('dron')) return 'Dron';
   if (low.includes('asayiş') && low.includes('devriye')) return 'Devriye';
@@ -28,6 +31,14 @@ export function shortTacticalLabel(label, side = 'npc') {
 
 export function renderTacticalTokenIconSvg(a, cx, cy, tokR, col, fontSize) {
   const hint = `${a.icon || ''} ${a.id || ''} ${a.label || ''}`.toLowerCase();
+  if (a.profile === TRACKER_HOUND || a.icon === 'hound') {
+    const s = (tokR * 0.55).toFixed(2);
+    return `<g transform="translate(${cx.toFixed(2)} ${cy.toFixed(2)}) scale(${s})" stroke="${col}" stroke-width="0.18" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M -1 -0.20 L -0.72 -0.59 L 0.36 -0.59 L 0.67 -0.31 L 1.02 -0.16 L 0.98 0.09 L 0.56 0.22 L -0.71 0.11 Z" fill="#18181b" />
+      <path d="M -0.64 0.09 L -0.88 0.73 M -0.28 0.12 L -0.37 0.67 M 0.27 0.16 L 0.44 0.72 M 0.61 0.19 L 0.80 0.68" fill="none" />
+      <circle cx="0.77" cy="-0.05" r="0.12" fill="#fbbf24" stroke="none" />
+    </g>`;
+  }
   if (/dron|drone/.test(hint)) {
     const r = tokR * 0.56;
     const arm = tokR * 0.42;
@@ -116,9 +127,13 @@ export function resolveTacticalActors(tm) {
         ? 'enemy'
         : (t.side || 'npc');
       const suspicious = effectiveSide !== 'enemy' && trustNum === -1;
-      const knownPortrait = resolveKnownTacticalPortrait({ ...t, side: effectiveSide }, npc);
+      const profile = combatEnemy?.profile || t.profile;
+      const label = combatEnemy?.profile ? combatEnemy.name : t.label;
+      const knownPortrait = resolveKnownTacticalPortrait({ ...t, profile, label, side: effectiveSide }, npc);
       actors.push({
         ...t,
+        label,
+        ...(profile ? { profile, icon: combatEnemy?.icon || t.icon } : {}),
         side: effectiveSide,
         suspicious,
         isMe: false,

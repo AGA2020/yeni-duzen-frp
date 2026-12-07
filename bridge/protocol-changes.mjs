@@ -7,6 +7,11 @@
 // (Oyuncuya dönük yama notları docs/changelog.js'te ayrıca durur.)
 export const PROTOCOL_CHANGES = [
   {
+    version: '5.6',
+    changes: ['Asayiş Tazısı yakındaki keşif izini takip eder. Gözetmen Alpha’nın kapalı göğüs plakası ve mızrak savuruşunda açılan sırt kanatları ayrı kurallarla çözülür.'],
+    files: ['protokol/MEKANIK.md', 'protokol/HARITA_MEDYA.md']
+  },
+  {
     version: '5.5',
     changes: ['Sahne devamlılığı için writingAid.continuity ve continuityPatch eklendi. Açık sözleri ve kararları doğrula, oyuncu hamlesinin somut karşılığını sahnede göster.'],
     files: ['GM_PROTOCOL.md', 'protokol/YAZIM.md']

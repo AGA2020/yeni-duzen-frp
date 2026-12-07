@@ -12,7 +12,7 @@ import {
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
-test('v4.23: all 6 enemy portrait JPEG files exist in docs/assets with valid JPEG headers', () => {
+test('hazır düşman portreleri geçerli JPEG dosyalarıdır', () => {
   for (const [key, rel] of Object.entries(ENEMY_PORTRAITS)) {
     const abs = path.join(ROOT, 'docs', rel);
     assert.ok(fs.existsSync(abs), `missing enemy portrait for ${key}: ${abs}`);

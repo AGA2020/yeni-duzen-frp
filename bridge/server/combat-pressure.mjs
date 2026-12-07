@@ -19,10 +19,11 @@ const FOLDED_TABLE = ENEMY_DAMAGE_TABLE.map((row) => ({ damage: row.damage, word
 /**
  * İsabet başına hasar: GM'in yazdığı (1–12) > önceki değer > türüne göre tablo > 4.
  */
-export function enemyDamageOf(enemy, prev = null) {
+export function enemyDamageOf(enemy, prev = null, profileDamage) {
   const given = Math.round(Number(enemy?.damage));
   if (Number.isFinite(given) && given >= 1 && given <= 12) return given;
   if (Number.isFinite(prev?.damage)) return prev.damage;
+  if (Number.isFinite(profileDamage)) return profileDamage;
   const text = fold([enemy?.name, enemy?.id, enemy?.icon, enemy?.weapon, enemy?.inspect?.weapon].filter(Boolean).join(' '));
   for (const row of FOLDED_TABLE) {
     if (row.words.some((w) => text.includes(w))) return row.damage;

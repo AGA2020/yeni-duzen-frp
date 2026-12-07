@@ -1,11 +1,12 @@
 // GM cevabını oyun durumuna uygulama
 // (bridge/gm-bridge.mjs'ten bölündü; giriş noktası ve zamanlayıcılar gm-bridge.mjs'te)
-import { enemyDamageOf, trackCombatPressure } from './combat-pressure.mjs';
+import { trackCombatPressure } from './combat-pressure.mjs';
+import { enemyHitWarning, normalizeCombatEnemy, resolveEnemyProfile } from './enemy-units.mjs';
 import { trackIdleAllies } from './ally-idle.mjs';
 import { trackFailureCost } from './failure-cost.mjs';
 import { WORLD_MAP_FRAME, placeWorldSector } from '../../docs/world-map.js';
 import { SCENE_CONDITIONS, cleanSceneConditions } from '../../docs/conditions.js';
-import { DIFFICULTY_TIERS, ROLL_TAGS, STAT_LABELS, WILLPOWER_MAX, armorOf, bleedOutTurnsOf, cleanTokenInspect, difficultyTierOf, ensurePlayerSessionStats, maxStressOf, normalizeNpcTrust, npcMoodInfo, npcTrustInfo, tierForDc, willpowerTierShift } from '../../docs/items.js';
+import { DIFFICULTY_TIERS, ROLL_TAGS, STAT_LABELS, WILLPOWER_MAX, armorOf, bleedOutTurnsOf, difficultyTierOf, ensurePlayerSessionStats, maxStressOf, normalizeNpcTrust, npcMoodInfo, npcTrustInfo, tierForDc, willpowerTierShift } from '../../docs/items.js';
 import { listJobs, normalizeMediaRequests, writeJobs } from '../media-jobs.mjs';
 import { autoMediaRequests, rememberAutoMedia } from './auto-media.mjs';
 import { reviewWillpowerWhispers } from '../willpower-aid.mjs';
@@ -421,6 +422,7 @@ export function applyOutboxReply(reply, fileName, state) {
   // v4.42: remember where the team saw enemies during the turn before this reply moves anyone
   refreshFog(state);
   // v4.37: this turn's exploration walks were handed to the GM; start the next turn fresh
+  const exploreTrails = state.exploreMoves;
   state.exploreMoves = [];
   state.patrolEvents = [];
   state.noiseEvents = [];
@@ -829,45 +831,29 @@ export function applyOutboxReply(reply, fileName, state) {
     const ongoingCombat = Boolean(state.combat?.active || (cp && cp.active === true));
     if (ongoingCombat) {
       let enemies = Array.isArray(state.combat?.enemies) ? state.combat.enemies.map((e) => ({ ...e })) : [];
-      const normalizeCombatEnemy = (e, fallbackId, prev = null) => {
-        const eid = String(e.id || prev?.id || fallbackId);
-        const rawInspect = e.inspect && typeof e.inspect === 'object' ? { ...e.inspect } : {};
-        for (const k of ['role', 'threat', 'armor', 'weapon', 'traits', 'resistances', 'weaknesses', 'effects', 'hiddenWeakness', 'summary']) {
-          if (e[k] !== undefined && rawInspect[k] === undefined) rawInspect[k] = e[k];
-        }
-        const mergedInspect = cleanTokenInspect(Object.keys(rawInspect).length ? rawInspect : null, prev?.inspect);
-        const out = {
-          id: eid,
-          name: String(e.name || prev?.name || eid).slice(0, 48),
-          ...(e.ctrl !== undefined ? { ctrl: Number(e.ctrl) || 0 } : (prev?.ctrl !== undefined ? { ctrl: prev.ctrl } : {})),
-          agi: e.agi !== undefined ? (Number(e.agi) || 0) : (prev?.agi || 0),
-          alive: e.alive !== undefined ? e.alive !== false : (prev?.alive !== false),
-          damage: enemyDamageOf(e, prev) // v4.57: isabet başına hasar (GM yazmazsa türüne göre)
-        };
-        if (Number.isFinite(Number(e.hp))) out.hp = Math.max(0, Math.round(Number(e.hp)));
-        else if (prev?.hp !== undefined) out.hp = prev.hp;
-        if (Number.isFinite(Number(e.maxHp))) out.maxHp = Math.max(1, Math.round(Number(e.maxHp)));
-        else if (prev?.maxHp !== undefined) out.maxHp = prev.maxHp;
-        if (e.cover && ['open', 'half', 'full'].includes(e.cover)) out.cover = e.cover;
-        else if (prev?.cover) out.cover = prev.cover;
-        if (typeof e.status === 'string' && e.status.trim()) out.status = e.status.trim().slice(0, 48);
-        else if (prev?.status) out.status = prev.status;
-        if (mergedInspect) out.inspect = mergedInspect;
-        return out;
+      const readEnemy = (raw, id, previous) => {
+        if (!raw || typeof raw !== 'object') return null;
+        const token = state.tacticalMap?.tokens?.find((t) => t.id === id);
+        const profile = resolveEnemyProfile(raw, previous, token);
+        if (!profile && !raw.name) return null;
+        const warning = enemyHitWarning(raw, previous, profile);
+        if (warning) noteGm('uyarı', warning);
+        return normalizeCombatEnemy(raw, id, { previous, profile, blocked: Boolean(warning) });
       };
       if (cp) {
         if (Array.isArray(cp.enemies)) {
-          const prevById = Object.fromEntries(enemies.map((x) => [x.id, x]));
-          enemies = cp.enemies
-            .filter((e) => e && e.name)
-            .map((e, i) => normalizeCombatEnemy(e, `enemy_${i + 1}`, prevById[String(e.id || '')] || null));
+          const prevById = new Map(enemies.map((enemy) => [enemy.id, enemy]));
+          enemies = cp.enemies.map((e, i) => {
+            const id = String(e?.id || `enemy_${i + 1}`);
+            return readEnemy(e, id, prevById.get(String(e?.id || '')));
+          }).filter(Boolean);
         }
         if (Array.isArray(cp.enemiesAdd)) {
           for (const e of cp.enemiesAdd) {
-            if (!e || !e.name) continue;
-            const eid = String(e.id || `enemy_${enemies.length + 1}`);
+            const eid = String(e?.id || `enemy_${enemies.length + 1}`);
             const idx = enemies.findIndex((x) => x.id === eid);
-            const clean = normalizeCombatEnemy(e, eid, idx >= 0 ? enemies[idx] : null);
+            const clean = readEnemy(e, eid, enemies[idx]);
+            if (!clean) continue;
             if (idx >= 0) enemies[idx] = clean;
             else enemies.push(clean);
           }
@@ -967,7 +953,8 @@ export function applyOutboxReply(reply, fileName, state) {
   }
 
   // v4.41: a new player turn begins outside combat; patrols take their next step (GM-placed tokens stay put)
-  advancePatrols(state, gmPlacedTokenIds(reply.tacticalMapPatch));
+  const sameMap = prevSceneTitle === state.scene?.title && !reply.tacticalMapPatch?.replace && !reply.tacticalMapPatch?.clear;
+  advancePatrols(state, gmPlacedTokenIds(reply.tacticalMapPatch), sameMap ? exploreTrails : []);
   // v4.43: noises the GM narrated this reply; guards that hear them walk there next turn
   for (const problem of applyGmNoises(state, reply.noises)) noteGm('uyarı', problem);
   // v4.42: fog of war remembers where the team last saw each enemy

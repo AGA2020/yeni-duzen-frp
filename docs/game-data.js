@@ -2,6 +2,7 @@
 // (docs/app.js'ten bölündü; ortak durum: state.js › app, DOM yardımcıları: dom.js)
 import { STAT_BASE, STAT_MAX_LOBBY, STAT_MIN_LOBBY } from './items.js';
 import { characterPrinciples } from './principles.js';
+import { enemyProfile, enemyProfileForLabel, OVERSEER_ALPHA, TRACKER_HOUND } from './enemy-profiles.js';
 // ================= GAME DATA DEFINITIONS =================
 export const GENERATIONS = [
   {
@@ -392,7 +393,9 @@ export const ENEMY_PORTRAITS = {
   heavy: 'assets/enemy_heavy.jpg',
   sniper: 'assets/enemy_sniper.jpg',
   thug: 'assets/enemy_thug.jpg',
-  overseer: 'assets/enemy_overseer.jpg'
+  overseer: 'assets/enemy_overseer.jpg',
+  hound: enemyProfile(TRACKER_HOUND).portrait,
+  overseerAlpha: enemyProfile(OVERSEER_ALPHA).portrait
 };
 
 export const KNOWN_TACTICAL_PORTRAITS = {
@@ -429,10 +432,14 @@ export function resolveKnownTacticalPortrait(token, npc = null) {
   if (!token) return '';
   if (token.portrait) return token.portrait;
   if (npc?.portrait) return npc.portrait;
+  const profile = enemyProfile(token.profile) || (token.side === 'enemy' && enemyProfileForLabel(token.label));
+  if (profile) return profile.portrait;
   const idKey = String(token.id || '').trim().toLocaleLowerCase('tr-TR');
   if (idKey && KNOWN_TACTICAL_PORTRAITS[idKey]) return KNOWN_TACTICAL_PORTRAITS[idKey];
 
   const iconKey = String(token.icon || '').trim().toLowerCase();
+  if (iconKey === 'hound') return ENEMY_PORTRAITS.hound;
+  if (iconKey === 'overseer_alpha') return ENEMY_PORTRAITS.overseerAlpha;
   if (iconKey === 'drone') return ENEMY_PORTRAITS.drone;
   if (iconKey === 'alien' || iconKey === 'overseer') return ENEMY_PORTRAITS.overseer;
   if (iconKey === 'heavy' || iconKey === 'commando' || iconKey === 'breach') return ENEMY_PORTRAITS.heavy;

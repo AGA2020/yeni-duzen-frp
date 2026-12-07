@@ -3,6 +3,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { KNOWN_TACTICAL_PORTRAITS } from '../../docs/game-data.js';
+import { enemyProfileForLabel } from '../../docs/enemy-profiles.js';
 
 // "TARIK", "TARİK", "Tarik" aynı kişi (4 Aralık: GM üç yazımı da kullandı) → ı da i sayılır
 const lower = (s) => String(s || '').toLocaleLowerCase('tr-TR').replace(/ı/g, 'i');
@@ -28,6 +29,8 @@ export function portraitForSpeaker(speaker, codexNpcs = []) {
     const nameWords = new Set(speakerWords(`${npc.name || ''} ${npc.id || ''}`));
     if (words.some((w) => w.length >= 4 && nameWords.has(w))) return npc.portrait;
   }
+  const profile = enemyProfileForLabel(speaker);
+  if (profile) return profile.portrait;
   for (const w of words) {
     if (KNOWN_FOLDED[w]) return KNOWN_FOLDED[w];
   }

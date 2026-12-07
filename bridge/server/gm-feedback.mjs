@@ -33,6 +33,7 @@ export function takeGmNotes() {
 }
 
 export const GM_BRIEF = [
+  'Yeni düşmanlar (MEKANIK). tokens[] ve combatPatch.enemies[] içinde profile olarak asayis_tazisi veya gozetmen_alpha kullan. Tazı keşif izini patrolEvents.kind = track ile izler. Alpha mızrağı savurduğunda ventsOpen: true yaz ve oyuncuya gözlem ve karşılık alanı bırak.',
   `Protokol v${CURRENT_VERSION}. Yeni sohbetteysen GM_PROTOCOL.md çekirdeğini + protokol/KAMPANYA.md'yi oku; diğer ekleri (protokol/*.md) yalnız Ekler Dizini'ndeki durumlarda. Aynı sohbette sürüm değiştiyse yalnız protocolChanges.reread dosyalarını oku.`,
   'Zarları köprü atar (v4.0: 6 stat str|agi|end|int|cha|ctrl, 0–20 D&D ölçeği → mod −5..+5): sen yalnızca pendingRolls iste. resolvedRolls içindeki sonuçlara mod, stres, siper, avantaj, destek, sınıf pasifi ve mermi zaten uygulanmıştır; tekrar uygulama.',
   'Zorluk (DC) ölçeği: Kolay 10 · Orta 13–14 · Zor 16–17 · Ölümcül 19. Tüm zarları 11–12 bandına SIKIŞTIRMA! Basit işlere hiç zar isteme; gerçek tehdit, güvenlik, zırhlı/elit düşman veya baskı altında 14–18 bandını cesurca kullan.',

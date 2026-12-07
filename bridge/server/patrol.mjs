@@ -4,13 +4,15 @@
 // rotasını bırakır ve o yere doğru yürür (`alert`).
 // v4.45 arama ve vazgeçme: vardığı yerde SEARCH_TURNS tur etrafa bakınır (koni sağa sola döner); kimseyi
 // görmezse şüpheyi bırakır. Rotası varsa rotasına, yoksa ilk durduğu yere (`post`) yürüyüp eski yönüne döner.
-import { EXPLORE_MAX_M, SEARCH_TURNS, hazardSourcesAt, playerTacticalPos, resolveCommittedMove } from '../../docs/items.js';
+import { EXPLORE_MAX_M, SEARCH_TURNS, TACTICAL_M_PER_UNIT, hazardSourcesAt, playerTacticalPos, resolveCommittedMove, segmentWalkable } from '../../docs/items.js';
+import { TRACKER_HOUND } from '../../docs/enemy-profiles.js';
 import { openDoorsOnPath } from './doors.mjs';
 import { stealthCheck } from './triggers.mjs';
 
 /** Şüphelenen düşmanın bir turda yürüdüğü en fazla mesafe (m) ve gördüğü yerden ne kadar önce durduğu (birim). */
 export const INVESTIGATE_STEP_M = 8;
 const INVESTIGATE_STOP_SHORT = 5;
+const TRACKER_RANGE_M = 8;
 
 const r1 = (v) => Math.round(v * 10) / 10;
 const headingOf = (from, to) => ((Math.round((Math.atan2(to.y - from.y, to.x - from.x) * 180) / Math.PI) % 360) + 360) % 360;
@@ -65,6 +67,36 @@ function backStep(tm, t, from) {
   return Array.isArray(t.patrol) && t.patrol.length ? patrolStep(tm, t, from) : postStep(tm, t, from);
 }
 
+function closestOnTrail(token, from, to) {
+  const dx = to.x - from.x;
+  const dy = to.y - from.y;
+  const lengthSquared = dx * dx + dy * dy;
+  if (!lengthSquared) return to;
+  const along = ((token.x - from.x) * dx + (token.y - from.y) * dy) / lengthSquared;
+  const portion = Math.max(0, Math.min(1, along));
+  return { x: from.x + dx * portion, y: from.y + dy * portion };
+}
+
+function reacquireTrail(tm, token, moves) {
+  if (token.profile !== TRACKER_HOUND || token.side !== 'enemy' || !Array.isArray(moves) || (token.alert && !token.alert.trail)) return;
+  const maxDistance = TRACKER_RANGE_M / TACTICAL_M_PER_UNIT;
+  let bestDistance = maxDistance;
+  let trail = null;
+  for (const move of moves) {
+    if (!move?.to || !(move.distanceM > 0)) continue;
+    const points = Array.isArray(move.trail) ? move.trail : [move.from || move.to, ...(Array.isArray(move.via) ? move.via : []), move.to];
+    for (let i = 1; i < points.length; i++) {
+      const point = closestOnTrail(token, points[i - 1], points[i]);
+      const distance = Math.hypot(token.x - point.x, token.y - point.y);
+      if (distance <= bestDistance && segmentWalkable(tm.props, token, point)) {
+        bestDistance = distance;
+        trail = move.to;
+      }
+    }
+  }
+  if (trail) token.alert = { x: trail.x, y: trail.y, trail: true };
+}
+
 function nextStep(tm, t) {
   const from = { x: Number(t.x), y: Number(t.y) };
   const hasRoute = Array.isArray(t.patrol) && t.patrol.length > 0;
@@ -80,7 +112,7 @@ function nextStep(tm, t) {
       const res = guardMove(tm, t, from, aim, INVESTIGATE_STEP_M);
       const to = res ? { x: res.x, y: res.y } : from;
       // Yol kapalıysa (duvar) olduğu yerden aramaya başlar
-      if (Math.hypot(to.x - from.x, to.y - from.y) > 0.5) return { kind: 'investigate', to, facing: toward };
+      if (Math.hypot(to.x - from.x, to.y - from.y) > 0.5) return { kind: a.trail ? 'track' : 'investigate', to, facing: toward };
     }
     const searched = (Number(a.searched) || 0) + 1;
     if (searched > SEARCH_TURNS) {
@@ -101,12 +133,13 @@ function nextStep(tm, t) {
  * Yeni oyuncu turunun başında devriyeleri yürütür (çatışma yokken, `phase: 'playing'`).
  * `skip`: GM'in bu cevapta elle konumladığı jetonlar. Sonuç: `state.patrolEvents` (pakette GM'e gider).
  */
-export function advancePatrols(state, skip = new Set()) {
+export function advancePatrols(state, skip = new Set(), trails = []) {
   const tm = state.tacticalMap;
   if (!tm || !Array.isArray(tm.tokens) || state.combat?.active || state.phase !== 'playing') return [];
   const events = [];
   for (const t of tm.tokens) {
     if (!t || t.side === 'player' || state.players?.[t.id] || t.alive === false || skip.has(t.id)) continue;
+    reacquireTrail(tm, t, trails);
     if (!t.alert && !t.post && !(Array.isArray(t.patrol) && t.patrol.length)) continue;
     const step = nextStep(tm, t);
     if (!step) continue;

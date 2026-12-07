@@ -4,6 +4,15 @@
 import { CHANGELOG_ARCHIVE } from './changelog-archive.js';
 export const CHANGELOG = [
   {
+    version: '5.6',
+    date: '2026-12-07',
+    title: 'Yeni Düşmanlar',
+    items: [
+      'Asayiş Tazısı, keşif sırasında krokide bırakılan izleri takip eder.',
+      'Gözetmen Alpha, kendi portresi ve zırh davranışıyla çatışmaya katılabilir.'
+    ]
+  },
+  {
     version: '5.5',
     date: '2026-12-07',
     title: 'Sahne Devamlılığı',

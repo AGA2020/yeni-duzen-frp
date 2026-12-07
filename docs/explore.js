@@ -251,7 +251,8 @@ export function buildPatrolSvg(tm, large = false) {
       parts.push(`<text x="${f(t.x)}" y="${markY}" text-anchor="middle" font-size="${markFs}">${searched ? '❓' : '❗'}</text>`);
       const why = searched
         ? `${name} etrafa bakınıyor (${searched}/${SEARCH_TURNS}); kimseyi görmezse aramayı bırakıp geri döner`
-        : t.alert.noise ? `${name} bir ses duydu: oraya bakıyor, sıradaki tur oraya yürür` : `${name} şüphelendi: ${t.alert.by || 'birini'} gördüğü yere bakıyor, sıradaki tur oraya yürür`;
+        : t.alert.trail ? `${name} taze izi takip ediyor`
+          : t.alert.noise ? `${name} bir ses duydu: oraya bakıyor, sıradaki tur oraya yürür` : `${name} şüphelendi: ${t.alert.by || 'birini'} gördüğü yere bakıyor, sıradaki tur oraya yürür`;
       parts.push(`<title>${escapeHtml(why)}</title>`);
     } else if (t.post && !route.length && Number.isFinite(Number(t.post.x)) && Number.isFinite(Number(t.post.y))) {
       // v4.45: aramayı bırakmış, ilk durduğu yere dönüyor

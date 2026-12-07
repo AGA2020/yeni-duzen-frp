@@ -2,6 +2,7 @@
 // (bridge/gm-bridge.mjs'ten bölündü; giriş noktası ve zamanlayıcılar gm-bridge.mjs'te)
 import { EXPLORE_MAX_M, STAT_KEYS, exploreBudgetM, exploreRemainingM, TACTICAL_M_PER_UNIT, autoPlayerSpot, cleanMoveIntent, cleanTokenInspect, exploreBlockReason, isLegacyStats, moveBudgetM, playerTacticalPos, resolveCommittedMove, segmentWalkable, statModOf, statModifier, tacticalHazardsOnPoints } from '../../docs/items.js';
 import { rollDie } from './rules.mjs';
+import { enemyProfile, enemyProfileForLabel, TRACKER_HOUND } from '../../docs/enemy-profiles.js';
 import { refreshFog } from './fog.mjs';
 import { runExploreChecks } from './triggers.mjs';
 
@@ -214,17 +215,20 @@ export function applyTacticalMapPatch(state, patch) {
   if (Array.isArray(patch.tokens)) {
     for (const t of patch.tokens) {
       upsertById(base.tokens, t, (it, prev) => {
-        const mergedInspect = cleanTokenInspect(it.inspect, prev?.inspect);
+        const profile = enemyProfile(prev?.profile) || enemyProfile(it.profile)
+          || ((it.side || prev?.side) === 'enemy' ? enemyProfileForLabel(it.label) : undefined);
+        const mergedInspect = cleanTokenInspect(it.inspect, prev?.inspect || profile?.inspect);
         const out = {
           id: String(it.id).slice(0, 48),
-          label: String(it.label || prev?.label || it.id).slice(0, 40),
-          side: ['player', 'ally', 'npc', 'enemy'].includes(it.side) ? it.side : (prev?.side || 'npc'),
+          label: profile?.name || String(it.label || prev?.label || it.id).slice(0, 40),
+          side: ['player', 'ally', 'npc', 'enemy'].includes(it.side) ? it.side : (prev?.side || (profile ? 'enemy' : 'npc')),
+          ...(profile ? { profile: profile.id } : {}),
           x: it.x !== undefined ? clampCoord(it.x, 4, 96, prev?.x ?? 50) : (prev?.x ?? 50),
           y: it.y !== undefined ? clampCoord(it.y, 5, 61, prev?.y ?? 33) : (prev?.y ?? 33),
           facing: Number.isFinite(Number(it.facing)) ? Number(it.facing) : prev?.facing,
           cone: Number.isFinite(Number(it.cone)) ? clampCoord(it.cone, 6, 40, 18) : prev?.cone,
           portrait: it.portrait ? String(it.portrait).slice(0, 220) : prev?.portrait,
-          icon: it.icon ? String(it.icon).slice(0, 20) : prev?.icon,
+          icon: profile?.icon || (it.icon ? String(it.icon).slice(0, 20) : prev?.icon),
           note: it.note ? String(it.note).slice(0, 200) : prev?.note
         };
         if (it.cover && ['open', 'half', 'full'].includes(it.cover)) out.cover = it.cover;
@@ -457,6 +461,11 @@ export function applyExploreMove(state, playerId, rawTarget) {
     if (state.exploreMoves.length > 12) state.exploreMoves.splice(0, state.exploreMoves.length - 12);
   }
   entry.to = { x: settled.x, y: settled.y };
+  if (tm.tokens.some((t) => t?.profile === TRACKER_HOUND && t.side === 'enemy' && t.alive !== false)) {
+    const points = [...(entry.trail || [entry.from]), ...run.walked];
+    if (points.at(-1)?.x !== settled.x || points.at(-1)?.y !== settled.y) points.push(entry.to);
+    entry.trail = points.slice(-32);
+  }
   entry.distanceM = Math.round((entry.distanceM + stepM) * 10) / 10;
   entry.steps += 1;
   if (run.stopAt) {
