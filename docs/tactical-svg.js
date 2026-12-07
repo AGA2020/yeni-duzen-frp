@@ -9,6 +9,7 @@ import { isCommittedMoveActive } from './stage-layout.js';
 import { buildDoorSvg, buildFogSvg, buildInteractMarkersSvg, buildNoiseSvg, buildPatrolSvg } from './explore.js';
 import { fanOutStacked, vehicleCrews } from './token-layout.js';
 import { app } from './state.js';
+import { buildTacticalAssetSprite, buildTacticalReliefGround, railReliefPreset, tacticalAssetForProp, tacticalReliefEnabled } from './tactical-assets.js';
 import { enemyProfileForLabel, TRACKER_HOUND } from './enemy-profiles.js';
 
 export const KNOWN_TACTICAL_PORTRAITS = SHARED_TACTICAL_PORTRAITS;
@@ -174,7 +175,10 @@ export function resolveTacticalActors(tm) {
 
 export function buildTacticalMapSvgContent(tm, selectedId, large = false, idPrefix = null) {
   const clipPrefix = idPrefix || (large ? 'tacm' : 'tacs');
-  const hasBackdrop = Boolean(tm && typeof tm.backdropUrl === 'string' && tm.backdropUrl.trim());
+  const relief = tacticalReliefEnabled(tm);
+  const railPreset = relief && railReliefPreset(tm);
+  const ground = relief ? buildTacticalReliefGround(tm) : null;
+  const hasBackdrop = !relief && Boolean(tm && typeof tm.backdropUrl === 'string' && tm.backdropUrl.trim());
   const gridOpacityMain = hasBackdrop ? '0.16' : '0.13';
   const gridOpacitySub = hasBackdrop ? '0.07' : '0.06';
   const gridLines = [];
@@ -191,7 +195,7 @@ export function buildTacticalMapSvgContent(tm, selectedId, large = false, idPref
     `<text x="1.6" y="${12 + i * 20}" fill="rgba(226,232,240,${hasBackdrop ? '0.52' : '0.38'})" font-size="2.0" font-family="JetBrains Mono, monospace">${r}</text>`
   ).join('');
 
-  const bgSvg = hasBackdrop
+  const bgSvg = ground ? `${ground.floor}<g>${gridLines.join('')}</g><g>${axisTicks}</g>` : hasBackdrop
     ? `
       <rect x="0" y="0" width="100" height="66" fill="#060c14" />
       <image href="${escapeHtml(resolveMediaUrl(tm.backdropUrl))}" x="0" y="0" width="100" height="66" preserveAspectRatio="none" opacity="0.93" />
@@ -217,6 +221,7 @@ export function buildTacticalMapSvgContent(tm, selectedId, large = false, idPref
   const props = Array.isArray(tm.props) ? [...tm.props] : [];
   const kindOrder = { road: 0, building: 1, exit: 2, obstacle: 3, cover: 4, vehicle: 5, door: 6 };
   props.sort((a, b) => (kindOrder[a.kind] ?? 3) - (kindOrder[b.kind] ?? 3));
+  const spritesSvg = relief ? props.map((prop,i) => buildTacticalAssetSprite(prop, tacticalAssetForProp(prop, railPreset), i, clipPrefix)).join('') : '';
   const zones = Array.isArray(tm.zones) ? tm.zones : [];
   const actors = resolveTacticalActors(tm);
 
@@ -303,6 +308,16 @@ export function buildTacticalMapSvgContent(tm, selectedId, large = false, idPref
     const isPinged = activePing?.targetId === pr.id;
     const labelTxt = String(pr.label || pr.id);
     if (pr.kind === 'door') return buildDoorSvg(pr, { isSel, isPinged, large });
+    if (relief && tacticalAssetForProp(pr, railPreset)) {
+      const mark = isSel ? '#ffffff' : isPinged ? '#38bdf8' : 'none';
+      const ly = Math.max(5, Math.min(63, y0 - 1));
+      return `<g class="tac-relief-hit" data-tac-id="${escapeHtml(pr.id)}" data-tac-label="${escapeHtml(labelTxt)}" style="cursor:pointer">
+        <title>${escapeHtml(labelTxt)}</title>
+        <rect x="${x0.toFixed(1)}" y="${y0.toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" rx="1" fill="#000000" fill-opacity="0" pointer-events="all" stroke="${mark}" stroke-width=".5" stroke-dasharray="1.5 1" />
+        ${isPinged ? `<circle class="map-ping-ring" cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="4.2" fill="rgba(56,189,248,.14)" stroke="#38bdf8" stroke-width=".7" pointer-events="none"/>` : ''}
+        ${isSel || isPinged ? `<text x="${cx.toFixed(1)}" y="${ly.toFixed(1)}" text-anchor="middle" fill="#eef7fb" stroke="#0c1720" stroke-width=".55" paint-order="stroke" font-size="${(fontSize * .83).toFixed(2)}" font-family="JetBrains Mono,monospace" pointer-events="none">${escapeHtml(labelTxt)}</text>` : ''}
+      </g>`;
+    }
 
     // When an AI top-down backdrop is present:
     // - Movable vehicles STILL render as crisp top-down tactical SVG silhouettes so they move with the squad
@@ -634,5 +649,5 @@ export function buildTacticalMapSvgContent(tm, selectedId, large = false, idPref
       `;
     }).join('');
 
-  return `<defs>${sharedDefs}</defs>${bgSvg}${propsSvg}${zonesSvg}${buildFogSvg(tm, large)}${buildNoiseSvg(large)}${conesSvg}${buildPatrolSvg(tm, large)}${moveRangeSvg}${moveArrowsSvg}${tokensSvg}${crewBadgesSvg}${buildInteractMarkersSvg(tm, large)}<g class="tac-labels">${labelsSvg.join('')}</g><g class="tac-hover-ruler" pointer-events="none"></g><g class="tac-drag-preview" pointer-events="none"></g>`;
+  return `<defs>${sharedDefs}</defs>${bgSvg}${spritesSvg}${propsSvg}${ground?.labels || ''}${zonesSvg}${buildFogSvg(tm, large)}${buildNoiseSvg(large)}${conesSvg}${buildPatrolSvg(tm, large)}${moveRangeSvg}${moveArrowsSvg}${tokensSvg}${crewBadgesSvg}${buildInteractMarkersSvg(tm, large)}<g class="tac-labels">${labelsSvg.join('')}</g><g class="tac-hover-ruler" pointer-events="none"></g><g class="tac-drag-preview" pointer-events="none"></g>`;
 }

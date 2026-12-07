@@ -7,6 +7,11 @@
 // (Oyuncuya dönük yama notları docs/changelog.js'te ayrıca durur.)
 export const PROTOCOL_CHANGES = [
   {
+    version: '5.12',
+    changes: ['Tren krokisi hazır 2.5D parçalarla çizilir. Başka sahnelerde tacticalMapPatch.props[].visualAsset ile aynı parçaları yerleştir; hazır görünüm için yeni battlemap isteme. Hareket, menzil ve siper değişmez.'],
+    files: ['GM_PROTOCOL.md', 'protokol/HARITA_MEDYA.md']
+  },
+  {
     version: '5.11',
     changes: ['Bölüm 4 açılışı introdan aynı harita masasına bağlanır; ilk hamleyi ekip seçer. Hazırlık devrinde ekibin güncel hedefini ve başarı ölçütünü ayrı satırlarda aktar.'],
     files: ['GM_PROTOCOL.md', 'protokol/AJANLAR.md', 'HAZIRLIK_AJANI_PROTOKOLU.md']

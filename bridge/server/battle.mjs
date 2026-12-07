@@ -4,6 +4,7 @@ import { EXPLORE_MAX_M, STAT_KEYS, exploreBudgetM, exploreRemainingM, TACTICAL_M
 import { rollDie } from './rules.mjs';
 import { enemyProfile, enemyProfileForLabel, TRACKER_HOUND } from '../../docs/enemy-profiles.js';
 import { refreshFog } from './fog.mjs';
+import { validTacticalAsset } from '../../docs/tactical-assets.js';
 import { runExploreChecks } from './triggers.mjs';
 
 export function defaultOpeningTacticalMap() {
@@ -98,6 +99,7 @@ export function applyTacticalMapPatch(state, patch) {
         scaleLabel: state.tacticalMap.scaleLabel || '1 kare ≈ 5m',
         environment: state.tacticalMap.environment || 'street',
         backdropUrl: state.tacticalMap.backdropUrl || undefined,
+        ...(state.tacticalMap.visualStyle === 'flat' ? { visualStyle: 'flat' } : {}),
         ...(state.tacticalMap.explore === false ? { explore: false } : {}),
         ...(state.tacticalMap.exploreNote ? { exploreNote: state.tacticalMap.exploreNote } : {}),
         ...(state.tacticalMap.stealth ? { stealth: true } : {}),
@@ -123,6 +125,8 @@ export function applyTacticalMapPatch(state, patch) {
   if (typeof patch.title === 'string' && patch.title.trim()) base.title = patch.title.trim().slice(0, 96);
   if (typeof patch.scaleLabel === 'string' && patch.scaleLabel.trim()) base.scaleLabel = patch.scaleLabel.trim().slice(0, 32);
   if (typeof patch.environment === 'string' && patch.environment.trim()) base.environment = patch.environment.trim().slice(0, 24);
+  if (patch.visualStyle === 'flat') base.visualStyle = 'flat';
+  else if (patch.visualStyle === 'auto' || patch.visualStyle === 'relief') delete base.visualStyle;
   // v4.37: GM serbest gezmeyi kapatabilir (hareketli araç, ara sahne, esaret): explore: false + exploreNote
   if (patch.explore === false) {
     base.explore = false;
@@ -162,11 +166,18 @@ export function applyTacticalMapPatch(state, patch) {
   if (Array.isArray(patch.props)) {
     for (const p of patch.props) {
       upsertById(base.props, p, (it, prev) => {
+        const asset = it.visualAsset === null ? undefined
+          : validTacticalAsset(it.visualAsset) ? it.visualAsset
+          : prev?.visualAsset;
+        if (prev && Object.hasOwn(it, 'visualAsset') && Object.keys(it).every(k => k === 'id' || k === 'visualAsset')) {
+          return { visualAsset: asset };
+        }
         const kind = String(it.kind || prev?.kind || 'cover').slice(0, 20);
         const out = {
           id: String(it.id).slice(0, 48),
           label: String(it.label || it.id).slice(0, 48),
           kind,
+          ...(asset ? { visualAsset: asset } : Object.hasOwn(it, 'visualAsset') ? { visualAsset: undefined } : {}),
           cover: it.cover || undefined,
           sight: ['full', 'half', 'none'].includes(it.sight) ? it.sight : undefined,
           x: clampCoord(it.x, 2, 98, 50),
