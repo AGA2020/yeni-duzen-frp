@@ -29,7 +29,7 @@ const CHAPTER_FOUR_OPENING = {
   objective: 'Sektör 04’ü işgalden kurtarmak.',
   purpose: 'İnsanlığın kendi geleceğini belirleyebilmesi için.',
   firstDecision: 'Sektör 04 ile bağlantıyı nasıl açık tutacağız?',
-  directive: 'Bu, oyunculara sunulan Bölüm 4 intro brifingi. Kapanıştaki İstasyon 9 tehdidinden devam et. İlk uygun anda oyunculara bağlantı konusunda mevcut bilgiyi ve karar alanını ver. Yöntemi ve sonraki hamleyi oyuncular belirler.'
+  directive: 'Bölüm 4’te Yayla Sığınağı’ndaki aynı harita masasından devam et. İstasyon 9 tehdidini ve eldeki iki plazma kasasını kısaca an; yayını veya intro brifingini baştan oynatma. Ekip ilk hamleyi henüz seçmediyse Kuzgun bağlantıyı açık tutmak için ilk ne yapacaklarını sorsun. Oyuncular bir plan söylemişse soruyu tekrarlama, o planı ele al. Cevabı, yöntemi ve ilk hamleyi onlar belirler.'
 };
 
 // Brief + notes go first: wait-for-turn prints this packet to the GM agent every turn

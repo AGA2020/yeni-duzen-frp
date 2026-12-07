@@ -4,6 +4,12 @@
 import { CHANGELOG_ARCHIVE } from './changelog-archive.js';
 export const CHANGELOG = [
   {
+    version: '5.11',
+    date: '2026-12-07',
+    title: 'Bölüm 4: Harita Masasından Devam',
+    items: ['Neon, intronun bıraktığı ilk kararı masaya taşır. Ekibin seçtiği hedef ve başarı ölçütü sonraki sahnenin hazırlığına aktarılır.']
+  },
+  {
     version: '5.10',
     date: '2026-12-07',
     title: 'Tehlike Sayaçlarının Sonucu',

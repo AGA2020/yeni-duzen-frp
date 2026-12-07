@@ -77,6 +77,17 @@ describe('protokol bütünlüğü', () => {
       ['GM_PROTOCOL.md', 'protokol/MEKANIK.md', 'protokol/KAMPANYA.md', 'HAZIRLIK_AJANI_PROTOKOLU.md']);
   });
 
+  test('hazırlık devrinde güncel oyuncu hedefi ve başarı ölçütü korunur', () => {
+    const agents = read('protokol/AJANLAR.md');
+    const prep = read('HAZIRLIK_AJANI_PROTOKOLU.md');
+    assert.match(agents, /iki ayrı satır ver: \*\*Ekibin seçtiği hedef:\*\*.*\*\*Başarı ölçütü:\*\*/);
+    assert.match(agents, /henüz belirlenmedi/);
+    assert.match(prep, /Arşivci henüz güncellememişse eski notu öne alma/i);
+    assert.match(prep, /hedef veya ölçüt uydurma/);
+    assert.deepEqual(protocolChangesSince('5.10', '5.11').reread,
+      ['GM_PROTOCOL.md', 'protokol/AJANLAR.md', 'HAZIRLIK_AJANI_PROTOKOLU.md']);
+  });
+
   test('çekirdek her tur gereken kuralları taşır', () => {
     const core = read('GM_PROTOCOL.md');
     for (const needle of ['check-reply.mjs', 'Planla → Yaz → Denetle', 'Plan ASLA oyunculara ulaşmaz', 'coverAvailable', 'mediaRequests', 'usedCallbacks', 'needBrief', 'protocolChanges', '"sessionId"', 'Ekler Dizini']) {
