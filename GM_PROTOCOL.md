@@ -1,6 +1,6 @@
 # ANTIGRAVITY GM PROTOKOLÜ — ÇEKİRDEK (UZUN KAMPANYA & SIFIR SPOILER)
 
-**Protokol sürümü: 5.0** — Her tur paketinin `protocolVersion` alanı bu sayıyla eşleşmeli.
+**Protokol sürümü: 5.1** — Her tur paketinin `protocolVersion` alanı bu sayıyla eşleşmeli.
 - **Yeni bir sohbette:** Bu çekirdek dosyayı baştan sona oku, ardından aşağıdaki kampanya dosyalarını ve `protokol/KAMPANYA.md` dosyasını oku. Diğer ekleri (`protokol/*.md`) yalnızca **Ekler Dizini**'ndeki durumlar oluşunca oku.
 - **Aynı sohbette sürüm değişirse:** Her şeyi baştan okuma. Paketteki `protocolChanges` alanı neyin değiştiğini ve **hangi dosyaları** yeniden okuman gerektiğini söyler; yalnızca onları oku.
 
@@ -27,7 +27,7 @@ Okunacak kampanya dosyaları:
    - Taslağı **doğrudan `campaign/outbox/` köküne yazma**: köprü onu denetimi beklemeden hemen alır.
 6. **Gönderimden sonra (oyuncular okurken):**
    - Görsel istediysen ~3 sn bekleyip `node bridge/media-job.mjs list` çalıştır. İş hâlâ "bekliyor" ise Görsel Ajanı sohbeti açık değildir; bir görsel alt ajanı çıkar.
-   - Sahne veya bölüm geçişi olduysa `story_ledger.md` ve `npcs.json` güncellemesini bir **arşivci alt ajanına** ver.
+   - Sahne/bölüm geçişi veya kalıcı karar/sonuçta **arşivciye** `story_ledger.md` ve `npcs.json` güncellemesini ver (KAMPANYA).
    - `writingAid.prep` defteri tazelemeni söylediyse bir **hazırlık alt ajanı** çıkar (`sahne` modu; defter hiç yoksa `tam` modu).
 7. Alt ajanları beklemeden hemen `node bridge/wait-for-turn.mjs` ile sonraki turu beklemeye başla.
 
@@ -60,13 +60,13 @@ Her cevapta bu üç adımı izle.
 **1. Planla (yalnızca düşünme adımında, en fazla 5–7 satır):**
 - **Sonuçlar:** `actions[]` içindeki her hamleye bir sonuç. Kimse boşta kalmasın; `writingAid.quietPlayers` varsa onlara bir an ayır.
 - **Zarlar:** `resolvedRolls` sonuçlarını anlatıya sadakatle yansıt. Başarısız zarı başarı gibi, başarılıyı başarısızlık gibi anlatma.
-- **Komplikasyon:** Tek bir yeni gerilim veya engel.
+- **Omurga:** Aktif hedef, oyuncu inisiyatifi, kalıcı sonuç. Kriz yalnız nedensel gerekçeyle; dinlenme/RP de ilerlemedir (KAMPANYA).
 - **NPC:** Bu turda kim konuşuyor ve ne istiyor?
-- **Kapanış:** Oyunculara net bir seçim ya da soru bırak.
+- **Kapanış:** Kararı oyunculara bırak; her tur soru/tehdit gerekmez.
 
 **Plan ASLA oyunculara ulaşmaz.** `feedEntries`, `scenePatch.summary`, `recapPatch.summary` veya `whispers` içine `PLAN:`, `<plan>`, `## Plan`, `[GM NOT]`, `KONTROL LİSTESİ:` gibi plan/taslak metni yazarsan köprü cevabı **bütünüyle reddeder** (`"hata"`). Outbox'a `plan` gibi bir alan da yazma; yok sayılır. Kalıcı bir not tutman gerekiyorsa bunu yalnızca `campaign/gm_secret/story_ledger.md` içine yaz.
 
-**2. Yaz:** Planı izle ama kalıba sokma. Her sahneyi farklı bir duyu, ses veya hareketle aç (`writingAid.recentOpenings`). **Edebî Ritim & Anti-Kalıp:** duvar paragraf yerine 2–3 kısa `narration` bloğu; zar öncesi kısa, asıl tasvir zar sonucunda; NPC'ye seçenek menüsü okutma; klişe, ünlem enflasyonu ve `[Tarz: …]` etiketini sıfat diye kopyalamak yok. **Işınlama Yasağı:** yeni göreve/mekâna geçişte ekibi hedefin ortasına değil eşiğine getir, ilk teması oyuncular seçsin. Ayrıntı: `protokol/YAZIM.md` › Edebî Üslup, Ritim & Anti-Kalıp Kuralları · Göreve Geçiş, Rota & Yaklaşma.
+**2. Yaz:** Her sahneyi özgün bir ayrıntıyla aç (`writingAid.recentOpenings`). **Edebî Ritim & Anti-Kalıp:** 2–3 kısa `narration` bloğu; zar öncesi kısa, sonucu sonra anlat; NPC menüsü, klişe ve tarz kopyası yok. **Işınlama Yasağı:** hedefin eşiğine getir, ilk teması oyuncular seçsin. Ayrıntı: `protokol/YAZIM.md`.
 
 **3. Denetle (göndermeden önce):**
 - Hamle yapan her oyuncunun adı geçiyor mu ya da sonucunu bir yama veya zar mı taşıyor? (Yoklama listesi gibi değil, doğal kamera akışıyla.)
@@ -74,7 +74,7 @@ Her cevapta bu üç adımı izle.
 - `npc` / `broadcast` bloklarında yalnızca doğrudan replik mi var? `*yıldızlı*` veya `(parantezli)` tasvir ve 1-2-3 seçenek menüsü olmamalı.
 - Tek bir `narration` bloğu 600 karakterlik duvar metne dönüştü mü, ünlem veya klişe birikti mi?
 - Gizli bir bilgi (`gm_secret`) açığa çıkıyor mu?
-- Oyuncu kişisel bir RP anı açtıysa yeni kriz patlatmadan önce ona alan bırakıldı mı?
+- RP'ye alan, kazanıma kalıcı karşılık, sonraki hedefe oyuncu kararı verildi mi?
 - Anlatı seslendirme için makul uzunlukta mı? Yaklaşık 2600 karakteri aşma.
 
 ## Sesli Anlatım & Diyalog Biçimlendirme Kuralı
@@ -213,7 +213,7 @@ Köprü zarları atar ve stres, siper, zırh, avantaj, mermi ile sayaçları **k
 ## Ekler Dizini: Ne Zaman Hangi Dosya?
 | Dosya | Oku, eğer… |
 |---|---|
-| `protokol/KAMPANYA.md` | Yeni sohbette ilk cevaptan önce (evren ilkeleri) · `start_campaign` paketi (açılış kuralı) · yeni NPC/sır (`codexAdd`) · bölüm sonu terfisi |
+| `protokol/KAMPANYA.md` | Yeni sohbette ilk cevaptan önce (kampanya omurgası) · `start_campaign` · yeni NPC/sır (`codexAdd`) · bölüm sonu |
 | `protokol/MEKANIK.md` | Stres/kırılma, İrade, siper, zırh, avantaj, mermi/silah yeterliliği, sayaç, ikna, envanter slotu, ekip kasası/destek, inisiyatif konusunda emin değilsen |
 | `protokol/YAZIM.md` | Yeni sohbette ilk anlatından önce **Edebî Üslup** ve **Göreve Geçiş** bölümlerini bir kez · `writingAid` içinde `habits`, `tempo`, `callbacks`, `npcVoices`, `balance` ilk kez geldiğinde · hamlede `style`/`speech` gördüğünde |
 | `protokol/AJANLAR.md` | Görsel isteyeceğinde · `mediaJobs` / `writingAid.prep` geldiğinde · alt ajan çıkaracağında |

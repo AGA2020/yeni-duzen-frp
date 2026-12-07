@@ -304,7 +304,7 @@ export function writingReport(state, { baseline = null } = {}) {
   if (s.quietOffered) lines.push(`Sessiz oyuncu hatırlatması: ${s.quietOffered} · ardından sahneye alınan: ${s.quietAnswered} (%${pct(s.quietAnswered, s.quietOffered)}).`);
   if (s.habitsOffered) lines.push(`Alışkanlık önerisi: ${s.habitsOffered} · NPC'nin tepki verdiği: ${s.habitsAnswered} (%${pct(s.habitsAnswered, s.habitsOffered)}).`);
   if (s.callbacksOffered) lines.push(`Anı önerisi: ${s.callbacksOffered} · anlatıda anılan: ${s.callbacksAnswered} (%${pct(s.callbacksAnswered, s.callbacksOffered)}).`);
-  if (s.tempoOffered) lines.push(`Tempo uyarısı: ${s.tempoOffered} · ardından sahne ilerledi: ${s.tempoAnswered} (%${pct(s.tempoAnswered, s.tempoOffered)}).`);
+  if (s.tempoOffered) lines.push(`Tempo uyarısı: ${s.tempoOffered} · ardından mekanik değişim kaydedildi: ${s.tempoAnswered} (%${pct(s.tempoAnswered, s.tempoOffered)}).`);
   if (s.recapOffered) lines.push(`Özet taslağı önerisi: ${s.recapOffered} · yazılan özet: ${s.recapWritten}.`);
   const sessionBal = sessionBalance(s);
   if (sessionBal) lines.push(`Zar dengesi (${base ? 'bu oturum' : 'toplam'}): ${sessionBal.rolls} zarın ${percentTr(sessionBal.successRate)} başarılı, ortalama zorluk ${sessionBal.avgDc ?? '?'} (hedef %60–75).`);
@@ -462,7 +462,7 @@ export function tempoHint(state, turn = state.turnNumber || 0) {
     sceneTitle: mem.scene.title,
     turnsInScene: turn - mem.scene.sinceTurn,
     turnsSinceProgress: stalled,
-    hint: 'Sahne tıkandı: bir şey olsun. Devriye yaklaşır, telsiz cızırdar, bir NPC sabrını kaybeder, hava/ışık değişir ya da bir sayaç ilerler. Ya da sahneyi kapatıp yeni bir sahneye geç.'
+    hint: 'Mekanik ilerleme görünmüyor; anlatı tıkanmış olmayabilir. RP, ilişki, bilgi veya oyuncu planı ilerliyorsa sahnede kal. Gerçek tıkanmada hedefi ve kazanımları netleştir, anlamlı bir fırsat ver. Yeni kriz yalnız mevcut nedenlerden doğsun.'
   };
 }
 
@@ -497,7 +497,7 @@ export function prepHint(state, status, { tempo = null, briefFull = false } = {}
     hint = `Sahne "${sceneTitle}": planlarken defterde bu mekânın bölümüne bak (NPC istek/korkuları, ortam, hazır promptlar). Bölüm yoksa veya bayatsa gönderimden sonra hazırlık alt ajanını "sahne" modunda çıkar.`;
   } else if (tempo) {
     action = 'complication';
-    hint = 'Sahne tıkandı: defterdeki "Hazır Komplikasyonlar" listesinden uygun birini kullan ve [x] KULLANILDI diye işaretle.';
+    hint = 'Defterdeki aktif hedefi, açık iplikleri ve fırsatları gözden geçir. Sakin/RP sahnesini bölme. Yalnız mevcut tetik oluşmuşsa uygun komplikasyonu kullan; kullandıysan [x] KULLANILDI diye işaretle.';
   }
   if (sceneTitle) mem.prep.hintedScene = sceneTitle;
   if (!hint) return null;

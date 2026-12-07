@@ -43,7 +43,9 @@ describe('tempo', () => {
     const hint = tempoHint(state, 5);
     assert.equal(hint.sceneTitle, 'Kontrol Noktası');
     assert.equal(hint.turnsSinceProgress, 4);
-    assert.match(hint.hint, /bir şey olsun/);
+    assert.match(hint.hint, /RP, ilişki, bilgi veya oyuncu planı/);
+    assert.match(hint.hint, /sahnede kal/);
+    assert.match(hint.hint, /Yeni kriz yalnız mevcut nedenlerden/);
     assert.equal(tempoHint(state, 6), null, 'hemen tekrarlanmaz');
     assert.ok(tempoHint(state, 8));
 

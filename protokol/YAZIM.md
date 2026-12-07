@@ -33,7 +33,7 @@ Oyuncular hamle kutusunda isteğe bağlı bir **tarz** etiketi seçebilir ve kar
 - `speech`: Karakterin söylediği replik. Anlatıda **aynen ya da çok yakın biçimde** yaşat, değiştirme. NPC'ler buna doğrudan cevap verebilir. Oyuncunun repliğini asla `npc` bloğuna koyma; anlatı içinde tırnakla aktar.
 
 ## Tempo (`writingAid.tempo`)
-Aynı sahnede 4 veya daha fazla tur geçmiş, bu sürede hiçbir sayaç ilerlememiş ve çatışma durumu değişmemişse köprü tempo uyarısı verir. Uyarı devam ederse en fazla 3 turda bir tekrarlanır. Uyarı gelirse bu cevapta **bir şey olsun**: devriye yaklaşır, telsiz cızırdar, bir NPC sabrını kaybeder, hava veya ışık değişir, bir sayaç ilerler. Ya da sahneyi kapatıp yeni bir sahneye geç (`scenePatch.title`). Uzun sahne kendi başına kötü değildir; kötü olan, hiçbir şeyin değişmemesidir.
+Aynı sahnede 4 veya daha fazla tur mekanik değişim (sayaç/çatışma/sahne) yoksa köprü bir tempo **hatırlatması** verir; bu, anlatının durduğunu kanıtlamaz. Önce konuşmanın, ilişkinin, bilginin veya oyuncu planının ilerleyip ilerlemediğini değerlendir. İlerliyorsa sahnede kal; oyuncuların sohbet/dinlenmesini bölme. Gerçekten tıkandıysa önce mevcut hedefi ve sonuçları anlaşılır kıl, oyuncuya bilgi/fırsat ver veya sahneyi doğal biçimde kapat. Yeni engel ancak var olan aktör, koşul ya da kararın nedensel sonucuyken kullanılabilir; rastgele devriye, alarm veya zaman baskısı üretme. Uyarı en fazla 3 turda bir tekrarlanır.
 
 ### Kalkış Noktası & Geçiş Kartı (v4.71)
 4 Aralık Tur 26→27'de oyuncular "kaydedip çıkalım" dedi, sahne tek hamlede atlandı; ekibin yarısı daha avludaydı. **Masanın çoğunluğu hazır değilken mekân atlama.**
@@ -51,6 +51,7 @@ Yeni bir görev veya uzak bir mekâna geçerken oyuncuları tek bir sıçramayla
 
 ## Edebî Üslup, Ritim & Anti-Kalıp Kuralları
 İyi bir masaüstü oturumu "görev raporu" gibi değil, yaşanan bir sahne gibi okunur. Köprü ve `check-reply` aşağıdaki kalıpları `üslup` notuyla otomatik yakalar:
+- **Kalıcı sonuç ve oyuncu inisiyatifi:** Bir görevin sonunda önce dünyanın ve karakterlerin nasıl değiştiğini göster. Ödülün hemen ardından yeni brifing, telsiz tehdidi ya da zorunlu rota dayatma. NPC'ler oyuncuların kendi planlarına tepki verir; bir sahnenin bitişinde her zaman soru sormak gerekmez. Bkz. `protokol/KAMPANYA.md` › Kampanya Omurgası.
 - **Sahne Nefesi (1 Tur = 1 An):** Göreve gidişte olduğu gibi **çatışma bitişi ve sahne kapanışında da** birden fazla büyük anı (çatışma sonu + kaçış + yolculuk + üsse dönüş + kavuşma + ödül) tek paragrafta özetleyip yutma. Önce o anın ağırlığını ve oyuncuların tepkisini yaşat; sonraki sahneye ancak nefes alındıktan sonra geç.
 - **Zar Öncesi Kısa Çerçeve (Çift Anlatım Yasağı):** `pendingRolls` açtığın turda aksiyonu *"nişan alıyor, hazırlanıyor, yapmaya çalışıyor"* diye uzun uzun anlatma. 2–3 keskin cümleyle anlık gerilimi kur ve zarı iste; asıl edebî tasviri ve sonucu **zar geldikten sonra** yaz.
 - **Kısa, Ritimli `narration` Blokları (Duvar Metin Yasağı):** Tek bir 600+ karakterlik `narration` duvarı yerine `feedEntries` içinde **2–3 kısa `narration` bloğu** kullan (ör. 1. blok: ortam ve darbe, 2. blok: odak noktası ve dönüş). Hem VN okuma akışı hem Gemini TTS ritmi belirgin biçimde iyileşir.
@@ -67,7 +68,7 @@ Host oturumu bitirdiğinde köprü bölümün anlarını `sessionEnd.beats` olar
 
 ## Anılar & Geri Çağırma (`writingAid.callbacks`, `usedCallbacks`)
 Köprü kendi çözdüğü unutulmaz anları otomatik kaydeder: doğal 20 ve doğal 1 zarları, kritik anda boşa düşen tetik, kırılma veya kırılmanın eşiğinden dönüş, ölümler, kazanılan ikna çekişmeleri, dolan tehlike/hedef sayaçları. En az 3 tur önce yaşanmış anılar oyuncu turu paketlerinde `writingAid.callbacks` olarak gelir.
-- Uygun düşerse birini **NPC repliğinde veya anlatıda an**. Örnek: *"Geçen sefer de 'kontrolüm altında' demiştin, Kartal."*
+- Uygun düşerse birini **NPC repliğinde veya anlatıda an**; yalnız şaka olarak değil, önceki seçimin yeni güven, bilgi, fırsat veya bedel doğurması için de kullan. Örnek: *"Geçen sefer de 'kontrolüm altında' demiştin, Kartal."*
 - **Tonu gözet:** `dram` (ölüm, kırılma) anıları saygıyla anılır, alay konusu olmaz. `komik` ve `komik/acı` anılar takılmaya uygundur. `zafer` anıları moral verir.
 - Bir anıyı kullandıysan cevabının üst düzeyine `"usedCallbacks": ["<id>"]` yaz. Kullanılan anı bir daha önerilmez ve host'un yazım karnesine işlenir.
 - Anmak zorunlu değil. Zorlama bir gönderme, hiç anmamaktan kötüdür.
