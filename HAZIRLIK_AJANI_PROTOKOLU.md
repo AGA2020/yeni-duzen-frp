@@ -32,7 +32,7 @@ Yakıt oyun dışında harcanır, oyun ortasında harcanmaz. Kampanyanın tamam�
 GM sana yeni sahnenin adını ve kısa bir devir notu verir. **Yalnızca gerekeni oku ve yaz**; amaç birkaç dakikada bitirmek:
 - **Oku:** `public_state.json` içinden `scene`, `players` ve `codex`, mevcut `hazirlik.md`, gerekirse `npcs.json` içinden yalnızca sahnedeki NPC'ler.
 - **Yaz:**
-  - "Şimdiki Sahne" ve "Stratejik Durum" bölümlerini, oyuncuların kararlarını ve bilinen sonuçları koruyarak yenile.
+  - "Şimdiki Sahne" ve "Stratejik Durum" bölümlerini yenile. **Ekibin seçtiği hedef** ve **Başarı ölçütü** için güncel GM devir notunu esas al; arşivci henüz güncellememişse eski notu öne alma. `henüz belirlenmedi` bilgisini açık karar olarak koru; hedef veya ölçüt uydurma.
   - "Olası Sonraki Mekânlar" bölümünü güncelle.
   - `[x]` işaretli (kullanılmış) komplikasyonları sil ve listeyi yeniden 6'ya tamamla.
   - Diğer bölümlere dokunma.
@@ -45,10 +45,11 @@ GM sana yeni sahnenin adını ve kısa bir devir notu verir. **Yalnızca gereken
 _Son güncelleme: Tur <N> · Sahne: "<başlık>" · Mod: tam|sahne_
 
 ## Stratejik Durum
-- Aktif hedef / başarı ölçütü: <hikâye defterindeki kabul edilmiş hedef; henüz yoksa açık karar>
+- Aktif hedef / başarı ölçütü: <sahne modunda güncel GM devir notundaki iki satır; tam modda hikâye defterindeki kabul edilmiş hedef; henüz yoksa açık karar>
 - Son kazanım ve görünür karşılık: <dayanak + ne değişti / ne henüz doğrulanmadı>
 - Dünya aktörleri: <2–3 koşullu niyet; kurgu zamanı, tetik ve kapasite. Chairman/baş karşıtın amacı, son kararı, oyuncuların görebileceği etkiler; zorunlu karşılaşma veya misilleme yok.>
 - Fırsatlar: <farklı yöntemler, sonuçları belirlenmemiş; en az biri çatışmasız>
+- Yalnız riskli operasyonda uygunsa: <temel başarı · isteğe bağlı kazanç · kalmanın görünür riski · varsa tehlike sayacının ilerleme nedeni ve dolunca değişecek koşul>.
 
 ## Şimdiki Sahne: <başlık>
 - Ortam: <3–4 somut duyu ayrıntısı> · **Özgün ayrıntı:** <genel yağmur/pas/sarı lamba klişesi dışında, akılda kalıcı tek tuhaf detay — ör. yarısı soyulmuş eski okul afişi, mazgaldan gelen sıcak çorba kokusu>

@@ -7,6 +7,21 @@
 // (Oyuncuya dönük yama notları docs/changelog.js'te ayrıca durur.)
 export const PROTOCOL_CHANGES = [
   {
+    version: '5.11',
+    changes: ['Bölüm 4 açılışı introdan aynı harita masasına bağlanır; ilk hamleyi ekip seçer. Hazırlık devrinde ekibin güncel hedefini ve başarı ölçütünü ayrı satırlarda aktar.'],
+    files: ['GM_PROTOCOL.md', 'protokol/AJANLAR.md', 'HAZIRLIK_AJANI_PROTOKOLU.md']
+  },
+  {
+    version: '5.10',
+    changes: ['Tehlike sayacının tetikleyicisi ve somut sonucu karar öncesinde belli olsun; dolum aynı sahnede sonuç doğursun. Riskli operasyonda temel başarı ile isteğe bağlı kazancı ayır, sırf baskı için zar zorluğunu yükseltme.'],
+    files: ['GM_PROTOCOL.md', 'protokol/MEKANIK.md', 'protokol/KAMPANYA.md', 'HAZIRLIK_AJANI_PROTOKOLU.md']
+  },
+  {
+    version: '5.9',
+    changes: ['Gözetmen Alpha hasarında veya saf dışı bırakılırken hitZone gerekir. Eksik ya da geçersiz bölge önce netleştirilir; köprü canı değiştirmez. Alpha’yı oyalamak ve atlamak serbest.'],
+    files: ['GM_PROTOCOL.md', 'protokol/MEKANIK.md']
+  },
+  {
     version: '5.8',
     changes: ['Zar kartına somut hamleyi yaz. Doğal 1, aynı turda kurtarıştan önce ayrı bir anlatı bloğu alır. Kurtarış bloğunda pauseBefore: true ile kısa bir ses durağı ver; zar mekaniği ve bedeli değişmez.'],
     files: ['GM_PROTOCOL.md', 'protokol/YAZIM.md']

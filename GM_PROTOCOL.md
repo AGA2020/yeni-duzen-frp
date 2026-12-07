@@ -1,6 +1,6 @@
 # ANTIGRAVITY GM PROTOKOLÜ — ÇEKİRDEK (UZUN KAMPANYA & SIFIR SPOILER)
 
-**Protokol sürümü: 5.8** — Her tur paketinin `protocolVersion` alanı bu sayıyla eşleşmeli.
+**Protokol sürümü: 5.11** — Her tur paketinin `protocolVersion` alanı bu sayıyla eşleşmeli.
 - **Yeni bir sohbette:** Bu çekirdek dosyayı baştan sona oku, ardından aşağıdaki kampanya dosyalarını ve `protokol/KAMPANYA.md` dosyasını oku. Diğer ekleri (`protokol/*.md`) yalnızca **Ekler Dizini**'ndeki durumlar oluşunca oku.
 - **Aynı sohbette sürüm değişirse:** Her şeyi baştan okuma. Paketteki `protocolChanges` alanı neyin değiştiğini ve **hangi dosyaları** yeniden okuman gerektiğini söyler; yalnızca onları oku.
 
@@ -97,7 +97,7 @@ Köprü zarları atar ve stres, siper, zırh, avantaj, mermi ile sayaçları **k
 - **Hasar ve stres:** `playerPatches[id].hpDelta`, `stressDelta`, `statusEffectsAdd/Remove`, `inventoryAdd`, `ammoDelta`, `cover`. Stres eşikleri: 5–7 GERGİN (`ctrl` dışı −1), 8–9 PANİK (−2), maks (10, DAYAN. 16+/18+/20 → 11/12/13) → `ctrl` Kırılma zarı otomatik açılır. KIA (`alive: false`) olunca diğerleri +2 stres alır.
 - **İrade (0–10).** Dönüm noktalarında `playerPatches[id].willpowerEvent` kullan. Toparlanma görev başına +1. Yeni görevde yeni `missionId` yaz. Olaylar ve koşullar `protokol/MEKANIK.md` dosyasında.
 - **Eşya, kasa, destek:** Eşya kullanımları tur gönderilirken uygulanır (`actions[].itemUse`); tekrar ekleme. Ortak kasa `stashPatch` (sahaya çıkınca `accessible: false`); `actions[].assistTarget` gelirse köprü desteklenen arkadaşın ilk zarına +2 verir (en çok +3, ≤10 m; `"team"`: istediğin ilk yakın zar), gergin sahnede destek veren +1 stres öder. Ayrıntı: `protokol/MEKANIK.md` › Ekip Kasası & Destek.
-- **Sayaç:** `clockPatch: { add: [{ id, label, kind: danger|progress, segments }], tick: { id: n }, set, remove }`. Dolunca köprü akışa yazar.
+- **Sayaç:** `clockPatch: { add: [{ id, label, kind: danger|progress, segments }], tick: { id: n }, set, remove }`. Tehlikenin sonucunu baştan sezdir; dolunca aynı sahnede uygula (MEKANIK).
 - **İkna çekişmesi:** Ortak kararlarda ya da ekibi geri dönülmez tehlikeye atan çelişkili hamlelerde ilgili herkese `contested: true, stat: "cha", statLabel: "KARİZMA"`. Bireysel hamleler serbesttir.
 - **Çatışma:** `combatPatch: { active: true, enemies: [{ id, name, ctrl, hp, damage }] }`. `damage` isabet başına hasar; yazmazsan köprü türe göre doldurur. **Ayaktaki her düşman her çatışma turunda birini hedef alır** (`defense: true` zarı; başarısızsa `hpDelta`). En az `ceil(oyuncu/2)` düşman ve oyuncu başına 6 can; azsa `enemiesAdd`. Köprü zayıf çatışmayı, saldırısız turu ve hasarsız biteni `gmNotes` ile bildirir (`protokol/MEKANIK.md` › Düşman Saldırısı). Köprü `1d20 + KONTROL modu` ile inisiyatif atar; aksiyonları `combat.order` sırasıyla çöz. Bitince `{ active: false }`. Sürpriz için açarken `surprise: "players" | "enemies" | "none"` yaz; gizlilik sahnesinde yazmazsan köprü kendisi seçer. Paketteki `combat.surprise` varken 1. raundu ona göre çöz (`protokol/MEKANIK.md`).
 
@@ -214,7 +214,7 @@ Köprü zarları atar ve stres, siper, zırh, avantaj, mermi ile sayaçları **k
 | Dosya | Oku, eğer… |
 |---|---|
 | `protokol/KAMPANYA.md` | Yeni sohbette ilk cevaptan önce (kampanya omurgası) · `start_campaign` · yeni NPC/sır (`codexAdd`) · bölüm sonu |
-| `protokol/MEKANIK.md` | Stres/kırılma, İrade, siper, zırh, avantaj, mermi/silah yeterliliği, sayaç, ikna, envanter slotu, ekip kasası/destek, inisiyatif konusunda emin değilsen · Gözetmen Alpha’yı ilk kez sahneye sokarken |
+| `protokol/MEKANIK.md` | Stres/kırılma, İrade, siper, zırh, avantaj, mermi/silah yeterliliği, sayaç, ikna, envanter slotu, ekip kasası/destek, inisiyatif konusunda emin değilsen · Gözetmen Alpha’yı sahneye sokarken veya hasarını çözerken |
 | `protokol/YAZIM.md` | Yeni sohbette ilk anlatından önce **Edebî Üslup** ve **Göreve Geçiş** bölümlerini bir kez · `writingAid` içinde `habits`, `tempo`, `callbacks`, `npcVoices`, `balance` ilk kez geldiğinde · hamlede `style`/`speech` gördüğünde |
 | `protokol/AJANLAR.md` | Görsel isteyeceğinde · `mediaJobs` / `writingAid.prep` geldiğinde · alt ajan çıkaracağında |
 | `protokol/HARITA_MEDYA.md` | Yeni çatışma/ana mekânda saha krokisi kurarken · hazır video/görsel ararken |

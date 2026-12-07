@@ -14,7 +14,11 @@ export function resolveEnemyProfile(raw, previous, token) {
 export function enemyHitWarning(raw, previous, profile) {
   if (!previous || profile?.id !== OVERSEER_ALPHA) return undefined;
   const loweringHp = raw.hp !== undefined && Number(raw.hp) < Number(previous.hp);
-  if (!loweringHp && raw.alive !== false) return undefined;
+  const defeating = raw.alive === false && previous.alive !== false;
+  if (!loweringHp && !defeating) return undefined;
+  if (!['chest', 'vents', 'other'].includes(raw.hitZone)) {
+    return `${profile.name}: hasar veya saf dışı bırakma uygulanmadı. Vuruş bölgesini hitZone: "chest", "vents" veya "other" olarak belirt.`;
+  }
   if (raw.hitZone === 'chest') return `${profile.name} göğüs plakası kapalı. Göğse yazılan hasar uygulanmadı.`;
   if (raw.hitZone === 'vents' && previous.ventsOpen !== true && raw.ventsOpen !== true) {
     return `${profile.name} soğutma kanatları kapalı. Kanatlara yazılan hasar uygulanmadı.`;

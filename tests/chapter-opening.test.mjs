@@ -43,7 +43,10 @@ test('Bölüm 4 brifingi ilk turda videodan bağımsız olarak Neon’a gider', 
     assert.equal(packet.chapterOpening.objective, 'Sektör 04’ü işgalden kurtarmak.');
     assert.equal(packet.chapterOpening.purpose, 'İnsanlığın kendi geleceğini belirleyebilmesi için.');
     assert.equal(packet.chapterOpening.firstDecision, 'Sektör 04 ile bağlantıyı nasıl açık tutacağız?');
-    assert.match(packet.chapterOpening.directive, /İstasyon 9 tehdidi/);
+    assert.match(packet.chapterOpening.directive, /aynı harita masasından devam et/);
+    assert.match(packet.chapterOpening.directive, /İstasyon 9 tehdidini ve eldeki iki plazma kasasını/);
+    assert.match(packet.chapterOpening.directive, /yayını veya intro brifingini baştan oynatma/);
+    assert.match(packet.chapterOpening.directive, /bir plan söylemişse soruyu tekrarlama/);
 
     await b.gmReply({ turnNumber: 45, feedEntries: [{ type: 'narration', text: 'Ekip haritanın başında toplandı.' }] });
     assert.equal((await play()).status, 200);
