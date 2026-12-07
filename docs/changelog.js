@@ -4,6 +4,15 @@
 import { CHANGELOG_ARCHIVE } from './changelog-archive.js';
 export const CHANGELOG = [
   {
+    version: '5.2',
+    date: '2026-12-07',
+    title: 'Baş Düşman & Yaşayan Siyasi Dünya',
+    items: [
+      'Önemli karşıtların bağımsız hedefleri, tutarlı kimlikleri, siyasi kararları ve dünyadaki etkileri GM hazırlığına bağlandı.',
+      'Baş düşman yalnızca tehdit anonslarıyla değil, oyuncuların seçimlerinin kalıcı sonuçlarıyla hissedilecek; önceden belirlenmiş bir final yok.'
+    ]
+  },
+  {
     version: '5.1',
     date: '2026-12-07',
     title: 'Kampanya Omurgası & Oyuncu İnisiyatifi',

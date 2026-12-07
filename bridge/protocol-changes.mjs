@@ -7,6 +7,11 @@
 // (Oyuncuya dönük yama notları docs/changelog.js'te ayrıca durur.)
 export const PROTOCOL_CHANGES = [
   {
+    version: '5.2',
+    changes: ['Baş düşman dramaturjisi: Chairman Henrik Solberg kanonik kimliğiyle bağımsız siyasi aktör olarak izlenir; kararları ve oyuncularla bağları sonuç üretir. Zorunlu misilleme veya yüzleşme yok.'],
+    files: ['GM_PROTOCOL.md', 'protokol/KAMPANYA.md', 'HAZIRLIK_AJANI_PROTOKOLU.md']
+  },
+  {
     version: '5.1',
     changes: ['Kampanya omurgası: oyuncu seçimiyle bölgeselden geniş mücadeleye; kalıcı hedefler ve sonuçlar hikâye defterinde tutulur. Devam eden kampanyayı sıfırlama. Tempo mekanik sinyal, yeni kriz zorunlu değil. Hazırlık ve arşivci de bu omurgayı izler.'],
     files: ['GM_PROTOCOL.md', 'protokol/KAMPANYA.md', 'protokol/YAZIM.md', 'protokol/AJANLAR.md', 'HAZIRLIK_AJANI_PROTOKOLU.md']

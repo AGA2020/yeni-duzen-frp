@@ -47,7 +47,7 @@ _Son güncelleme: Tur <N> · Sahne: "<başlık>" · Mod: tam|sahne_
 ## Stratejik Durum
 - Aktif hedef / başarı ölçütü: <hikâye defterindeki kabul edilmiş hedef; henüz yoksa açık karar>
 - Son kazanım ve görünür karşılık: <dayanak + ne değişti / ne henüz doğrulanmadı>
-- Dünya aktörleri: <2–3 koşullu niyet; kurgu zamanı, tetik ve kapasite>
+- Dünya aktörleri: <2–3 koşullu niyet; kurgu zamanı, tetik ve kapasite. Chairman/baş karşıtın amacı, son kararı, oyuncuların görebileceği etkiler; zorunlu karşılaşma veya misilleme yok.>
 - Fırsatlar: <farklı yöntemler, sonuçları belirlenmemiş; en az biri çatışmasız>
 
 ## Şimdiki Sahne: <başlık>
