@@ -1457,6 +1457,17 @@ export function bindEvents() {
     handleTacticalItemPick(e);
   });
   $('mapSvg').addEventListener('click', handleLocalNodePick);
+  $('mapNodeInfo')?.addEventListener('click', handleLocalNodePick);
+  const activateAtlasNode = (e) => {
+    if ((e.key === 'Enter' || e.key === ' ') && e.target.closest('.atlas-node')) {
+      e.preventDefault();
+      handleLocalNodePick(e);
+      const nodeId = app.selectedMapNode;
+      [...e.currentTarget.querySelectorAll('.atlas-node')].find(el => el.dataset.node === nodeId)?.focus();
+    }
+  };
+  $('mapSvg').addEventListener('keydown', activateAtlasNode);
+  $('mapModalSvg')?.addEventListener('keydown', activateAtlasNode);
   $('worldMapSvg').addEventListener('click', handleWorldSectorPick);
   $('mapModalSvg')?.addEventListener('click', (e) => {
     if (suppressNextTacClick) return;

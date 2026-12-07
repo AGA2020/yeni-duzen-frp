@@ -11,6 +11,7 @@ import { buildTacticalMapSvgContent, renderTacticalTokenIconSvg, resolveTactical
 import { paintTacticalSvg, resetTokenMotion } from './token-motion.js';
 import { renderUnitsPanel } from './units-panel.js';
 import { app, audio } from './state.js';
+import { REGION_ATLAS_ANCHORS, REGION_ATLAS_IMAGE, REGION_ATLAS_VIEWBOX, regionalMapView } from './region-atlas.js';
 
 function whisperKey(w) {
   return w?.id || `${w?.turn ?? 0}:${w?.kind || 'gm'}:${w?.from || ''}:${String(w?.text || '').slice(0, 64)}`;
@@ -205,7 +206,54 @@ export function buildLocalMapSvgContent(m, selectedId, large = false) {
   return backdropSvg + linesSvg + nodesSvg;
 }
 
-export function formatLocalNodeDetailHtml(node) {
+export function buildRegionalAtlasSvgContent(map, selectedId, ping = null) {
+  const art = `<image href="${REGION_ATLAS_IMAGE}" width="1053" height="1494" />`;
+  const markers = map.nodes.map(n => {
+    const anchor = Object.hasOwn(REGION_ATLAS_ANCHORS, n.id) ? REGION_ATLAS_ANCHORS[n.id] : null;
+    if (!anchor) return '';
+    const { x, y, label: [lx, ly, w, h] } = anchor;
+    const sel = n.id === selectedId;
+    const current = n.status === 'current';
+    const isPinged = ping?.targetId === n.id;
+    const ink = current ? '#fbbf69' : n.type === 'danger' ? '#f38b77' : '#d7edf1';
+    return `
+      <g class="map-node atlas-node" role="button" tabindex="0" aria-label="${escapeHtml(n.label || n.id)}"
+          data-node="${escapeHtml(n.id)}" data-node-label="${escapeHtml(n.label || n.id)}" style="cursor:pointer">
+        <title>${escapeHtml(n.label || n.id)}</title>
+        <rect x="${lx}" y="${ly}" width="${w}" height="${h}" rx="5" fill="transparent" pointer-events="all" />
+        <circle cx="${x}" cy="${y}" r="27" fill="transparent" pointer-events="all" />
+        ${current ? `<circle class="map-pulse-ring" cx="${x}" cy="${y}" r="19" stroke="${ink}" fill="none" stroke-width="2.7" pointer-events="none" />` : ''}
+        ${isPinged ? `<circle class="map-ping-ring" cx="${x}" cy="${y}" r="24" stroke="#38bdf8" fill="rgba(56,189,248,0.16)" stroke-width="4" pointer-events="none" />` : ''}
+        ${sel ? `<circle cx="${x}" cy="${y}" r="11" stroke="#edf8fb" fill="none" stroke-width="2.5" pointer-events="none" />` : ''}
+        <circle cx="${x}" cy="${y}" r="${current ? 6 : 4}" fill="${ink}" stroke="#0c161d" stroke-width="2" pointer-events="none" />
+      </g>
+    `;
+  }).join('');
+  return art + markers;
+}
+
+function setRegionalMapFrame(svg, atlas) {
+  svg.classList.toggle('map-atlas-svg', Boolean(atlas));
+  svg.setAttribute('viewBox', atlas ? REGION_ATLAS_VIEWBOX : '0 0 100 66');
+}
+
+function paintRegionalMap(svg, map, selection, large) {
+  setRegionalMapFrame(svg, map.atlas);
+  const ping = app.activeMapPing?.mode === 'local' ? app.activeMapPing : null;
+  svg.innerHTML = map.atlas
+    ? buildRegionalAtlasSvgContent(map, selection, ping)
+    : buildLocalMapSvgContent(map, selection, large);
+}
+
+function atlasOtherLocations(map) {
+  const other = map.atlas ? map.nodes.filter(n => !Object.hasOwn(REGION_ATLAS_ANCHORS, n.id)) : [];
+  if (!other.length) return '';
+  return `<div class="atlas-extra-locations"><span>Diğer konumlar</span>${other.map(n =>
+    `<button type="button" class="btn-sm" data-node="${escapeHtml(n.id)}" data-node-label="${escapeHtml(n.label || n.id)}">${escapeHtml(n.label || n.id)}</button>`
+  ).join('')}</div>`;
+}
+
+export function formatLocalNodeDetailHtml(node, map = null) {
   if (!node) return 'Detay görmek için haritadaki bir noktaya tıkla.';
   const stMap = {
     current: { text: 'AKTİF KONUM', cls: 'amber' },
@@ -220,6 +268,8 @@ export function formatLocalNodeDetailHtml(node) {
   };
   const st = stMap[node.status] || stMap.unknown;
   const tp = tpMap[node.type] || null;
+  const adjacent = map?.atlas ? (map.edges || []).flatMap(([a, b]) => a === node.id ? [b] : b === node.id ? [a] : []) : [];
+  const names = [...new Set(adjacent)].map(id => map.nodes.find(n => n.id === id)?.label).filter(Boolean);
   return `
     <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; flex-wrap:wrap; margin-bottom:6px;">
       <strong style="color:var(--text); font-size:0.88rem;">${escapeHtml(node.label)}</strong>
@@ -229,6 +279,7 @@ export function formatLocalNodeDetailHtml(node) {
       </div>
     </div>
     <div style="font-size:0.79rem; line-height:1.48; color:var(--text-dim);">${escapeHtml(node.desc || 'Henüz saha raporu yok.')}</div>
+    ${names.length ? `<div class="atlas-adjacent">Bilinen bağlantılar: ${escapeHtml(names.join(' · '))}</div>` : ''}
     <button type="button" class="btn-sm map-ping-btn" data-ping-mode="local" data-ping-target="${escapeHtml(node.id)}" data-ping-label="${escapeHtml(node.label)}" title="Bu noktayı tüm ekibin haritasında yanıp sönen radar piniyle işaretle (haritada sağ tıkla da yapabilirsin)">📍 Ekibe İşaretle (Ping)</button>
   `;
 }
@@ -684,7 +735,7 @@ export function renderMap() {
   $('mapDot')?.classList.toggle('hidden', !app.unreadMapPing || app.activeTab === 'map');
   syncMapSubtabUI();
   renderTacticalMap();
-  const m = app.state.map;
+  const m = regionalMapView(app.state);
   if (m) {
     $('mapTitle').textContent = m.title || 'Sektör Haritası';
     const nodes = m.nodes || [];
@@ -692,8 +743,8 @@ export function renderMap() {
     const activeNode = byId[app.selectedMapNode] || nodes.find((n) => n.status === 'current') || nodes[0];
     if (activeNode) app.selectedMapNode = activeNode.id;
 
-    $('mapSvg').innerHTML = buildLocalMapSvgContent(m, activeNode?.id, false);
-    $('mapNodeInfo').innerHTML = formatLocalNodeDetailHtml(activeNode);
+    paintRegionalMap($('mapSvg'), m, activeNode?.id, false);
+    $('mapNodeInfo').innerHTML = formatLocalNodeDetailHtml(activeNode, m) + atlasOtherLocations(m);
   }
 
   renderWorldMap();
@@ -724,6 +775,7 @@ export function renderMapModal() {
   const legend = $('mapModalLegend');
   if (!svg || !info || !list) return;
   syncMoveIntentControls();
+  svg.classList.remove('map-atlas-svg');
 
   if (app.modalMapMode === 'tactical') {
     const tm = app.state.tacticalMap || null;
@@ -794,14 +846,13 @@ export function renderMapModal() {
     `).join('');
   } else {
     $('mapModalBackdropPending')?.classList.add('hidden');
-    const m = app.state.map;
+    const m = regionalMapView(app.state);
     if (!m) return;
     const nodes = m.nodes || [];
     const sel = nodes.find((n) => n.id === app.selectedMapNode) || nodes.find((n) => n.status === 'current') || nodes[0];
-    svg.setAttribute('viewBox', '0 0 100 66');
-    svg.innerHTML = buildLocalMapSvgContent(m, sel?.id, true);
+    paintRegionalMap(svg, m, sel?.id, true);
     if (subhead) subhead.textContent = m.title || 'Sektör Haritası';
-    info.innerHTML = formatLocalNodeDetailHtml(sel);
+    info.innerHTML = formatLocalNodeDetailHtml(sel, m);
     if (legend) {
       legend.classList.remove('hidden');
       legend.innerHTML = `
