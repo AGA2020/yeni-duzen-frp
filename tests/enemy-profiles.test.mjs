@@ -79,6 +79,17 @@ test('Gözetmen Alpha göğüs hasarını ve kapalı kanat vuruşunu engeller, a
     assert.equal(alpha(state).inspect.hiddenWeakness, true);
     assert.equal(state.combat.enemies.find((e) => e.id === 'legacy').profile, undefined);
 
+    const missing = { combatPatch: { enemiesAdd: [{ id: 'alpha', hp: 0, alive: false }] } };
+    const missingPreview = checkReply(missing, bridge.diskState());
+    assert.ok(missingPreview.warnings.some((warning) => warning.includes('Vuruş bölgesini hitZone')));
+    state = await bridge.gmReply(missing);
+    assert.equal(alpha(state).hp, 18);
+    assert.equal(alpha(state).alive, true);
+    state = await bridge.gmReply(hit(undefined, 9));
+    assert.equal(alpha(state).hp, 18);
+    state = await bridge.gmReply(hit('unknown', 9));
+    assert.equal(alpha(state).hp, 18);
+
     const preview = checkReply(hit('chest', 9), bridge.diskState());
     assert.ok(preview.warnings.some((warning) => warning.includes('göğüs plakası kapalı')));
     state = await bridge.gmReply(hit('chest', 9));
@@ -100,6 +111,19 @@ test('Gözetmen Alpha göğüs hasarını ve kapalı kanat vuruşunu engeller, a
     state = await bridge.gmReply(hit('vents', 0));
     assert.equal(alpha(state).hp, 9);
     assert.equal(alpha(state).alive, true);
+
+    // Gerçekten başka bir bölge hedeflendiyse hasar devam eder; eski Gözetmen etkilenmez.
+    state = await bridge.gmReply(hit('other', 8));
+    assert.equal(alpha(state).hp, 8);
+    state = await bridge.gmReply({ combatPatch: { enemies: [
+      { id: 'alpha', hp: 0, alive: false },
+      { id: 'legacy', name: 'Uzaylı Gözetmen', hp: 7 }
+    ] } });
+    assert.equal(alpha(state).hp, 8);
+    assert.equal(alpha(state).alive, true);
+    assert.equal(state.combat.enemies.find(e => e.id === 'legacy').hp, 7);
+    state = await bridge.gmReply({ combatPatch: { active: false } });
+    assert.equal(state.combat, null, 'ekip Alpha’yı yenmeden çatışmadan ayrılabilir');
   } finally {
     await bridge.stop();
   }
