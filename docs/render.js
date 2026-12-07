@@ -12,7 +12,7 @@ import { renderCodex, renderMap, renderWhispers } from './panels.js';
 import { hostDecideRoll, hostResolveRoll } from './promotion.js';
 import { SCENE_CONDITIONS, conditionRollMod } from './conditions.js';
 import { renderFeed } from './reader.js';
-import { nextTabForInitiative, shouldCueTurnSent, willpowerPortraitTrace } from './client-rules.js';
+import { nextTabForInitiative, resumedIntroMode, shouldCueTurnSent, willpowerPortraitTrace } from './client-rules.js';
 import { renderClosingBanner } from './credits.js';
 import { renderMediaQuotaBanner } from './host-tools.js';
 import { applyIncomingState, requestStateSync, sendToHost, syncChapterThreeOpening } from './session.js';
@@ -358,7 +358,9 @@ export function renderLobby() {
     const launch = $('btnLaunchWithIntro');
     const { total, readyCount } = gatheringLaunchSummary(app.state.players, app.gathering);
     launch.disabled = chapterThree && (!total || readyCount !== total);
-    launch.textContent = chapterThree ? 'Bölüm 3’ü Başlat' : '🎬 Özet İntroyu Başlat & Oyuna Devam Et';
+    if (chapterThree) launch.textContent = 'Bölüm 3’ü Başlat';
+    else if (resumedIntroMode(app.state) === 'intro_ch4') launch.textContent = '🎬 Bölüm 4 İntrosuyla Devam Et';
+    else launch.textContent = '🎬 Özet İntroyu Başlat & Oyuna Devam Et';
     $('btnLaunchDirect').classList.toggle('hidden', chapterThree);
   }
 

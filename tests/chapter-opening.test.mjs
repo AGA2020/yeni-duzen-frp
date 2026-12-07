@@ -1,10 +1,24 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { canStartChapterThree, chapterThreePending, characterPrinciples, submittedPrinciples } from '../docs/principles.js';
-import { chapterNumberOf } from '../docs/client-rules.js';
+import { chapterNumberOf, resumedIntroMode } from '../docs/client-rules.js';
 import { baseState, makePlayer, startBridge } from './helpers.mjs';
 
 const principles = ['Ekibimi geride bırakmam.', 'Teslim olana zarar vermem.', 'Tehlike varsa emre itiraz ederim.'];
+
+test('Bölüm 4 introsu Bölüm 3 kapandıktan sonraki oturumda seçilir', () => {
+  const closed = {
+    turnNumber: 44,
+    recap: { title: 'Önceki Bölümde — Bölüm 3: Anadolu Dağ Hattı' },
+    chapterThreeOpening: { startedAt: 5000 },
+    sessionClosed: { turn: 44 }
+  };
+  assert.equal(resumedIntroMode(closed), 'intro_ch4');
+  assert.equal(resumedIntroMode({ ...closed, sessionClosed: undefined }), 'recap_ch2');
+  assert.equal(resumedIntroMode({ ...closed, chapter: 4 }), 'recap_ch2');
+  assert.equal(resumedIntroMode({ turnNumber: 27, chapter: 2, sessionClosed: { turn: 27 } }), 'recap_ch2');
+  assert.equal(resumedIntroMode({ turnNumber: 1 }), 'intro_ch1');
+});
 
 test('Bölüm 3 bir kez açılır ve eski profildeki tek ilke korunur', () => {
   const old = { principle: ' Sözümü tutarım. ' };

@@ -60,3 +60,47 @@ test('Bölüm 3 ilkeleri Host ve oyuncuda aynı açılışta toplanır', { timeo
   assert.deepEqual(state.players[hostPlayer.id].principles, hostPrinciples);
   assert.deepEqual(state.players[guestPlayer.id].principles, guestPrinciples);
 });
+
+test('Bölüm 4 introsu kapalı oturumdan Host ve oyuncuda birlikte açılır', { timeout: 90_000 }, async (t) => {
+  const hostPlayer = makePlayer('p_introhost', 'Masa Host', { locked: true, isHost: true });
+  const guestPlayer = makePlayer('p_introguest', 'Masa Oyuncu', { locked: true });
+  const players = { [hostPlayer.id]: hostPlayer, [guestPlayer.id]: guestPlayer };
+  const bridge = await startBridge({ state: baseState({
+    phase: 'playing', turnNumber: 44, sessionClosed: { turn: 44 }, players,
+    recap: { title: 'Önceki Bölümde — Bölüm 3: Anadolu Dağ Hattı', turnNumber: 44 },
+    chapterThreeOpening: { startedAt: 5000 }
+  }) });
+  t.after(() => bridge.stop());
+  const signal = await startSignaling();
+  t.after(() => signal.close());
+  const hostBrowser = await chromium.launch({ channel: process.env.YD_HOST_BROWSER || 'chrome' });
+  t.after(() => hostBrowser.close());
+  const clientBrowser = await chromium.launch({ channel: process.env.YD_CLIENT_BROWSER || 'msedge' });
+  t.after(() => clientBrowser.close());
+  const host = await newPlayerPage(hostBrowser, { player: hostPlayer, bridge, signalPort: signal.port, isHost: true });
+  const guest = await newPlayerPage(clientBrowser, { player: guestPlayer, bridge, signalPort: signal.port });
+  failOnPageErrors(t, { host, guest });
+
+  await host.page.locator('#btnHostRoom').click();
+  await host.page.locator('#btnHostContinueSession').click();
+  const room = host.page.locator('#lobbyRoomBadge');
+  await room.waitFor({ state: 'visible' });
+  await guest.page.locator('#inputRoomCode').fill((await room.textContent()).replace(/^ODA:\s*/, ''));
+  await guest.page.locator('#btnJoinRoom').click();
+  const pages = [host.page, guest.page];
+  await Promise.all(pages.map((page) => page.locator('#btnGatheringReady').click()));
+  assert.match(await host.page.locator('#btnLaunchWithIntro').textContent(), /Bölüm 4 İntrosuyla/);
+  await host.page.locator('#btnLaunchWithIntro').click();
+
+  await Promise.all(pages.map(async (page) => {
+    await page.locator('#introOverlay').waitFor({ state: 'visible' });
+    assert.match(await page.locator('#introVideo').getAttribute('src'), /intro_chapter4\.mp4/);
+    await page.waitForFunction(() => document.querySelector('#introVideo').duration === 82.5);
+    assert.equal(await page.locator('.intro-caption').isVisible(), false);
+    await page.locator('#btnIntroSkip').click();
+    await page.locator('#introOverlay').waitFor({ state: 'hidden' });
+  }));
+  const state = await bridge.state();
+  assert.equal(state.sessionClosed, undefined);
+  assert.equal(state.turnNumber, 44);
+});

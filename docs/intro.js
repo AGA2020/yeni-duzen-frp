@@ -41,6 +41,7 @@ export const INTRO_CHAPTERS = [
 
 export const RECAP_CH2_SRC = 'assets/recap_chapter2.mp4?v=4.28';
 export const INTRO_CH3_SRC = 'assets/intro_chapter3.mp4';
+export const INTRO_CH4_SRC = 'assets/intro_chapter4.mp4?v=5.3';
 export const RECAP_CH2_CHAPTERS = [
   {
     start: 0.0,
@@ -117,6 +118,7 @@ function launchCinemaOverlay(seq, autoTriggered = false) {
   activeSequence = seq;
   audio.stopNarration();
   try { $('stageVideo')?.pause(); } catch { /* ignore */ }
+  $('introCapTitle')?.closest('.intro-caption')?.classList.toggle('hidden', Boolean(seq.embeddedTitles));
   overlay.classList.remove('hidden');
   // Unmuted when explicitly clicked; muted on auto-start if browser blocks autoplay with audio
   vid.muted = Boolean(autoTriggered);
@@ -154,6 +156,20 @@ export function openRecapVideoSequence({ autoTriggered = false, src = RECAP_CH2_
     chapters: RECAP_CH2_CHAPTERS,
     defaultDur: 47.4
   }, autoTriggered);
+}
+
+export function openSessionIntro(mode) {
+  if (mode === 'intro_ch1') return openIntroSequence(false);
+  if (mode === 'intro_ch4') {
+    return launchCinemaOverlay({
+      badgePrefix: 'BÖLÜM 4 İNTRO',
+      src: INTRO_CH4_SRC,
+      chapters: [0, 15, 30, 45, 60].map((start) => ({ start, kicker: '', title: '', subtitle: '' })),
+      defaultDur: 82.5,
+      embeddedTitles: true
+    });
+  }
+  return openRecapVideoSequence({ autoTriggered: false });
 }
 
 export function openChapterThreeSequence(startedAt) {
@@ -211,10 +227,7 @@ export function hostStartWatchPartyVideo(mode = 'recap_ch2') {
       sentCount++;
     }
   }
-  const startLocal = () => {
-    if (mode === 'intro_ch1') openIntroSequence(false);
-    else openRecapVideoSequence({ autoTriggered: false });
-  };
+  const startLocal = () => openSessionIntro(mode);
   if (sentCount > 0) {
     showToast(`📺 Watch Party başladı — ${sentCount + 1} ekranda eşzamanlı oynuyor!`);
     setTimeout(startLocal, 140);

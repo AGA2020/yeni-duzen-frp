@@ -34,7 +34,7 @@ describe('protokol bütünlüğü', () => {
     assert.match(campaign, /Zorla yüzleşme yok|zorla yüzleşme yok/);
     assert.match(read('HAZIRLIK_AJANI_PROTOKOLU.md'), /zorunlu karşılaşma veya misilleme yok/);
     assert.match(read('bridge/server/gm-feedback.mjs'), /misilleme ya da yüzleşme dayatma/);
-    assert.ok(PROTOCOL_CHANGES[0].files.includes('protokol/KAMPANYA.md'));
+    assert.ok(PROTOCOL_CHANGES.find((entry) => entry.version === '5.2')?.files.includes('protokol/KAMPANYA.md'));
   });
 
   test('çekirdek her tur gereken kuralları taşır', () => {

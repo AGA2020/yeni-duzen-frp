@@ -7,6 +7,11 @@
 // (Oyuncuya dönük yama notları docs/changelog.js'te ayrıca durur.)
 export const PROTOCOL_CHANGES = [
   {
+    version: '5.3',
+    changes: ['Bölüm 4 açılış sinematiği oyuncu arayüzüne eklendi.'],
+    files: []
+  },
+  {
     version: '5.2',
     changes: ['Baş düşman dramaturjisi: Chairman Henrik Solberg kanonik kimliğiyle bağımsız siyasi aktör olarak izlenir; kararları ve oyuncularla bağları sonuç üretir. Zorunlu misilleme veya yüzleşme yok.'],
     files: ['GM_PROTOCOL.md', 'protokol/KAMPANYA.md', 'HAZIRLIK_AJANI_PROTOKOLU.md']

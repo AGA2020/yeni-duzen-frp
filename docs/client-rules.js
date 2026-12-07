@@ -184,6 +184,12 @@ export function chapterNumberOf(state) {
   return minimum || null;
 }
 
+export function resumedIntroMode(state) {
+  if ((state?.turnNumber || 0) <= 1) return 'intro_ch1';
+  if (state?.sessionClosed && chapterNumberOf(state) === 3) return 'intro_ch4';
+  return 'recap_ch2';
+}
+
 /**
  * v4.61: Bölüm kapandığı an (kapanış cevabı uygulandı) herkeste oynayan jeneriğin içeriği; başka her durumda null.
  * Sayfa yeni açıldıysa (önceki durum yok) jenerik kendiliğinden oynamaz. Satırlar kapanış cevabının anlatı/NPC

@@ -4,6 +4,15 @@
 import { CHANGELOG_ARCHIVE } from './changelog-archive.js';
 export const CHANGELOG = [
   {
+    version: '5.3',
+    date: '2026-12-07',
+    title: 'Bölüm 4 Açılışı',
+    items: [
+      'Bölüm 3 kapanışından sonra host introyla devam ettiğinde Bölüm 4 sinematiği tüm bağlı oyuncularda açılır.',
+      'Açılış Tur 44’ün kazanımlarını, Solberg’in duyurusunu ve ekibin ilk kararını gösterir.'
+    ]
+  },
+  {
     version: '5.2',
     date: '2026-12-07',
     title: 'Baş Düşman & Yaşayan Siyasi Dünya',

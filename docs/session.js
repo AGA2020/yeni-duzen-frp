@@ -7,7 +7,7 @@ import { closeSessionSummaryModal, openSessionSummaryModal, renderRecapModal } f
 import { playCredits } from './credits.js';
 import { bridgeFetch, broadcastStateToPeers, bumpHostStateRev, defaultOfflineState, handleClientMessage, hostGatheringPayload, hostPersistPlayers, readHostToken, recordHostDiagnostic, syncHostGatheringState } from './host.js';
 import { findExistingHostPlayer, gatheringLaunchSummary, isResumedCampaign } from './host-rules.js';
-import { closeIntroSequence, openChapterThreeSequence, openIntroSequence, openRecapVideoSequence } from './intro.js';
+import { closeIntroSequence, openChapterThreeSequence, openIntroSequence, openSessionIntro } from './intro.js';
 import { canStartChapterThree, chapterThreePending, characterPrinciples } from './principles.js';
 import { hostMaybeCompleteAudioCue, isAudioMediaKey, isAudioPlayable, isNarrationBlocked, resolveMediaUrl, safeSend, tryAutoPlayLatestNarration } from './p2p-media.js';
 import { clearWhisperAlert, renderCodex, renderWhispers, syncMyWhispers } from './panels.js';
@@ -21,7 +21,7 @@ import { app, audio, loadHostPlayerSecrets } from './state.js';
 import { isStaleState, pendingReadyAction } from './sync.js';
 import {
   CLIENT_FIRST_JOIN_TRIES, addMediaChunk, alreadyHeardAudioIds, audioCueDecision, cleanGatheringPayload, cleanTypingIds, creditsPlan, freshOneShots, hostSilent, isValidMediaChunk, nextVnIndex,
-  pingNeedsResync, planStateSync, retryPlan, rollSpinResolution, shouldNotifyTurn, turnSubmissionStillPending
+  pingNeedsResync, planStateSync, resumedIntroMode, retryPlan, rollSpinResolution, shouldNotifyTurn, turnSubmissionStillPending
 } from './client-rules.js';
 
 // ================= CONNECTION STATUS / SESSION =================
@@ -379,8 +379,8 @@ export function hostLaunchResumedSession({ withIntro = true } = {}) {
     requestChapterThree({ action: 'begin' }).then((error) => { if (error) showToast(error); });
     return;
   }
+  const introMode = resumedIntroMode(app.state);
   reopenClosedSession();
-  const introMode = (app.state.turnNumber || 0) <= 1 ? 'intro_ch1' : 'recap_ch2';
   app.gathering.active = false;
   app.gathering.readyIds.clear();
   saveNetSession({ role: 'host', gathering: false });
@@ -394,10 +394,7 @@ export function hostLaunchResumedSession({ withIntro = true } = {}) {
   showGameScreen();
   renderAll();
   if (withIntro) {
-    const startLocal = () => {
-      if (introMode === 'intro_ch1') openIntroSequence(false);
-      else openRecapVideoSequence({ autoTriggered: false });
-    };
+    const startLocal = () => openSessionIntro(introMode);
     if (sentCount > 0) {
       showToast(`🎬 Oturum başladı — ${sentCount + 1} ekranda özet intro eşzamanlı oynuyor!`);
       setTimeout(startLocal, 140);
@@ -826,15 +823,11 @@ export function handleHostMessage(msg) {
     $('recapModal')?.classList.add('hidden');
     showGameScreen();
     if (app.state) renderAll();
-    if (msg.withIntro) {
-      if (msg.introMode === 'intro_ch1') openIntroSequence(false);
-      else openRecapVideoSequence({ autoTriggered: false });
-    }
+    if (msg.withIntro) openSessionIntro(msg.introMode);
   } else if (msg.type === 'watch_party_video') {
     $('recapModal')?.classList.add('hidden');
     showToast('📺 Host "Önceki Bölümde…" özet videosunu tüm masada başlattı!');
-    if (msg.mode === 'intro_ch1') openIntroSequence(false);
-    else openRecapVideoSequence({ autoTriggered: false });
+    openSessionIntro(msg.mode);
   } else if (msg.type === 'watch_party_summary') {
     $('recapModal')?.classList.add('hidden');
     showToast('🏁 Host Operasyon Karnesini tüm masada açtı!');
