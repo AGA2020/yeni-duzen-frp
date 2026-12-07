@@ -4,6 +4,12 @@
 import { CHANGELOG_ARCHIVE } from './changelog-archive.js';
 export const CHANGELOG = [
   {
+    version: '5.9',
+    date: '2026-12-07',
+    title: 'Gözetmen Alpha’nın Zırhı',
+    items: ['Alpha’ya verilen hasarın vuruş bölgesi belirtilir. Eksik kayıtta zırh sessizce atlanmaz; Alpha’yı oyalamak veya geride bırakmak hâlâ mümkün.']
+  },
+  {
     version: '5.8',
     date: '2026-12-07',
     title: 'Kritik 1’e Anlatıda Yer Açıldı',

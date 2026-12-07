@@ -1,6 +1,6 @@
 # ANTIGRAVITY GM PROTOKOLÜ — ÇEKİRDEK (UZUN KAMPANYA & SIFIR SPOILER)
 
-**Protokol sürümü: 5.8** — Her tur paketinin `protocolVersion` alanı bu sayıyla eşleşmeli.
+**Protokol sürümü: 5.9** — Her tur paketinin `protocolVersion` alanı bu sayıyla eşleşmeli.
 - **Yeni bir sohbette:** Bu çekirdek dosyayı baştan sona oku, ardından aşağıdaki kampanya dosyalarını ve `protokol/KAMPANYA.md` dosyasını oku. Diğer ekleri (`protokol/*.md`) yalnızca **Ekler Dizini**'ndeki durumlar oluşunca oku.
 - **Aynı sohbette sürüm değişirse:** Her şeyi baştan okuma. Paketteki `protocolChanges` alanı neyin değiştiğini ve **hangi dosyaları** yeniden okuman gerektiğini söyler; yalnızca onları oku.
 
@@ -214,7 +214,7 @@ Köprü zarları atar ve stres, siper, zırh, avantaj, mermi ile sayaçları **k
 | Dosya | Oku, eğer… |
 |---|---|
 | `protokol/KAMPANYA.md` | Yeni sohbette ilk cevaptan önce (kampanya omurgası) · `start_campaign` · yeni NPC/sır (`codexAdd`) · bölüm sonu |
-| `protokol/MEKANIK.md` | Stres/kırılma, İrade, siper, zırh, avantaj, mermi/silah yeterliliği, sayaç, ikna, envanter slotu, ekip kasası/destek, inisiyatif konusunda emin değilsen · Gözetmen Alpha’yı ilk kez sahneye sokarken |
+| `protokol/MEKANIK.md` | Stres/kırılma, İrade, siper, zırh, avantaj, mermi/silah yeterliliği, sayaç, ikna, envanter slotu, ekip kasası/destek, inisiyatif konusunda emin değilsen · Gözetmen Alpha’yı sahneye sokarken veya hasarını çözerken |
 | `protokol/YAZIM.md` | Yeni sohbette ilk anlatından önce **Edebî Üslup** ve **Göreve Geçiş** bölümlerini bir kez · `writingAid` içinde `habits`, `tempo`, `callbacks`, `npcVoices`, `balance` ilk kez geldiğinde · hamlede `style`/`speech` gördüğünde |
 | `protokol/AJANLAR.md` | Görsel isteyeceğinde · `mediaJobs` / `writingAid.prep` geldiğinde · alt ajan çıkaracağında |
 | `protokol/HARITA_MEDYA.md` | Yeni çatışma/ana mekânda saha krokisi kurarken · hazır video/görsel ararken |
