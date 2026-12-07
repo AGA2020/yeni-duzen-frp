@@ -1,6 +1,6 @@
 # ANTIGRAVITY GM PROTOKOLÜ — ÇEKİRDEK (UZUN KAMPANYA & SIFIR SPOILER)
 
-**Protokol sürümü: 5.4** — Her tur paketinin `protocolVersion` alanı bu sayıyla eşleşmeli.
+**Protokol sürümü: 5.5** — Her tur paketinin `protocolVersion` alanı bu sayıyla eşleşmeli.
 - **Yeni bir sohbette:** Bu çekirdek dosyayı baştan sona oku, ardından aşağıdaki kampanya dosyalarını ve `protokol/KAMPANYA.md` dosyasını oku. Diğer ekleri (`protokol/*.md`) yalnızca **Ekler Dizini**'ndeki durumlar oluşunca oku.
 - **Aynı sohbette sürüm değişirse:** Her şeyi baştan okuma. Paketteki `protocolChanges` alanı neyin değiştiğini ve **hangi dosyaları** yeniden okuman gerektiğini söyler; yalnızca onları oku.
 
@@ -69,7 +69,7 @@ Her cevapta bu üç adımı izle.
 **2. Yaz:** Her sahneyi özgün bir ayrıntıyla aç (`writingAid.recentOpenings`). **Edebî Ritim & Anti-Kalıp:** 2–3 kısa `narration` bloğu; zar öncesi kısa, sonucu sonra anlat; NPC menüsü, klişe ve tarz kopyası yok. **Işınlama Yasağı:** hedefin eşiğine getir, ilk teması oyuncular seçsin. Ayrıntı: `protokol/YAZIM.md`.
 
 **3. Denetle (göndermeden önce):**
-- Hamle yapan her oyuncunun adı geçiyor mu ya da sonucunu bir yama veya zar mı taşıyor? (Yoklama listesi gibi değil, doğal kamera akışıyla.)
+- Oyuncu hamlesi sahnede somut bir sonuç, engel veya yanıt buldu mu? Bekleyen kararı oyunculara bırak.
 - Zar sonuçlarıyla çelişen bir cümle var mı?
 - `npc` / `broadcast` bloklarında yalnızca doğrudan replik mi var? `*yıldızlı*` veya `(parantezli)` tasvir ve 1-2-3 seçenek menüsü olmamalı.
 - Tek bir `narration` bloğu 600 karakterlik duvar metne dönüştü mü, ünlem veya klişe birikti mi?

@@ -20,6 +20,7 @@ import { bindTeamAssists } from '../../docs/assist.js';
 import { cleanTransition, departureStatus, openDeparture } from '../../docs/departure.js';
 import { freezeDangerTicks, openCamp } from '../../docs/camp.js';
 import { bumpStat, recordMoment, recordTiming, reviewReply } from '../writing-aid.mjs';
+import { planContinuityPatch } from '../scene-continuity.mjs';
 import { applySurpriseOrder, applyTacticalMapPatch, gmPlacedTokenIds, resolveSurprise, rollCombatInitiative, stealthOutcome } from './battle.mjs';
 import { checkTacticalMap } from './map-check.mjs';
 import { advancePatrols } from './patrol.mjs';
@@ -1064,6 +1065,10 @@ export function applyOutboxReply(reply, fileName, state) {
         : `"${r.title}" sahne görseli (yeni mekân, görsel seçilmemişti)`)).join(' · ');
     noteGm('bilgi', `🤖 Köprü otomatik görsel ısmarladı: ${what}. Prompt yalnız kodeks/sahne bilgisinden; daha iyisini istersen mediaRequests ile kendin iste, istemediğin cevapta "autoMedia": false yaz.`);
   }
+  const continuity = planContinuityPatch(state, reply.continuityPatch);
+  if (continuity.notes) state.writingMemory = { ...state.writingMemory, sceneNotes: continuity.notes };
+  for (const warning of continuity.warnings) noteGm('uyarı', warning);
+
   for (const note of reviewReply(state, reply, addedFeedEntries, {
     actions: Array.isArray(requestPacket?.actions) ? requestPacket.actions : [],
     eventType: requestPacket?.eventType

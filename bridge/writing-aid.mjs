@@ -111,6 +111,7 @@ export function emptyWritingMemory() {
     prep: { lastMtime: null, lastHintTurn: null, hintedScene: null },
     timings: [],
     npcLines: {},
+    sceneNotes: [],
     rolls: [],
     balance: { lastHintTurn: null },
     stats: Object.fromEntries(STAT_KEYS.map((k) => [k, 0]))

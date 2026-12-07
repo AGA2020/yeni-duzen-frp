@@ -4,6 +4,12 @@
 import { CHANGELOG_ARCHIVE } from './changelog-archive.js';
 export const CHANGELOG = [
   {
+    version: '5.5',
+    date: '2026-12-07',
+    title: 'Sahne Devamlılığı',
+    items: ['GM, sahneyi ilgilendiren açık sözleri, kararları ve son anlatıyı tur paketinde görür.']
+  },
+  {
     version: '5.4',
     date: '2026-12-07',
     title: 'Bölüm 4 Intro Brifingi',

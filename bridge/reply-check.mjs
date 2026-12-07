@@ -3,6 +3,7 @@
 // Köprü yine son sözü söyler; bu araç hataları cevap masaya ulaşmadan yakalamak içindir.
 import { ALL_STAT_KEYS, ROLL_TAGS } from '../docs/items.js';
 import { findPlanLeak, reviewReply } from './writing-aid.mjs';
+import { planContinuityPatch } from './scene-continuity.mjs';
 import { normalizeMediaRequests } from './media-jobs.mjs';
 import { normalizeTrigger } from './server/triggers.mjs';
 import { normalizePatrol } from './server/battle.mjs';
@@ -239,6 +240,8 @@ export function checkReply(reply, state, packet = null) {
       if (!t.reveal && !t.roll) infos.push(`triggersPatch: "${t.id}" tetiklenince masaya bir şey yazılmaz; yalnız sana triggerEvents gelir.`);
     }
   }
+
+  warnings.push(...planContinuityPatch(state, reply.continuityPatch, sp?.title ?? state?.scene?.title).warnings);
 
   // Kullanılan anılar
   const offered = new Set((packet?.writingAid?.callbacks || []).map((c) => c.id));

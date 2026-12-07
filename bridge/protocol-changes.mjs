@@ -7,6 +7,11 @@
 // (Oyuncuya dönük yama notları docs/changelog.js'te ayrıca durur.)
 export const PROTOCOL_CHANGES = [
   {
+    version: '5.5',
+    changes: ['Sahne devamlılığı için writingAid.continuity ve continuityPatch eklendi. Açık sözleri ve kararları doğrula, oyuncu hamlesinin somut karşılığını sahnede göster.'],
+    files: ['GM_PROTOCOL.md', 'protokol/YAZIM.md']
+  },
+  {
     version: '5.4',
     changes: ['Bölüm 4 açılışında chapterOpening paketi intro brifingini ve oyuncuların ilk karar sorusunu GM’e iletir. Açılışı Tur 44’teki İstasyon 9 tehdidiyle bağla.'],
     files: ['protokol/KAMPANYA.md']

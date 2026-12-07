@@ -20,6 +20,7 @@ import { dropOfferedLiveScene, tableLiveScenes } from './live-scene.mjs';
 import { endTableLiveScenes } from './live-npc-routes.mjs';
 import { recoveredThisMission, willpowerMissionId } from '../willpower-rules.mjs';
 import { characterPrinciples } from '../../docs/principles.js';
+import { sceneContinuity } from '../scene-continuity.mjs';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -101,7 +102,11 @@ export function buildInboxPacket(state, { eventType, actions = [], resolvedRolls
     // v4.66: görsel kotası doluyken: hangi ajanlar, kaç iş bekliyor → yeni görsel isteme
     ...(state.mediaQuota ? { mediaQuota: { ...state.mediaQuota, hint: 'Görsel kotası dolu: yeni mediaRequests yazma; bekleyen işler başka Görsel Ajanı gelince üretilir. Sahneyi eldeki görsellerle sür.' } } : {}),
     // v4.68: iradesi sarsılanlar (her tur bir an; kademe inince iç ses fısıltısı)
-    writingAid: compactWritingAid({ ...buildWritingAid(state, { habits, callbacks, tempo, recap, prep, voices, balance }), willpower: willpowerAid(state), cast: npcCast?.cast, npcThreads: npcCast?.threads }),
+    writingAid: compactWritingAid({
+      ...buildWritingAid(state, { habits, callbacks, tempo, recap, prep, voices, balance }),
+      continuity: playerTurn || eventType === 'roll_result' ? sceneContinuity(state, { actions, cast: npcCast?.cast }) : undefined,
+      willpower: willpowerAid(state), cast: npcCast?.cast, npcThreads: npcCast?.threads
+    }),
     rosterSnapshot: Object.values(state.players || {}).map((p) => ({
       id: p.id,
       name: p.name,

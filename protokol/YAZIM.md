@@ -2,7 +2,7 @@
 
 > Bu dosya `GM_PROTOCOL.md` çekirdeğinin ekidir. Çekirdek her tur geçerli kuralları taşır; bu ek yalnızca aşağıdaki konular gündeme geldiğinde okunur. Sürüm: çekirdekteki protokol sürümüyle birlikte güncellenir.
 
-**Ne zaman oku:** Pakette `writingAid` alanlarından biri (`habits`, `tempo`, `callbacks`) ilk kez geldiğinde ya da oyuncu hamlesinde `style` / `speech` gördüğünde.
+**Ne zaman oku:** Pakette `writingAid` alanlarından biri (`habits`, `tempo`, `callbacks`, `continuity`) ilk kez geldiğinde ya da oyuncu hamlesinde `style` / `speech` gördüğünde.
 
 ## Yazım Yardımı Alanları (`writingAid`)
 - `writingAid`: Planlama malzemesi (bkz. `GM_PROTOCOL.md` › Yazım Döngüsü):
@@ -12,6 +12,21 @@
   - `tempo`: Sahne 4+ turdur ilerlemiyorsa (sayaç, çatışma veya sahne değişmediyse) gelir: `sceneTitle`, `turnsInScene`, `turnsSinceProgress`, `hint`. Bkz. **Tempo** (bu dosya).
   - `recapDraft`: v4.55'ten beri oyun ortasında gelmez. Bölüm anları yalnız oturum sonu paketinde `sessionEnd.beats` olarak gelir.
   - `callbacks`: Anı bankasından en fazla 1 eski anı (`id`, `turnsAgo`, `tone`, `players`, `text`); en az 3 turda bir, çatışmada hiç. Bkz. **Anılar & Geri Çağırma** (bu dosya).
+
+## Sahne Devamlılığı (`writingAid.continuity`)
+- Oyuncu hamlesi ve zar sonucu paketinde mevcut sahne, en son oyunculara gösterilen anlatı parçaları ve ilgili en fazla üç açık not gelir. Önce hangi sözün, seçimin veya kazanımın bu sahneyi etkilediğine bak. Bekleyen bir kalkış ya da rota kararı varsa `departure` ve oyuncu hamlelerini esas al.
+- Taslakta üç şeyi denetle. Hamlenin sahnede somut bir sonucu ya da cevap bekleyen bir engeli var mı? Konuşan NPC kendi isteği, bilgisi ve sınırlarıyla mı hareket ediyor? Bir sonraki karar oyunculara açık mı? Özellikle görev dönüşünde veya kişisel bir konuşmada o ana cevap alanı bırak.
+- Sonraki sahneleri etkileyen ve masada gerçekleşmiş bir sözü, açık kararı veya yeni sonucu `continuityPatch.open` ile kaydet. Aynı `id` metni günceller. Karşılığını sahnede gösterdiğinde id’yi `continuityPatch.close` ile kapat. En fazla beş açık not tut. Her not en fazla 180 karakter olsun. İlk kullanımda mevcut açık konuları hikâye defterinden ve oynanmış kayıttan doğrulayarak taşı.
+- `id` için küçük harf, rakam, tire veya alt çizgi kullan. Varsayılan kapsam mevcut sahnedir. `npcIds` verirsen not, NPC sahneye girdiğinde veya bir hamlede anıldığında da gelir. Yalnızca sahneler arası geçerli bir konu için `scope: "campaign"` yaz. Bu alanı oyuncuya okunacak metin veya yeni olay planı için kullanma.
+
+```json
+{
+  "continuityPatch": {
+    "open": [{ "id": "kopru_gecisi", "text": "Ekip köprü yolunu değerlendirdi. Geçiş konusunda henüz karar vermedi." }],
+    "close": ["gozcuye_soz"]
+  }
+}
+```
 
 ## NPC Tepkileri & Takılmalar (`writingAid.habits`)
 Bir oyuncu sürekli aynı şeyi yapıyorsa (ör. her tur "ateş ediyorum"), sahnedeki uygun bir NPC bunu fark edip kendi üslubuyla tepki verebilir. Örneğin Marek: *"Kaşkafa, mermi ağaçta yetişmiyor!"*
