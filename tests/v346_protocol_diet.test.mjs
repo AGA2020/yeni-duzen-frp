@@ -66,6 +66,17 @@ describe('protokol bütünlüğü', () => {
     }
   });
 
+  test('tehlike sayacının bedeli karar öncesinde görünür, dolunca aynı sahnede uygulanır', () => {
+    const rules = read('protokol/MEKANIK.md');
+    assert.match(rules, /karar verilmeden önce göster/);
+    assert.match(rules, /bir sonraki GM cevabında, yeni oyuncu hamlesi istemeden önce göster/);
+    assert.match(read('protokol/KAMPANYA.md'), /Temel başarıyla geri çekilmek gerçek bir zafer/);
+    assert.match(read('HAZIRLIK_AJANI_PROTOKOLU.md'), /kalmanın görünür riski/);
+    assert.match(read('bridge/server/gm-feedback.mjs'), /Dolunca sonucu aynı sahnede uygula/);
+    assert.deepEqual(protocolChangesSince('5.9', '5.10').reread,
+      ['GM_PROTOCOL.md', 'protokol/MEKANIK.md', 'protokol/KAMPANYA.md', 'HAZIRLIK_AJANI_PROTOKOLU.md']);
+  });
+
   test('çekirdek her tur gereken kuralları taşır', () => {
     const core = read('GM_PROTOCOL.md');
     for (const needle of ['check-reply.mjs', 'Planla → Yaz → Denetle', 'Plan ASLA oyunculara ulaşmaz', 'coverAvailable', 'mediaRequests', 'usedCallbacks', 'needBrief', 'protocolChanges', '"sessionId"', 'Ekler Dizini']) {

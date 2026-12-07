@@ -143,9 +143,10 @@ Baskıyı ve uzun hedefleri görünür kılmak için sahnenin altında dilimli s
     "remove": ["eski_sayac"]
   }
   ```
-- **Tehlike sayacı bir sonuca bağlanır:** dolar (tehlike gerçekleşir) ya da oyuncular durdurur. Dolmamış bir tehlike sayacını `clockPatch.remove` ile kaldırırsan köprü uyarır; sahne değişirken açık tehlike sayacı varsa not düşer. Sahneyi atlayacaksan önce sayacın sonucunu anlat.
+- **Tehlikenin sonucu baştan belli olsun:** `danger` sayacını açarken neyin ilerleteceğini ve dolunca neyin değişeceğini belirle. Ekibin fark edebileceği riski `desc` ve sahne anlatımında karar verilmeden önce göster; gizli nedenleri ve planları açıklama. Bir fırsatın kapanması `danger`, o fırsattan yararlanmak için yapılan iş `progress` sayacıdır. Gerekmedikçe ikisini birden açma.
+- **Dolunca aynı sahnede uygula:** Rota kapanması, hedefin erişilemez olması veya takviyenin sahneye girmesi gibi somut değişikliği göster ve gerekiyorsa mevcut durum yamalarını kullan. Dolumu bu cevapta sen verdiysen sonucu bu cevapta göster; zar veya olay doldurduysa sonucu bir sonraki GM cevabında, yeni oyuncu hamlesi istemeden önce göster. Uyarı anonsu tek başına sonuç değildir. Oyuncular tehdidi gerçekten önlediyse nedenini göster ve sayacı kaldır. Dolmamış tehlike sayacını kaldırmak ya da açık tehlikeyle sahne değiştirmek köprüde uyarı üretir.
 - Bir zara sayaç bağla: `pendingRolls` öğesine `"clockOnFail": "alarm"` (başarısızlıkta ilerler) veya `"clockOnSuccess": "door"` (başarıda ilerler) ve isteğe bağlı `"clockTicks": 2` (varsayılan 1, en fazla 4) ekle. İkna çekişmelerinde sayaç ilerlemez.
-- Sayaç dolunca köprü akışa "SAYAÇ DOLDU / HEDEF TAMAMLANDI" yazar; sonucunu bir sonraki cevabında anlat. Inbox paketindeki `clocks` alanı güncel durumu gösterir. İşi biten sayacı `remove` ile kaldır.
+- Köprü dolumu "SAYAÇ DOLDU / HEDEF TAMAMLANDI" olarak duyurur; kurgu sonucunu kendisi uygulamaz. Inbox paketindeki `clocks` alanı güncel durumu gösterir. Sonucu çözülen sayacı `remove` ile kaldır.
 
 ## Kamp Aşaması (`campPatch`, v4.72 — Köprü Otomatik Uygular)
 Tehlikeden uzak, güvenli bir yerde (sığınak, metro deposu, terk edilmiş çiftlik) nefes aldır. Bir oturumda en çok bir kamp; çatışma ya da açık tehlike varken kamp kurma.
