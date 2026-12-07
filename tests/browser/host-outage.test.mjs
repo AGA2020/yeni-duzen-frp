@@ -32,9 +32,9 @@ test('Host P2P bağlantısı tur gönderilirken 30 saniye kopar ve iki tarayıc�
   await client.page.locator('#btnJoinRoom').click();
   await client.page.locator('#lobbyRoomBadge').waitFor({ state: 'visible' });
   await host.page.locator('#btnStartCampaign').click();
-  await skipIntroIfOpen(host.page, { expectOpen: true });
   await waitFor(() => b.latestInbox()?.eventType === 'start_campaign', { what: 'campaign start' });
-  await b.gmReply({ turnNumber: 3, phase: 'playing', tts: false });
+  await b.gmApproveProfiles({ turnNumber: 3, phase: 'playing', tts: false });
+  await skipIntroIfOpen(host.page, { expectOpen: true });
   await Promise.all([expectTurn(host.page, 3), expectTurn(client.page, 3)]);
 
   const guestAction = 'Test oyuncu hamlesi';
@@ -120,9 +120,9 @@ test('Uzun akışta rutin güncellemeler yalnız son kayıtları taşır; oyuncu
   await client.page.locator('#btnJoinRoom').click();
   await client.page.locator('#lobbyRoomBadge').waitFor({ state: 'visible' });
   await host.page.locator('#btnStartCampaign').click();
-  await skipIntroIfOpen(host.page, { expectOpen: true });
   await waitFor(() => b.latestInbox()?.eventType === 'start_campaign', { what: 'campaign start' });
-  await b.gmReply({ turnNumber: 11, phase: 'playing', tts: false, feedEntries: [{ type: 'narration', speaker: 'SAHNE', text: 'Yeni kayıt A1' }] });
+  await b.gmApproveProfiles({ turnNumber: 11, phase: 'playing', tts: false, feedEntries: [{ type: 'narration', speaker: 'SAHNE', text: 'Yeni kayıt A1' }] });
+  await skipIntroIfOpen(host.page, { expectOpen: true });
   await Promise.all([expectTurn(host.page, 11), expectTurn(client.page, 11)]);
 
   for (let turn = 12; turn <= 14; turn++) {
@@ -221,9 +221,9 @@ test('Yarım hamle sayfa yenilenince geri gelir; bağlantı yokken basılan "Haz
   await client.page.locator('#btnJoinRoom').click();
   await client.page.locator('#lobbyRoomBadge').waitFor({ state: 'visible' });
   await host.page.locator('#btnStartCampaign').click();
-  await skipIntroIfOpen(host.page, { expectOpen: true });
   await waitFor(() => b.latestInbox()?.eventType === 'start_campaign', { what: 'campaign start' });
-  await b.gmReply({ turnNumber: 2, phase: 'playing', tts: false });
+  await b.gmApproveProfiles({ turnNumber: 2, phase: 'playing', tts: false });
+  await skipIntroIfOpen(host.page, { expectOpen: true });
   await Promise.all([expectTurn(host.page, 2), expectTurn(client.page, 2)]);
 
   // 1) Taslak: yaz, tarz seç, tırnakla replik ekle → sayfayı yenile → geri gelir

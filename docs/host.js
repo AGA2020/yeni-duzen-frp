@@ -336,14 +336,20 @@ export function syncHostGatheringState() {
 
 export function sendStateToPeer(conn, playerId = null) {
   if (!conn || !conn.open || !app.state) return;
-  safeSend(conn, { type: 'gathering_sync', ...hostGatheringPayload() });
-  safeSend(conn, { type: 'state_sync', rev: app.stateRev, state: app.state });
   const pid = playerId || app.peerToPlayer.get(conn.peer);
+  safeSend(conn, { type: 'gathering_sync', ...hostGatheringPayload() });
+  safeSend(conn, { type: 'state_sync', rev: app.stateRev, state: stateForProfileReview(pid) });
   if (pid) {
     const list = app.whispersByPlayer[pid] || [];
     safeSend(conn, { type: 'whispers_sync', whispers: list });
     app.whispersSentFor.set(conn, JSON.stringify(list));
   }
+}
+
+function stateForProfileReview(playerId) {
+  const review = app.state.profileReview;
+  if (!review?.corrections) return app.state;
+  return { ...app.state, profileReview: { ...review, corrections: review.corrections.filter((entry) => entry.playerId === playerId) } };
 }
 
 export function broadcastStateToPeers({ forceState = false } = {}) {
@@ -358,8 +364,13 @@ export function broadcastStateToPeers({ forceState = false } = {}) {
       if (!conn.open) continue;
       const prefs = app.peerPrefs.get(conn.peer);
       const variant = prefs?.feedPatch ? 'patch' : 'full';
-      if (!built.has(variant)) built.set(variant, stateSyncForPeer(prefs, app.state, app.stateRev));
-      safeSend(conn, built.get(variant));
+      if (app.state.profileReview?.corrections) {
+        const state = stateForProfileReview(app.peerToPlayer.get(conn.peer));
+        safeSend(conn, stateSyncForPeer(prefs, state, app.stateRev));
+      } else {
+        if (!built.has(variant)) built.set(variant, stateSyncForPeer(prefs, app.state, app.stateRev));
+        safeSend(conn, built.get(variant));
+      }
     }
   }
   // Strictly route private whispers ONLY to each target player's peer connection — and only when they changed
@@ -462,7 +473,8 @@ export async function hostSubmitTurnToBridge(payload) {
   }
   const submittedState = app.state;
   const phase = submittedState.phase || 'playing';
-  if (phase === 'gm_thinking') return;
+  const starting = payload.eventType === 'start_campaign';
+  if (phase === 'gm_thinking' || submittedState.profileReview?.pending || app.startingProfileReview) return;
   if (!app.bridgeAvailable) {
     recordHostDiagnostic('turn_failed');
     showToast('Yerel GM köprüsü algılanmadı! Host bilgisayarda `node bridge/gm-bridge.mjs` çalışmalı.');
@@ -488,8 +500,11 @@ export async function hostSubmitTurnToBridge(payload) {
   };
 
   recordHostDiagnostic(retrying ? 'turn_retry' : 'turn_submit', { submissionId: submission.id });
-  submittedState.phase = 'gm_thinking';
-  broadcastStateToPeers();
+  if (starting) app.startingProfileReview = true;
+  else {
+    submittedState.phase = 'gm_thinking';
+    broadcastStateToPeers();
+  }
   renderAll();
 
   try {
@@ -516,6 +531,11 @@ export async function hostSubmitTurnToBridge(payload) {
     broadcastStateToPeers();
   } catch (err) {
     rollbackPhase('GM köprüsüne iletilemedi: ' + err.message);
+  } finally {
+    if (starting) {
+      app.startingProfileReview = false;
+      renderAll();
+    }
   }
 }
 
@@ -558,6 +578,9 @@ export function hostBindConnection(conn, msg) {
 
 // Applies a character update from any player (host included) under the game rules.
 export function hostApplyCharacter(playerId, incoming) {
+  if (app.state.profileReview?.pending || app.startingProfileReview) {
+    return { ok: false, error: 'GM profilleri inceliyor.' };
+  }
   const result = applyCharacterRules(playerId, incoming, app.state);
   if (!result.ok) return result;
   app.state.players[playerId] = result.player;

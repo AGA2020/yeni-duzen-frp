@@ -227,7 +227,10 @@ async function main() {
     const st = await getState();
     printNewFeed(st);
 
-    if (st.phase === 'gm_thinking') {
+    if (st.phase === 'lobby' && st.profileReview?.corrections?.length) {
+      throw new Error('GM prova profillerinde düzeltme istedi. Prova başlamadı.');
+    }
+    if (st.phase === 'gm_thinking' || st.profileReview?.pending) {
       gmWaitStart ??= Date.now();
       if (Date.now() - gmWaitStart > GM_WAIT_MS) {
         console.error(`\n⏱️ GM ${Math.round(GM_WAIT_MS / 60000)} dakikadır cevap vermedi. Antigravity GM sohbeti çalışıyor mu? Prova durduruldu.`);

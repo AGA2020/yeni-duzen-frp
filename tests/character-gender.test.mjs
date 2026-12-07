@@ -21,9 +21,9 @@ test('Köprü karakterin profil seçimini hem ilk pakete hem sonraki tura yazar'
   const bridge = await startBridge();
   t.after(() => bridge.stop());
   const players = {
-    p_deniz: makePlayer('p_deniz', 'Deniz', { gender: 'female' }),
-    p_ece: makePlayer('p_ece', 'Ece', { gender: ['kadın'] }),
-    p_doga: makePlayer('p_doga', 'Doğa')
+    p_deniz: makePlayer('p_deniz', 'Deniz', { gender: 'female', locked: true }),
+    p_ece: makePlayer('p_ece', 'Ece', { gender: ['kadın'], locked: true }),
+    p_doga: makePlayer('p_doga', 'Doğa', { locked: true })
   };
   assert.equal((await bridge.post('/api/sync-players', { players })).status, 200);
   assert.equal((await bridge.state()).players.p_deniz.gender, 'kadın');
@@ -32,7 +32,7 @@ test('Köprü karakterin profil seçimini hem ilk pakete hem sonraki tura yazar'
   assert.equal((await bridge.post('/api/turn', { eventType: 'start_campaign', players })).status, 200);
   const genders = () => Object.fromEntries(bridge.latestInbox().rosterSnapshot.map((p) => [p.id, p.gender]));
   assert.deepEqual(genders(), { p_deniz: 'kadın', p_ece: '', p_doga: '' });
-  await bridge.gmReply({ feedEntries: [{ text: 'Masa hazır.' }] });
+  await bridge.gmApproveProfiles({ feedEntries: [{ text: 'Masa hazır.' }] });
 
   const previous = await bridge.state();
   const updatedPlayers = {

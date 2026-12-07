@@ -125,13 +125,15 @@ export function renderLobby() {
   }
 
   const isLocked = app.draft.locked;
+  const reviewingProfiles = Boolean(app.state.profileReview?.pending || app.startingProfileReview);
   $('charLockBadge').textContent = isLocked ? 'KİLİTLENDİ ✓' : 'DÜZENLENİYOR';
   $('charLockBadge').className = isLocked ? 'badge green' : 'badge amber';
   $('btnLockChar').classList.toggle('hidden', isLocked);
+  $('btnLockChar').disabled = reviewingProfiles;
   // A living character's build is frozen once the campaign starts (only the GM can change it)
   const meNow = app.state.players?.[app.myPlayerId];
   const buildEditable = app.state.phase === 'lobby' || app.respawning || !meNow || meNow.alive === false;
-  $('btnUnlockChar').classList.toggle('hidden', !isLocked || !buildEditable);
+  $('btnUnlockChar').classList.toggle('hidden', !isLocked || !buildEditable || reviewingProfiles);
   $('btnRandomizeChar').disabled = isLocked;
   $('lobbyScreen')?.querySelectorAll('.btn-rand-mini').forEach((b) => { b.disabled = isLocked; });
   if ($('charFirstName')) $('charFirstName').disabled = isLocked;
@@ -142,6 +144,11 @@ export function renderLobby() {
   $('charBio').disabled = isLocked;
   if ($('charMotive')) $('charMotive').disabled = isLocked;
   if ($('charPrinciple')) $('charPrinciple').disabled = isLocked;
+  const feedback = $('profileReviewFeedback');
+  const corrections = app.state.profileReview?.corrections?.find((entry) => entry.playerId === app.myPlayerId)?.issues || [];
+  const fieldLabels = { name: 'Karakter adı', bio: 'Hikâye', motive: 'Direnişe katılma amacı', principles: 'Karakter ilkesi' };
+  feedback.classList.toggle('hidden', !corrections.length);
+  feedback.innerHTML = corrections.map(({ field, reason }) => `<p><strong>${fieldLabels[field]}</strong> · ${escapeHtml(reason)}</p>`).join('');
   renderSavedProfilesModal();
 
   if ($('temperamentChips')) {
@@ -366,8 +373,14 @@ export function renderLobby() {
 
   // Host launch button (Tur 0)
   const canStart = app.role === 'host' || app.role === 'solo';
-  $('btnStartCampaign').classList.toggle('hidden', !canStart);
-  $('waitingHostNote').classList.toggle('hidden', canStart);
+  const launchButton = $('btnStartCampaign');
+  const profileStatus = $('profileReviewStatus');
+  const needsLocks = app.role === 'host' && (!players.length || players.some((p) => !p.locked));
+  launchButton.classList.toggle('hidden', !canStart);
+  launchButton.disabled = reviewingProfiles || needsLocks;
+  $('waitingHostNote').classList.toggle('hidden', canStart || reviewingProfiles);
+  profileStatus.classList.toggle('hidden', !reviewingProfiles && !needsLocks);
+  profileStatus.textContent = reviewingProfiles ? 'Neon karakter profillerini inceliyor…' : 'Operasyondan önce tüm oyuncular profillerini kilitlemeli.';
   $('btnSavesLobby')?.classList.toggle('hidden', !(app.role === 'host' && app.bridgeAvailable));
   $('btnDiagnosticsLobby')?.classList.toggle('hidden', app.role !== 'host');
 }

@@ -202,6 +202,7 @@ export function loadSnapshot(id) {
   restoredState.turnSubmissionEpoch = crypto.randomUUID();
   delete restoredState.gmSessionId;
   delete restoredState.pendingGmRequest;
+  if (restoredState.profileReview?.pending) delete restoredState.profileReview;
   restoreLiveSceneOffer(restoredState);
   // Never leave a restored session deadlocked in gm_thinking after clearing stale inbox files
   if (restoredState.phase === 'gm_thinking') {

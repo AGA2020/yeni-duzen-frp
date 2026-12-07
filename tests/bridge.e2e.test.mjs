@@ -36,8 +36,8 @@ describe('tam tur döngüsü', () => {
     const b = await startBridge({ state: baseState(), dice: [15] });
     try {
       const players = {
-        p_ali: ali({ inventory: [GEAR.ak47(), GEAR.bandage()] }),
-        p_ayse: ayse({ inventory: [GEAR.m4(), GEAR.vest()] })
+        p_ali: ali({ locked: true, inventory: [GEAR.ak47(), GEAR.bandage()] }),
+        p_ayse: ayse({ locked: true, inventory: [GEAR.m4(), GEAR.vest()] })
       };
       const sync = await b.post('/api/sync-players', { players, announcement: 'Ekip toplandı.' });
       assert.equal(sync.status, 200);
@@ -48,7 +48,8 @@ describe('tam tur döngüsü', () => {
       // Host starts the campaign → packet for the GM
       const start = await b.post('/api/turn', { eventType: 'start_campaign', players });
       assert.equal(start.status, 200);
-      assert.equal(start.json.state.phase, 'gm_thinking');
+      assert.equal(start.json.state.phase, 'lobby');
+      assert.equal(start.json.state.profileReview.pending, true);
       const packet = b.latestInbox();
       assert.equal(packet.eventType, 'start_campaign');
       assert.ok(Array.isArray(packet.gmBrief) && packet.gmBrief.length > 3);
@@ -59,7 +60,7 @@ describe('tam tur döngüsü', () => {
       assert.equal(packet.rosterSnapshot.find((p) => p.id === 'p_ayse').loadout.armor, 1);
 
       // GM answers: new scene + an AIM roll without weaponId (Ali has exactly one gun)
-      s = await b.gmReply({
+      s = await b.gmApproveProfiles({
         turnNumber: 1,
         scenePatch: { title: 'Kontrol Noktası', coverAvailable: 'half', coverNote: 'Beton bariyerler' },
         feedEntries: [{ speaker: 'GM', text: 'Yağmur projektörlerin altında parlıyor.' }],

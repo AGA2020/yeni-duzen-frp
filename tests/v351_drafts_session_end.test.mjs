@@ -32,7 +32,7 @@ describe('hamle taslağı & çevrimdışı hazır', () => {
 
 describe('oturum sonu', () => {
   test('yalnız oynanırken: tarihli yedek, GM\'e session_end paketi, karne döner; GM özeti yazar', async () => {
-    const ali = makePlayer('p_ali', 'Ali');
+    const ali = makePlayer('p_ali', 'Ali', { locked: true });
     const b = await startBridge({ state: baseState({ phase: 'lobby', players: { p_ali: ali } }) });
     try {
       let res = await b.post('/api/session/end', {});
@@ -42,9 +42,9 @@ describe('oturum sonu', () => {
 
       await b.post('/api/turn', { eventType: 'start_campaign', actions: [{ playerId: 'p_ali', playerName: 'HOST', text: 'Başla' }] });
       res = await b.post('/api/session/end', {});
-      assert.equal(res.status, 409, 'GM düşünürken bitirilemez');
+      assert.equal(res.status, 409, 'GM profilleri incelerken bitirilemez');
       assert.match(res.json.error, /bekleyen/);
-      await b.gmReply({ turnNumber: 4, feedEntries: [{ type: 'narration', text: 'Ali minibüste.' }] });
+      await b.gmApproveProfiles({ turnNumber: 4, feedEntries: [{ type: 'narration', text: 'Ali minibüste.' }] });
 
       res = await b.post('/api/session/end', {});
       assert.equal(res.status, 200);

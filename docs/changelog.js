@@ -4,6 +4,12 @@
 import { CHANGELOG_ARCHIVE } from './changelog-archive.js';
 export const CHANGELOG = [
   {
+    version: '5.20',
+    date: '2026-12-07',
+    title: 'Kampanya Başında Profil Denetimi',
+    items: ['Neon Tur 0’da kilitlenen karakter profillerini inceler. Düzeltme istediği alanı ve nedenini oyuncuya gösterir. Operasyon bütün profiller onaylanınca açılır.']
+  },
+  {
     version: '5.12',
     date: '2026-12-07',
     title: 'Hazır Parçalarla 2.5D Tren Krokisi',

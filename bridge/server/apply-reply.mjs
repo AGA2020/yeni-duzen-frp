@@ -10,6 +10,7 @@ import { DIFFICULTY_TIERS, ROLL_TAGS, STAT_LABELS, WILLPOWER_MAX, armorOf, bleed
 import { listJobs, normalizeMediaRequests, writeJobs } from '../media-jobs.mjs';
 import { autoMediaRequests, rememberAutoMedia } from './auto-media.mjs';
 import { reviewWillpowerWhispers } from '../willpower-aid.mjs';
+import { checkProfileReview } from '../profile-review.mjs';
 import { planWillpowerChange, validMissionId, willpowerMissionId } from '../willpower-rules.mjs';
 import { updateSceneCast } from '../npc-cast.mjs';
 import { PRESENCE_FIELDS, markNpcsSeen } from '../npc-presence.mjs';
@@ -42,6 +43,20 @@ import { runSessionReportInBackground } from '../session-report.mjs';
 
 export function applyOutboxReply(reply, fileName, state) {
   const whispersMap = readJsonSafe(WHISPERS_PATH, {});
+  const profiles = checkProfileReview(reply, state.pendingGmRequest?.profilePlayerIds);
+  if (profiles.error) throw new Error(profiles.error);
+  if (profiles.corrections?.length) {
+    const request = state.pendingGmRequest;
+    for (const { playerId } of profiles.corrections) state.players[playerId].locked = false;
+    state.profileReview = { requestId: request.requestId, corrections: profiles.corrections };
+    delete state.pendingGmRequest;
+    writeJsonAtomic(PUBLIC_STATE_PATH, state);
+    appendLog({ kind: 'profile_review', fileName, turnNumber: state.turnNumber, reply });
+    archiveInboxPacket(request.inboxFile);
+    broadcastSSE('state_update', { state, whispersByPlayer: whispersMap });
+    return;
+  }
+  if (profiles.corrections) delete state.profileReview;
   const now = new Date().toISOString();
   const prevSceneTitle = state.scene?.title;
   // v4.58: bu cevabın yanıtladığı zarlar (aşağıda yeni zarlarla değişmeden önce)

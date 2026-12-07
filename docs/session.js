@@ -778,9 +778,8 @@ export function handleHostMessage(msg) {
     }
     app.syncStats[sync.kind] += 1;
     app.lastStateRev = sync.rev;
-    if (!app.didInitialHydrate && sync.state.players?.[app.myPlayerId]?.locked) {
-      hydrateDraftFromPlayer(sync.state.players[app.myPlayerId]);
-    }
+    const player = sync.state.players?.[app.myPlayerId];
+    if (!app.didInitialHydrate && player?.locked) hydrateDraftFromPlayer(player);
     app.didInitialHydrate = true;
     applyIncomingState(sync.state, null);
     flushPendingReady();
@@ -1063,10 +1062,16 @@ export function applyIncomingState(newState, whispersMap) {
   }
   const isFirstSnapshot = !app.state;
   const prevPhase = app.state?.phase;
+  const wasReviewingProfiles = app.state?.profileReview?.pending;
   const prevFeedLen = app.state?.feed?.length || 0;
   const prevStoryCount = isFirstSnapshot ? 0 : getStoryEntries(app.state).length;
   const prevTacticalTitle = app.state?.tacticalMap?.title || null;
   const credits = creditsPlan(app.state, newState);
+  const review = newState.profileReview;
+  if (review?.requestId && review.requestId !== app.state?.profileReview?.requestId
+    && review.corrections?.some((entry) => entry.playerId === app.myPlayerId)) {
+    hydrateDraftFromPlayer(newState.players[app.myPlayerId]);
+  }
   app.state = newState;
   if (!isFirstSnapshot && newState.tacticalMap && newState.tacticalMap.title !== prevTacticalTitle) {
     app.tacticalCollapsed = null;
@@ -1109,9 +1114,8 @@ export function applyIncomingState(newState, whispersMap) {
   // Auto-transition between lobby and game when campaign starts or resets
   if (newState.phase !== 'lobby' && !app.gathering?.active && !$('lobbyScreen').classList.contains('hidden')) {
     showGameScreen();
-    if ((newState.turnNumber || 0) <= 1 && !sessionStorage.getItem('yd_intro_played')) {
-      openIntroSequence(true);
-    }
+    if (wasReviewingProfiles && app.role === 'host') openIntroSequence(false);
+    else if ((newState.turnNumber || 0) <= 1 && !sessionStorage.getItem('yd_intro_played')) openIntroSequence(true);
   } else if (newState.phase === 'lobby' && !$('gameScreen').classList.contains('hidden')) {
     showLobbyScreen();
   }

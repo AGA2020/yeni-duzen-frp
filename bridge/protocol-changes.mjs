@@ -7,6 +7,11 @@
 // (Oyuncuya dönük yama notları docs/changelog.js'te ayrıca durur.)
 export const PROTOCOL_CHANGES = [
   {
+    version: '5.20',
+    changes: ['Tur 0 start_campaign paketinde her kilitli profile bir profileReview kararı ver. Düzeltme varsa masa lobide bekler. Tüm profiller uygunsa aynı cevapta açılış sahnesini gönder.'],
+    files: ['protokol/KAMPANYA.md']
+  },
+  {
     version: '5.12',
     changes: ['Tren krokisi hazır 2.5D parçalarla çizilir. Başka sahnelerde tacticalMapPatch.props[].visualAsset ile aynı parçaları yerleştir; hazır görünüm için yeni battlemap isteme. Hareket, menzil ve siper değişmez.'],
     files: ['GM_PROTOCOL.md', 'protokol/HARITA_MEDYA.md']

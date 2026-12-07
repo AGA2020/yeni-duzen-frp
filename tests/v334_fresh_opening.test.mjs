@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { baseState, makePlayer, startBridge } from './helpers.mjs';
 
 test('her start_campaign paketinde temel HQ çerçevesini koruyan otomatik openingSeed ve openingDirective gönderilir', async () => {
-  const p = makePlayer('p_host', 'Bora');
+  const p = makePlayer('p_host', 'Bora', { locked: true });
   const b = await startBridge({
     state: baseState({ phase: 'lobby', turnNumber: 0, players: { p_host: p } })
   });

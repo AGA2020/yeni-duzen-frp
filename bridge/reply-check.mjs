@@ -12,6 +12,7 @@ import { normalizePatrol } from './server/battle.mjs';
 import { ROLL_REASON_ALIASES, normalizeReplyAliases } from './server/reply-aliases.mjs';
 import { cardWarnings, cleanLiveSceneCards } from './live-npc.mjs';
 import { planWillpowerChange, validMissionId, willpowerMissionId } from './willpower-rules.mjs';
+import { checkProfileReview } from './profile-review.mjs';
 
 export const VALID_STATS = ALL_STAT_KEYS;
 const VALID_COVER = ['none', 'half', 'full'];
@@ -73,6 +74,10 @@ export function checkReply(reply, state, packet = null) {
 
   const leak = findPlanLeak(reply);
   if (leak) errors.push(`${leak}. Planı yalnızca düşünme adımında tut.`);
+
+  const profiles = checkProfileReview(reply, request?.profilePlayerIds);
+  if (profiles.error) errors.push(profiles.error);
+  if (profiles.error || profiles.corrections?.length) return { errors, warnings, infos, style };
 
   const planKeys = ['plan', 'gmPlan', 'writingPlan', 'draft', 'checklist'].filter((k) => Object.hasOwn(reply, k));
   if (planKeys.length) infos.push(`${planKeys.join(', ')} alanı yok sayılacak; planı outbox'a yazma.`);

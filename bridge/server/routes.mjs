@@ -6,6 +6,7 @@ import { PERKS_BY_ID, STAT_KEYS, STAT_LABELS, STAT_MAX, archetypeRollEffects, ca
 import { conditionRollMod } from '../../docs/conditions.js';
 import { polishCharacterBio } from '../bio-polish.mjs';
 import { retryReportPublishInBackground } from '../session-report.mjs';
+import { PROFILE_REVIEW_DIRECTIVE } from '../profile-review.mjs';
 import { VALID_STATS } from '../reply-check.mjs';
 import { appendStory, readStory, renderStoryHtml, renderStoryMarkdown } from '../story-book.mjs';
 import { audioCodecInfo } from '../tts.mjs';
@@ -80,6 +81,9 @@ export const server = http.createServer(async (req, res) => {
   if (req.method === 'POST' && pathname === '/api/session/end') {
     if (!requireHostAuth()) return;
     const state = readJsonSafe(PUBLIC_STATE_PATH, {});
+    if (state.profileReview?.pending) {
+      return sendJson(res, 409, { ok: false, error: 'Önce bekleyen profil denetimi bitsin.' }, req);
+    }
     if (state.sessionClosed) {
       return sendJson(res, 409, { ok: false, error: 'Bu bölüm zaten kapandı; yeni oturumu başlat.' }, req);
     }
@@ -292,6 +296,7 @@ export const server = http.createServer(async (req, res) => {
     const state = readJsonSafe(PUBLIC_STATE_PATH, {});
     const includeWhispers = url.searchParams.get('relay') === '1';
     if (includeWhispers && !requireHostAuth()) return;
+    if (state.profileReview?.corrections && !isAuthorizedHost(req, url)) delete state.profileReview;
     const whispersByPlayer = includeWhispers ? readJsonSafe(WHISPERS_PATH, {}) : undefined;
     return sendJson(res, 200, { state, whispersByPlayer }, req);
   }
@@ -320,6 +325,9 @@ export const server = http.createServer(async (req, res) => {
     try {
       const body = await parseBody(req);
       const state = readJsonSafe(PUBLIC_STATE_PATH, {});
+      if (state.profileReview?.pending) {
+        return sendJson(res, 409, { ok: false, error: 'GM profilleri inceliyor.', state }, req);
+      }
       if (body.players && typeof body.players === 'object') {
         state.players = mergeHostRoster(state, body.players, { principlePlayerId: body.principlePlayerId });
       }
@@ -809,8 +817,26 @@ export const server = http.createServer(async (req, res) => {
         }
       }
 
+      if (state.profileReview?.pending) {
+        return sendJson(res, 409, { ok: false, error: 'GM profilleri inceliyor.', state });
+      }
+
+      const starting = body.eventType === 'start_campaign';
+      if (starting && ((state.phase && state.phase !== 'lobby') || state.turnNumber > 0)) {
+        return sendJson(res, 409, { ok: false, error: 'Kampanya yalnızca Tur 0 lobisinden başlatılabilir.', state });
+      }
+
       if (body.players && typeof body.players === 'object') {
         state.players = mergeHostRoster(state, body.players);
+      }
+
+      let profilePlayerIds;
+      if (starting) {
+        const profiles = Object.values(state.players || {});
+        if (!profiles.length || profiles.some((player) => !player?.id || !player.locked)) {
+          return sendJson(res, 400, { ok: false, error: 'GM denetiminden önce tüm oyuncular profillerini kilitlemeli.' });
+        }
+        profilePlayerIds = profiles.map((player) => player.id);
       }
 
       if (!Array.isArray(state.feed)) state.feed = [];
@@ -1214,10 +1240,14 @@ export const server = http.createServer(async (req, res) => {
         if (summary) pushSystemFeed(state, '⛺ KAMP', summary);
       }
 
-      state.phase = 'gm_thinking';
+      if (starting) {
+        state.phase = 'lobby';
+        state.profileReview = { pending: true };
+      } else state.phase = 'gm_thinking';
 
       const extra = {};
-      if ((body.eventType || 'player_turn') === 'start_campaign') {
+      if (starting) {
+        extra.profileReviewDirective = PROFILE_REVIEW_DIRECTIVE;
         extra.openingSeed = crypto.randomBytes(3).toString('hex');
         extra.openingDirective = 'TEMEL ÇERÇEVEYİ KORU, İLK KRİZİ YENİLE: Ana açılış çerçevesi (sivil örtü/ateşli silah yok, Marek\'in minibüsüyle 3. Bulvar Kontrol Noktası\'ndan geçip Sektör 04 Direniş HQ\'ya ulaşma ve HQ cephaneliği hedefi) sabit kalır. Ancak kontrol noktasındaki veya yol üzerindeki ilk tur krizini ve ikincil NPC olayını önceki denemelerden tekrarlama; bu oturuma özel taze bir engel ve farklı bir taktik ikilem kur.';
       }
@@ -1259,7 +1289,7 @@ export const server = http.createServer(async (req, res) => {
         prepTurn: ['player_turn', 'start_campaign'].includes(body.eventType || 'player_turn'),
         resolvedRolls: body.eventType === 'roll_result' ? state.pendingRolls : [],
         extra
-      }, submissionId);
+      }, submissionId, profilePlayerIds);
 
       if (inboxPacket.eventType === 'player_turn') {
         try {

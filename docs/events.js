@@ -241,6 +241,7 @@ export function bindEvents() {
   };
 
   $('btnLockChar').addEventListener('click', () => {
+    if (app.state?.profileReview?.pending || app.startingProfileReview) return;
     syncDraftFullName();
     if (!app.draft.firstName?.trim() && !app.draft.name?.trim()) {
       showToast('Karakterine en azından bir isim yaz!');
@@ -298,6 +299,7 @@ export function bindEvents() {
   });
 
   $('btnUnlockChar').addEventListener('click', () => {
+    if (app.state?.profileReview?.pending || app.startingProfileReview) return;
     app.draft.locked = false;
     pushMyCharacterUpdate();
   });
@@ -545,6 +547,18 @@ export function bindEvents() {
   });
 
   $('btnStartCampaign').addEventListener('click', () => {
+    if (app.role === 'host') {
+      if (!window.confirm('Kilitli profilleri GM denetimine gönderip operasyonu başlatmak istiyor musun?')) return;
+      hostSubmitTurnToBridge({
+        eventType: 'start_campaign',
+        actions: [{
+          playerId: app.myPlayerId,
+          playerName: 'HOST',
+          text: 'Tüm ekip sivil örtüyle (ateşli silah yok) araçta; hedef çatışmadan kaçınarak Sektör 04 Direniş HQ\'ya sessizce ulaşmak. Açılış sekansını başlat.'
+        }]
+      });
+      return;
+    }
     const allPlayers = Object.values(app.state?.players || {});
     const unlockedOthers = allPlayers.filter((p) => p.id !== app.myPlayerId && !p.locked);
     const totalCount = Math.max(1, allPlayers.length);
@@ -569,16 +583,6 @@ export function bindEvents() {
     showGameScreen();
     if ((app.state?.turnNumber || 0) <= 1) {
       openIntroSequence(false);
-    }
-    if (app.role === 'host') {
-      hostSubmitTurnToBridge({
-        eventType: 'start_campaign',
-        actions: [{
-          playerId: app.myPlayerId,
-          playerName: 'HOST',
-          text: 'Tüm ekip sivil örtüyle (ateşli silah yok) araçta; hedef çatışmadan kaçınarak Sektör 04 Direniş HQ\'ya sessizce ulaşmak. Açılış sekansını başlat.'
-        }]
-      });
     }
   });
 

@@ -189,6 +189,10 @@ export async function startBridge({
       if (!files.length) return null;
       return JSON.parse(fs.readFileSync(path.join(dir, 'inbox', files.at(-1)), 'utf8'));
     },
+    async gmApproveProfiles(opening) {
+      const profileReview = b.latestInbox().rosterSnapshot.map(({ id }) => ({ playerId: id, issues: [] }));
+      return b.gmReply({ ...opening, profileReview });
+    },
     /** Plays the GM: drops a reply into outbox/ and waits until the bridge has consumed it. */
     async gmReply(reply) {
       if (reply && typeof reply === 'object' && !Object.hasOwn(reply, 'requestId')) {

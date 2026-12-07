@@ -169,9 +169,9 @@ export async function startTwoPlayerGame(t, { hostPlayer, clientPlayer, dice = [
   failOnPageErrors(t, { host, client });
   await joinRoom(host, client);
   await host.page.locator('#btnStartCampaign').click();
-  await skipIntroIfOpen(host.page, { expectOpen: true });
   await waitFor(() => b.latestInbox()?.eventType === 'start_campaign', { what: 'campaign start' });
-  await b.gmReply({ turnNumber: turn, phase: 'playing', tts: false, ...firstReply });
+  await b.gmApproveProfiles({ turnNumber: turn, phase: 'playing', tts: false, ...firstReply });
+  await skipIntroIfOpen(host.page, { expectOpen: true });
   await Promise.all([expectTurn(host.page, turn), expectTurn(client.page, turn)]);
   return { b, host, client, signaling };
 }

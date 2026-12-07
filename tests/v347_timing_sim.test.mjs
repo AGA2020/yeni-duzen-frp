@@ -81,7 +81,7 @@ describe('bot oyuncularla prova (sim-players)', () => {
 
       let pkt = await nextPacket('start_campaign');
       assert.deepEqual(pkt.rosterSnapshot.map((p) => p.id).sort(), ['bot_elif', 'bot_kartal']);
-      await b.gmReply({
+      await b.gmApproveProfiles({
         scenePatch: { title: 'Minibüs', coverAvailable: 'half' },
         feedEntries: [{ type: 'narration', speaker: 'SAHNE', text: 'Minibüs yağmurda sarsılıyor.' }, { type: 'npc', speaker: 'MAREK', text: 'Herkes sakin.' }],
         pendingRolls: [{ id: 'r1', playerId: 'bot_kartal', stat: 'wil', dc: 10, reason: 'Sinirlerine hâkim ol' }]

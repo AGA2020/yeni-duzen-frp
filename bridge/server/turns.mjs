@@ -202,7 +202,7 @@ export function publishStagedTurn(state) {
   fs.unlinkSync(STAGED_TURN_PATH);
 }
 
-export function queueInboxPacket(state, opts, submissionId) {
+export function queueInboxPacket(state, opts, submissionId, profilePlayerIds) {
   const previous = state.pendingGmRequest;
   if (['player_turn', 'roll_result', 'session_end'].includes(opts.eventType)) {
     const reason = opts.eventType === 'session_end' ? 'oturum kapanıyor' : 'tur gönderildi';
@@ -214,7 +214,7 @@ export function queueInboxPacket(state, opts, submissionId) {
   const requestId = crypto.randomUUID();
   const inboxFile = inboxFileName(state, `_${requestId}`);
   const inboxPacket = { ...buildInboxPacket(state, opts), sessionId, requestId };
-  state.pendingGmRequest = { requestId, inboxFile, submissionId, queuedAt: Date.now() };
+  state.pendingGmRequest = { requestId, inboxFile, submissionId, queuedAt: Date.now(), ...(profilePlayerIds ? { profilePlayerIds } : {}) };
   // Publish after committing the state so the GM only sees a request the bridge can accept.
   writeJsonAtomic(STAGED_TURN_PATH, { id: submissionId, epoch: state.turnSubmissionEpoch ?? null, inboxFile, packet: inboxPacket });
   if (submissionId) {
