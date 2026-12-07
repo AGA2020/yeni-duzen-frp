@@ -6,8 +6,8 @@ import { startTwoPlayerGame } from './browser-helpers.mjs';
 test('Bölge atlası: Tur 44 konumu, mobil seçim, büyük harita ve P2P pini', { timeout: 120_000 }, async t => {
   const player = (id, name) => makePlayer(id, name, { locked: true, temperament: 'stoic', willpower: 10 });
   const { b, host, client } = await startTwoPlayerGame(t, {
-    hostPlayer: player('atlas_host', 'Atlas Host'),
-    clientPlayer: player('atlas_guest', 'Atlas Oyuncu'),
+    hostPlayer: player('p_atlashost', 'Atlas Host'),
+    clientPlayer: player('p_atlasguest', 'Atlas Oyuncu'),
     turn: 44,
     firstReply: {
       scenePatch: { title: 'Anadolu Dağ Hattı — Yayla Sığınağı (Şafak Öncesi)' },
