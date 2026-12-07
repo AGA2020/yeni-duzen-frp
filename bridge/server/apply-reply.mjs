@@ -139,6 +139,7 @@ export function applyOutboxReply(reply, fileName, state) {
         speaker: item.speaker || 'GM',
         portrait: portraitCheck.portrait,
         ...(moodInfo ? { mood: moodInfo.id } : {}),
+        ...((item.type || 'narration') === 'narration' && item.pauseBefore === true ? { pauseBefore: true } : {}),
         text: item.text || ''
       };
       state.feed.push(entry);

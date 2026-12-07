@@ -8,7 +8,7 @@
 export const PROTOCOL_CHANGES = [
   {
     version: '5.8',
-    changes: ['Zar kartına somut hamleyi yaz. Doğal 1, aynı turda kurtarıştan önce ayrı kısa anlatı bloğu alır; zar mekaniği ve bedeli değişmez.'],
+    changes: ['Zar kartına somut hamleyi yaz. Doğal 1, aynı turda kurtarıştan önce ayrı bir anlatı bloğu alır. Kurtarış bloğunda pauseBefore: true ile kısa bir ses durağı ver; zar mekaniği ve bedeli değişmez.'],
     files: ['GM_PROTOCOL.md', 'protokol/YAZIM.md']
   },
   {

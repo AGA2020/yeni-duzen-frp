@@ -1,5 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import {
   downsamplePcm16,
   pcmToWav,
@@ -7,6 +10,8 @@ import {
   pickVoiceForEntry,
   splitEntryIntoSegments,
   buildTurnSegments,
+  buildAudioCuesFromDurations,
+  synthesizeTurnAudio,
   getTtsConfig,
   synthesizeSingleSegment,
   resetTtsRateLimiterForTests
@@ -101,6 +106,43 @@ test('buildTurnSegments: 3+ farklı karakterde ses karışmaz, ardışık SAHNE 
   ]);
   assert.deepEqual(segs.map((s) => s.voiceName), ['Charon', 'Kore', 'Orus', 'Fenrir']);
   assert.equal(segs[0].text, 'Yağmur yağıyor. Kapı açılıyor.');
+});
+
+test('işaretli kurtarıştan önce ses parçaları birleşmez ve 320 ms durak kalır', async () => {
+  const entries = [
+    { id: 'fall', type: 'narration', text: 'Yere düştü. Açıkta kaldı.' },
+    { id: 'rescue', type: 'narration', pauseBefore: true, text: 'Arkadaşı yetişti.' },
+    { id: 'rest', type: 'narration', text: 'Ekip geri çekildi.' }
+  ];
+  const segments = buildTurnSegments(entries, { maxSegments: 1 });
+  assert.deepEqual(segments.map(s => s.entrySpans.map(e => e.entryId)), [['fall'], ['rescue', 'rest']]);
+  const timeline = buildAudioCuesFromDurations(segments, [1, 1]);
+  assert.equal(Math.round((timeline.cues[1].startSec - timeline.cues[0].endSec) * 1000), 320);
+
+  // Sahte PCM yanıtıyla gerçek ses birleştirme hattını kullan; API anahtarı gerekmez.
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'yd-tts-pause-'));
+  resetTtsRateLimiterForTests();
+  try {
+    const pcm = Buffer.alloc(24000 * 2);
+    for (let offset = 0; offset < pcm.length; offset += 2) pcm.writeInt16LE(1000, offset);
+    let calls = 0;
+    const result = await synthesizeTurnAudio(entries, dir, 'pause', {
+      config: { enabled: true, apiKeys: ['fixture'], apiKey: 'fixture', model: 'fixture-tts', maxRpm: 8, maxSegments: 4 },
+      fetchImpl: async () => {
+        calls++;
+        return { ok: true, json: async () => ({ candidates: [{ content: { parts: [
+          { inlineData: { data: pcm.toString('base64'), mimeType: 'audio/L16;codec=pcm;rate=24000' } }
+        ] } }] }) };
+      }
+    });
+    assert.equal(calls, 2);
+    assert.equal(Math.round(result.durationSec * 1000), 2320);
+    assert.equal(Math.round((result.cues[1].startSec - result.cues[0].endSec) * 1000), 320);
+    assert.ok(fs.statSync(path.join(dir, result.fileName)).size > 0);
+  } finally {
+    resetTtsRateLimiterForTests();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test('RPD tasarrufu: kısa "dedi." ara tasvirleri ayrı API çağrısına bölünmez, kalabalık turda ikincil köprüler budanır', () => {

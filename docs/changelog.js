@@ -9,7 +9,7 @@ export const CHANGELOG = [
     title: 'Kritik 1’e Anlatıda Yer Açıldı',
     items: [
       'Zar kartı yapılan hamleyi kısaca tarif eder.',
-      'Doğal 1’in sahnedeki sonucu, kurtarıştan önce ayrı bir anlatı anı alır. Zar ve hasar kuralları değişmez.'
+      'Doğal 1’in sahnedeki sonucu, kurtarıştan önce ayrı bir anlatı anı ve sesli anlatımda kısa bir durak alır. Zar ve hasar kuralları değişmez.'
     ]
   },
   {
