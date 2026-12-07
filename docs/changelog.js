@@ -4,6 +4,12 @@
 import { CHANGELOG_ARCHIVE } from './changelog-archive.js';
 export const CHANGELOG = [
   {
+    version: '5.10',
+    date: '2026-12-07',
+    title: 'Tehlike Sayaçlarının Sonucu',
+    items: ['Riskli görevlerde tehlike sayaçlarının sonucu önceden anlaşılır ve dolduğunda sahnede karşılık bulur. Zar zorlukları değişmez.']
+  },
+  {
     version: '5.9',
     date: '2026-12-07',
     title: 'Gözetmen Alpha’nın Zırhı',
