@@ -26,6 +26,8 @@ describe('hazırlık defteri ipuçları — saf fonksiyon', () => {
     h = prepHint(state, { exists: true, mtimeMs: t0 }, { tempo: { sceneTitle: 'Depo' } });
     assert.equal(h.action, 'complication');
     assert.match(h.hint, /KULLANILDI/);
+    assert.match(h.hint, /Yalnız mevcut tetik oluşmuşsa/);
+    assert.match(h.hint, /Sakin\/RP sahnesini bölme/);
 
     // Hazırlık alt ajanı defteri tazeler
     state.scene = { title: 'Çatı' };

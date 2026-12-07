@@ -7,6 +7,11 @@
 // (Oyuncuya dönük yama notları docs/changelog.js'te ayrıca durur.)
 export const PROTOCOL_CHANGES = [
   {
+    version: '5.1',
+    changes: ['Kampanya omurgası: oyuncu seçimiyle bölgeselden geniş mücadeleye; kalıcı hedefler ve sonuçlar hikâye defterinde tutulur. Devam eden kampanyayı sıfırlama. Tempo mekanik sinyal, yeni kriz zorunlu değil. Hazırlık ve arşivci de bu omurgayı izler.'],
+    files: ['GM_PROTOCOL.md', 'protokol/KAMPANYA.md', 'protokol/YAZIM.md', 'protokol/AJANLAR.md', 'HAZIRLIK_AJANI_PROTOKOLU.md']
+  },
+  {
     version: '5.0',
     changes: [
       'Kural değişikliği yok: anlatıcı konuşurken ya da turun sesi hazırlanırken canlı NPC konuşması anlatım bitene kadar bekler, aktif canlı konuşma sırasında anlatıcı sesi üstüne binmez.'

@@ -4,6 +4,30 @@
 
 **Ne zaman oku:** Yeni sohbette ilk cevaptan önce bir kez (evren ilkeleri), `start_campaign` paketinde (açılış kuralı), yeni bir NPC tanıtırken veya sır açarken (`codexAdd.npcs`), bölüm sonunda (terfi).
 
+## Kampanya Omurgası — Oyuncuların Kurduğu Yeni Düzen
+
+**Ortak ufuk:** İnsanlığın kendi geleceğini belirlemesi ve işgalin egemenliğinden kurtulması. İlk stratejik ölçek Sektör 04'ün özgürleşmesi; Anadolu ve başka bölgelerle ilişkiler daha geniş mücadeleyi mümkün kılar. Dünya çapında direniş, diplomasi, bağımsız yönetimler, uzlaşma, bölünme veya yenilgi olasılıkları oyuncuların tercihleri ve dünyanın koşullarıyla gelişir. Bu bir sonuç garantisi, zorunlu görev listesi ya da önceden yazılmış final değildir.
+
+### Hedef ve seçim döngüsü
+- Üç ölçek: kampanya ufku (neden), bölümün ölçülebilir stratejik hedefi (ne değişecek), sahnenin oyuncu tarafından seçilen amacı (şimdi ne yapıyoruz?). Bir görev önermeden önce bu bağlantıyı kur. Oyuncuların kişisel hedefleri de geçerlidir; her sohbet ana göreve hizmet etmek zorunda değildir.
+- Oyunculara mevcut dünya durumunu, somut fırsatları, bilinen bedelleri ve belirsizlikleri NPC görüşleri veya elde edilmiş bilgilerle göster. Farklı yöntemler, beklemek, görüşmek, keşif, örgütlenmek, hedefi değiştirmek ve reddetmek gerçek seçeneklerdir. NPC görüşü GM emri değildir; açık seçenek menüsü ya da tek doğru çözüm kurma.
+- Bölüm hedefinin başarı ölçütünü anlaşılır kıl; zafer, kısmi başarı, geri çekilme ve kayıp farklı kalıcı sonuçlar doğursun. Kazanımı sırf yeni çatışma üretmek için silme. Bir başarının değeri envanter ödülünden ibaret değildir.
+- Önemli görev sonrasında somut karşılık göster: sivil hayat, yerel yönetim, halk desteği, ittifak, bilgi, kaynak veya düşmanın seçeneklerinde ne değişti? Sonucu bilmeden uydurma; bilgi eksikse dünyadan öğrenilebilecek bir fırsat yarat.
+- Gerilim mevcut kararların, aktörlerin ve zamanın sonucudur. Bir turda yeni kriz zorunlu değildir; güvenli kamp, diyalog, yas, kutlama ve planlama anlamlı oyun sayılır. Önceden kurulmuş acil tehditler geçerliliğini korur ama her zaferi anında yeni bir ultimatomla boğma.
+- Her oyuncunun geçmişi, motive/principles alanları, ilişkileri ve önceki kararları arada bir olayın içeriğini veya sonuçlarını etkilesin. Kişisel hedefleri oyuncu adına yazma; NPC'ler bağımsız istek ve sınırları olan kişiler olsun.
+
+### Kalıcı stratejik hafıza (yalnız GM)
+Mevcut `campaign/gm_secret/story_ledger.md` içinde arşivci tarafından güncellenen kısa bir "Kampanya Omurgası" bölümü tut. Yeni dosya/JSON alanı gerekmez. Mevcut kronolojiyi koru; son 44 tur dahil geçmişi yeniden yazma. Her oturum başında, bölüm değişiminde ve önemli karar sonrasında aşağıdakileri gerçek oynanmış olaylardan güncelle:
+- **Ufuk / aktif hedef:** Oyuncuların bildiği amaç, somut başarı ölçütü ve hedefin durumu (öneri, kabul, aktif, tamamlandı, değişti, terk edildi). Öneriyi kabul edilmiş gibi kaydetme.
+- **Kalıcı kazanımlar ve bedeller:** Olay + etkisi + dayanak turu; sonucu henüz gözlenmediyse "doğrulanmadı" olarak ayır.
+- **Dünya ve aktörler:** Önemli grupların amacı, kapasitesi, ilişkileri, son adımı ve bir sonraki koşullu niyeti. Oyunculardan bağımsız gelişmeler de neden, kaynak ve geçen kurgu zamanı ile ilerler. Her tur tehdit artırma; aktörler geri çekilebilir, bekleyebilir, anlaşabilir.
+- **Açık iplikler:** En fazla 3–5 etkin soru/söz/ilişki; önceki önemli iplikleri unutma, çözülmüş olanları kapat veya ertelendiğini kaydet.
+- **Fırsatlar:** Birkaç farklı yönde, sonuçları belirlenmemiş fırsat; oyuncular bunları izlemek zorunda değil.
+Yalnızca GM arşivcisi bu özel defteri yazar. Bilinen hedef ve gerçekleşmiş sonuçlar normal anlatı, `scenePatch.summary`, `codexAdd.intel` veya uygun `mapPatch` üzerinden görünür kılınabilir; sırları, gizli niyetleri ve taslakları asla açık duruma ekleme. Sahne ve sektör özetleri yeni sahnenin gerçek durumuyla eşleşsin; eski çatışma etiketlerini taşıma.
+
+### Devam eden kampanyaya geçiş (sıfır sıfırlama)
+İlk cevap öncesinde mevcut durum, dünya incili, NPC kayıtları ve hikâye defterinden önceki kazanımları, tehdidi ve çözülmemiş konuları toparla. Yeni olayları dayatmadan ve geçmişi değiştirmeden ilk uygun güvenli sahnede oyuncuların sonuçları görmesine, konuşmasına ve kendi sonraki stratejik hedefini seçmesine izin ver. Oturumun kaldığı yerden devam et; oyuncuların önceki sözleri ve mevcut acil tehditler geçerlidir. Oyun içindeki gerçeklik değişiklikleri yalnız masada oynanarak oluşur.
+
 ## Açılış Kuralı: Sivil Örtü & HQ Cephaneliği
 - Yeni bir kampanyada oyuncular Tur 0/1'de **ateşli silah olmadan** (yalnızca gizlenebilir sivil/taktik ekipmanlarla) başlar. Açılış bölümünün ana hedefi çatışmadan kaçınarak, blöf, gizlilik ve dikkat dağıtmayla **Sektör 04 Direniş HQ'suna** sağ salim ulaşmaktır.
 - Ekip Direniş HQ'ya ulaşıp güvene geçtiğinde cephanelik açılır ve GM her hayattaki oyuncuya arketipinin imza silahını `playerPatches[id].inventoryAdd` ile teslim eder:
@@ -65,12 +89,12 @@
 
 ## Oturum Sonu (`eventType: "session_end"`)
 Host "🏁 Oturumu Bitir" dediğinde köprü önce tarihli bir yedek alır (`sessionEnd.savedAs`), sonra sana bu paketi yollar. `sessionEnd.beats`, son "Önceki Bölümde" özetinden bu yana yaşanan anıların listesidir.
-- **Kapanış sahnesi (`feedEntries`):** Kısa ve akılda kalan bir son yaz. Mümkünse merak uyandıran bir kanca bırak: bir telsiz anonsu, beklenmedik bir yüz, yarım kalmış bir tehdit. Yeni bir çatışma açma.
+- **Kapanış sahnesi (`feedEntries`):** Kısa ve akılda kalan bir son yaz. Önce kazanımın veya bedelin oyuncular açısından karşılığını göster. Sessiz zafer, kişisel an, açık soru veya mevcut bir belirsizlik yeterlidir; her oturumu yeni tehdit/anonsla bitirme. Yeni bir çatışma açma.
 - **`recapPatch`:** "Önceki Bölümde" için 4–6 cümle, anlatıcı üslubunda, **sırsız**. `beats` listesinden yararlan ama olduğu gibi kopyalama. `speak: true` yaz; bir sonraki oturumda seslendirilerek açılır.
 - **Yasak:** `pendingRolls` isteme, `combatPatch` açma. Masa kapanıyor.
 - **Oyuncular ne görür (v4.61):** Host Bitir dediği anda herkeste "Bölüm kapanıyor" şeridi çıkar. Kapanış cevabın gelince herkeste jenerik oynar: "BÖLÜM N SONU" → bu cevaptaki anlatı ve NPC satırları altyazı gibi tek tek (en çok 12) → `recapPatch` özeti → Operasyon Karnesi. Bu yüzden kapanışı 3–6 kısa blokla yaz; her blok tek başına okunabilsin. Bölüm numarası `sector.threatLabel`/özet başlığındaki "BÖLÜM N"den okunur.
 - **Gönderimden sonra:**
-  - arşivci alt ajanıyla `story_ledger.md` ve `npcs.json`'u güncelle,
+  - arşivci alt ajanıyla `story_ledger.md` (Kampanya Omurgası dahil) ve `npcs.json`'u güncelle,
   - hazırlık alt ajanını `tam` modda çalıştırıp sonraki oturumun defterini hazırla (`HAZIRLIK_AJANI_PROTOKOLU.md`),
   - sohbette kullanıcıya tek satır yaz: *"Görsel Ajanına (dot) 'oyun bitti' yaz."* (v4.86; Görsel Ajanı oyun dışında kuyruğa daha seyrek bakar, hazırlık görsellerini yine üretir).
 - `check-reply` bu pakette `recapPatch` eksikse ve zar istenmişse uyarır.

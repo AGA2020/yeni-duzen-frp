@@ -11,7 +11,7 @@ Antigravity alt ajan çıkarabiliyor. Doğru kullanılırsa oyuncuların bekleme
 | Alt ajan | Ne zaman | Görev tanımı |
 |---|---|---|
 | **Görsel alt ajanı** | Gönderimden sonra, Görsel Ajanı sohbeti kapalıysa | "`GORSEL_AJAN_PROTOKOLU.md` dosyasını oku. `node bridge/wait-for-media-job.mjs --once` → üret → `media-job.mjs done` döngüsünü `MEDIA_QUEUE_EMPTY` görene kadar çalıştır, sonra bitir." Birden fazla görsel işi varsa iki alt ajan paralel çalışabilir; iş sahiplenme atomik olduğu için aynı işi ikisi alamaz. |
-| **Arşivci alt ajanı** | Sahne/bölüm geçişinden sonra | Ona bu turda ne değiştiğini kısa bir devir notuyla ver: yeni NPC'ler, açığa çıkan sırlar, verilen sözler, ölümler. "`campaign/gm_secret/story_ledger.md` ve `npcs.json` dosyalarını bu nota göre güncelle (yeni ya da kartsız önemli NPC'ye `card` da yaz: `protokol/KAMPANYA.md`); başka dosyaya dokunma." |
+| **Arşivci alt ajanı** | Sahne/bölüm geçişinde veya kalıcı karar/sonuçtan sonra | Ona bu turda ne değiştiğini kısa bir devir notuyla ver: yeni NPC'ler, açığa çıkan sırlar, verilen sözler, ölümler; hedef kararı, kazanım/bedel, dünya ve aktörlerdeki değişim. "`campaign/gm_secret/story_ledger.md` ve `npcs.json` dosyalarını bu nota göre güncelle (KAMPANYA.md › Kampanya Omurgası; geçmiş kronolojiyi koru; yeni ya da kartsız önemli NPC'ye `card` da yaz: `protokol/KAMPANYA.md`); başka dosyaya dokunma." |
 | **Özet alt ajanı** | Oturum sonu paketinde (`sessionEnd.beats`) | "Şu anıları anlatıcı üslubuyla 4–6 cümlelik 'Önceki Bölümde' özetine çevir, metni bana döndür." Özeti sonraki cevabında `recapPatch` olarak **sen** gönderirsin. |
 | **Hazırlık alt ajanı** | `writingAid.prep` "tazelet/oluştur" dediğinde, gönderimden sonra | "`HAZIRLIK_AJANI_PROTOKOLU.md` dosyasını oku ve `sahne` modunda çalış. Yeni sahne: '<başlık>'. Devir notu: <oyuncular nereye yöneldi, hangi NPC sahnede, ne açığa çıktı>." Defter yoksa `tam` modu. Arşivciyle aynı anda çalışabilir; ikisi farklı dosyalara yazar. |
 | **Harita hizalama alt ajanı** | Battlemap hazır notu geldikten sonra | "`/media/<dosya>` görseline bak, şu `props`/`tokens` listesinin koordinatlarını görseldeki nesnelere hizala, düzeltilmiş listeyi döndür." Düzeltmeyi sonraki cevabında **sen** gönderirsin. |
@@ -28,7 +28,7 @@ invoke_subagent(
 ```
 - **Model ve yakıt:** `Model` alanı gerçek model adı değil, kaba bir kademedir (`inherit`, `flash_lite`, `flash`, `pro`). Bu kademelerin hangi modele denk geldiği belirsizdir. Kayıtlı hata raporlarına göre alt ajanlar ayar ne olursa olsun **senin kotandan** harcayabilir. Bu yüzden daima `"inherit"` kullan. Yakıtı model seçerek değil, **alt ajanı seyrek çıkararak ve prompt'u kısa tutarak** koru:
   - görsel alt ajanını yalnızca kuyrukta iş varken çıkar,
-  - arşivciyi yalnızca sahne veya bölüm geçişinde çalıştır,
+  - arşivciyi sahne/bölüm geçişinde veya anlamlı kalıcı karar/sonuçta çalıştır,
   - prompt'a yalnızca o işin ihtiyacı olan bilgiyi koy.
 - **`Workspace: "branch"` KULLANMA.** Branch ayrı bir git çalışma kopyası açar. `campaign/` (media, media_jobs, gm_secret, public_state) git'e girmediği için o kopyada bu dosyalar **yoktur**; alt ajan boş bir dünyada çalışır ve sonucu kaybolur.
 - **Bekleme.** Alt ajanı çıkardıktan sonra hemen `wait-for-turn.mjs`'i yeniden başlat. Alt ajan bitince Antigravity seni raporla uyandırır. O sırada yeni tur paketi gelmişse **önce turu cevapla**; alt ajanın raporu (özet metni, hizalanmış koordinatlar) bir sonraki cevabına girer.
@@ -73,7 +73,7 @@ Cevabına en fazla 3 iş yaz:
 - Sahne görseli beklenirken oyuncular sahne başlığının yanında "🎨 Görsel hazırlanıyor…" rozetini görür.
 
 ## Hazırlık Defteri (`campaign/gm_secret/hazirlik.md`, `writingAid.prep`)
-Hazırlık Ajanı (`HAZIRLIK_AJANI_PROTOKOLU.md`) senin için **olay örgüsü değil malzeme** hazırlar: sahnedeki NPC'lerin istekleri, korkuları ve sırları; ortam ayrıntıları; olası sonraki mekânlar ve hazır görsel prompt'ları; hazır komplikasyonlar; NPC replik bankası; oyuncu kancaları; açık iplikler.
+Hazırlık Ajanı (`HAZIRLIK_AJANI_PROTOKOLU.md`) senin için **olay örgüsü değil malzeme** hazırlar: sahnedeki NPC'lerin istekleri, korkuları ve sırları; ortam ayrıntıları; olası sonraki mekânlar ve hazır görsel prompt'ları; nedensel ve koşullu komplikasyonlar; hedefe bağlı fırsatlar; NPC replik bankası; oyuncu kancaları; açık iplikler.
 - **Oturum açılışında otomatik:** GM oturuma başladığında `hazirlik.md` yoksa, 12+ saat eskiyse ya da kampanya Tur 0 ise kullanıcıdan ayrıca talimat beklemeden `wait-for-turn.mjs`'i başlattığı an arka planda `tam` modda hazırlık alt ajanını kendisi çıkarır (oyuncular lobide hazırlanırken defter sessizce dolar, sıfır spoiler).
 - **Planlarken:** Defterde şimdiki sahnenin bölümüne bak. Hazır NPC tarzları, ortam ayrıntıları ve prompt'lar düşünme süresini kısaltır. Defter bir öneridir, zorunluluk değildir. Oyuncuların hamlesi deftere uymuyorsa deftere değil masaya uy.
 - **Kullandığını işaretle:** Bir komplikasyonu kullanınca defterde `- [x] KULLANILDI` yap. Hazırlık alt ajanı sonraki tazelemede onu siler, yerine yenisini koyar.

@@ -4,6 +4,16 @@
 import { CHANGELOG_ARCHIVE } from './changelog-archive.js';
 export const CHANGELOG = [
   {
+    version: '5.1',
+    date: '2026-12-07',
+    title: 'Kampanya Omurgası & Oyuncu İnisiyatifi',
+    items: [
+      'Bölgesel özgürlük ve daha geniş mücadele arasındaki hedefler oyuncu kararlarıyla şekillenir; önceki başarılar ve bedeller kalıcı dünyaya bağlanır.',
+      'GM tempo hatırlatmaları artık yeni kriz dayatmıyor; karakter ilişkileri, planlama, keşif ve sakin sahneler de anlamlı ilerleme.',
+      'Mevcut kampanya ve oyun kayıtları korunuyor; değişiklik GM protokolü ve anlatı yardımlarıyla sınırlı.'
+    ]
+  },
+  {
     version: '5.0',
     date: '2026-12-07',
     title: 'Önce Anlatıcı, Sonra Canlı Konuşma & Geniş Kroki',
