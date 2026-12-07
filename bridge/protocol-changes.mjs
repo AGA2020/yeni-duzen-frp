@@ -7,6 +7,11 @@
 // (Oyuncuya dönük yama notları docs/changelog.js'te ayrıca durur.)
 export const PROTOCOL_CHANGES = [
   {
+    version: '5.7',
+    changes: ['Gözetmen Alpha ekibe ilk göründüğünde göğüs plakası, anlatıda veya eski modeli tanıyan bir NPC’nin repliğinde belirginleşir. Zayıf noktanın ipucu savuruşta verilir.'],
+    files: ['GM_PROTOCOL.md', 'protokol/MEKANIK.md']
+  },
+  {
     version: '5.6',
     changes: ['Asayiş Tazısı yakındaki keşif izini takip eder. Gözetmen Alpha’nın kapalı göğüs plakası ve mızrak savuruşunda açılan sırt kanatları ayrı kurallarla çözülür.'],
     files: ['protokol/MEKANIK.md', 'protokol/HARITA_MEDYA.md']

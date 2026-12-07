@@ -4,6 +4,12 @@
 import { CHANGELOG_ARCHIVE } from './changelog-archive.js';
 export const CHANGELOG = [
   {
+    version: '5.7',
+    date: '2026-12-07',
+    title: 'Gözetmen Alpha ile İlk Karşılaşma',
+    items: ['Gözetmen Alpha’nın eski modelden farkı ilk karşılaşmada anlatı ya da diyalogla ortaya çıkar.']
+  },
+  {
     version: '5.6',
     date: '2026-12-07',
     title: 'Yeni Düşmanlar',
