@@ -37,6 +37,18 @@ describe('protokol bütünlüğü', () => {
     assert.ok(PROTOCOL_CHANGES.find((entry) => entry.version === '5.2')?.files.includes('protokol/KAMPANYA.md'));
   });
 
+  test('doğal 1 ayrı bir anlatı anı alır ve zar etiketi hamleyi söyler', () => {
+    const core = read('GM_PROTOCOL.md');
+    assert.ok(core.includes('pendingRolls[].reason'));
+    assert.match(core, /doğal 1'i ayrı kısa bir anlatı bloğunda/);
+    const writing = read('protokol/YAZIM.md');
+    assert.match(writing, /kurtarışı sonraki blokta anlat/);
+    assert.match(writing, /ek hasar, stres, zorunlu kriz veya yeni tur üretme/);
+    assert.match(read('bridge/server/gm-feedback.mjs'), /Zar kartı: pendingRolls\[\]\.reason somut/);
+    const change = protocolChangesSince('5.7', '5.8');
+    assert.deepEqual(change.reread, ['GM_PROTOCOL.md', 'protokol/YAZIM.md']);
+  });
+
   test('çekirdek her tur gereken kuralları taşır', () => {
     const core = read('GM_PROTOCOL.md');
     for (const needle of ['check-reply.mjs', 'Planla → Yaz → Denetle', 'Plan ASLA oyunculara ulaşmaz', 'coverAvailable', 'mediaRequests', 'usedCallbacks', 'needBrief', 'protocolChanges', '"sessionId"', 'Ekler Dizini']) {

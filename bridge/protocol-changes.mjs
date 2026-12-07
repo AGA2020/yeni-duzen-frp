@@ -7,6 +7,11 @@
 // (Oyuncuya dönük yama notları docs/changelog.js'te ayrıca durur.)
 export const PROTOCOL_CHANGES = [
   {
+    version: '5.8',
+    changes: ['Zar kartına somut hamleyi yaz. Doğal 1, aynı turda kurtarıştan önce ayrı kısa anlatı bloğu alır; zar mekaniği ve bedeli değişmez.'],
+    files: ['GM_PROTOCOL.md', 'protokol/YAZIM.md']
+  },
+  {
     version: '5.7',
     changes: ['Gözetmen Alpha ekibe ilk göründüğünde göğüs plakası, anlatıda veya eski modeli tanıyan bir NPC’nin repliğinde belirginleşir. Zayıf noktanın ipucu savuruşta verilir.'],
     files: ['GM_PROTOCOL.md', 'protokol/MEKANIK.md']
