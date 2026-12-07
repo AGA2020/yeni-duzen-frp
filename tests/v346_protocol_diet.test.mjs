@@ -26,6 +26,17 @@ describe('protokol bütünlüğü', () => {
     assert.ok(Buffer.byteLength(read('GM_PROTOCOL.md')) < 24000, 'çekirdek 24 KB altında kalmalı; ayrıntıyı eklere koy');
   });
 
+  test('baş düşman dramaturjisi GM, kampanya ve hazırlık talimatlarına bağlıdır', () => {
+    assert.match(read('GM_PROTOCOL.md'), /Baş düşman da bağımsız aktör/);
+    const campaign = read('protokol/KAMPANYA.md');
+    assert.match(campaign, /Baş Düşman Dramaturjisi/);
+    assert.match(campaign, /Chairman Henry|Chairman Henrik Solberg/);
+    assert.match(campaign, /Zorla yüzleşme yok|zorla yüzleşme yok/);
+    assert.match(read('HAZIRLIK_AJANI_PROTOKOLU.md'), /zorunlu karşılaşma veya misilleme yok/);
+    assert.match(read('bridge/server/gm-feedback.mjs'), /misilleme ya da yüzleşme dayatma/);
+    assert.ok(PROTOCOL_CHANGES[0].files.includes('protokol/KAMPANYA.md'));
+  });
+
   test('çekirdek her tur gereken kuralları taşır', () => {
     const core = read('GM_PROTOCOL.md');
     for (const needle of ['check-reply.mjs', 'Planla → Yaz → Denetle', 'Plan ASLA oyunculara ulaşmaz', 'coverAvailable', 'mediaRequests', 'usedCallbacks', 'needBrief', 'protocolChanges', '"sessionId"', 'Ekler Dizini']) {
