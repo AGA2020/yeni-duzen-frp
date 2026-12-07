@@ -340,7 +340,7 @@ export function splitEntryIntoSegments(entry, opts = {}) {
   const minStageChars = Number.isFinite(Number(opts.minStageChars)) ? Number(opts.minStageChars) : MIN_STAGE_DIR_CHARS;
 
   if (entry.type === 'narration') {
-    return [{ text: raw, entryId, ...NARRATOR_PROFILE }];
+    return [{ text: raw, entryId, ...NARRATOR_PROFILE, ...(entry.pauseBefore === true ? { pauseBefore: true } : {}) }];
   }
 
   // Match quoted dialogue ("...", “...”, «...»)
@@ -379,6 +379,7 @@ function mergeAdjacentSegments(rawSegments) {
       : [{ entryId: seg.entryId || null, chars: seg.text.length }];
     if (
       prev &&
+      !seg.pauseBefore &&
       prev.voiceName === seg.voiceName &&
       prev.filter === seg.filter &&
       prev.style === seg.style &&

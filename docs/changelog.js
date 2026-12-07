@@ -4,6 +4,15 @@
 import { CHANGELOG_ARCHIVE } from './changelog-archive.js';
 export const CHANGELOG = [
   {
+    version: '5.8',
+    date: '2026-12-07',
+    title: 'Kritik 1’e Anlatıda Yer Açıldı',
+    items: [
+      'Zar kartı yapılan hamleyi kısaca tarif eder.',
+      'Doğal 1’in sahnedeki sonucu, kurtarıştan önce ayrı bir anlatı anı ve sesli anlatımda kısa bir durak alır. Zar ve hasar kuralları değişmez.'
+    ]
+  },
+  {
     version: '5.7',
     date: '2026-12-07',
     title: 'Gözetmen Alpha ile İlk Karşılaşma',
