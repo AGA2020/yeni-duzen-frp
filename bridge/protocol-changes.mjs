@@ -7,6 +7,11 @@
 // (Oyuncuya dönük yama notları docs/changelog.js'te ayrıca durur.)
 export const PROTOCOL_CHANGES = [
   {
+    version: '5.4',
+    changes: ['Bölüm 4 açılışında chapterOpening paketi intro brifingini ve oyuncuların ilk karar sorusunu GM’e iletir. Açılışı Tur 44’teki İstasyon 9 tehdidiyle bağla.'],
+    files: ['protokol/KAMPANYA.md']
+  },
+  {
     version: '5.3',
     changes: ['Bölüm 4 açılış sinematiği oyuncu arayüzüne eklendi.'],
     files: []

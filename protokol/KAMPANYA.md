@@ -28,6 +28,8 @@ Yalnızca GM arşivcisi bu özel defteri yazar. Bilinen hedef ve gerçekleşmiş
 ### Devam eden kampanyaya geçiş (sıfır sıfırlama)
 İlk cevap öncesinde mevcut durum, dünya incili, NPC kayıtları ve hikâye defterinden önceki kazanımları, tehdidi ve çözülmemiş konuları toparla. Yeni olayları dayatmadan ve geçmişi değiştirmeden ilk uygun güvenli sahnede oyuncuların sonuçları görmesine, konuşmasına ve kendi sonraki stratejik hedefini seçmesine izin ver. Oturumun kaldığı yerden devam et; oyuncuların önceki sözleri ve mevcut acil tehditler geçerlidir. Oyun içindeki gerçeklik değişiklikleri yalnız masada oynanarak oluşur.
 
+- Tur paketinde `chapterOpening` varsa introda verilen brifingi ve ilk karar sorusunu ilk uygun sahneye taşı. `directive` alanı brifingi önceki kapanışa bağlar. Oyunculara bildikleri durumu ve karar alanını ver; sonraki yöntemi ve hamleyi onların seçimine bırak.
+
 ## Açılış Kuralı: Sivil Örtü & HQ Cephaneliği
 - Yeni bir kampanyada oyuncular Tur 0/1'de **ateşli silah olmadan** (yalnızca gizlenebilir sivil/taktik ekipmanlarla) başlar. Açılış bölümünün ana hedefi çatışmadan kaçınarak, blöf, gizlilik ve dikkat dağıtmayla **Sektör 04 Direniş HQ'suna** sağ salim ulaşmaktır.
 - Ekip Direniş HQ'ya ulaşıp güvene geçtiğinde cephanelik açılır ve GM her hayattaki oyuncuya arketipinin imza silahını `playerPatches[id].inventoryAdd` ile teslim eder:

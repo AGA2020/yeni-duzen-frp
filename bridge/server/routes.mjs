@@ -19,7 +19,7 @@ import { COVER_LABEL, addItemToStash, carriedDraftsOf, addStress, applyItemUse, 
 import { createSnapshot, listSnapshots, loadSnapshot, resetCampaignToTurn0 } from './snapshots.mjs';
 import { backfillNpcSeen, forgottenNote, forgottenNpcs } from '../npc-presence.mjs';
 import { noteGm } from './gm-feedback.mjs';
-import { TABLE_ROMANCE, cleanTableLimits } from '../../docs/client-rules.js';
+import { TABLE_ROMANCE, cleanTableLimits, resumedIntroMode } from '../../docs/client-rules.js';
 import { canStartChapterThree, chapterThreePending, submittedPrinciples } from '../../docs/principles.js';
 import { departureEligible, departureStatus, setBoarded } from '../../docs/departure.js';
 import { applyCampActivities, trainBonusFor } from '../../docs/camp.js';
@@ -121,12 +121,13 @@ export const server = http.createServer(async (req, res) => {
     return sendJson(res, 200, { ok: true, save, report, state }, req);
   }
 
-  // v4.55: Host yeni oturumu başlatınca "bölüm kapandı" kilidi kalkar (taşınan hamleler ilk tura kadar durur)
+  // Host yeni oturumu başlatınca kilit kalkar; taşınan hamleler ilk tura kadar durur.
   if (req.method === 'POST' && pathname === '/api/session/open') {
     if (!requireHostAuth()) return;
     const state = readJsonSafe(PUBLIC_STATE_PATH, {});
     if (chapterThreePending(state)) return sendJson(res, 409, { ok: false, error: 'Karakter ilkeleri bekleniyor.', state }, req);
     if (!state.sessionClosed && !state.sessionClosing) return sendJson(res, 200, { ok: true, state }, req);
+    if (resumedIntroMode(state) === 'intro_ch4') state.chapterFourStartedTurn = state.turnNumber || 0;
     delete state.sessionClosed;
     delete state.sessionClosing;
     writeJsonAtomic(PUBLIC_STATE_PATH, state);

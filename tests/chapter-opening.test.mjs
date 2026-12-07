@@ -16,8 +16,43 @@ test('Bölüm 4 introsu Bölüm 3 kapandıktan sonraki oturumda seçilir', () =>
   assert.equal(resumedIntroMode(closed), 'intro_ch4');
   assert.equal(resumedIntroMode({ ...closed, sessionClosed: undefined }), 'recap_ch2');
   assert.equal(resumedIntroMode({ ...closed, chapter: 4 }), 'recap_ch2');
+  assert.equal(resumedIntroMode({ ...closed, chapterFourStartedTurn: 44 }), 'recap_ch2');
   assert.equal(resumedIntroMode({ turnNumber: 27, chapter: 2, sessionClosed: { turn: 27 } }), 'recap_ch2');
   assert.equal(resumedIntroMode({ turnNumber: 1 }), 'intro_ch1');
+});
+
+test('Bölüm 4 brifingi ilk turda videodan bağımsız olarak Neon’a gider', async () => {
+  const host = makePlayer('host', 'Host', { isHost: true });
+  const b = await startBridge({ state: baseState({
+    phase: 'playing', turnNumber: 44, players: { host },
+    recap: { title: 'Önceki Bölümde — Bölüm 3: Anadolu Dağ Hattı' },
+    chapterThreeOpening: { startedAt: 5000 }, sessionClosed: { turn: 44 }
+  }) });
+  const play = () => b.post('/api/turn', {
+    eventType: 'player_turn', actions: [{ playerId: 'host', playerName: 'Host', text: 'Önce ne bildiğimizi konuşalım.' }]
+  });
+  try {
+    const opened = await b.post('/api/session/open', {});
+    assert.equal(opened.status, 200);
+    assert.equal(chapterNumberOf(opened.json.state), 4);
+    assert.equal((await b.post('/api/session/open', {})).json.state.chapterFourStartedTurn, 44);
+
+    assert.equal((await play()).status, 200);
+    let packet = b.latestInbox();
+    assert.equal(packet.chapter, 4);
+    assert.equal(packet.chapterOpening.objective, 'Sektör 04’ü işgalden kurtarmak.');
+    assert.equal(packet.chapterOpening.purpose, 'İnsanlığın kendi geleceğini belirleyebilmesi için.');
+    assert.equal(packet.chapterOpening.firstDecision, 'Sektör 04 ile bağlantıyı nasıl açık tutacağız?');
+    assert.match(packet.chapterOpening.directive, /İstasyon 9 tehdidi/);
+
+    await b.gmReply({ turnNumber: 45, feedEntries: [{ type: 'narration', text: 'Ekip haritanın başında toplandı.' }] });
+    assert.equal((await play()).status, 200);
+    packet = b.latestInbox();
+    assert.equal(packet.chapter, 4);
+    assert.equal(packet.chapterOpening, undefined);
+  } finally {
+    await b.stop();
+  }
 });
 
 test('Bölüm 3 bir kez açılır ve eski profildeki tek ilke korunur', () => {

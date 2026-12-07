@@ -24,12 +24,21 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 
+const CHAPTER_FOUR_OPENING = {
+  objective: 'Sektör 04’ü işgalden kurtarmak.',
+  purpose: 'İnsanlığın kendi geleceğini belirleyebilmesi için.',
+  firstDecision: 'Sektör 04 ile bağlantıyı nasıl açık tutacağız?',
+  directive: 'Bu, oyunculara sunulan Bölüm 4 intro brifingi. Kapanıştaki İstasyon 9 tehdidinden devam et. İlk uygun anda oyunculara bağlantı konusunda mevcut bilgiyi ve karar alanını ver. Yöntemi ve sonraki hamleyi oyuncular belirler.'
+};
+
 // Brief + notes go first: wait-for-turn prints this packet to the GM agent every turn
 export function buildInboxPacket(state, { eventType, actions = [], resolvedRolls = [], habits = [], callbacks = [], tempo = null, recap = null, prepTurn = false, voices = [], balance = null, extra = {} }) {
   const { mode: briefMode, protocolChanges } = takeBriefMode(state, eventType);
   const prep = prepTurn ? prepHint(state, prepStatus(), { tempo, briefFull: briefMode === 'full' }) : null;
   const missionId = willpowerMissionId(state);
   const playerTurn = eventType === 'player_turn';
+  const chapterFourStarted = Number.isInteger(state.chapterFourStartedTurn);
+  const chapterFourOpening = (playerTurn || eventType === 'roll_result') && state.chapterFourStartedTurn === (state.turnNumber || 0);
   let npcCast;
   if (playerTurn || state.sceneCast?.ids?.length) {
     const bound = bindCardsToCodex(readNpcCards(NPCS_SECRET_PATH), readNpcList(NPCS_SECRET_PATH), state.codex?.npcs);
@@ -50,7 +59,8 @@ export function buildInboxPacket(state, { eventType, actions = [], resolvedRolls
     actions,
     resolvedRolls,
     missionId,
-    ...(state.chapterThreeOpening?.startedAt ? { chapter: chapterNumberOf(state) } : {}),
+    ...(state.chapterThreeOpening?.startedAt || chapterFourStarted ? { chapter: chapterNumberOf(state) } : {}),
+    ...(chapterFourOpening ? { chapterOpening: CHAPTER_FOUR_OPENING } : {}),
     clocks: state.clocks || [],
     combat: state.combat || null,
     tacticalMap: state.tacticalMap || null,

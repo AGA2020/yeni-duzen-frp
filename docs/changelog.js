@@ -4,6 +4,12 @@
 import { CHANGELOG_ARCHIVE } from './changelog-archive.js';
 export const CHANGELOG = [
   {
+    version: '5.4',
+    date: '2026-12-07',
+    title: 'Bölüm 4 Intro Brifingi',
+    items: ['Sinematikteki hedef ve bağlantı sorusu, Bölüm 4’ün ilk turunda GM’e de ulaşır.']
+  },
+  {
     version: '5.3',
     date: '2026-12-07',
     title: 'Bölüm 4 Açılışı',

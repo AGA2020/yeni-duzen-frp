@@ -174,7 +174,8 @@ export function shouldCueTurnSent(prevPhase, newState, lastCuedTurn) {
 
 /** v4.61: Bölüm numarası — `state.chapter` yoksa tehdit etiketinden, özet ya da sahne başlığından ("BÖLÜM 2"). */
 export function chapterNumberOf(state) {
-  const minimum = state?.chapterThreeOpening?.startedAt ? 3 : 0;
+  let minimum = state?.chapterThreeOpening?.startedAt ? 3 : 0;
+  if (Number.isInteger(state?.chapterFourStartedTurn)) minimum = 4;
   const direct = Number(state?.chapter);
   if (Number.isInteger(direct) && direct > 0) return Math.max(minimum, direct);
   for (const text of [state?.sector?.threatLabel, state?.recap?.title, state?.scene?.title, state?.scene?.subtitle]) {
