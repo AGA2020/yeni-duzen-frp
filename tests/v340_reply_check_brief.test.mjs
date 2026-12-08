@@ -58,7 +58,7 @@ describe('prova denetimi (checkReply)', () => {
     const w = r.warnings.join('\n');
     assert.match(w, /coverAvailable yok/);
     assert.match(w, /playerPatches: bilinmeyen oyuncu id'si "p_yok"/);
-    assert.match(w, /r1.*"dc" yok/);
+    assert.match(r.errors.join(), /r1.*Zorluk/);
     assert.match(w, /r1.*birden fazla silahı/);
     assert.match(w, /r2.*stat "güç"/);
     assert.match(w, /r2.*etiket.*uçuş/);
@@ -66,7 +66,7 @@ describe('prova denetimi (checkReply)', () => {
     assert.match(w, /r3.*bilinmeyen oyuncu/);
     assert.match(w, /clockPatch\.tick: "kayip"/);
     assert.match(w, /whispers: bilinmeyen/);
-    assert.deepEqual(r.errors, []);
+    assert.equal(r.errors.length, 1);
   });
 
   test('aynı cevapta eklenen sayaç geçerli sayılır; üslup notları köprüyle aynı', () => {

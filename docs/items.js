@@ -47,7 +47,10 @@ export function itemSlotCategory(item) {
   if (item.type === 'armor' || (itemRule(item)?.armor && item.type !== 'weapon')) return 'armor';
   if (item.type === 'intel') return 'intel';
   if (item.type === 'melee' || SIDEARM_IDS.has(item.id)) return 'sidearm';
-  if (item.type === 'weapon') return 'primary';
+  if (item.type === 'weapon') {
+    // Eski ganimet kayıtlarında tabancanın özel kimliği olabilir ve slotu belirtilmemiş olabilir.
+    return /\b(?:tabanca(?:si)?|pistol|handgun)\b/.test(foldTr(item.name)) ? 'sidearm' : 'primary';
+  }
   return 'equipment';
 }
 
@@ -505,7 +508,9 @@ const foldTr = (s) => String(s || '').trim().toLocaleLowerCase('tr-TR')
 
 /** "Zor", "hard", "ÖLÜMCÜL" → kademe anahtarı; tanınmazsa null. */
 export function difficultyTierOf(value) {
-  return TIER_ALIASES[foldTr(value)] || null;
+  if (typeof value !== 'string') return null;
+  const key = foldTr(value);
+  return Object.hasOwn(TIER_ALIASES, key) ? TIER_ALIASES[key] : null;
 }
 
 /** DC hangi kademeye düşer (8'in altı kolay, 20'nin üstü ölümcül sayılır). */

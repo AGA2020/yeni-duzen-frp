@@ -39,18 +39,18 @@ describe('zorluk dengesi', () => {
     assert.equal(h.level, 'easy');
     assert.equal(h.successRate, 100);
     assert.equal(h.avgDc, 10.3);
-    assert.match(h.hint, /fazla rahat/);
+    assert.match(h.hint, /Aynı engel ve koşullar/);
     assert.equal(balanceHint(state, 12), null, 'hemen tekrarlanmaz');
     for (let i = 0; i < 12; i++) recordRoll(state, { dc: 16, success: false, natural: 5 });
     const hard = balanceHint(state, 15);
     assert.equal(hard.level, 'hard');
-    assert.match(hard.hint, /nefes aldır/);
+    assert.match(hard.hint, /hem zarda hem DC'de/);
     assert.match(writingReport(state).lines.join('\n'), /Zar dengesi: son 12 zarın %0'ı başarılı, ortalama zorluk 16 · GM'e 2 denge uyarısı verildi/);
   });
 
   test('dengeli masada uyarı yok', () => {
     const state = { turnNumber: 4 };
-    // v4.58: dengeli = başarı %60–75 ve DC'ler kolaydan zora yayılmış
+    // Sonuçlar uyarı aralığına girmiyor ve DC’ler birkaç kademeye yayılmış.
     for (let i = 0; i < 12; i++) recordRoll(state, { dc: [10, 13, 16][i % 3], success: i % 3 !== 2 });
     assert.equal(balanceHint(state, 4), null);
     assert.equal(balanceSummary(state).successRate, 67);

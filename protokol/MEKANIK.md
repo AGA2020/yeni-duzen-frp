@@ -110,12 +110,13 @@ Eşya kuralları `docs/items.js` dosyasında tanımlı; köprü ve oyuncu arayü
 - **Kademe (`pendingRolls[].tier`):** Her zara `dc` ya da `tier` yaz. Kademe DC'nin anlamıdır; aynı sahnede bile işin riskine göre değişir:
   | Kademe | DC | Ne zaman | Örnek |
   |---|---|---|---|
-  | `kolay` | 8–11 | Baskı var ama iş tanıdık | Sakin bir kapıyı maymuncukla açmak, yaralıyı siper arkasına sürüklemek |
-  | `orta` | 12–14 | Gerçek risk, olağan beceri | Devriye geçerken gölgede durmak, Asayiş subayına sahte kart göstermek |
-  | `zor` | 15–17 | Tehlikeli, uzmanlık ister | Ateş altında koşarak sipere geçmek, alarm sayacı dolarken terminali kırmak |
-  | `ölümcül` | 18–20 | Neredeyse imkânsız, bedeli ağır | Gözetmenin görüş alanında sızmak, çöken köprüden atlamak |
-  Bariz ya da sakin işte **zar isteme**. DC yazmazsan köprü kademenin ortasını koyar; ikisi çelişirse DC'n kalır ve not gelir. Pakette her zar `tier` ile gelir.
-- **Denge (`writingAid.balance`):** Hedef başarı %60–75. Köprü son 12 zarda en az 8 zar varsa şu durumlarda uyarır: başarı %80 ve üstü (`easy`), %45 ve altı (`hard`), tüm DC'ler 12 ve altı (`flat_low_dc`), DC'ler 3 puanlık banda sıkışmış (`narrow`: iki yöne aç, kolayı da ölümcülü de kullan).
+  | `kolay` | 8–11 | Basit engel, sonucu belirsiz | Sıkışmış mandalı açmak |
+  | `orta` | 12–14 | Belirgin direnç veya olağan güvenlik | Sağlam mekanik kilidi maymuncukla açmak |
+  | `zor` | 15–17 | Güçlü engel veya uzmanlık gerektiren iş | Çift emniyetli kilidi açmak |
+  | `ölümcül` | 18–20 | Olağanüstü engel, bedeli ağır | Bağımsız güvenlik katmanlarını tek hamlede aşmak |
+  Sonucu belli işte **zar isteme**. Kademe tek başına verilirse sırasıyla 10, 13, 16 veya 19 kullanılır. Açık `dc` 1–30 arası tam sayı olmalı. Kademe ile geçerli DC çelişirse yazdığın DC kullanılır ve not gelir. Prova ve köprü, geçerli zorluk içermeyen sabit hedefli zar cevabını düzeltmen için iade eder. İkna çekişmeleri iki zarın toplamını karşılaştırır.
+- **Tutarlılık:** Önce kilidin kalitesi, güvenlik katmanı veya aşılması gereken mesafe gibi somut engeli değerlendir. Aynı hamle aynı koşullarda aynı eşiğe sahip olsun. Örneğin sıradan bir kilit aynı kaldığı sürece eşiği koru; doğru anahtar kapıyı açıyorsa zar isteme. Karakterin becerisi, stres, siper, destek ve köprünün uyguladığı ortam etkileri zar toplamında görünür. DC’yi ancak engelin kendisi veya köprünün hesaba katmadığı koşul değişirse değiştir ve oyuncuya görünen farkı `reason` alanında açıkla.
+- **Denge (`writingAid.balance`):** Son zarların başarı oranı ve zorluk dağılımı geriye dönük gözden geçirme içindir. Sonuçlar, tekrarlanan bir engelin eşiğini değiştirme gerekçesi sayılmaz.
 - **Kademeli sonuç (`resolvedRolls[].result.outcome`):**
   - `critical` (doğal 20) ve `strong` (DC'yi 5+ geçti): istediğini alır **ve** ekstra bir kazanç: zaman, bilgi, avantaj, düşman sendeler, sessiz kalır.
   - `success`: istediğini alır.
@@ -184,7 +185,7 @@ Tehlikeden uzak, güvenli bir yerde (sığınak, metro deposu, terk edilmiş çi
 ## 5 Slotlu Taktik Envanter & Çatışma İnisiyatifi (`combatPatch`)
 - **5 Slotlu Envanter Kuralı:**
   - `1: Ana Silah` — Herhangi bir silah (büyük, küçük, yakın, uzak fark etmeksizin).
-  - `2: Yan Silah` — Yalnızca tabanca (`makarov`, `pistol9`, `silenced22`, `slot: "sidearm"`) veya küçük yakın dövüş silahı (`bayonet`, `crowbar`, `type: "melee"`).
+  - `2: Yan Silah` — Tabanca veya küçük yakın dövüş silahı (`bayonet`, `crowbar`, `type: "melee"`). Özel kimlikli tabanca eklerken `type: "weapon"` ve `slot: "sidearm"` kullan. Slot alanı eksik eski kayıtlarda köprü tabancayı adından da tanır.
   - `3, 4, 5: Ekipman` — En fazla 3 adet tıbbi/taktik/patlayıcı ekipman (`type: "med"` veya `"tool"`).
   - Giyilen zırhlar (`type: "armor"`) ve belgeler/anahtarlar (`type: "intel"`) 5 aktif slottan yemez; özel düşmanlar (ör. uzaylı boss'ların organik uzuvları/silahları) bu insan teçhizat sınırından muaftır.
   - Köprü ekip içi `transfer-item` sırasında 5 slot kapasitesini otomatik denetler; `rosterSnapshot[].loadout.slots` her oyuncunun doluluk durumunu gösterir.
@@ -193,20 +194,20 @@ Tehlikeden uzak, güvenli bir yerde (sığınak, metro deposu, terk edilmiş çi
     ```json
     "combatPatch": {
       "active": true,
-      "rerollEachRound": true,
       "enemies": [
         { "id": "pk_1", "name": "Asayiş Çavuşu", "ctrl": 14 },
         { "id": "drone_1", "name": "Tarama Dronu", "ctrl": 16 }
       ]
     }
     ```
-  - Köprü, yaşayan ve aktif oyuncular, çatışmaya katılan dost NPC’ler ve aktif düşmanlar için **`1d20 + KONTROL modu`** atar. Düşmanlar `enemy.ctrl`, o yoksa `enemy.agi` kullanır. Düşman değerleri 6 ve üzerindeyse özelliğin moduna çevrilir. Eşitlikte tekrar zar (`tiebreaks`) atılır. Sonuç `combat.order` ve **SIRA** sekmesine yansır.
+  - Köprü, yaşayan ve aktif oyuncular, çatışmaya katılan dost NPC’ler ve aktif düşmanlar için **`1d20 + KONTROL modu`** atar. Düşmanlar `enemy.ctrl`, o yoksa `enemy.agi` kullanır. Düşman değerleri 6 ve üzerindeyse özelliğin moduna çevrilir. Açılışta eşitliği, eşit kalan katılımcılar kendi aralarında çözer (`tiebreaks`). Sonuç `combat.order` ve **SIRA** sekmesine yansır. Mevcut katılımcılar aynı çatışma boyunca zarlarını korur. Raunt kapanıp sıra oyunculara döndüğünde raunt sayısı artar.
   - Oyuncular hamlelerini eşzamanlı yazıp kilitler. Oyuncu, dost NPC ve düşman hamlelerini **inbox paketindeki `combat.order` sırasına göre** çöz.
   - **Sürpriz (keşiften çatışmaya geçiş):** Çatışmayı açarken `"surprise": "players"` (ekip pusu kurdu: düşmanlar gafil), `"enemies"` (ekip fark edildi ya da düşman pusu kurdu: ilk hamle düşmanda) ya da `"none"` yaz. Gizlilik sahnesinde (`tacticalMap.stealth`) yazmazsan köprü kendisi seçer: o tur kimse fark edilmediyse `players`, biri fark edildiyse `enemies`; seçtiğini `gmNotes`'ta söyler. `surprise` yalnız çatışmayı açan cevapta geçerlidir.
     - `players`: 1. raunt sırasında önce ekip gelir, düşmanlar `surprised: true` (💤) olur. O rauntta **düşman aksiyonu çözme**: gafil avlanan düşman saldırmaz, kaçamaz, alarm veremez. Ekibin ilk saldırısı gafil hedefe avantajlıdır.
     - `enemies`: 1. raunt sırasında önce düşmanlar gelir. Ekip yine hareket eder, ama düşmanın ilk hamlesini önce çöz.
     - Paketteki `combat.surprise` bu raundu gösterir. GM 1. raundu çözünce köprü sürprizi kaldırır, sıra normale döner.
-  - Düşman düşünce `enemiesRemove: ["pk_1"]`, yeni düşman girince `enemiesAdd: [...]`, çatışma bitince `"combatPatch": { "active": false }` yaz.
+  - Sonradan katılan biri kendi inisiyatifini atıp sıraya girer. Toplamı mevcut biriyle eşitse onun arkasına geçer. Aynı anda gelenler eşitliği kendi aralarında çözer. Geçici olarak sıradan ayrılan biri aynı çatışmaya dönerse ilk zarı kullanılır.
+  - Düşman düşünce `enemiesRemove: ["pk_1"]`, yeni düşman girince `enemiesAdd: [...]`, çatışma bitince `"combatPatch": { "active": false }` yaz. Eski `rerollEachRound` ve `reroll` alanları sıra üzerinde etkisizdir.
 
 ## Düşman Saldırısı, Hasar & Çatışma Ölçeği (Köprü İzler)
 - **Hasar değeri:** Her düşmana `damage` (isabet başına can kaybı, siper ve yelekten önce) yazabilirsin: `{ "id": "pk_1", "name": "Asayiş Çavuşu", "ctrl": 14, "hp": 10, "damage": 4 }`. Yazmazsan köprü türüne göre doldurur ve paketteki `combat.enemies[].damage` alanında gösterir:
@@ -233,7 +234,7 @@ Tehlikeden uzak, güvenli bir yerde (sığınak, metro deposu, terk edilmiş çi
   - **İlk karşılaşma.** Ekip Alpha’yı ilk kez net gördüğünde göğüs plakasına bir kez değin. Eski Gözetmen’i tanıyan bir NPC sahnedeyse farkı kısa bir replikle dile getirebilir. Diğer durumlarda plakayı anlatıda göster. Ekip eski modeli görmüşse karşılaştırmayı onların hatırlayabileceği bir ayrıntıya bağla. Ekip göğüs plakasına vurmayı seçer ve darbe engellenirse bunu sahnede göster; sırf tanıtım için oyuncuya vuruş yaptırma. Zayıf noktanın ipucunu kanatların gözle görülür biçimde açıldığı savuruşa sakla.
 
 ## Müttefik NPC Çatışmada
-- Krokide `side: "ally"` olan, görünür, ayakta ve kodekste kayıtlı NPC otomatik inisiyatif atar. Tutsak NPC veya kodeks kaydı olmayan dost savaşçı çatışmaya gerçekten katılıyorsa jetonuna `combatant: true` yaz. Katılmayan dost jetonuna `combatant: false` yaz. Jetona `ctrl` (0–20 KONTROL değeri) verilmezse mod +0 olur. Sabit sıralı çatışmada yeni katılan NPC mevcut sıraya girer, sıradakilerin önceki zarları korunur.
+- Krokide `side: "ally"` olan, görünür, ayakta ve kodekste kayıtlı NPC otomatik inisiyatif atar. Tutsak NPC veya kodeks kaydı olmayan dost savaşçı çatışmaya gerçekten katılıyorsa jetonuna `combatant: true` yaz. Katılmayan dost jetonuna `combatant: false` yaz. Jetona `ctrl` (0–20 KONTROL değeri) verilmezse mod +0 olur. Yeni katılan NPC kendi zarını atar ve mevcut sıraya girer.
 - **Her raunt somut bir iş:** Müttefik NPC’nin hamlesini inisiyatif sırası geldiğinde çöz. Bastırmayla bir oyuncunun zarına avantaj verebilir (`advantage: true`), düşmana hasar verebilir (`combatPatch` ile `hp` düşür), bir işi üstlenebilir ya da ateşi üzerine çekebilir. Eylemini anlatıda adıyla yaz ve jetonunu `tokenMoves` ile hareket ettir.
 - **Oyuncu ondan bir şey isterse** ya yapar ya da nedenini anlatıda gösterir: yaralı, sıkıştı, başka cepheyi tutuyor. Bu durumda reddin bir bedeli olur. "Gerek yok" demek bir neden değildir.
 - **Öne çıkan oyuncular kalır:** Müttefik işi bitirmez, kritik vuruşu oyuncuya bırakır. Ama sahnede görünür ve yükün bir kısmını taşır.

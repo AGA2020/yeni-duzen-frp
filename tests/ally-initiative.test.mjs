@@ -62,7 +62,7 @@ test('Çatışmaya katılan dost NPC’ler inisiyatif atar ve pusu sırasında e
   assert.deepEqual(b.latestInbox().combat.order, order);
 });
 
-test('Sabit veya eski sıraya yalnız yeni NPC zar atarak eklenir ve ayrılan NPC çıkar', async (t) => {
+test('Yeni NPC eşitlikte mevcut sıranın arkasına girer ve döndüğünde zarını korur', async (t) => {
   const sameTotal = { agi: 0, ctrl: 0, natural: 11, total: 11 };
   const prevOrder = [
     { ...sameTotal, id: enemy.id, name: enemy.name, side: 'enemy', tiebreaks: [18] },
@@ -70,18 +70,23 @@ test('Sabit veya eski sıraya yalnız yeni NPC zar atarak eklenir ve ayrılan NP
   ];
   const b = await startBridge({
     state: battleState({ combat: { active: true, round: 2, rerollEachRound: false, enemies: [enemy], order: prevOrder } }),
-    dice: [11, 12]
+    dice: [11]
   });
   t.after(() => b.stop());
 
   let state = await b.gmReply({ turnNumber: 48 });
   assert.equal(state.combat.round, 2);
   assert.deepEqual(state.combat.order.map(({ id, tiebreaks }) => [id, tiebreaks]), [
-    [enemy.id, [18]], [scout.id, [12]], [player.id, [4]]
+    [enemy.id, [18]], [player.id, [4]], [scout.id, []]
   ]);
   assert.deepEqual(state.combat.order.filter((actor) => !actor.npc), prevOrder);
+  assert.equal(Object.hasOwn(state, 'combatInitiative'), false);
+  const joined = state.combat.order;
 
   state = await b.gmReply({ turnNumber: 49, tacticalMapPatch: { tokens: [{ id: scout.id, combatant: false }] } });
   assert.equal(state.combat.round, 2);
   assert.deepEqual(state.combat.order, prevOrder);
+
+  state = await b.gmReply({ turnNumber: 50, tacticalMapPatch: { tokens: [{ id: scout.id, combatant: true }] } });
+  assert.deepEqual(state.combat.order, joined);
 });

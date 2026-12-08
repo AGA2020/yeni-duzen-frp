@@ -1,7 +1,7 @@
 // GM cevabı için prova denetimi: köprünün cevabı uygularken yaptığı kontrollerin "kuru" kopyası.
 // Saf fonksiyon: durum kopyası üzerinde çalışır, hiçbir dosyaya yazmaz. check-reply.mjs CLI'ı bunu kullanır.
 // Köprü yine son sözü söyler; bu araç hataları cevap masaya ulaşmadan yakalamak içindir.
-import { ALL_STAT_KEYS, ROLL_TAGS, STAT_MAX, cleanNpcProfilePatch, planNpcTrust } from '../docs/items.js';
+import { ALL_STAT_KEYS, DIFFICULTY_TIERS, ROLL_TAGS, STAT_MAX, cleanNpcProfilePatch, difficultyTierOf, planNpcTrust, tierForDc } from '../docs/items.js';
 import { combatRollFields } from '../docs/combat-rolls.js';
 import { findPlanLeak, reviewReply } from './writing-aid.mjs';
 import { planContinuityPatch } from './scene-continuity.mjs';
@@ -59,6 +59,32 @@ export function nextTurnNumber(state, reply) {
   const resolvesRolls = (state?.pendingRolls || []).some((r) => r && r.resolved && r.result);
   if (asksRolls || wanted > from || !resolvesRolls) return { turn: wanted, bumped: false, from };
   return { turn: from + 1, bumped: true, from };
+}
+
+export function resolveRollDifficulty(roll) {
+  if (roll.contested) return { dc: 0, tier: null };
+
+  const requestedTier = difficultyTierOf(roll.tier);
+  if (roll.dc == null) {
+    return requestedTier
+      ? { dc: DIFFICULTY_TIERS[requestedTier].dc, tier: requestedTier }
+      : { error: 'Zorluk için 1–30 arasında tam sayı dc ya da geçerli tier (kolay, orta, zor, ölümcül) yaz.' };
+  }
+
+  const dc = typeof roll.dc === 'string' && /^\d+$/.test(roll.dc.trim()) ? Number(roll.dc) : roll.dc;
+  if (!Number.isInteger(dc) || dc < 1 || dc > 30) {
+    return { error: 'Zorluk (dc) 1–30 arasında tam sayı olmalı.' };
+  }
+
+  const tier = tierForDc(dc);
+  let warning;
+  if (roll.tier != null && !requestedTier) {
+    warning = `tier "${roll.tier}" tanınmadı. Yazılan DC ${dc} kullanıldı.`;
+  } else if (requestedTier && requestedTier !== tier) {
+    const { label, min, max } = DIFFICULTY_TIERS[requestedTier];
+    warning = `tier "${label}" ama DC ${dc} (${label} = DC ${min}–${max}). DC ${dc} kullanıldı.`;
+  }
+  return { dc, tier, warning };
 }
 
 export function checkReply(reply, state, packet = null) {
@@ -155,7 +181,9 @@ export function checkReply(reply, state, packet = null) {
       if (![r.reason, ...ROLL_REASON_ALIASES.map((k) => r[k])].some((v) => typeof v === 'string' && v.trim())) {
         warnings.push(`${label}: "reason" yok; oyuncu zarı "Kritik kontrol" diye görür. Neye atıldığını kısaca yaz.`);
       }
-      if (!r.contested && !(Number(r.dc) > 0)) warnings.push(`${label}: "dc" yok; 13 varsayılacak.`);
+      const difficulty = resolveRollDifficulty(r);
+      if (difficulty.error) errors.push(`${label}: ${difficulty.error}`);
+      if (difficulty.warning) warnings.push(`${label}: ${difficulty.warning}`);
       const badTags = (Array.isArray(r.tags) ? r.tags : []).filter((t) => typeof t === 'string' && !ROLL_TAGS[t]);
       if (badTags.length) warnings.push(`${label}: bilinmeyen etiket(ler) ${badTags.join(', ')}. Geçerli: ${Object.keys(ROLL_TAGS).join(', ')}.`);
       const firearms = (target.inventory || []).filter((i) => typeof i.ammo === 'number');
@@ -239,6 +267,9 @@ export function checkReply(reply, state, packet = null) {
 
   // v4.40 sürpriz: yalnız çatışma açılırken geçerli
   const cpS = reply.combatPatch;
+  if (cpS?.rerollEachRound === true || cpS?.reroll === true) {
+    warnings.push('combatPatch, çatışma boyunca mevcut inisiyatif zarlarını korur. Tekrar zarı isteyen alanlar yok sayılır.');
+  }
   if (cpS?.pressureAction !== undefined && (typeof cpS.pressureAction !== 'string' || !cpS.pressureAction.trim())) {
     warnings.push('combatPatch.pressureAction, oyuncuların gördüğü somut düşman baskısını kısa metinle belirtmeli.');
   }
@@ -375,7 +406,7 @@ export function checkReply(reply, state, packet = null) {
   }
   for (const n of reviewReply(clone, reply, entries, {
     actions: Array.isArray(packet?.actions) ? packet.actions : [],
-    eventType: packet?.eventType
+    eventType: packet?.eventType, sceneChanged
   })) style.push(n.text);
 
   return { errors, warnings, infos, style };

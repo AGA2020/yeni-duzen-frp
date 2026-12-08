@@ -235,7 +235,7 @@ describe('stres ve kırılma', () => {
 
   test('doğal 1 her zaman başarısız ve +1 stres, doğal 20 her zaman başarılı', async () => {
     await withTable([ali()], { dice: [1, 20] }, async (b) => {
-      await b.gmReply({ pendingRolls: [roll('lo', 'p_ali', { dc: 2, weaponId: null }), roll('hi', 'p_ali', { dc: 40, weaponId: null })] });
+      await b.gmReply({ pendingRolls: [roll('lo', 'p_ali', { dc: 2, weaponId: null }), roll('hi', 'p_ali', { dc: 30, weaponId: null })] });
       assert.equal((await b.roll('lo', 'p_ali')).json.roll.success, false);
       assert.equal((await b.roll('hi', 'p_ali')).json.roll.success, true);
       const s = await b.state();

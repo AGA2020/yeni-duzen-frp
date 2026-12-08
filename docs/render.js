@@ -7,7 +7,7 @@ import { renderComposer } from './composer.js';
 import { $, computeStats, escapeHtml, showToast } from './dom.js';
 import { ARCHETYPES, ARCH_BIO_HINTS, GENERATIONS, MAX_FREE_POINTS, PORTRAIT_PRESETS, STATS_META, TEMPERAMENTS, portraitForArchetype } from './game-data.js';
 import { broadcastStateToPeers } from './host.js';
-import { ARCHETYPE_PASSIVES, ARCHETYPE_PROFICIENCIES, OUTCOME_LABELS, PERKS_BY_ID, ROLL_TAGS, STAT_MAX_LOBBY, STAT_MIN_LOBBY, WEAPON_PROFICIENCIES, WILLPOWER_MAX, archetypePassiveOf, archetypeRollEffects, assignLoadoutSlots, bleedOutTurnsOf, describeRule, formatMod, giveTargetOptions, hasPerk, isLegacyStats, isProficientWithWeapon, isUsable, itemRule, maxStressOf, playerHudAtmosphere, rollAdvantage, statModOf, statModifier, statScoreOf, weaponTierOf, willpowerOf, willpowerTierInfo } from './items.js';
+import { ARCHETYPE_PASSIVES, ARCHETYPE_PROFICIENCIES, DIFFICULTY_TIERS, OUTCOME_LABELS, PERKS_BY_ID, ROLL_TAGS, STAT_MAX_LOBBY, STAT_MIN_LOBBY, WEAPON_PROFICIENCIES, WILLPOWER_MAX, archetypePassiveOf, archetypeRollEffects, assignLoadoutSlots, bleedOutTurnsOf, describeRule, formatMod, giveTargetOptions, hasPerk, isLegacyStats, isProficientWithWeapon, isUsable, itemRule, maxStressOf, playerHudAtmosphere, rollAdvantage, statModOf, statModifier, statScoreOf, tierForDc, weaponTierOf, willpowerOf, willpowerTierInfo } from './items.js';
 import { resolveMediaUrl, safeSend } from './p2p-media.js';
 import { renderCodex, renderMap, renderWhispers } from './panels.js';
 import { hostDecideRoll, hostResolveRoll } from './promotion.js';
@@ -968,11 +968,13 @@ export function renderRollBanner() {
     const combatLabel = DEFENSE_REACTIONS[myRoll.defenseReaction]?.label
       || FIRE_MODES[myRoll.fireMode]?.label || (myRoll.defense ? 'Savunma' : '');
     const kindTag = combatLabel ? ` · ${combatLabel.toLocaleUpperCase('tr-TR')}` : '';
+    const tierLabel = DIFFICULTY_TIERS[tierForDc(myRoll.dc)]?.label;
+    const difficulty = `ZORLUK ${escapeHtml(myRoll.dc)}${tierLabel ? ` · ${tierLabel.toLocaleUpperCase('tr-TR')}` : ''}`;
     const headerText = isBreaking
-      ? `💥 KIRILMA ANI · ZORLUK ${myRoll.dc}`
+      ? `💥 KIRILMA ANI · ZORLUK ${escapeHtml(myRoll.dc)}`
       : myRoll.contested
         ? '⚖️ İKNA ÇEKİŞMESİ · EN YÜKSEK KAZANIR (EŞİTLİKTE TEKRAR ZAR)'
-        : `🎲 GM ZAR İSTEĞİ · ZORLUK ${myRoll.dc}`;
+        : `🎲 GM ZAR İSTEĞİ · ${difficulty}`;
     const linked = !myRoll.contested && (myRoll.clockOnFail || myRoll.clockOnSuccess)
       ? (app.state.clocks || []).find((c) => c.id === (myRoll.clockOnFail || myRoll.clockOnSuccess))
       : null;

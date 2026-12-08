@@ -682,7 +682,7 @@ function initiativeActor(id, name, side, mod) {
 }
 
 function rankInitiative(actors) {
-  // A late arrival rolls against existing tiebreaks without changing anyone's dice.
+  // Beraberliği yalnız aynı anda inisiyatif atan katılımcılar kendi aralarında çözer.
   for (let depth = 0; depth < 10; depth++) {
     const groups = new Map();
     for (const a of actors) {
@@ -716,36 +716,34 @@ function rankInitiative(actors) {
   return actors;
 }
 
-export function rollCombatInitiative(state, enemies = [], previousOrder = null) {
+export function updateCombatInitiative(state, enemies, previousRolls = []) {
   const players = state.players || {};
-  const allies = trackedAllies(state.tacticalMap, state.codex?.npcs).filter((token) => !Object.hasOwn(players, token.id));
-  const rollAlly = (token) => ({
-    ...initiativeActor(token.id, token.label || token.id, 'ally', statModifier(token.ctrl ?? 10)),
-    npc: true
-  });
-  if (previousOrder) {
-    const allyIds = new Set(allies.map((token) => token.id));
-    const kept = previousOrder.filter((actor) => actor.npc ? allyIds.has(actor.id) : actor.side !== 'enemy' || !allyIds.has(actor.id));
-    const keptIds = new Set(kept.map((actor) => actor.id));
-    const arrivals = allies.filter((token) => !keptIds.has(token.id));
-    if (!arrivals.length) return kept;
-    return rankInitiative([
-      ...kept.map((actor) => ({ ...actor, tiebreaks: [...(actor.tiebreaks || [])] })),
-      ...arrivals.map(rollAlly)
-    ]);
-  }
-
-  const actors = [];
+  const participants = new Map();
   for (const player of Object.values(players)) {
     if (!player || player.alive === false || player.afk) continue;
     const stat = isLegacyStats(player.stats) ? 'agi' : 'ctrl';
-    actors.push(initiativeActor(player.id, player.name, 'ally', statModOf(player, stat)));
+    participants.set(player.id, { id: player.id, name: player.name, side: 'ally', mod: statModOf(player, stat) });
   }
-  for (const enemy of Array.isArray(enemies) ? enemies : []) {
-    if (!enemy || enemy.alive === false || !enemy.name) continue;
+  for (const enemy of enemies) {
+    if (!enemy || enemy.alive === false || (enemy.hp ?? 1) <= 0 || !enemy.name) continue;
     const rawStat = Number(enemy.ctrl ?? enemy.agi);
     const mod = Number.isFinite(rawStat) ? (rawStat >= 6 ? statModifier(rawStat) : rawStat) : 0;
-    actors.push(initiativeActor(String(enemy.id || `enemy_${actors.length + 1}`), String(enemy.name).slice(0, 48), 'enemy', mod));
+    const id = String(enemy.id || `enemy_${participants.size + 1}`);
+    participants.set(id, { id, name: String(enemy.name).slice(0, 48), side: 'enemy', mod });
   }
-  return rankInitiative([...actors, ...allies.map(rollAlly)]);
+  for (const token of trackedAllies(state.tacticalMap, state.codex?.npcs)) {
+    if (Object.hasOwn(players, token.id) || participants.has(token.id)) continue;
+    participants.set(token.id, { id: token.id, name: token.label || token.id, side: 'ally', mod: statModifier(token.ctrl ?? 10), npc: true });
+  }
+
+  const rolledIds = new Set(previousRolls.map((actor) => actor.id));
+  const arrivals = [...participants.values()].filter(({ id }) => !rolledIds.has(id))
+    .map(({ id, name, side, mod }) => initiativeActor(id, name, side, mod));
+  // Aynı toplamda mevcut katılımcılar kendi sıralarını korur ve yeni gelenlerden önce gelirler.
+  const rolls = [...previousRolls, ...rankInitiative(arrivals)].sort((a, b) => b.total - a.total);
+  const order = rolls.filter(({ id }) => participants.has(id)).map(({ surprised, npc, ...actor }) => {
+    const participant = participants.get(actor.id);
+    return { ...actor, name: participant.name, side: participant.side, ...(participant.npc ? { npc: true } : {}) };
+  });
+  return { order, rolls };
 }

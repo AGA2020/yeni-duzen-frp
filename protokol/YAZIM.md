@@ -158,8 +158,10 @@ Kampı ve krokisini kurarken bir canlı NPC kartına isteğe bağlı `escort` ek
 - `liveSceneResults[].escorts` ret, varış veya yarıda kalan yürüyüşü GM’e iletir. Yeni sahne, kapı açma ve sonuçları belirleme yetkisi GM’dedir.
 
 ## NPC Ses Hafızası (`writingAid.npcVoices`)
-Oyuncu turu paketi, son 6 turda konuşan en fazla 3 NPC’den üçer replik örneği taşır. Alanlar `speaker`, `lastTurn`, `lines` ve biliniyorsa `npcId`. Köprü önce `continuity.recent`, sonra NPC kartındaki `lastLine`, ardından `npcVoices` alanını kullanır. Aynı NPC’nin repliği önceki bir alanda varsa sonraki alanda tekrarlanmaz. Ses örnekleri akışta daha önce okunan repliklerden gelir.
+Oyuncu turu paketi, son 6 turda konuşan en fazla 3 NPC’den üçer replik örneği taşır. Alanlar `speaker`, `lastTurn`, `lines` ve biliniyorsa `npcId`. Köprü önce `continuity.recent`, sonra NPC kartındaki `lastLine`, ardından `npcVoices` alanını kullanır. Aynı NPC’nin repliği önceki bir alanda varsa sonraki alanda tekrarlanmaz. Ses örnekleri akışta daha önce okunan repliklerden gelir. Köprü, görev talimatı niteliğindeki replikleri ses örneği olarak tekrar taşımaz.
 - O NPC'yi **aynı sesle** sürdür: aynı kelime dağarcığı, hitap biçimi, argo ya da resmiyet düzeyi, cümle uzunluğu, takıntılar. Marek dün "lan" diyorduysa bugün kibar bir memura dönüşmesin; tabii bunun hikâyesel bir sebebi yoksa.
+- NPC önce oyuncunun son sözüne veya hamlesine karşılık verir. Görev brifingi verildiyse, oyuncu sorduğunda kısa bir hatırlatma yapabilir. Koşul değişince yalnız yeni bilgiyi söyle. Değişmeyen açık hedef `continuityPatch` notunda durabilir.
+- Prova aracı yakın turlarda aynı görevin başka sözlerle yinelendiğine işaret edebilir. Not geldiyse yeni tepkiyi, ilişkiyi veya saha bilgisini koru; daha önce verilmiş yönlendirmeyi gözden geçir.
 - Ses değişecekse (korku, yas, ihanet) bunu anlatıda **göster**, sessizce kaydırma.
 - Aynı NPC'nin farklı yazımları (`MAREK (SÜRÜCÜ)`, `Marek`) tek kişi sayılır. Yine de `speaker` alanında tutarlı bir yazım kullan.
 - **Kimlik ve sabit ses (v4.61):** Köprü her `npc`/`broadcast` repliğini kodeksteki NPC'ye bağlar (`npcId`): etiketteki ayırt edici ad kodeks adıyla eşleşir (`SUBAY KAEL (ESİR)` → `kael`). Unvanlar (subay, çavuş, asayiş, genç…) tek başına kimse sayılmaz. Emin değilsen bloğa `"npcId": "<kodeks id>"` yaz. NPC'yi aynı cevapta `codexAdd` ile ekliyorsan bağ o cevapta kurulur.
@@ -187,10 +189,10 @@ Oyuncu turu paketi, son 6 turda konuşan en fazla 3 NPC’den üçer replik örn
 
 
 ## Zorluk Dengesi (`writingAid.balance`)
-Köprü attığı her zarı kaydeder (ikna çekişmesi ve kırılma zarları hariç). Hedef başarı %60–75. Son 12 zarda en az 8 zar varsa ve başarı oranı **%80 ve üstü** ya da **%45 ve altıysa**, ya da DC'ler tek banda sıkışmışsa pakete şu alan gelir: `{ rolls, successRate, avgDc, minDc, maxDc, level: "easy" | "hard" | "flat_low_dc" | "narrow" | "mono_stat", topStat, topStatShare, hint }`. Aynı uyarı 5 turda bir tekrarlanır.
-- `easy`: Masa fazla rahat. Riskli hamlelerde zorluğu 2–3 artır, başarıya bedel bağla (gürültü sayacı, mermi, zaman, yaralanma), düşmana inisiyatif ver.
-- `hard`: Oyuncular sürekli başarısız. Zorluğu biraz düşür, `advantage` fırsatı ver ya da kısmi başarı anlat ("Kapı açıldı ama ses çıktı"). Nefes aldır.
+Köprü son 12 gerçek d20 sonucunu inceleyerek bir gözden geçirme notu verebilir. İkna çekişmesi, kırılma ve boş tetik bu örnekleme girmez. En az 8 zar varsa ve başarı oranı **%80 ve üstü** ya da **%45 ve altıysa**, ya da DC'ler dar bir aralıktaysa pakete şu alan gelir: `{ rolls, successRate, avgDc, minDc, maxDc, level: "easy" | "hard" | "flat_low_dc" | "narrow" | "mono_stat", topStat, topStatShare, hint }`. Aynı uyarı 5 turda bir tekrarlanır.
+- `easy`: Rutin ve sonucu belli hamlelerin gerçekten zar gerektirip gerektirmediğini gözden geçir.
+- `hard`: Stres, siper, ortam ve hazırlık etkilerinin hem zarda hem DC’de sayılıp sayılmadığını kontrol et. Aynı engel ve koşullarda aynı DC’yi koru.
 - `mono_stat`: Zarların en az %70'i aynı stattan (`topStat`, `topStatShare`). Hamlenin ne yaptığına bak: siperi tutmak, kapıyı omuzlamak GÜÇ; yorgunluk, soğuk, acı DAYANIKLILIK; ateş altında soğukkanlılık, bastırma ateşi KONTROL; ilk yardım, kilit, hack ZEKÂ; blöf, ikna KARİZMA. Başka bir uyarıyla birlikte gelirse metnin sonuna eklenir.
-- `flat_low_dc` / `narrow`: Her iş aynı zorlukta hissediliyor. Kademeleri iki yöne aç: bariz işte zar isteme ya da `tier: "kolay"`, gerçek tehlikede `"zor"` ve `"ölümcül"` (`protokol/MEKANIK.md` › Zorluk Kademeleri & Sonuç).
+- `flat_low_dc` / `narrow`: Hamleler farklı engellere karşı yapılıyorsa zorlukları engellerin kendi koşullarına göre değerlendir. Aynı koşuldaki aynı engel eşik değerini korur (`protokol/MEKANIK.md` › Zorluk Kademeleri & Sonuç).
 - Bu bir ölçüdür, emir değildir. Bilinçli bir çaresizlik sahnesi kuruyorsan devam et.
 - Karne zar dengesini de gösterir.

@@ -308,22 +308,34 @@ function buildSoloEnemies(state) {
   return [{ id: 'solo_guard', name: 'Test Asayiş Nöbetçisi', agi: 1, hp: 10, maxHp: 10, cover: 'half', alive: true }];
 }
 
-function rollSoloInitiative(state, enemies) {
-  const order = [];
+function updateSoloInitiative(state) {
+  const combat = state.combat;
+  const previous = combat.initiativeRolls ?? combat.order ?? [];
+  const rolledIds = new Set(previous.map(({ id }) => id));
+  const participants = new Set();
+  const arrivals = [];
+  const enter = (id, name, side, agi) => {
+    participants.add(id);
+    if (rolledIds.has(id)) return;
+    const natural = d20();
+    arrivals.push({ id, name, side, natural, agi, total: natural + agi });
+  };
   for (const p of Object.values(state.players || {})) {
-    if (!p || p.alive === false) continue;
-    const nat = d20();
-    const agi = statModOf(p, 'agi');
-    order.push({ id: p.id, name: p.name || p.id, side: 'ally', natural: nat, agi, total: nat + agi });
+    if (!p || p.alive === false || p.afk) continue;
+    enter(p.id, p.name || p.id, 'ally', statModOf(p, 'agi'));
   }
-  for (const e of enemies) {
+  for (const e of combat.enemies) {
     if (!e || e.alive === false) continue;
-    const nat = d20();
-    const agi = Number(e.agi) || 0;
-    order.push({ id: e.id, name: e.name, side: 'enemy', natural: nat, agi, total: nat + agi });
+    enter(e.id, e.name, 'enemy', Number(e.agi) || 0);
   }
-  order.sort((a, b) => b.total - a.total || b.agi - a.agi);
-  return order;
+  arrivals.sort((a, b) => b.total - a.total || b.agi - a.agi);
+  combat.initiativeRolls = [...previous, ...arrivals].sort((a, b) => b.total - a.total);
+  combat.order = combat.initiativeRolls.filter(({ id }) => participants.has(id));
+}
+
+function startSoloCombat(state) {
+  state.combat = { active: true, round: 1, enemies: buildSoloEnemies(state) };
+  updateSoloInitiative(state);
 }
 
 function advanceSoloPatrols(state) {
@@ -387,8 +399,7 @@ function applyNaturalAction(state, playerId, rawText, me, notes) {
   if (/(?:ateş|ates|vur|saldır|saldir|sık|sik|nişan|nisan|tüfek|tufek|tabanca|kasatura|bıçak|bicak|bomba)/i.test(low)) {
     const started = !state.combat?.active;
     if (started) {
-      const enemies = buildSoloEnemies(state);
-      state.combat = { active: true, round: 1, rerollEachRound: true, enemies, order: rollSoloInitiative(state, enemies) };
+      startSoloCombat(state);
       if (state.scene) state.scene.title = '3. Bulvar — Çatışma Başladı!';
     }
     const target = (state.combat?.enemies || []).find((e) => e && e.alive !== false) || null;
@@ -610,7 +621,7 @@ export function soloSubmitTurn(state, playerId, { text = '', coverIntent = null,
   }
 
   let whispered = false;
-  let combatJustChanged = false;
+  const combatBefore = state.combat;
   let usedSlashCommand = false;
   const notes = [];
 
@@ -653,16 +664,15 @@ export function soloSubmitTurn(state, playerId, { text = '', coverIntent = null,
 
     if (/(?:^|\s)\/(?:catisma|çatışma|combat)\b/i.test(rawText)) {
       usedSlashCommand = true;
-      const enemies = buildSoloEnemies(state);
-      state.combat = { active: true, round: 1, rerollEachRound: true, enemies, order: rollSoloInitiative(state, enemies) };
-      combatJustChanged = true;
-      notes.push('⚔️ Çatışma ve inisiyatif sırası başlatıldı.');
+      if (!state.combat?.active) {
+        startSoloCombat(state);
+        notes.push('⚔️ Çatışma ve inisiyatif sırası başlatıldı.');
+      }
     }
 
     if (/(?:^|\s)\/(?:bitir-catisma|bitir-çatışma|baris|barış|endcombat)\b/i.test(rawText)) {
       usedSlashCommand = true;
       state.combat = null;
-      combatJustChanged = true;
       notes.push('🏁 Çatışma sonlandırıldı.');
     }
 
@@ -787,9 +797,9 @@ export function soloSubmitTurn(state, playerId, { text = '', coverIntent = null,
     reaction = applyNaturalAction(state, playerId, rawText, me, notes);
   }
 
-  if (state.combat?.active && !combatJustChanged) {
+  if (state.combat?.active && state.combat === combatBefore) {
     state.combat.round = (state.combat.round || 1) + 1;
-    state.combat.order = rollSoloInitiative(state, state.combat.enemies || []);
+    updateSoloInitiative(state);
     const hasPendingNow = (state.pendingRolls || []).some((r) => !r.resolved);
     if (!hasPendingNow) {
       const enemyLine = runSoloEnemyCombatTurn(state, me);
@@ -854,6 +864,8 @@ export function soloAfterRoll(state, rollId) {
           tickSoloClock(state, 'pass_checkpoint', 2);
           if (state.scene) state.scene.title = '3. Bulvar — Tehdit Temizlendi!';
           extras.push('🏁 Tüm düşmanlar saf dışı — çatışma bitti!');
+        } else if (enemy.alive === false) {
+          updateSoloInitiative(state);
         }
       } else if (!ok) {
         const enemyLine = runSoloEnemyCombatTurn(state, me);
@@ -868,8 +880,7 @@ export function soloAfterRoll(state, rollId) {
         if (me) me.stress = Math.min(maxStressOf(me), (me.stress || 0) + 1);
         extras.push('🚨 Tarama ışığı üstünden geçti! +1 Stres ve Asayiş Şüphesi arttı.');
         if (alert && alert.filled >= alert.segments && !state.combat?.active) {
-          const enemies = buildSoloEnemies(state);
-          state.combat = { active: true, round: 1, rerollEachRound: true, enemies, order: rollSoloInitiative(state, enemies) };
+          startSoloCombat(state);
           extras.push('⚔️ Şüphe doldu — çatışma başladı!');
         }
       }

@@ -3374,6 +3374,16 @@ body:has(.chapter-three-screen:not(.hidden)) { overflow: hidden; }
   border: 1px solid var(--border);
   margin-bottom: 10px;
 }
+.tm-perks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.tm-perks .badge {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
 .tm-slot-summary {
   margin-top: 10px;
   padding: 7px 10px;

@@ -4,6 +4,18 @@
 import { CHANGELOG_ARCHIVE } from './changelog-archive.js';
 export const CHANGELOG = [
   {
+    version: '5.66',
+    date: '2026-12-09',
+    title: 'Sabit İnisiyatif, Zorluk ve Envanter Düzeltmeleri',
+    items: [
+      'İnisiyatif çatışmanın başında belirlenir. Sonradan katılanlar kendi zarlarıyla mevcut sıraya girer.',
+      'Zar kartı hedef sayıyı ve kademeyi gösterir. Köprü, verilen geçerli zorluğu aynen kullanır.',
+      'Prova aracı, NPC’nin daha önce verdiği görev talimatını yinelediğinde GM’e not düşer.',
+      'Özel kimlikli tabancalar boş yan silah yuvasına alınabilir.',
+      'Karakter kartındaki yetenek etiketleri dar ekranda alt satıra geçer.'
+    ]
+  },
+  {
     version: '5.65',
     date: '2026-12-08',
     title: 'Tim Kartlarında Daha Az Boşluk',

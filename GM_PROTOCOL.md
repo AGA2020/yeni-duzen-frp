@@ -1,6 +1,6 @@
 # ANTIGRAVITY GM PROTOKOLÜ — ÇEKİRDEK (UZUN KAMPANYA & SIFIR SPOILER)
 
-**Protokol sürümü: 5.65** — Her tur paketinin `protocolVersion` alanı bu sayıyla eşleşmeli.
+**Protokol sürümü: 5.66** — Her tur paketinin `protocolVersion` alanı bu sayıyla eşleşmeli.
 - **Yeni bir sohbette:** Bu çekirdek dosyayı baştan sona oku, ardından aşağıdaki kampanya dosyalarını ve `protokol/KAMPANYA.md` dosyasını oku. Diğer ekleri (`protokol/*.md`) yalnızca **Ekler Dizini**'ndeki durumlar oluşunca oku.
 - **Aynı sohbette sürüm değişirse:** Her şeyi baştan okuma. Paketteki `protocolChanges` alanı neyin değiştiğini ve **hangi dosyaları** yeniden okuman gerektiğini söyler; yalnızca onları oku.
 
@@ -38,7 +38,7 @@ Her tur paketinin en üstünde şu alanlar bulunur:
   - `"bilgi"`: Köprü bir şeyi senin yerine tamamladı. Örnekler: tek silahlı oyuncunun NİŞAN zarına silahı otomatik bağlaması, oyuncunun siper hedefini sahne sınırına indirmesi.
   - `"üslup"`: Yazım kalitesi notu. Cevabın uygulandı ama bir oyuncunun hamlesi karşılıksız kaldı, NPC repliğine sahne tasviri karıştı, anlatı önceki turlarla aynı kalıpla açıldı ya da metin seslendirme için fazla uzun. **Bu cevapta düzelt.**
 - `gmBrief`: Tam kural özeti ilk pakette gelir. Tekrar istemek için cevaba `"needBrief": true` yaz.
-- `writingAid`: Planlama malzemesi. Gelebilecek alanlar: `quietPlayers` (son 2+ turda adı geçmeyenler → bu tur öne çıkar), `recentOpenings` (bu kalıplarla açma), `habits`, `callbacks`, `tempo`, `prep`, `npcVoices` (son konuşan NPC'lerin son replikleri → aynı sesi sürdür; replik kodeks NPC'sine bağlanır, `npcId`/`voice` isteğe bağlı), `balance` (zarlar fazla kolay/zor → zorluk ayarı). Boş alanlar gönderilmez. Ayrıntı: `protokol/YAZIM.md`, `prep` için `protokol/AJANLAR.md`.
+- `writingAid`: Planlama malzemesi. Gelebilecek alanlar: `quietPlayers` (son 2+ turda adı geçmeyenler → bu tur öne çıkar), `recentOpenings` (bu kalıplarla açma), `habits`, `callbacks`, `tempo`, `prep`, `npcVoices` (üslup örnekleri; NPC son söze veya hamleye karşılık verir. Görev bilgisi sorulduğunda ya da koşul değiştiğinde verilir), `balance` (son zarların dağılımı). Boş alanlar gönderilmez. Ayrıntı: `protokol/YAZIM.md`, `prep` için `protokol/AJANLAR.md`.
 - `protocolChanges`: Yalnızca protokol sürümü bu sohbette son okuduğundan yeniyse gelir: her sürümde neyin değiştiği ve hangi dosyaları yeniden okuman gerektiği. **Tüm protokolü baştan okuma; yalnızca listelenen dosyaları oku.**
 - `liveSceneResults`: Döküm ve özel NPC özeti. Canlı sahne için bkz. `protokol/YAZIM.md`.
 - `eventType: "session_end"`: Host oturumu bitirdi. Paketteki `sessionEnd.directive`'i uygula: kapanış sahnesi + `recapPatch`, zar yok. Ayrıntı: `protokol/KAMPANYA.md` › Oturum Sonu.
@@ -83,7 +83,7 @@ Zarı **yalnızca köprü atar**; `resolvedRolls` sonuçlarına güvenebilirsin.
 
 ## Mekanik Kopya Kâğıdı (ayrıntı: `protokol/MEKANIK.md`)
 Köprü zarları atar ve stres, siper, zırh, avantaj, mermi ile sayaçları **kendisi uygular**. Sen yalnızca doğru alanları yazarsın.
-- **Zar isteği** (`pendingRolls[]`): `{ id, playerId, stat, dc | tier, reason }`. Ölçek 0–20, mod `⌊(skor−10)/2⌋`. `str|agi|end|int|cha|ctrl` modları `rosterSnapshot[].statMods` içinde. `tier`: `"kolay"` (8–11), `"orta"` (12–14), `"zor"` (15–17), `"ölümcül"` (18–20). DC yoksa 10/13/16/19 kullanılır; çelişkide DC kalır. Bariz işte zar isteme, ağır koşulda `disadvantage: true`. Hedef başarı %60–75. Ağır yük `str`, teknik iş `int`, ikna `cha`.
+- **Zar isteği** (`pendingRolls[]`): `{ id, playerId, stat, dc | tier, reason }`. Ölçek 0–20, mod `⌊(skor−10)/2⌋`. `str|agi|end|int|cha|ctrl` modları `rosterSnapshot[].statMods` içinde. `tier` eşikleri kolay 10, orta 13, zor 16, ölümcül 19. Açık `dc` (1–30 tam sayı) önceliklidir. Aynı engel ve koşullarda aynı eşiği koru. Sonucu belli işte zar isteme. Ağır yük `str`, teknik iş `int`, ikna `cha`.
   - `fireMode: "shot"` (isabet, ÇEVİKLİK) veya `"suppress"` (geçiş, KONTROL), `weaponId`, gerekirse `ammoCost`. Başarılı bastırma `suppressForPlayerId` oyuncusunun sonraki turdaki ilk `escape` zarına +2 verir. Hasar ekleme.
   - `defenseReaction: "evade"` (kaçınma, ÇEVİKLİK), `"hold"` (konumu koruma, KONTROL), `"endure"` (direnme, DAYANIKLILIK). Belirsiz tepkiye zar iste; riskli siper geçişinde `coverOnSuccess` kullan.
   - `tags` (`bluff`, `lockpick`, `hack`, `repair`, `stealth`, `escape`, `intimidate`, `sleight`, `first_aid`), `advantage` / `disadvantage`,
@@ -95,6 +95,7 @@ Köprü zarları atar ve stres, siper, zırh, avantaj, mermi ile sayaçları **k
 - **Hasar ve stres:** `playerPatches[id].hpDelta`, `stressDelta`, `statusEffectsAdd/Remove`, `inventoryAdd`, `ammoDelta`, `cover`. Stres eşikleri: 5–7 GERGİN (`ctrl` dışı −1), 8–9 PANİK (−2), maks (10, DAYAN. 16+/18+/20 → 11/12/13) → `ctrl` Kırılma zarı otomatik açılır. KIA (`alive: false`) olunca diğerleri +2 stres alır.
 - **İrade (0–10).** Dönüm noktalarında `playerPatches[id].willpowerEvent` kullan. Toparlanma görev başına +1. Yeni görevde yeni `missionId` yaz. Olaylar ve koşullar `protokol/MEKANIK.md` dosyasında.
 - **Eşya, kasa, destek:** Eşya kullanımları tur gönderilirken uygulanır (`actions[].itemUse`); tekrar ekleme. Ortak kasa `stashPatch` (sahaya çıkınca `accessible: false`); `actions[].assistTarget` gelirse köprü desteklenen arkadaşın ilk zarına +2 verir (en çok +3, ≤10 m; `"team"`: istediğin ilk yakın zar), gergin sahnede destek veren +1 stres öder. Ayrıntı: `protokol/MEKANIK.md` › Ekip Kasası & Destek.
+- **İnisiyatif:** Çatışma başında atılır. Sonradan katılan kendi zarını atar; mevcut sıra korunur.
 - **Dost NPC eşyaları** `allyInventories` ve `npcInventoryPatch.use` (MEKANIK).
 - **Sayaç:** `clockPatch: { add: [{ id, label, kind: danger|progress, segments }], tick: { id: n }, set, remove }`. Tehlikenin sonucunu baştan sezdir; dolunca aynı sahnede uygula (MEKANIK).
 - **İkna çekişmesi:** Ortak kararlarda ya da ekibi geri dönülmez tehlikeye atan çelişkili hamlelerde ilgili herkese `contested: true, stat: "cha", statLabel: "KARİZMA"`. Bireysel hamleler serbesttir.

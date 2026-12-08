@@ -7,6 +7,16 @@
 // (Oyuncuya dönük yama notları docs/changelog.js'te ayrıca durur.)
 export const PROTOCOL_CHANGES = [
   {
+    version: '5.66',
+    changes: [
+      'İnisiyatifi çatışma başında belirle. Sonradan katılanlar kendi zarlarını atar. Eski rerollEachRound ve reroll alanları yok sayılır.',
+      'Sabit hedefli zar için 1–30 arasında tam sayı dc veya geçerli tier yaz. Zorluğu somut engel ve koşullarına göre seç.',
+      'NPC son söze veya hamleye karşılık verir. Oyuncu sorarsa ya da koşul değişirse görev bilgisini aç. Prova olası tekrarları işaretler.',
+      'Özel kimlikli tabancalar eski kayıtlarda da yan silah olarak tanınır. Yeni tabancalarda slot: "sidearm" kullan.'
+    ],
+    files: ['GM_PROTOCOL.md', 'protokol/MEKANIK.md', 'protokol/YAZIM.md']
+  },
+  {
     version: '5.65',
     changes: ['Kural değişikliği yok: Tim kartları ancak içerik olduğunda durum rozetlerine yer ayırır.'],
     files: []

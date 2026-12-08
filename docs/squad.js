@@ -239,7 +239,7 @@ export function renderTeammateModal() {
       }).join('')}
     </div>
     <div class="mono" style="font-size:0.68rem; color:var(--cyan); margin-bottom:8px;">🎖️ Silah Yeterliliği: ${escapeHtml(profText)}</div>
-    ${myPerks.length ? `<div class="my-perks-row">${myPerks.map((pk) => `<span class="perk-chip" title="${escapeHtml(pk.desc)}">${pk.icon} ${escapeHtml(pk.name)}</span>`).join('')}</div>` : ''}
+    ${myPerks.length ? `<div class="tm-perks">${myPerks.map((pk) => `<span class="badge amber" title="${escapeHtml(pk.desc)}">${pk.icon} ${escapeHtml(pk.name)}</span>`).join('')}</div>` : ''}
     <div class="mono" style="font-size:0.7rem; color:var(--amber); margin:8px 0 6px;">5 SLOTLU TAKTİK TEÇHİZAT</div>
     ${renderSlotReadOnly(slots.primary, '1 · ANA SİLAH', 'Boş')}
     ${renderSlotReadOnly(slots.sidearm, '2 · YAN SİLAH', 'Boş')}

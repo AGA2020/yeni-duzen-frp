@@ -108,7 +108,7 @@ test('tek stata yığılan zarlar: hangi hamlede hangi stat örnekli uyarı', ()
   for (let i = 0; i < 10; i++) recordRoll(both, { dc: 13, success: true, stat: 'agi' });
   const h2 = balanceHint(both, 9);
   assert.equal(h2.level, 'easy', 'asıl uyarı önce gelir');
-  assert.match(h2.hint, /fazla rahat.*ÇEVİKLİK/s, 'tek stat notu yanına eklenir');
+  assert.match(h2.hint, /Aynı engel.*ÇEVİKLİK/s, 'tek stat notu yanına eklenir');
 });
 
 test('teşhis kaydı: köprünün hata metni temizlenip yazılır, host kaydında yazılmaz', () => {

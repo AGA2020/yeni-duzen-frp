@@ -2,6 +2,7 @@
 // Saf fonksiyonlar: durum (state.writingMemory) dışarıdan verilir, burada dosya/ağ erişimi yoktur.
 // Hepsi sezgiseldir: GM'e yalnızca ipucu ve "üslup" notu üretir, oyun durumunu asla değiştirmez.
 import { isFirearmRoll } from '../docs/combat-rolls.js';
+import { repeatedNpcDirection } from './npc-dialogue.mjs';
 
 const HISTORY_LIMIT = 6;      // oyuncu başına tutulan son hamle sayısı
 const HABIT_WINDOW = 4;       // alışkanlık için bakılan son hamle sayısı
@@ -33,7 +34,7 @@ const NPC_VOICE_WINDOW = 6;     // son bu kadar turda konuşan NPC'ler pakete gi
 const NPC_VOICES_MAX = 3;       // pakette en fazla bu kadar NPC
 const BALANCE_WINDOW = 12;      // zorluk dengesi için bakılan son zar sayısı
 const BALANCE_MIN_ROLLS = 8;
-// v4.58: hedef başarı %60–75. 4 Aralık'ta %70 başarı ve 27 zarın neredeyse hepsi DC 12–14 bandındaydı.
+// Son zarları gözden geçirmek için başarı oranı ve DC dağılımı eşikleri.
 const BALANCE_EASY = 0.8;
 const BALANCE_HARD = 0.45;
 const BALANCE_MONO_SHARE = 0.7; // v4.59: zarların bu kadarı aynı stattaysa (4 Aralık: 27 zarın 19'u ÇEVİKLİK)
@@ -94,7 +95,7 @@ export function mentionsPlayer(text, player) {
 // Oturum boyunca biriken yazım karnesi sayaçları
 export const STAT_KEYS = [
   'gmReplies', 'actionsReviewed', 'unaddressed', 'npcStage', 'repeatOpening', 'tooLong',
-  'wallParagraph', 'exclamationFlood', 'npcMenu', 'clicheRepeat', 'styleEcho', 'preRollLong',
+  'wallParagraph', 'exclamationFlood', 'npcMenu', 'npcBriefRepeat', 'clicheRepeat', 'styleEcho', 'preRollLong',
   'planLeak', 'planField',
   'quietOffered', 'quietAnswered', 'habitsOffered', 'habitsAnswered', 'callbacksOffered', 'callbacksAnswered', 'moments',
   'tempoOffered', 'tempoAnswered', 'recapOffered', 'recapWritten', 'actionsWithStyle', 'actionsWithSpeech', 'actionsTotal',
@@ -289,7 +290,7 @@ export function writingReport(state, { baseline = null } = {}) {
     : { ...Object.fromEntries(STAT_KEYS.map((k) => [k, 0])), ...mem.stats };
   const since = base && typeof baseline.at === 'string' ? baseline.at : null;
   const styleIssues = s.unaddressed + s.npcStage + s.repeatOpening + s.tooLong
-    + s.wallParagraph + s.exclamationFlood + s.npcMenu + s.clicheRepeat + s.styleEcho + s.preRollLong;
+    + s.wallParagraph + s.exclamationFlood + s.npcMenu + s.npcBriefRepeat + s.clicheRepeat + s.styleEcho + s.preRollLong;
   const lines = [];
   lines.push(`GM ${s.gmReplies} cevap yazdı; ${styleIssues} üslup notu aldı (cevap başına ${s.gmReplies ? (styleIssues / s.gmReplies).toFixed(2) : '0'}).`);
   if (s.actionsReviewed) {
@@ -297,6 +298,7 @@ export function writingReport(state, { baseline = null } = {}) {
   }
   if (s.npcStage) lines.push(`NPC repliğine sahne tasviri karıştı: ${s.npcStage} kez.`);
   if (s.npcMenu) lines.push(`NPC seçenek menüsü / anket kalıbı: ${s.npcMenu} kez.`);
+  if (s.npcBriefRepeat) lines.push(`NPC görev yönlendirmesi tekrarı: ${s.npcBriefRepeat} kez.`);
   if (s.repeatOpening) lines.push(`Aynı kalıpla açılan anlatı: ${s.repeatOpening} kez.`);
   if (s.wallParagraph) lines.push(`Tek blok duvar paragraf (>${WALL_PARAGRAPH_CHARS} karakter): ${s.wallParagraph} kez.`);
   if (s.preRollLong) lines.push(`Zar öncesi uzun anlatı (çift anlatım riski): ${s.preRollLong} kez.`);
@@ -311,7 +313,7 @@ export function writingReport(state, { baseline = null } = {}) {
   if (s.tempoOffered) lines.push(`Tempo uyarısı: ${s.tempoOffered} · ardından mekanik değişim kaydedildi: ${s.tempoAnswered} (%${pct(s.tempoAnswered, s.tempoOffered)}).`);
   if (s.recapOffered) lines.push(`Özet taslağı önerisi: ${s.recapOffered} · yazılan özet: ${s.recapWritten}.`);
   const sessionBal = sessionBalance(s);
-  if (sessionBal) lines.push(`Zar dengesi (${base ? 'bu oturum' : 'toplam'}): ${sessionBal.rolls} zarın ${percentTr(sessionBal.successRate)} başarılı, ortalama zorluk ${sessionBal.avgDc ?? '?'} (hedef %60–75).`);
+  if (sessionBal) lines.push(`Zar dengesi (${base ? 'bu oturum' : 'toplam'}): ${sessionBal.rolls} zarın ${percentTr(sessionBal.successRate)} başarılı, ortalama zorluk ${sessionBal.avgDc ?? '?'}.`);
   const rollMix = [
     ['ateş', s.rollsFireAgi, s.rollsFire], ['savunma', s.rollsDefenseAgi, s.rollsDefense], ['diğer', s.rollsOtherAgi, s.rollsOther]
   ].filter(([, , total]) => total > 0);
@@ -609,7 +611,7 @@ export function sessionBalance(stats) {
 }
 
 export function balanceSummary(state, window = BALANCE_WINDOW) {
-  const recent = memoryOf(state).rolls.slice(-window);
+  const recent = memoryOf(state).rolls.filter((roll) => !roll.outOfAmmo).slice(-window);
   if (!recent.length) return null;
   const successes = recent.filter((r) => r.success).length;
   const dcs = recent.map((r) => r.dc).filter((d) => d > 0);
@@ -644,15 +646,14 @@ export function balanceHint(state, turn = state.turnNumber || 0) {
   if (mem.balance.lastHintTurn != null && turn - mem.balance.lastHintTurn < BALANCE_REPEAT) return null;
   mem.balance.lastHintTurn = turn;
   bumpStat(state, 'balanceHints');
+  const rateText = `Son ${sum.rolls} zarın ${percentTr(sum.successRate)} başarılı (ort. zorluk ${sum.avgDc ?? '?'}).`;
   const hint = level === 'easy'
-    ? `Son ${sum.rolls} zarın ${percentTr(sum.successRate)} başarılı (ort. zorluk ${sum.avgDc ?? '?'}): masa fazla rahat, hedef %60–75. Riskli hamlelerde zorluğu 2–3 artır (tier: "zor" DC 15–17, "ölümcül" DC 18–20), başarıya bedel bağla.`
+    ? `${rateText} Sonucu belli olan rutin işler için zar gerekip gerekmediğine bak. Aynı engel ve koşullar için aynı DC'yi koru.`
     : level === 'hard'
-      ? `Son ${sum.rolls} zarın yalnızca ${percentTr(sum.successRate)} başarılı (ort. zorluk ${sum.avgDc ?? '?'}): oyuncular sürekli başarısız, hedef %60–75. Zorluğu biraz düşür, avantaj fırsatı ver ya da kıl payı ıskalamaları hafif bedelle anlat; nefes aldır.`
-      : level === 'flat_low_dc'
-        ? `Son ${sum.rolls} zarın tamamı DC 10–12 bandına sıkışmış (maks DC ${sum.maxDc}): zorluklar tekdüze hissediliyor. Basit işlerde hiç zar isteme; gerçek tehdit, güvenlik ve çatışmada tier "orta" (DC 12–14), "zor" (15–17) ve "ölümcül" (18–20) kullan.`
-        : level === 'narrow'
-          ? `Son ${sum.rolls} zarın DC'leri ${sum.minDc}–${sum.maxDc} arasına sıkışmış: her iş aynı zorlukta hissediliyor. İki yöne aç: bariz ya da sakin işte hiç zar isteme ya da tier "kolay" (DC 8–11) ver; nöbetçinin burnunun dibi, kilitli kasa, ağır ateş altı gibi anlarda "zor" (15–17) ve "ölümcül" (18–20) kullan.`
-          : '';
+      ? `${rateText} Stres, siper, ortam ve hazırlık etkilerinin hem zarda hem DC'de sayılıp sayılmadığını kontrol et. Aynı engel ve koşullar için aynı DC'yi koru.`
+      : level === 'flat_low_dc' || level === 'narrow'
+        ? `Son ${sum.rolls} zarın DC aralığı ${sum.minDc}–${sum.maxDc}. Hamleler farklı engelleri aşıyorsa her birinin zorluğunu kendi koşullarına göre değerlendir.`
+        : '';
   const monoText = monoStat
     ? `Son ${sum.rolls} zarın ${percentTr(sum.topStatShare)} ${STAT_NAMES[sum.topStat] || sum.topStat}: hep aynı stat isteniyor, diğer statlara yatırım yapan oyuncu zar görmüyor. Hamlenin ne yaptığına bak: ${STAT_SUGGESTIONS}.`
     : '';
@@ -790,7 +791,7 @@ export function findPlanLeak(reply) {
  * GM cevabı uygulandıktan sonra: üslup notlarını üretir ve hafızayı (adı geçenler, açılışlar) günceller.
  * @returns {{ level: string, text: string }[]}
  */
-export function reviewReply(state, reply, addedEntries, { actions = [], eventType } = {}) {
+export function reviewReply(state, reply, addedEntries, { actions = [], eventType, sceneChanged = false } = {}) {
   const mem = memoryOf(state);
   const notes = [];
   const turn = state.turnNumber || 0;
@@ -800,6 +801,13 @@ export function reviewReply(state, reply, addedEntries, { actions = [], eventTyp
   }
   const story = (addedEntries || []).filter((e) => ['narration', 'npc', 'broadcast'].includes(e.type) && e.text);
   const storyText = story.map((e) => e.text).join('\n');
+  if (!sceneChanged) {
+    const sceneStart = mem.scene.title === state.scene?.title ? mem.scene.sinceTurn : 0;
+    const repeat = repeatedNpcDirection(state, story, actions, Math.max(sceneStart, turn - 3));
+    if (repeat) {
+      notes.push({ level: 'üslup', kind: 'npcBriefRepeat', text: `"${repeat.entry.speaker || 'NPC'}" görev yönlendirmesi ${repeat.previous.turn}. turdaki talimatı yineliyor olabilir. Oyuncunun son sözüne veya hamlesine verilen yeni tepkiyi koru. Görevle ilgili yalnız değişen koşulu söyle.` });
+    }
+  }
 
   const patched = new Set(Object.keys(reply?.playerPatches || {}));
   const rolled = new Set((Array.isArray(reply?.pendingRolls) ? reply.pendingRolls : []).map((r) => r?.playerId));

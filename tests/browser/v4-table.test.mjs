@@ -46,6 +46,7 @@ test('🤝 Destek +2, 🌟 kritik rozet herkeste, 🤫 GM fısıltı şeridi yal
   await client.page.locator('#whisperAlertBanner').waitFor({ state: 'hidden' });
 
   // 3) Host'un zarı destek sayesinde +2 (v4.57: tek zar, avantaj yok)
+  await client.page.getByText('🎲 GM ZAR İSTEĞİ · ZORLUK 12 · ORTA', { exact: true }).waitFor({ state: 'visible' });
   const hostRollBtn = host.page.locator('#btnRollNow');
   await hostRollBtn.waitFor({ state: 'visible' });
   assert.match(await hostRollBtn.textContent(), /1d20/, 'destek avantaj zarı açmaz');
@@ -77,13 +78,16 @@ test('🤝 Destek +2, 🌟 kritik rozet herkeste, 🤫 GM fısıltı şeridi yal
 
 test('🚐 Ortak kasa: oyuncu eşya koyar ve alır, Host aynı kasayı görür; kasa kilitliyken eşya çekilemez', { timeout: 120_000 }, async (t) => {
   const hostPlayer = lockedPlayer('p_hostb', 'Kasa Host');
-  const clientPlayer = lockedPlayer('p_clientb', 'Kasa Oyuncu', { inventory: [GEAR.makarov(), GEAR.smoke()] });
+  const clientPlayer = lockedPlayer('p_clientb', 'Kasa Oyuncu', {
+    inventory: [GEAR.m4(), GEAR.makarov(), GEAR.smoke()]
+  });
+  const sparePistol = { ...GEAR.makarov(), id: 'loot_spare_9mm', name: 'Saha 9mm Yedek Tabanca' };
   const { b, host, client } = await startTwoPlayerGame(t, {
     hostPlayer, clientPlayer,
-    firstReply: { stashPatch: { label: 'Marek\'in Minibüsü', accessible: true, add: [GEAR.bandage()] } }
+    firstReply: { stashPatch: { label: 'Marek\'in Minibüsü', accessible: true, add: [GEAR.bandage(), sparePistol] } }
   });
   const stashOf = async () => (await b.state()).stash;
-  assert.equal((await stashOf()).items.length, 1);
+  assert.equal((await stashOf()).items.length, 2);
 
   // Oyuncu kasayı açar, Makarov'u koyar
   await client.page.locator('#btnOpenStash').click();
@@ -92,11 +96,17 @@ test('🚐 Ortak kasa: oyuncu eşya koyar ve alır, Host aynı kasayı görür; 
   await waitFor(async () => (await stashOf()).items.some((i) => i.id === 'makarov'), { what: 'makarov in stash' });
   assert.ok(!(await b.state()).players[clientPlayer.id].inventory.some((i) => i.id === 'makarov'));
   // Host'un düğmesi yeni sayıyı gösterir
-  await host.page.waitForFunction(() => /Kasa \(2\)/.test(document.getElementById('btnOpenStash').textContent));
+  await host.page.waitForFunction(() => /Kasa \(3\)/.test(document.getElementById('btnOpenStash').textContent));
 
   // Oyuncu kasadan sargıyı alır
   await client.page.locator('#stashModalBody [data-stash-take="bandage_1"]').click();
   await waitFor(async () => (await b.state()).players[clientPlayer.id].inventory.some((i) => i.id === 'bandage_1'), { what: 'bandage taken' });
+
+  // Ana silah doluyken özel kimlikli tabanca kasadan yan slota alınır.
+  await client.page.locator('#stashModalBody [data-stash-take="loot_spare_9mm"]').click();
+  const pistolCard = client.page.locator('#myInventoryList .inv-item').filter({ hasText: sparePistol.name });
+  assert.equal(await pistolCard.locator('.inv-slot-tag').textContent(), '2 · YAN SİLAH');
+  assert.deepEqual((await b.state()).players[clientPlayer.id].inventory.find((i) => i.id === sparePistol.id), sparePistol);
   await host.page.waitForFunction(() => /Kasa \(1\)/.test(document.getElementById('btnOpenStash').textContent));
   await client.page.locator('#btnCloseStash').click();
 

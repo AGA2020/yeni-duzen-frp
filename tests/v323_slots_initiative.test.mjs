@@ -59,7 +59,7 @@ describe('v3.23 5 slotlu taktik envanter ve çatışma inisiyatifi', () => {
     }
   });
 
-  test('combatPatch dost/düşman için inisiyatif atar, eşitlikleri tekrar zarla kırar, raunt yeniler ve kapatır', async () => {
+  test('combatPatch dost/düşman için inisiyatif atar, ilk eşitlikleri çözer ve mevcut zarları takviye gelince korur', async () => {
     const p1 = makePlayer('p_ali', 'Ali', { stats: { aim: 2, agi: 2, end: 1, int: 0, wil: 1 } });
     const p2 = makePlayer('p_ayse', 'Ayşe', { stats: { aim: 1, agi: 1, end: 1, int: 2, wil: 1 } });
     // Round 1 rolls:
@@ -67,11 +67,10 @@ describe('v3.23 5 slotlu taktik envanter ve çatışma inisiyatifi', () => {
     // Ayşe (agi 1): d20=15 -> total 16
     // Enemy pk_1 (agi 2): d20=10 -> total 12 (TIES WITH Ali!)
     // Tiebreak between Ali & pk_1: Ali rolls 4, pk_1 rolls 18 -> pk_1 beats Ali!
-    // Round 2 rolls (pk_1 removed, drone_1 added with agi 3):
-    // Ali (agi 2): d20=19 -> 21; Ayşe (agi 1): d20=6 -> 7; drone_1 (agi 3): d20=11 -> 14
+    // Round 2: drone_1 (agi 3) rolls 19 -> 22 while the players keep their results.
     const b = await startBridge({
       state: baseState({ turnNumber: 1, phase: 'playing', players: { p_ali: p1, p_ayse: p2 } }),
-      dice: [10, 15, 10, 4, 18, 19, 6, 11]
+      dice: [10, 15, 10, 4, 18, 19]
     });
     try {
       await b.gmReply({
@@ -79,7 +78,6 @@ describe('v3.23 5 slotlu taktik envanter ve çatışma inisiyatifi', () => {
         phase: 'playing',
         combatPatch: {
           active: true,
-          rerollEachRound: true,
           enemies: [{ id: 'pk_1', name: 'Asayiş Çavuşu', agi: 2 }]
         },
         feedEntries: [{ type: 'narration', text: 'Barikatta çatışma başladı!' }]
@@ -102,7 +100,7 @@ describe('v3.23 5 slotlu taktik envanter ve çatışma inisiyatifi', () => {
       assert.equal(packet.combat?.round, 1);
       assert.deepEqual(packet.combat.order.map((a) => a.id), ['p_ayse', 'pk_1', 'p_ali']);
 
-      // Round 2: remove pk_1, add drone_1 -> auto reroll new order!
+      // Round 2: remove pk_1 and roll only for the new drone.
       await b.gmReply({
         turnNumber: 3,
         phase: 'playing',
@@ -115,7 +113,7 @@ describe('v3.23 5 slotlu taktik envanter ve çatışma inisiyatifi', () => {
 
       const st3 = await b.state();
       assert.equal(st3.combat.round, 2);
-      assert.deepEqual(st3.combat.order.map((a) => a.id), ['p_ali', 'drone_1', 'p_ayse']);
+      assert.deepEqual(st3.combat.order.map(({ id, total }) => [id, total]), [['drone_1', 22], ['p_ayse', 16], ['p_ali', 12]]);
 
       // End combat
       await b.gmReply({

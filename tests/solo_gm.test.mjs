@@ -72,6 +72,7 @@ describe('Tek Başına Önizleme Dummy GM (docs/solo-gm.js)', () => {
     // Saldırı hamlesi çatışma başlatır ve saldırı zarı açar
     soloSubmitTurn(s, 'p_solo', { text: 'Nöbetçiye ateş ediyorum!' });
     assert.equal(s.combat?.active, true);
+    assert.equal(s.combat.round, 1);
     assert.equal(s.phase, 'awaiting_roll');
     const atkRoll = s.pendingRolls[0];
     assert.equal(atkRoll.soloMeta?.kind, 'attack');
@@ -133,6 +134,19 @@ describe('Tek Başına Önizleme Dummy GM (docs/solo-gm.js)', () => {
     assert.equal(s.combat, null);
     assert.equal(s.players.p_solo.hp, 12);
     assert.equal(s.players.p_solo.stress, 0);
+  });
+
+  test('önizlemede sonraki raunt ve tekrar /catisma mevcut inisiyatifi korur', (t) => {
+    const s = makeSoloState(1);
+    soloStartCampaign(s, 'p_solo');
+    let random = 0.2;
+    t.mock.method(Math, 'random', () => random);
+    soloSubmitTurn(s, 'p_solo', { text: '/catisma' });
+    const firstOrder = structuredClone(s.combat.order);
+    random = 0.8;
+    soloSubmitTurn(s, 'p_solo', { text: '/catisma' });
+    assert.equal(s.combat.round, 2);
+    assert.deepEqual(s.combat.order, firstOrder);
   });
 
   test('/zar awaiting_roll açar ve soloAfterRoll sonucu işleyip playing\'e döner', () => {

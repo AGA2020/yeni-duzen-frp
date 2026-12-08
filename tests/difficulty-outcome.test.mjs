@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { DIFFICULTY_TIERS, difficultyTierOf, rollOutcomeTier, tierForDc } from '../docs/items.js';
+import { checkReply } from '../bridge/reply-check.mjs';
 import { answeredFailures, replyCarriesCost, trackFailureCost } from '../bridge/server/failure-cost.mjs';
 import { balanceHint, recordRoll } from '../bridge/writing-aid.mjs';
 import { baseState, makePlayer, startBridge, startTable } from './helpers.mjs';
@@ -22,6 +23,7 @@ test('zorluk kademesi: Türkçe, İngilizce ve noktasız yazımlar; DC → kadem
   assert.equal(difficultyTierOf('hard'), 'zor');
   assert.equal(difficultyTierOf('easy'), 'kolay');
   assert.equal(difficultyTierOf('çok zor'), null);
+  assert.equal(difficultyTierOf('constructor'), null);
   assert.equal(difficultyTierOf(undefined), null);
   assert.deepEqual([5, 11, 12, 14, 15, 17, 18, 25].map(tierForDc), ['kolay', 'kolay', 'orta', 'orta', 'zor', 'zor', 'olumcul', 'olumcul']);
   assert.equal(tierForDc(0), null);
@@ -44,21 +46,57 @@ test('kademeli sonuç: güçlü başarı, kıl payı, ıskalama; ikna ve kırıl
 
 });
 
-test('denge: DC\'ler dar banda sıkışınca iki yöne açma uyarısı; hedef %60–75', () => {
+test('denge: dar zorluk bandını gösterir ve zarsız boş tetikleri hesaba katmaz', () => {
   const narrow = { turnNumber: 9 };
   for (let i = 0; i < 9; i++) recordRoll(narrow, { dc: [12, 13, 14][i % 3], success: i % 3 !== 0, tier: 'orta' });
   const h = balanceHint(narrow, 9);
   assert.equal(h.level, 'narrow');
   assert.equal(h.minDc, 12);
-  assert.match(h.hint, /12–14 arasına sıkışmış.*"kolay".*"ölümcül"/s);
+  assert.match(h.hint, /12–14.*engel/);
 
   const easy = { turnNumber: 9 };
   for (let i = 0; i < 10; i++) recordRoll(easy, { dc: [10, 13, 16, 18][i % 4], success: i !== 0 });
-  assert.equal(balanceHint(easy, 9).level, 'easy', '%90 başarı fazla rahat (eşik %80)');
+  for (let i = 0; i < 6; i++) recordRoll(easy, { dc: 20, success: false, outOfAmmo: true });
+  const highRate = balanceHint(easy, 9);
+  assert.equal(highRate.level, 'easy');
+  assert.equal(highRate.rolls, 10);
+  assert.equal(highRate.successRate, 90);
+  assert.doesNotMatch(highRate.hint, /zorluğu .* artır/);
 
   const tough = { turnNumber: 9 };
   for (let i = 0; i < 10; i++) recordRoll(tough, { dc: [10, 13, 16, 18][i % 4], success: i < 4 });
   assert.equal(balanceHint(tough, 9).level, 'hard', '%40 başarı: nefes aldır (eşik %45)');
+});
+
+test('prova: kademe tek başına yeterli, çelişen sayı kalır, belirsiz zorluk hata verir', () => {
+  const player = makePlayer('p_ali', 'Ali');
+  const ids = { sessionId: 's', requestId: 'r' };
+  const state = baseState({ gmSessionId: 's', pendingGmRequest: { requestId: 'r' }, players: { [player.id]: player } });
+  const roll = { playerId: player.id, stat: 'int', reason: 'Kilit' };
+  const review = (difficulty) => checkReply({
+    ...ids, pendingRolls: [{ ...roll, ...difficulty }], feedEntries: [{ type: 'narration', text: 'Ali kilidi inceliyor.' }]
+  }, state);
+  assert.deepEqual(review({ tier: 'zor' }).warnings, []);
+  assert.deepEqual(review({ contested: true }).errors, []);
+  assert.match(review({ tier: 'kolay', dc: 16 }).warnings.join(), /DC 16 kullanıldı/);
+  for (const difficulty of [{}, { tier: 'astronomik' }, { dc: 0 }, { dc: true }, { dc: 12.5 }, { dc: 31 }]) {
+    assert.match(review(difficulty).errors.join(), /zorluk/i);
+  }
+});
+
+test('köprü: eksik eşik için 13 uydurmaz ve düzeltilen cevabı aynı istekte kabul eder', async (t) => {
+  const player = makePlayer('p_ali', 'Ali', { stats: NEUTRAL });
+  const b = await startTable([player]);
+  t.after(() => b.stop());
+  const roll = { id: 'lock', playerId: player.id, stat: 'int', reason: 'Kilit' };
+  const rejected = await b.gmReply({ pendingRolls: [roll], playerPatches: { [player.id]: { stressDelta: 3 } } });
+  const request = b.latestInbox();
+  assert.deepEqual(rejected.pendingRolls, []);
+  assert.equal(rejected.players[player.id].stress, 0);
+  assert.ok(request.gmNotes.some((note) => note.level === 'hata' && /lock.*zorluk/i.test(note.text)));
+
+  const corrected = await b.gmReply({ sessionId: request.sessionId, requestId: request.requestId, pendingRolls: [{ ...roll, tier: 'zor' }] });
+  assert.deepEqual(corrected.pendingRolls.map(({ dc, tier }) => ({ dc, tier })), [{ dc: 16, tier: 'zor' }]);
 });
 
 test('ıskalamanın bedeli: bedel getiren cevaplar, bedelsiz ıskalama sayımı ve not aralığı', () => {

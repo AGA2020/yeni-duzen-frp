@@ -27,7 +27,7 @@ test('v4.18 #1: balanceHint detects flat_low_dc clustering when all DCs stay <= 
   const hint = balanceHint(flatState, 8);
   assert.ok(hint, 'should emit a flat_low_dc balance hint');
   assert.equal(hint.level, 'flat_low_dc');
-  assert.match(hint.hint, /15–17/); // v4.58: kademe bantları (zor 15–17)
+  assert.match(hint.hint, /11–12.*engelleri/);
 
   const variedState = { turnNumber: 8 };
   for (let i = 0; i < 6; i++) {

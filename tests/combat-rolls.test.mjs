@@ -10,12 +10,13 @@ const shooter = makePlayer('p_shooter', 'Deniz', {
   cover: 'full', stats: { str: 10, agi: 10, end: 10, int: 10, cha: 10, ctrl: 16 }, inventory: [GEAR.m4()]
 });
 const runner = makePlayer('p_runner', 'Ekin');
-const combat = { active: true, round: 1, rerollEachRound: false, enemies: [{ id: 'sentry', name: 'Nöbetçi', hp: 12 }], order: [] };
+const combat = { active: true, round: 1, enemies: [{ id: 'sentry', name: 'Nöbetçi', hp: 12 }] };
 const roll = (id, playerId, extra = {}) => ({ id, playerId, dc: 12, reason: id, ...extra });
 
 test('bastırma sis, tam siper ve mermiyi uygular; geçişe yalnız bir kez destek verir', async (t) => {
-  const b = await startTable([shooter, runner], { dice: [17, 12, 12, 12, 12], scene: { conditions: ['sis'] }, extra: { combat } });
+  const b = await startTable([shooter, runner], { dice: [9, 7, 5, 17, 12, 12, 12, 12], scene: { conditions: ['sis'] } });
   t.after(() => b.stop());
+  await b.gmReply({ combatPatch: { active: true, enemies: combat.enemies } });
   const suppressed = await b.gmReply({ pendingRolls: [roll('bastır', shooter.id, {
     fireMode: 'suppress', weaponId: 'm4', ammoCost: 2, suppressForPlayerId: runner.id
   })] });
@@ -83,8 +84,9 @@ test('bastırma desteği sonraki tur açılır; ateş, konumda direnme ve başka
 
 test('boş tetik geçiş açmaz; konumu koruma Kontrol ile siperden faydalanır', async (t) => {
   const empty = { ...shooter, inventory: [{ ...GEAR.m4(), ammo: 0 }] };
-  const b = await startTable([empty, runner], { dice: [15], extra: { combat } });
+  const b = await startTable([empty, runner], { dice: [9, 7, 5, 15] });
   t.after(() => b.stop());
+  await b.gmReply({ combatPatch: { active: true, enemies: combat.enemies } });
   await b.gmReply({ pendingRolls: [
     roll('boş tetik', empty.id, { fireMode: 'suppress', weaponId: 'm4', suppressForPlayerId: runner.id }),
     roll('konum', empty.id, { defenseReaction: 'hold', stat: 'agi' })

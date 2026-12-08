@@ -11,7 +11,7 @@ import { trackFailureCost } from './failure-cost.mjs';
 import { WORLD_MAP_FRAME, placeWorldSector } from '../../docs/world-map.js';
 import { SCENE_CONDITIONS, cleanSceneConditions } from '../../docs/conditions.js';
 import { combatRollFields } from '../../docs/combat-rolls.js';
-import { DIFFICULTY_TIERS, ROLL_TAGS, STAT_LABELS, WILLPOWER_MAX, armorOf, bleedOutTurnsOf, cleanNpcProfilePatch, difficultyTierOf, ensurePlayerSessionStats, maxStressOf, npcIsHeld, npcMoodInfo, npcTrustInfo, planNpcTrust, recordSessionStress, tierForDc, willpowerTierShift } from '../../docs/items.js';
+import { ROLL_TAGS, STAT_LABELS, WILLPOWER_MAX, armorOf, bleedOutTurnsOf, cleanNpcProfilePatch, ensurePlayerSessionStats, maxStressOf, npcIsHeld, npcMoodInfo, npcTrustInfo, planNpcTrust, recordSessionStress, willpowerTierShift } from '../../docs/items.js';
 import { listJobs, normalizeMediaRequests, writeJobs } from '../media-jobs.mjs';
 import { autoMediaRequests, rememberAutoMedia } from './auto-media.mjs';
 import { reviewWillpowerWhispers } from '../willpower-aid.mjs';
@@ -19,7 +19,7 @@ import { checkProfileReview } from '../profile-review.mjs';
 import { planWillpowerChange, validMissionId, willpowerMissionId } from '../willpower-rules.mjs';
 import { updateSceneCast } from '../npc-cast.mjs';
 import { PRESENCE_FIELDS, markNpcsSeen } from '../npc-presence.mjs';
-import { VALID_STATS, nextTurnNumber, secretNpcFields } from '../reply-check.mjs';
+import { VALID_STATS, nextTurnNumber, resolveRollDifficulty, secretNpcFields } from '../reply-check.mjs';
 import { appendStory, storyRecordFromFeed } from '../story-book.mjs';
 import { getTtsConfig, synthesizeTurnAudio } from '../tts.mjs';
 import { bindNpcVoices, parseGender, voiceProfileFor } from './npc-identity.mjs';
@@ -30,7 +30,7 @@ import { chapterThreePending } from '../../docs/principles.js';
 import { bumpStat, recordMoment, recordTiming, reviewReply } from '../writing-aid.mjs';
 import { planContinuityPatch } from '../scene-continuity.mjs';
 import { planDecisionTraces } from '../decision-traces.mjs';
-import { applySurpriseOrder, applyTacticalMapPatch, gmPlacedTokenIds, resolveSurprise, rollCombatInitiative, stealthOutcome } from './battle.mjs';
+import { applySurpriseOrder, applyTacticalMapPatch, gmPlacedTokenIds, resolveSurprise, stealthOutcome, updateCombatInitiative } from './battle.mjs';
 import { checkTacticalMap } from './map-check.mjs';
 import { advancePatrols } from './patrol.mjs';
 import { refreshFog } from './fog.mjs';
@@ -405,20 +405,9 @@ export function applyOutboxReply(reply, fileName, state) {
       if (!(typeof r.reason === 'string' && r.reason.trim())) {
         noteGm('uyarı', `${label}: "reason" yazılmadı; oyuncu zarı "Kritik kontrol" diye gördü. Her zara neye atıldığını anlatan kısa bir reason yaz.`);
       }
-      // v4.58: zorluk kademesi; DC yoksa kademeden dolar, ikisi çelişirse GM'in DC'si kalır ve not düşülür
-      const tierKey = r.contested ? null : difficultyTierOf(r.tier);
-      if (!r.contested && r.tier != null && !tierKey) {
-        noteGm('uyarı', `${label}: tier "${r.tier}" tanınmadı (kolay, orta, zor, ölümcül); DC'ye göre kademe seçildi.`);
-      }
-      let rollDc = r.contested ? 0 : Number(r.dc) > 0 ? Number(r.dc) : tierKey ? DIFFICULTY_TIERS[tierKey].dc : 13;
-      if (!r.contested && !(Number(r.dc) > 0) && !tierKey) {
-        noteGm('uyarı', `${label}: "dc" (zorluk) yazılmadı; 13 varsayıldı. Ya DC ya da tier (kolay, orta, zor, ölümcül) yaz.`);
-      }
-      if (tierKey && Number(r.dc) > 0 && tierForDc(rollDc) !== tierKey) {
-        const t = DIFFICULTY_TIERS[tierKey];
-        noteGm('uyarı', `${label}: tier "${t.label}" ama DC ${rollDc} (${t.label} = DC ${t.min}–${t.max}). DC ${rollDc} kullanıldı; kademeyi ya da DC'yi tutarlı yaz.`);
-      }
-      rollDc = Math.max(0, Math.min(30, Math.round(rollDc)));
+      const { dc, tier, warning, error } = resolveRollDifficulty(r);
+      if (error) throw new Error(`${label}: ${error}`);
+      if (warning) noteGm('uyarı', `${label}: ${warning}`);
       let tags = Array.isArray(r.tags) ? r.tags.filter((t) => typeof t === 'string').slice(0, 6) : [];
       const badTags = tags.filter((t) => !ROLL_TAGS[t]);
       if (badTags.length) {
@@ -455,8 +444,8 @@ export function applyOutboxReply(reply, fileName, state) {
         playerName: r.playerName || target.name || r.playerId,
         stat: rollStat,
         statLabel: (combatRoll.fields ? STAT_LABELS[rollStat] : r.statLabel) || STAT_LABELS[rollStat] || String(rollStat).toUpperCase(),
-        dc: rollDc,
-        tier: r.contested ? null : tierForDc(rollDc),
+        dc,
+        tier,
         contested: Boolean(r.contested),
         reason: r.reason || 'Kritik kontrol',
         clockOnFail: typeof r.clockOnFail === 'string' ? r.clockOnFail : null,
@@ -926,6 +915,7 @@ export function applyOutboxReply(reply, fileName, state) {
       pushSystemFeed(state, 'ÇATIŞMA SONU', '🏁 Çatışma sona erdi; inisiyatif sırası kapatıldı.');
     }
     state.combat = null;
+    delete state.combatInitiative;
   } else {
     const startingCombat = Boolean(cp && cp.active === true && !state.combat?.active);
     const ongoingCombat = Boolean(state.combat?.active || (cp && cp.active === true));
@@ -977,40 +967,32 @@ export function applyOutboxReply(reply, fileName, state) {
         }
       }
 
-      const rerollEachRound = cp && typeof cp.rerollEachRound === 'boolean'
-        ? cp.rerollEachRound
-        : (state.combat?.rerollEachRound ?? true);
-      const shouldRoll = startingCombat
-        || Boolean(cp?.reroll)
-        || (rerollEachRound && state.phase === 'playing' && (!cp || cp.reroll !== false));
-
-      const round = startingCombat ? 1 : (shouldRoll ? (state.combat?.round || 1) + 1 : (state.combat?.round || 1));
-      // v4.40: surprise shapes round 1 only; once the GM resolves that round the natural order returns
       const prevCombat = state.combat;
+      const roundDone = !startingCombat && state.phase === 'playing'
+        && ['player_turn', 'roll_result'].includes(requestPacket?.eventType);
+      const round = startingCombat ? 1 : (prevCombat.round || 1) + Number(roundDone);
       const surprise = startingCombat ? resolveSurprise(cp, turnStealth) : null;
-      // An interim reply (roll results, not a new player turn) keeps round 1's surprise order
-      const keepSurprise = Boolean(!startingCombat && !shouldRoll && prevCombat?.surprise && state.phase !== 'playing');
-      const previousOrder = shouldRoll ? null : (prevCombat?.baseOrder || prevCombat?.order);
-      const baseOrder = rollCombatInitiative(state, enemies, previousOrder);
-      const activeSurprise = keepSurprise ? prevCombat.surprise : surprise;
+      const keepSurprise = !startingCombat && !roundDone && prevCombat?.surprise;
+      // Eski kayıtlarda zarların asıl sırası pusu sırasında baseOrder alanında bulunur.
+      const previousRolls = startingCombat ? [] : (state.combatInitiative ?? prevCombat.baseOrder ?? prevCombat.order ?? []);
+      const { order: baseOrder, rolls } = updateCombatInitiative(state, enemies, previousRolls);
+      state.combatInitiative = rolls;
+      const activeSurprise = surprise || keepSurprise;
       const order = activeSurprise ? applySurpriseOrder(baseOrder, activeSurprise.side) : baseOrder;
 
       state.combat = {
         active: true,
         round,
-        rerollEachRound,
         enemies,
         order
       };
       if (surprise) {
         state.combat.surprise = { side: surprise.side, round, ...(surprise.reason ? { reason: surprise.reason } : {}) };
-        state.combat.baseOrder = baseOrder;
       } else if (keepSurprise) {
         state.combat.surprise = prevCombat.surprise;
-        state.combat.baseOrder = baseOrder;
       }
 
-      if (shouldRoll && order.length > 0) {
+      if (startingCombat && order.length > 0) {
         const line = order.map((a, i) => {
           const tb = a.tiebreaks?.length ? ` [TB:${a.tiebreaks.join('/')}]` : '';
           const icon = a.side === 'enemy' ? '🔴' : '🟢';
@@ -1196,7 +1178,8 @@ export function applyOutboxReply(reply, fileName, state) {
 
   for (const note of reviewReply(state, reply, addedFeedEntries, {
     actions: Array.isArray(requestPacket?.actions) ? requestPacket.actions : [],
-    eventType: requestPacket?.eventType
+    eventType: requestPacket?.eventType,
+    sceneChanged: Boolean(newSceneTitle && newSceneTitle !== prevSceneTitle)
   })) noteGm(note.level, note.text);
   const wpWhisperNote = reviewWillpowerWhispers(state, reply);
   if (wpWhisperNote) noteGm('bilgi', wpWhisperNote);

@@ -133,11 +133,12 @@ describe('v4.40 köprüde keşiften çatışmaya', () => {
     }
   });
 
-  test('sabit sıralı çatışmada (rerollEachRound: false) 1. raunttan sonra zar sırası geri gelir', async () => {
+  test('sürpriz raunttan sonra açılış zarlarının sırası geri gelir', async () => {
     const b = await startBridge({ state: scene(), dice: [3, 4, 18, 17] });
     try {
-      const st = await b.gmReply(startCombat({ rerollEachRound: false }));
+      const st = await b.gmReply(startCombat());
       assert.deepEqual(st.combat.order.map((a) => a.id), ['p2', 'p1', 'guard', 'dog']);
+      await b.post('/api/turn', { eventType: 'player_turn', actions: [{ playerId: 'p1', text: 'Mevzimi koruyorum.' }] });
       const after = await b.gmReply({ phase: 'playing', feedEntries: [{ type: 'narration', text: 'Devam.' }] });
       assert.deepEqual(after.combat.order.map((a) => a.id), ['guard', 'dog', 'p2', 'p1'], 'zar sırası');
       assert.equal(after.combat.surprise, undefined);
