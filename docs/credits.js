@@ -21,22 +21,25 @@ function currentNarration() {
   const entryId = audio.narrationId;
   if (!entryId) return null;
   const anchor = (app.state?.feed || []).find((e) => e?.id === entryId);
-  return { entryId, curSec: audio.getNarrationCurrentTime(), cues: anchor?.audioCues || [] };
+  const cues = Array.isArray(anchor?.audioCues) ? anchor.audioCues : [];
+  return { entryId, curSec: audio.getNarrationCurrentTime(), cues };
 }
 
 function lineTick() {
   clearTimeout(timer);
   const step = steps[index];
   if (!step || step.kind !== 'line') return;
-  const lineIds = app.creditsPlan.lines.map((l) => l.id);
+  const { lines } = app.creditsPlan;
   const narration = currentNarration();
-  const ours = narration && (lineIds.includes(narration.entryId) || narration.cues.some((c) => lineIds.includes(c?.entryId)));
-  if (ours) heard = true;
+  if (!heard && narration) {
+    heard = lines.some(({ parentId }) => parentId != null
+      && (parentId === narration.entryId || narration.cues.some((cue) => cue?.entryId === parentId)));
+  }
   const now = Date.now();
   const act = creditsLineAction({
-    lineIds,
+    lines,
     lineIndex: step.lineIndex,
-    narration: ours ? narration : null,
+    narration,
     heard,
     ttsOn: audio.ttsEnabled,
     stepElapsedMs: now - stepAt,

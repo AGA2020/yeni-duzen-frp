@@ -1255,7 +1255,7 @@ export function applyOutboxReply(reply, fileName, state) {
     synthesizeTurnAudio(speakable.map((e) => {
       const voiceProfile = voiceProfileFor(state, e);
       return voiceProfile ? { ...e, voiceProfile } : e;
-    }), MEDIA_DIR, stem)
+    }), MEDIA_DIR, stem, { separateEntries: closingRequest })
       .then((res) => {
         if (!res) { clearPendingTts(); return; }
         const freshState = readJsonSafe(PUBLIC_STATE_PATH, null);

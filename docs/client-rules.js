@@ -5,6 +5,7 @@
 // (tests/client-rules.test.mjs). Ekrana çizme ve yan etkiler session.js'te kalır.
 import { applyFeedPatch } from './sync.js';
 import { willpowerTierInfo } from './items.js';
+import { findSyncedVnPageIndex, splitTextIntoVnPages } from './audio.js';
 
 export const HOST_SILENCE_MS = 20000; // Host'tan bu kadar süre ses gelmezse bağlantı ölü sayılır
 export const CLIENT_RETRY_DELAYS = [1000, 2000, 4000, 7000, 10000];
@@ -205,9 +206,13 @@ export function creditsPlan(prevState, newState) {
   if (!entries.length) {
     entries = feed.filter((e) => (e?.type === 'narration' || e?.type === 'npc') && e.turn === closed.turn).slice(-4);
   }
-  const lines = entries
-    .map((e) => ({ id: e.id ?? null, speaker: e.type === 'npc' ? String(e.speaker || '').slice(0, 48) : '', text: String(e.text || '').trim() }))
-    .filter((l) => l.text);
+  const lines = entries.flatMap((entry) => {
+    const text = String(entry.text || '').trim();
+    if (!text) return [];
+    const pages = entry.type === 'narration' ? splitTextIntoVnPages(text, 160) : [{ text, startFrac: 0, endFrac: 1 }];
+    const speaker = entry.type === 'npc' ? String(entry.speaker || '').slice(0, 48) : '';
+    return pages.map((page) => ({ ...page, parentId: entry.id ?? null, speaker }));
+  });
   const recap = newState.recap?.summary?.trim() ? { title: String(newState.recap.title || 'Önceki Bölümde'), summary: newState.recap.summary.trim() } : null;
   return { key: String(closed.at || closed.turn || ''), chapter: chapterNumberOf(newState), lines, recap };
 }
@@ -223,25 +228,23 @@ export const CREDITS_AUDIO_WAIT_MS = 15000;
 /**
  * v4.92: Jenerikte altyazı satırı ne yapsın? Kapanış sahnesi sesli okunurken altyazı süreyle değil sesle
  * ilerler (6 Aralık: satırlar 14 sn'de geçiyor, karne ses bitmeden geliyordu).
- * - Kapanışın sesi çalıyorsa: zaman damgasına (audioCues) göre okunan satır; ses ilerdeyse oraya atla, değilse bekle.
+ * - Kapanışın sesi çalıyorsa: zaman damgasından (audioCues) ve paragraf içindeki konumdan okunan sayfayı bul.
  * - Ses henüz gelmediyse (seslendirme açık, jenerik başlayalı CREDITS_AUDIO_WAIT_MS dolmadı): bekle.
  * - Ses bitti / durduruldu / hiç yok: satır kendi süresini doldurunca geç.
  * @returns {{ action: 'wait' } | { action: 'advance' } | { action: 'jump', index: number }}
  */
-export function creditsLineAction({ lineIds = [], lineIndex = 0, narration = null, heard = false, ttsOn = false, stepElapsedMs = 0, stepMs = 0, waitedMs = 0 } = {}) {
-  const ids = lineIds.map((id) => (id == null ? null : String(id)));
-  const cues = Array.isArray(narration?.cues) ? narration.cues : [];
-  const ours = narration && (ids.includes(String(narration.entryId)) || cues.some((c) => ids.includes(String(c?.entryId))));
-  if (ours) {
-    const cur = Number(narration.curSec) || 0;
-    let at = -1;
-    for (const c of cues) {
-      const i = ids.indexOf(String(c?.entryId));
-      if (i >= 0 && Number(c.startSec) <= cur + 0.1 && i > at) at = i;
+export function creditsLineAction({ lines = [], lineIndex = 0, narration = null, heard = false, ttsOn = false, stepElapsedMs = 0, stepMs = 0, waitedMs = 0 } = {}) {
+  if (narration) {
+    const ids = new Set(lines.map((line) => line.parentId));
+    const cues = Array.isArray(narration.cues) ? narration.cues.filter((cue) => cue?.entryId != null && ids.has(cue.entryId)) : [];
+    if (cues.length) {
+      const at = findSyncedVnPageIndex(lines, { audioCues: cues }, narration.curSec);
+      return at > lineIndex ? { action: 'jump', index: at } : { action: 'wait' };
     }
-    // Zaman damgası yoksa (eski ses) altyazı süresiyle ilerler ama ses bitmeden son satırdan çıkmaz
-    if (!cues.length) return stepElapsedMs >= stepMs && lineIndex < ids.length - 1 ? { action: 'advance' } : { action: 'wait' };
-    return at > lineIndex ? { action: 'jump', index: at } : { action: 'wait' };
+    // Zaman damgası yoksa (eski ses) altyazı süresiyle ilerler ama ses bitmeden son satırdan çıkmaz.
+    if (narration.entryId != null && ids.has(narration.entryId)) {
+      return stepElapsedMs >= stepMs && lineIndex < lines.length - 1 ? { action: 'advance' } : { action: 'wait' };
+    }
   }
   if (stepElapsedMs < stepMs) return { action: 'wait' };
   if (!heard && ttsOn && waitedMs < CREDITS_AUDIO_WAIT_MS) return { action: 'wait' };

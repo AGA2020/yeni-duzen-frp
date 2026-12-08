@@ -109,6 +109,21 @@ test('buildTurnSegments: 3+ farklı karakterde ses karışmaz, ardışık SAHNE 
   assert.equal(segs[0].text, 'Yağmur yağıyor. Kapı açılıyor.');
 });
 
+test('kapanışta ardışık anlatıcı paragraflarının zaman damgası ses sürelerinden gelir', () => {
+  const entries = [
+    { id: 'first', type: 'narration', text: 'Yağmur yağıyor.' },
+    { id: 'second', type: 'narration', text: 'Kapı açılıyor.' },
+    { id: 'npc', type: 'npc', speaker: 'Marek', text: 'Girin.' }
+  ];
+  const segments = buildTurnSegments(entries, { separateEntries: true });
+  assert.deepEqual(segments.map((segment) => segment.entryId), ['first', 'second', 'npc']);
+  assert.deepEqual(buildAudioCuesFromDurations(segments, [7, 2, 1]).cues, [
+    { entryId: 'first', startSec: 0, endSec: 7 },
+    { entryId: 'second', startSec: 7.32, endSec: 9.32 },
+    { entryId: 'npc', startSec: 9.64, endSec: 10.64 }
+  ]);
+});
+
 test('işaretli kurtarıştan önce ses parçaları birleşmez ve 320 ms durak kalır', async () => {
   const entries = [
     { id: 'fall', type: 'narration', text: 'Yere düştü. Açıkta kaldı.' },

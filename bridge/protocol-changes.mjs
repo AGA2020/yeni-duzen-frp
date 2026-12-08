@@ -7,6 +7,11 @@
 // (Oyuncuya dönük yama notları docs/changelog.js'te ayrıca durur.)
 export const PROTOCOL_CHANGES = [
   {
+    version: '5.56',
+    changes: ['Bölüm sonu altyazıları anlatıcı paragraflarının ses zamanına göre ilerler.'],
+    files: []
+  },
+  {
     version: '5.55',
     changes: ['3B atölye krokisinde bekleme kareleri ve gölge haritası uyarlanır; sakin anlarda işlemci/GPU yükü düşer.'],
     files: []

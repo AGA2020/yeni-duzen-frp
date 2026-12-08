@@ -4,6 +4,12 @@
 import { CHANGELOG_ARCHIVE } from './changelog-archive.js';
 export const CHANGELOG = [
   {
+    version: '5.56',
+    date: '2026-12-08',
+    title: 'Bölüm Sonu Altyazıları Anlatıcıyla İlerler',
+    items: ['Bitir sonrası uzun anlatıcı paragrafları kısa parçalar halinde gösterilir ve altyazılar, NPC repliğini beklemeden anlatıcının sesiyle ilerler.']
+  },
+  {
     version: '5.55',
     date: '2026-12-08',
     title: '3B Krokide Daha Hafif Bekleme ve Gölge Çizimi',

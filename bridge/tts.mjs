@@ -371,7 +371,7 @@ export function splitEntryIntoSegments(entry, opts = {}) {
   return segments.length > 0 ? segments : [{ text: raw, entryId, ...profile }];
 }
 
-function mergeAdjacentSegments(rawSegments) {
+function mergeAdjacentSegments(rawSegments, separateEntries) {
   const merged = [];
   for (const seg of rawSegments) {
     const prev = merged[merged.length - 1];
@@ -381,6 +381,7 @@ function mergeAdjacentSegments(rawSegments) {
     if (
       prev &&
       !seg.pauseBefore &&
+      (!separateEntries || (segSpans[0].entryId && prev.entrySpans.at(-1).entryId === segSpans[0].entryId)) &&
       prev.voiceName === seg.voiceName &&
       prev.filter === seg.filter &&
       prev.style === seg.style &&
@@ -401,7 +402,7 @@ export function buildTurnSegments(entries, opts = {}) {
     e && (e.type === 'narration' || e.type === 'npc' || e.type === 'broadcast') && String(e.text || '').trim().length > 0
   );
   const rawSegments = speakable.flatMap((e) => splitEntryIntoSegments(e, opts));
-  let merged = mergeAdjacentSegments(rawSegments);
+  let merged = mergeAdjacentSegments(rawSegments, opts.separateEntries);
   const maxSegments = Number.isFinite(Number(opts.maxSegments))
     ? Math.max(1, Number(opts.maxSegments))
     : readIntSetting(process.env.GEMINI_TTS_MAX_SEGMENTS, 4, 1, 16);
@@ -437,7 +438,7 @@ export function buildTurnSegments(entries, opts = {}) {
       remaining -= 1;
     }
     if (dropSet.size > 0) {
-      merged = mergeAdjacentSegments(merged.filter((_, idx) => !dropSet.has(idx)));
+      merged = mergeAdjacentSegments(merged.filter((_, idx) => !dropSet.has(idx)), opts.separateEntries);
     }
   }
   return merged;
@@ -675,7 +676,7 @@ export async function synthesizeTurnAudio(entries, outDir, fileStem, deps = {}) 
   const cfg = deps.config || getTtsConfig();
   if (!cfg.enabled) return null;
 
-  const segments = buildTurnSegments(entries, { maxSegments: cfg.maxSegments });
+  const segments = buildTurnSegments(entries, { maxSegments: cfg.maxSegments, separateEntries: deps.separateEntries });
   if (segments.length === 0) return null;
 
   const TARGET_RATE = 16000;

@@ -35,7 +35,9 @@ test('jenerik yalnız bölüm kapandığı an oynar; satırlar kapanış cevabı
   const plan = creditsPlan(before, after);
   assert.equal(plan.chapter, 2);
   assert.equal(plan.key, 't1');
-  assert.deepEqual(plan.lines, [{ id: 'c1', speaker: '', text: 'Konvoy tünelde durdu.' }, { id: 'c2', speaker: 'Marek', text: 'Uyuyun.' }]);
+  assert.deepEqual(plan.lines.map(({ parentId, speaker, text }) => ({ parentId, speaker, text })), [
+    { parentId: 'c1', speaker: '', text: 'Konvoy tünelde durdu.' }, { parentId: 'c2', speaker: 'Marek', text: 'Uyuyun.' }
+  ]);
   assert.deepEqual(plan.recap, { title: 'Önceki Bölümde', summary: 'Ekip tünelde.' });
   assert.equal(creditsPlan(null, after), null, 'sayfa yeni açıldı: jenerik kendiliğinden oynamaz');
   assert.equal(creditsPlan(after, after), null, 'zaten kapalıydı');
@@ -157,10 +159,33 @@ test('köprü: Bitir → herkeste "kapanıyor" bayrağı; kapanış cevabı sat�
 });
 
 // v4.92: 6 Aralık bölüm sonu: kapanış sahnesi sesli okunurken jenerik satırları 14 sn'de geçiyor, karne ses bitmeden geliyordu
+test('jenerik anlatıcının sayfalarını NPC konuşmaya başlamadan ilerletir', () => {
+  const firstSentence = 'İstasyondaki lambalar sönünce peronun diğer ucundaki bekleme salonu karanlığa gömüldü.';
+  const secondSentence = 'Pencerelerin arkasında biriken su, eski peronun üstüne ağır damlalar halinde akmaya başladı.';
+  const feed = [
+    { id: 'c1', type: 'narration', text: `${firstSentence} ${secondSentence}` },
+    { id: 'c2', type: 'narration', text: 'Koridorun ucunda bir ışık yandı.' },
+    { id: 'c3', type: 'npc', speaker: 'Marek', text: 'Buraya gelin.' }
+  ];
+  const { lines } = creditsPlan({}, { feed, sessionClosed: { feedIds: feed.map((e) => e.id) } });
+  assert.deepEqual(lines.map((line) => line.text), [firstSentence, secondSentence, feed[1].text, feed[2].text]);
+  assert.equal(lines[3].speaker, 'Marek');
+  const cues = [
+    { entryId: 'c1', startSec: 0, endSec: 20 },
+    { entryId: 'c2', startSec: 20.32, endSec: 28 },
+    { entryId: 'c3', startSec: 28.32, endSec: 32 }
+  ];
+  const actionAt = (lineIndex, curSec) => creditsLineAction({ lines, lineIndex, narration: { entryId: 'c1', curSec, cues } });
+  assert.deepEqual(actionAt(0, 8), { action: 'wait' });
+  assert.deepEqual(actionAt(0, 12), { action: 'jump', index: 1 });
+  assert.deepEqual(actionAt(1, 21), { action: 'jump', index: 2 });
+  assert.deepEqual(actionAt(2, 29), { action: 'jump', index: 3 });
+});
+
 test('jenerik satırları kapanışın sesini bekler ve onunla ilerler', () => {
-  const lineIds = ['c1', 'c2', 'c3'];
+  const lines = ['c1', 'c2', 'c3'].map((parentId) => ({ parentId, startFrac: 0, endFrac: 1 }));
   const cues = [{ entryId: 'c1', startSec: 0, endSec: 30 }, { entryId: 'c2', startSec: 30.3, endSec: 50 }, { entryId: 'c3', startSec: 50.3, endSec: 70 }];
-  const base = { lineIds, stepMs: 4000, ttsOn: true };
+  const base = { lines, stepMs: 4000, ttsOn: true };
   // ses çalıyor: satırın süresi dolsa da okunan satırda kalır
   assert.deepEqual(creditsLineAction({ ...base, lineIndex: 0, heard: true, stepElapsedMs: 20000, waitedMs: 25000, narration: { entryId: 'c1', curSec: 20, cues } }), { action: 'wait' });
   // ses ikinci satıra geçti: altyazı da geçer; ses ilerdeyse doğrudan oraya atlar
