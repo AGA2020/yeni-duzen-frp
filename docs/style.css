@@ -5465,9 +5465,8 @@ body:has(.chapter-three-screen:not(.hidden)) { overflow: hidden; }
 @keyframes walkTipPulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.55; } }
 @media (prefers-reduced-motion: reduce) { .walk-tip { animation: none; } }
 
-/* ================= v4.60: SABİT YÜKSEKLİKLİ TAKIM KARTI ================= */
+/* Takım kartı: koşul rozeti yoksa boş bir satır ayırma. */
 .squad-member {
-  height: 104px;
   overflow: hidden;
   padding: 7px 9px;
 }
@@ -5505,15 +5504,15 @@ body:has(.chapter-three-screen:not(.hidden)) { overflow: hidden; }
 .sm-icon.cover-half small { color: #7dd3fc; }
 .sm-icon.cover-full small { color: #86efac; }
 .sm-icons-actions { margin-left: auto; display: inline-flex; gap: 4px; flex-shrink: 0; }
-.squad-member .bars-row { margin-bottom: 3px; }
+.squad-member .bars-row { margin-bottom: 0; }
 .sm-effects {
-  height: 18px;
   display: flex;
-  gap: 4px;
-  overflow: hidden;
-  white-space: nowrap;
+  flex-wrap: wrap;
+  gap: 2px 4px;
+  margin-top: 4px;
 }
-.sm-effects .badge { flex-shrink: 0; }
+.sm-effects:empty { display: none; }
+.sm-effects .badge { flex-shrink: 0; white-space: nowrap; }
 /* Takım kartının üstüne gelince krokideki jetonu parlar (data-squad-id ↔ data-tac-id) */
 .squad-member[data-squad-id] { cursor: default; }
 .tac-token.is-linked, .vehicle-crew-badge.is-linked { filter: drop-shadow(0 0 1.6px #fde68a) drop-shadow(0 0 3px #f59e0b); }

@@ -4,6 +4,12 @@
 import { CHANGELOG_ARCHIVE } from './changelog-archive.js';
 export const CHANGELOG = [
   {
+    version: '5.65',
+    date: '2026-12-08',
+    title: 'Tim Kartlarında Daha Az Boşluk',
+    items: ['Durum rozeti olmayan oyuncu kartları daha kısa. İsimler, göstergeler ve düğmeler aynı boyutta kalır.']
+  },
+  {
     version: '5.64',
     date: '2026-12-08',
     title: 'Görsel Yedeği Kapatılabilir',

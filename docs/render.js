@@ -482,7 +482,7 @@ export function renderSquadAndSheet() {
       ? `<button type="button" class="btn-afk-mini" data-toggle-afk="${escapeHtml(p.id)}" title="${p.afk ? 'Oyuncuyu tekrar aktif yap' : 'Masadan kalkan oyuncuyu AFK işaretle (hazır kilidini bekletmez)'}">${p.afk ? '▶ Dön' : '⏸ AFK'}</button>`
       : '';
     const inspectBtn = `<button type="button" class="btn-inspect-mini" data-inspect-player="${escapeHtml(p.id)}" title="Karakter detayını ve 5 slotluk teçhizatını incele">🎒</button>`;
-    // v4.60: sabit yükseklikli kart — "yazıyor" portre köşesinde baloncuk; siper/niyet/çanta/AFK tek satır simge
+    // "Yazıyor" portre köşesinde; siper, niyet, çanta ve AFK tek satırda.
     const isTyping = app.state.phase === 'playing' && !p.ready && !p.afk && p.alive !== false && app.typingActiveIds.has(p.id);
     const coverIcon = { open: '🏃', half: '🧱', full: '🛡️' }[p.cover] || '🏃';
     const icons = [

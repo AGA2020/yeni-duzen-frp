@@ -126,7 +126,7 @@ test('arayüz iskeleti: kroki ızgarası, Birlikler sekmesi, Kalan göstergesi, 
   assert.match(css, /\.hud-grid\.tactical-stage \.hud-col-center \{\s*display: grid;/);
   assert.match(css, /\.hud-grid\.tactical-stage \.hud-col-center > \.stage-card \{ order: 5; grid-column: 1; \}/);
   assert.match(css, /\.hud-grid\.tactical-stage \.hud-col-center > \.action-composer \{ order: 6; grid-column: 2;/);
-  assert.match(css, /\.squad-member \{\s*height: 104px;/, 'takım kartı sabit yükseklik');
+  assert.match(css, /\.sm-effects:empty\s*\{\s*display:\s*none;/, 'takım kartı rozet yoksa boş satır ayırmaz');
 });
 
 test('v5.0: inisiyatif gelince ⚡ SIRA sekmesi açılır, gidince önceki sekmeye döner', () => {

@@ -7,6 +7,11 @@
 // (Oyuncuya dönük yama notları docs/changelog.js'te ayrıca durur.)
 export const PROTOCOL_CHANGES = [
   {
+    version: '5.65',
+    changes: ['Kural değişikliği yok: Tim kartları ancak içerik olduğunda durum rozetlerine yer ayırır.'],
+    files: []
+  },
+  {
     version: '5.64',
     changes: ['Host görsel yedeğini kapatabilir. mediaBackupEnabled false iken Codex veya dot isteme; oyun ve Antigravity hattı devam eder.'],
     files: ['GM_PROTOCOL.md', 'protokol/AJANLAR.md']
