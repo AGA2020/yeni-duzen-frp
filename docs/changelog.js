@@ -4,6 +4,12 @@
 import { CHANGELOG_ARCHIVE } from './changelog-archive.js';
 export const CHANGELOG = [
   {
+    version: '5.60',
+    date: '2026-12-08',
+    title: 'Perk Havuzu Dolduğunda Terfi Kilitlenmez',
+    items: ['Tüm uzmanlıkları toplamış karakter stat artışını tek başına alabilir. Statları azami değerde olan karakter de kalan uzmanlığı tek başına seçebilir.']
+  },
+  {
     version: '5.59',
     date: '2026-12-08',
     title: 'Canlı Sohbet Süresi Oyuncuyu Bekler',

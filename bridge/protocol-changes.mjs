@@ -7,6 +7,11 @@
 // (Oyuncuya dönük yama notları docs/changelog.js'te ayrıca durur.)
 export const PROTOCOL_CHANGES = [
   {
+    version: '5.60',
+    changes: ['Terfide alınabilir stat veya saha uzmanlığı kalmadıysa köprü yalnız diğer ödülü ister. İkisi de tükendiyse terfi ödül eklemeden kapanır.'],
+    files: ['protokol/KAMPANYA.md']
+  },
+  {
     version: '5.59',
     changes: ['Canlı konuşma süresi bağlantı hazır ve ilk oyuncu katıldığında başlar; ortak konuşmada ilk bas-konuş katılım sayılır. Sonraki katılımlar ve yeniden bağlanma süreyi sıfırlamaz.'],
     files: ['protokol/YAZIM.md']

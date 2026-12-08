@@ -28,7 +28,7 @@ export async function hostClaimPromotion(playerId, { stat, perkId }) {
       applyIncomingState(data.state, app.whispersByPlayer);
       broadcastStateToPeers();
     }
-    return { ok: true, state: data.state };
+    return { ok: true, state: data.state, gainedNotes: data.gainedNotes };
   } catch (err) {
     return { ok: false, error: 'GM köprüsüne ulaşılamadı: ' + err.message };
   }
@@ -112,6 +112,7 @@ export function renderPromotionModal() {
     </div>
   ` : '';
 
+  const exhausted = !needStat && !needPerk;
   const readyToConfirm = (!needStat || Boolean(app.promoSelectedStat)) && (!needPerk || Boolean(app.promoSelectedPerk));
   body.innerHTML = `
     <div class="promo-reason-box">
@@ -120,6 +121,7 @@ export function renderPromotionModal() {
     </div>
     ${statSection}
     ${perkSection}
+    ${exhausted ? '<p>Alınabilir terfi ödülü kalmadı.</p>' : ''}
     <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:14px;">
       <button type="button" id="btnCancelPromotion" class="btn-ghost btn-sm">Sonra Seç</button>
       <button type="button" id="btnConfirmPromotion" class="btn-amber" ${readyToConfirm ? '' : 'disabled'}>🎖️ Terfiyi Onayla</button>
@@ -141,9 +143,13 @@ export async function submitPromotionClaim() {
       showToast(res.error || 'Terfi uygulanamadı.');
       return;
     }
-    audio.playRollResult(20, true);
     closePromotionModal();
-    showToast('🎖️ Terfi onaylandı! Yeni gücün aktif.');
+    if (res.gainedNotes?.length === 0) {
+      showToast('Alınabilir terfi ödülü kalmadı.');
+    } else {
+      audio.playRollResult(20, true);
+      showToast('🎖️ Terfi onaylandı! Yeni gücün aktif.');
+    }
   } else if (app.role === 'client') {
     if (sendToHost({ type: 'claim_promotion', ...payload })) {
       audio.playRollResult(20, true);

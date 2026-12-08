@@ -733,30 +733,35 @@ export const server = http.createServer(async (req, res) => {
       const allowedStats = legacy ? VALID_STATS : STAT_KEYS;
       const statCap = legacy ? 4 : STAT_MAX;
       const gainedNotes = [];
+      const ownedPerks = Array.isArray(player.perks) ? player.perks : [];
+      const currentStat = (key) => Number(player.stats?.[key] ?? (legacy ? 0 : 10));
+      // The UI only asks for rewards the player can still take. Enforce the same on the bridge.
+      const needsStat = promo.statPoints > 0 && allowedStats.some((key) => currentStat(key) < statCap);
+      const needsPerk = promo.perks > 0 && Object.keys(PERKS_BY_ID).some((id) => !ownedPerks.includes(id));
 
-      if (promo.statPoints > 0) {
+      if (needsStat) {
         if (!allowedStats.includes(stat)) {
           return sendJson(res, 400, { ok: false, error: 'Geçerli bir stat seç.' });
         }
-        const cur = Number(player.stats?.[stat] ?? (legacy ? 0 : 10));
+        const cur = currentStat(stat);
         if (cur >= statCap) {
           return sendJson(res, 400, { ok: false, error: `${STAT_LABELS[stat] || stat} zaten ${legacy ? '+4' : statCap} sınırında.` });
         }
       }
 
-      if (!Array.isArray(player.perks)) player.perks = [];
-      if (promo.perks > 0) {
-        const perk = PERKS_BY_ID[perkId];
+      let perk;
+      if (needsPerk) {
+        perk = Object.hasOwn(PERKS_BY_ID, perkId) ? PERKS_BY_ID[perkId] : null;
         if (!perk) {
           return sendJson(res, 400, { ok: false, error: 'Geçerli bir saha uzmanlığı (perk) seç.' });
         }
-        if (player.perks.includes(perkId)) {
+        if (ownedPerks.includes(perkId)) {
           return sendJson(res, 400, { ok: false, error: `${perk.name} uzmanlığına zaten sahipsin.` });
         }
       }
 
       // Apply stat gain (v4.0: +2 per promotion point up to 20 -> +1 D&D mod step; legacy v3.x: +1 up to +4)
-      if (promo.statPoints > 0) {
+      if (needsStat) {
         if (!player.stats) player.stats = {};
         if (legacy) {
           const nextVal = Math.min(4, Number(player.stats[stat] ?? 0) + promo.statPoints);
@@ -784,9 +789,8 @@ export const server = http.createServer(async (req, res) => {
       }
 
       // Apply perk
-      if (promo.perks > 0) {
-        const perk = PERKS_BY_ID[perkId];
-        player.perks.push(perkId);
+      if (needsPerk) {
+        player.perks = [...ownedPerks, perkId];
         if (perkId === 'hardened') {
           player.maxHp = (player.maxHp || 12) + 2;
           player.hp = Math.min(player.maxHp, (player.hp ?? player.maxHp) + 2);
@@ -795,9 +799,13 @@ export const server = http.createServer(async (req, res) => {
       }
 
       player.pendingPromotion = null;
-      pushSystemFeed(state, 'TERFİ TAMAMLANDI', `🎖️ ${player.name} terfi aldı: ${gainedNotes.join(' · ')}`);
+      if (gainedNotes.length) {
+        pushSystemFeed(state, 'TERFİ TAMAMLANDI', `🎖️ ${player.name} terfi aldı: ${gainedNotes.join(' · ')}`);
+      } else {
+        pushSystemFeed(state, 'TERFİ KAPATILDI', `${player.name} için alınabilir terfi ödülü kalmadı.`);
+      }
       writeJsonAtomic(PUBLIC_STATE_PATH, state);
-      appendLog({ kind: 'claim_promotion', playerId, stat, perkId, gainedNotes });
+      appendLog({ kind: 'claim_promotion', playerId, stat: needsStat ? stat : null, perkId: needsPerk ? perkId : null, gainedNotes });
       broadcastSSE('state_update', { state, whispersByPlayer: readJsonSafe(WHISPERS_PATH, {}) });
       return sendJson(res, 200, { ok: true, state, gainedNotes });
     } catch (err) {

@@ -110,6 +110,7 @@ Kampanya hedefi ve karşıtın iradesi oyuncu inisiyatifini destekler. Nihai yü
   - `field_medic` (Saha Sıhhiyecisi): Medikal eşyalarla yapılan iyileştirmeler +2 ekstra HP verir.
   - `ghost_step` (Gölge Adım): `stealth` ve `escape` etiketli zarlarda kalıcı Avantaj (2d20↑).
   - `hardened` (Sertleşmiş): +2 Maks HP ve gelen tüm hasarlara karşı kalıcı +1 doğal Zırh (yelekle toplanır).
+- Terfide yalnız alınabilir ödüller seçilir. Tüm uzmanlıklar alınmışsa yalnız mevcut stat artışı seçilir; tüm statlar üst sınırdaysa yalnız alınmamış uzmanlık seçilir. İkisi de tükendiyse terfi ek ödül vermeden kapanır.
 - **Ekip İçi Eşya Devretme:** Oyuncular `playing` fazında envanterlerindeki eşyaları birbirine devredebilir (`POST /api/transfer-item`); devir akışta sistem mesajı olarak kaydedilir ve bir sonraki tur paketinde güncel envanter görünür.
 
 ## Oturum Sonu (`eventType: "session_end"`)
