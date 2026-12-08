@@ -101,6 +101,7 @@ test('beş kişi HQ’da iki NPC sohbetini ayrı duyar, oyuncu sohbet değiştir
     env: { ...LIVE_TEST_ENV, YD_LIVE_KEEP_OPEN: '1' },
     state: baseState({
       phase: 'playing', turnNumber: 12, camp: { label: 'HQ', rounds: 0 },
+      tacticalMap: { title: 'HQ', props: [{ id: 'wall', kind: 'cover', x: 70, y: 25 }] },
       players: Object.fromEntries(players.map((player) => [player.id, player]))
     })
   });

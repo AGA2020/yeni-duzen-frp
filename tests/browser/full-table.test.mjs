@@ -49,6 +49,7 @@ test('👥 5 kişilik masa: gelmeyen AFK, aynı anda iki zar, geç gelen döner,
     state: baseState({
       phase: 'playing', turnNumber: 12,
       scene: { title: 'Kuzey Viyadüğü', summary: 'Yağmur.' },
+      tacticalMap: { title: 'Kuzey Viyadüğü', props: [{ id: 'wall', kind: 'cover', x: 70, y: 25 }] },
       players: Object.fromEntries(players.map((p) => [p.id, p])),
       feed: Array.from({ length: 30 }, (_, i) => ({ id: `old_${i}`, turn: 1 + Math.floor(i / 3), type: 'narration', speaker: 'SAHNE', text: `Eski kayıt ${i}` }))
     })

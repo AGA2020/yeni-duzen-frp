@@ -7,6 +7,11 @@
 // (Oyuncuya dönük yama notları docs/changelog.js'te ayrıca durur.)
 export const PROTOCOL_CHANGES = [
   {
+    version: '5.53',
+    changes: ['3B atölye kamerası ve duvar geçişleri kare hızından bağımsız zamana göre yumuşatılır.'],
+    files: []
+  },
+  {
     version: '5.52',
     changes: ['resolvedRolls artık özet biçiminde (rollFormat: "summary") gelir; neyin denendiği, doğal zar, toplam, zorluk, derece ve etki eden mekanikler korunur. Tam hesap dökümü için wait-for-turn.mjs --rolls [id] kullan.'],
     files: ['GM_PROTOCOL.md', 'protokol/MEKANIK.md']

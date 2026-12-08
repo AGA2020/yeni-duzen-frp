@@ -50,6 +50,7 @@ function draw(view, time) {
     return;
   }
   if (!canvasSize(view)) return;
+  const elapsed = view.lastDraw ? Math.max(16, time - view.lastDraw) : 47;
   view.drawnScene = view.scene;
   view.lastDraw = time;
   const focus = poses.find(actor => actor.isMe)?.position;
@@ -57,8 +58,10 @@ function draw(view, time) {
   if (!view.level) view.groundBox = followWorkshopGround(view.roof, focus, view.groundBox);
   const targetBox = view.level ? view.roofBox : view.groundBox;
   const camera = view.box;
-  const settled = !camera || targetBox.every((value, i) => Math.abs(camera[i] - value) < .02);
-  view.box = settled || reduce ? targetBox : camera.map((value, i) => value + (targetBox[i] - value) * .18);
+  const blend = reduce ? 1 : Math.min(1, 1 - Math.exp(-elapsed / 120));
+  const settled = !camera || targetBox.every((value, i) => Math.abs(camera[i] - value) < .05);
+  const nextBox = settled || reduce ? targetBox : camera.map((value, i) => value + (targetBox[i] - value) * blend);
+  view.box = targetBox.every((value, i) => Math.abs(nextBox[i] - value) < .05) ? targetBox : nextBox;
   const serialized = view.box.join(' ');
   if (view.svg.getAttribute('viewBox') !== serialized) view.svg.setAttribute('viewBox', serialized);
   const { x, y, width, height } = view.svg.viewBox.baseVal;
@@ -68,7 +71,7 @@ function draw(view, time) {
   let cutaways = 0;
   for (const wall of walls) {
     const target = workshopWallBlocks(wall.bounds, focus) ? .16 : 1;
-    wall.opacity = (wall.opacity ?? 1) + (target - (wall.opacity ?? 1)) * (reduce ? 1 : .25);
+    wall.opacity = (wall.opacity ?? 1) + (target - (wall.opacity ?? 1)) * (reduce ? 1 : Math.min(1, 1 - Math.exp(-elapsed / 110)));
     if (wall.opacity > .99) solid.push(...wall.meshes);
     else {
       cutaways++;

@@ -4,6 +4,12 @@
 import { CHANGELOG_ARCHIVE } from './changelog-archive.js';
 export const CHANGELOG = [
   {
+    version: '5.53',
+    date: '2026-12-08',
+    title: 'Kare Hızından Bağımsız 3B Kroki Kamerası',
+    items: ['3B atölye krokisindeki kat ve kamera geçişleri artık zamana göre yumuşatılır; düşük kare hızlarında da çatıya geçiş hızlıca oturur.']
+  },
+  {
     version: '5.52',
     date: '2026-12-08',
     title: 'Neon İçin Kısa Zar Özeti',

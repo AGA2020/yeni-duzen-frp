@@ -7,7 +7,10 @@ test('Bölüm 3 ilkeleri Host ve oyuncuda aynı açılışta toplanır', { timeo
   const hostPlayer = makePlayer('p_chapterhost', 'Masa Host', { locked: true, isHost: true, principle: 'Ekibimi geride bırakmam.', motive: 'Ekibimi kurtarmak.', bio: 'Ayrılmış bir telsiz operatörü.' });
   const guestPlayer = makePlayer('p_chapterguest', 'Masa Oyuncu', { locked: true, motive: 'Kayıpları bulmak.' });
   const players = { [hostPlayer.id]: hostPlayer, [guestPlayer.id]: guestPlayer };
-  const bridge = await startBridge({ state: baseState({ phase: 'playing', turnNumber: 27, chapter: 2, sessionClosed: { turn: 27 }, players }) });
+  const bridge = await startBridge({ state: baseState({
+    phase: 'playing', turnNumber: 27, chapter: 2, sessionClosed: { turn: 27 }, players,
+    tacticalMap: { title: 'Bölüm 3 Açılışı', props: [{ id: 'wall', kind: 'cover', x: 70, y: 25 }] }
+  }) });
   t.after(() => bridge.stop());
   const signal = await startSignaling();
   t.after(() => signal.close());
@@ -67,6 +70,7 @@ test('Bölüm 4 introsu kapalı oturumdan Host ve oyuncuda birlikte açılır', 
   const players = { [hostPlayer.id]: hostPlayer, [guestPlayer.id]: guestPlayer };
   const bridge = await startBridge({ state: baseState({
     phase: 'playing', turnNumber: 44, sessionClosed: { turn: 44 }, players,
+    tacticalMap: { title: 'Bölüm 4 Açılışı', props: [{ id: 'wall', kind: 'cover', x: 70, y: 25 }] },
     recap: { title: 'Önceki Bölümde — Bölüm 3: Anadolu Dağ Hattı', turnNumber: 44 },
     chapterThreeOpening: { startedAt: 5000 }
   }) });
