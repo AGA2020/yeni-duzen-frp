@@ -327,7 +327,7 @@ const redactKey = (s, key) => (key ? String(s).split(key).join('***') : String(s
  * Canlı NPC oturumu aç. onEvent(e) tarayıcıya giden olayları alır:
  * ready · reconnecting · audio{data,rate} · heard{text} · said{text} · line{who,text} · interrupted · ended{reason,outcome,transcriptPath} · error{message}
  */
-export function startLiveNpcSession({ card, tableHint = '', party = [], drainAudio = false, cfg = getLiveConfig(), transcriptDir, onEvent = () => {}, onEscortDecision = () => false, WebSocketImpl = globalThis.WebSocket, now = () => new Date() }) {
+export function startLiveNpcSession({ card, tableHint = '', party = [], drainAudio = false, deferDuration = false, cfg = getLiveConfig(), transcriptDir, onEvent = () => {}, onEscortDecision = () => false, WebSocketImpl = globalThis.WebSocket, now = () => new Date() }) {
   const apiKey = cfg.apiKeys?.[0];
   if (!apiKey) throw new Error('Gemini API anahtarı yok (.env › GEMINI_API_KEY).');
   if (typeof WebSocketImpl !== 'function') throw new Error('Bu Node sürümünde yerleşik WebSocket yok (Node 22+ gerekli).');
@@ -371,8 +371,13 @@ export function startLiveNpcSession({ card, tableHint = '', party = [], drainAud
   let nextRoleRefreshAt = Infinity;
   const setupMessage = buildSetupMessage(card, cfg, tableHint, party);
   let currentInstruction = setupMessage.setup.systemInstruction;
-  const hardStop = setTimeout(() => stop('süre doldu'), card.maxMinutes * 60_000);
-  hardStop.unref?.();
+  let hardStop;
+  function armDuration() {
+    if (hardStop || session.status === 'closed' || session.outcome) return;
+    hardStop = setTimeout(() => stop('süre doldu'), card.maxMinutes * 60_000);
+    hardStop.unref?.();
+  }
+  if (!deferDuration) armDuration();
 
   function closeSocket() {
     clearTimeout(setupTimer);
@@ -560,6 +565,9 @@ export function startLiveNpcSession({ card, tableHint = '', party = [], drainAud
 
   return {
     session,
+    startDuration() {
+      if (session.status === 'live') armDuration();
+    },
     inviteEscort({ id, name, target }) {
       if (!card.escort || session.status !== 'live' || session.outcome) return false;
       const caller = clip(name, 60) || 'Bir oyuncu';

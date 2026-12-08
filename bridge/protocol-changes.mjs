@@ -7,6 +7,11 @@
 // (Oyuncuya dönük yama notları docs/changelog.js'te ayrıca durur.)
 export const PROTOCOL_CHANGES = [
   {
+    version: '5.59',
+    changes: ['Canlı konuşma süresi bağlantı hazır ve ilk oyuncu katıldığında başlar; ortak konuşmada ilk bas-konuş katılım sayılır. Sonraki katılımlar ve yeniden bağlanma süreyi sıfırlamaz.'],
+    files: ['protokol/YAZIM.md']
+  },
+  {
     version: '5.58',
     changes: ['Kural değişikliği yok: canlı sohbetler açıkken kısa ekranda orta sütun kaydırılabilir.'],
     files: []

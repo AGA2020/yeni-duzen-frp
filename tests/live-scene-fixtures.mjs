@@ -70,7 +70,9 @@ class LiveTestSocket extends EventTarget {
       this.resumed = request.setup.sessionResumption?.handle === 'fixture-live-conversation';
       this.opening = JSON.stringify(request.setup.systemInstruction).includes(SECOND_LIVE_CARD.npc.name)
         ? SECOND_NPC_OPENING : NPC_OPENING;
-      setImmediate(() => this.server({ setupComplete: {} }));
+      const setupDelay = Number(process.env.YD_LIVE_SETUP_DELAY_MS) || 0;
+      if (setupDelay) setTimeout(() => this.server({ setupComplete: {} }), setupDelay);
+      else setImmediate(() => this.server({ setupComplete: {} }));
     } else if (request.clientContent?.turnComplete) {
       this.server({ serverContent: {
         modelTurn: { parts: [audioPart] },
@@ -126,3 +128,15 @@ class LiveTestSocket extends EventTarget {
 }
 
 if (process.env.YD_LIVE_FAKE === '1') globalThis.WebSocket = LiveTestSocket;
+
+
+if (process.env.YD_LIVE_FAKE === '1' && process.env.YD_LIVE_DURATION_PROBE === '1') {
+  const setTimer = globalThis.setTimeout;
+  globalThis.setTimeout = (fn, ms, ...args) => {
+    if (ms === 4 * 60_000) {
+      process.stdout.write('fixture-live-duration: armed\n');
+      return setTimer(fn, 1000, ...args);
+    }
+    return setTimer(fn, ms, ...args);
+  };
+}

@@ -321,3 +321,27 @@ test('korunan anahtar (ana hesaptaki paralı yedek) oyuncu sesine ve biyografisi
     }
   }
 });
+
+
+test('süre hazır olmadan kurulmaz, yeniden bağlanınca sıfırlanmaz', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { card } = cleanSceneCard({ ...CARD, maxMinutes: 4 });
+  const h = startLiveNpcSession({ card, cfg: CFG, WebSocketImpl: FakeSocket, deferDuration: true });
+  t.after(() => h.stop());
+  const socket = FakeSocket.last;
+  h.startDuration();
+  socket.open();
+  socket.server({ setupComplete: {} });
+  t.mock.timers.tick(240_001);
+  assert.equal(h.session.status, 'live');
+  h.startDuration();
+  t.mock.timers.tick(180_000);
+  socket.server({ goAway: { timeLeft: '5s' }, sessionResumptionUpdate: { resumable: true, newHandle: 'fixture' } });
+  FakeSocket.last.open();
+  FakeSocket.last.server({ setupComplete: {} });
+  h.startDuration();
+  t.mock.timers.tick(59_999);
+  assert.equal(h.session.status, 'live');
+  t.mock.timers.tick(1);
+  assert.equal(h.session.endReason, 'süre doldu');
+});

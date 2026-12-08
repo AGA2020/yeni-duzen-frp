@@ -4,6 +4,12 @@
 import { CHANGELOG_ARCHIVE } from './changelog-archive.js';
 export const CHANGELOG = [
   {
+    version: '5.59',
+    date: '2026-12-08',
+    title: 'Canlı Sohbet Süresi Oyuncuyu Bekler',
+    items: ['Sayaç ses bağlantısı hazır ve ilk oyuncu katıldığında başlar. Ortak konuşmada ilk bas-konuş katılım sayılır; Host’un konuşmayı açması süreyi başlatmaz.']
+  },
+  {
     version: '5.58',
     date: '2026-12-08',
     title: 'Kamp Sohbetleri Krokiden Ayrı Kalır',

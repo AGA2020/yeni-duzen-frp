@@ -123,7 +123,7 @@ Sorgu veya pazarlık gibi kısa bir konuşmaya alan açmak istediğinde cevaba `
 }
 ```
 
-- `npc.name` ve `situation` zorunlu. `npcId` varsa mevcut NPC’ye bağlar. `npc` içinde `want`, `fear` ve `voice`, kartta `opening` de kullanılabilir. Süre varsayılan 6, en çok 9 dakikadır.
+- `npc.name` ve `situation` zorunlu. `npcId` varsa mevcut NPC’ye bağlar. `npc` içinde `want`, `fear` ve `voice`, kartta `opening` de kullanılabilir. Süre varsayılan 6, en çok 9 dakikadır. Canlı ses hazır olduğunda ilk oyuncu katılırsa süre başlar; ortak masa konuşmasında ilk bas-konuş katılım sayılır, Host’un sahneyi açması sayılmaz. Sonraki katılımlar ve yeniden bağlanma sayacı sıfırlamaz.
 - Görevi konuşmanın arka planı olarak yaz. `want` NPC’nin kendi isteğidir. `endWhen` gerçekleştiğinde konuşmanın nasıl kapanacağını belirtir. Bir rota veya cevabı zorla almasını isteme. Gerçek bir aciliyet varsa sebebini `situation` içinde açıkça belirt.
 - Doğrulanmış yaşı `npc.age` (tamsayı), gündelik alışkanlıklarını veya kendisi hakkında konuşabileceği ayrıntıları `personalDetails` (en fazla dört kısa satır) ile ver. Yalnız NPC’nin paylaşabileceği bilgileri bu alana koy. Yaş belirlenmediyse boş bırak. Kişisel bir soru, şaka veya itiraz açıldığında NPC buna karşılık verebilir, kendi gözlemini veya teklifini getirebilir ve konuyu doğal akışına bırakabilir.
 - Doğal tepki için isteğe bağlı `npc.temperament` (mizaç), `npc.softensTo` (neyin yumuşattığı) ve `npc.angeredBy` (neyin kızdırdığı) alanlarına kısa, somut ipuçları yaz. `situation` konuşmanın başlangıcını kurar. NPC oyuncunun açtığı yeni konuyu takip eder, önceki söz ve teklifleri dikkate alır ve tavrını kendi amacına göre ayarlar. Kalıcı güven değişikliklerini görüşme sonrası GM işler.

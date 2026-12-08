@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { checkReply } from '../bridge/reply-check.mjs';
 import { applyLiveEscortWalk, bindLiveEscort } from '../bridge/server/live-escort.mjs';
 import { applySubtitleEvent, isPttKeyEvent, liveBandModel, liveEventForPeers } from '../docs/live-scene-rules.js';
-import { baseState, makePlayer, startBridge } from './helpers.mjs';
+import { baseState, makePlayer, startBridge, waitFor } from './helpers.mjs';
 import { ESCORT_CARD, LIVE_CARD, LIVE_TEST_ENV, NPC_OPENING, NPC_SUMMARY, PLAYER_LINE, RESUMED_LINE, SECOND_LIVE_CARD, SECOND_NPC_OPENING, escortMap } from './live-scene-fixtures.mjs';
 
 const player = makePlayer('p_scene', 'Deneme Oyuncusu');
@@ -264,4 +264,57 @@ test('NPC reddedebilir ve başarılı eşlik yalnızca onaylanan oyuncu ile hede
   assert.deepEqual(b.latestInbox().liveSceneResults[0].escorts.map(({ status, destination }) => [status, destination]), [
     ['declined', 'Depo'], ['arrived', 'Arşiv']
   ]);
+});
+
+
+test('ortak konuşmanın dört dakikası Host açınca değil ilk bas-konuşta başlar', { timeout: 15_000 }, async (t) => {
+  const b = await startBridge({
+    state: baseState({ phase: 'playing', turnNumber: 33, players: { [player.id]: player } }),
+    env: { ...LIVE_TEST_ENV, YD_LIVE_DURATION_PROBE: '1', YD_LIVE_KEEP_OPEN: '1' }
+  });
+  t.after(() => b.stop());
+  await b.gmReply({ tts: false, liveScene: { ...LIVE_CARD, maxMinutes: 4 } });
+  const initial = await b.state();
+  const { id } = initial.liveScene;
+  const next = await openEvents(b, t);
+  assert.equal((await b.post('/api/live-scene/start', { sceneId: id })).status, 200);
+  await next((name, data) => name === 'live_npc' && data.sceneId === id && data.type === 'ready');
+  assert.equal((await b.post('/api/live-npc/speaker', { id, playerId: 'unknown', on: true })).json.ok, false);
+  assert.doesNotMatch(b.output, /fixture-live-duration: armed/);
+  assert.equal((await b.post('/api/live-npc/speaker', { id, playerId: player.id, on: true })).json.ok, true);
+  await waitFor(() => b.output.includes('fixture-live-duration: armed'));
+  await next((name, data) => name === 'live_npc' && data.sceneId === id && data.type === 'ended');
+  const after = await b.state();
+  assert.equal(after.phase, 'playing');
+  assert.equal(after.turnNumber, initial.turnNumber);
+  await b.post('/api/turn', { eventType: 'player_turn', actions: [] });
+  assert.equal(b.latestInbox().liveSceneResults[0].endReason, 'süre doldu');
+});
+
+test('ayrı kamp sohbeti ses hazırken ilk mevcut katılımcıyı bekler', { timeout: 15_000 }, async (t) => {
+  const b = await startBridge({
+    state: baseState({ phase: 'playing', players: { [player.id]: player } }),
+    env: { ...LIVE_TEST_ENV, YD_LIVE_DURATION_PROBE: '1', YD_LIVE_SETUP_DELAY_MS: '700' }
+  });
+  t.after(() => b.stop());
+  await b.gmReply({ tts: false, liveScenes: [{ ...LIVE_CARD, maxMinutes: 4 }, { ...SECOND_LIVE_CARD, maxMinutes: 4 }] });
+  const [{ id }, second] = (await b.state()).liveScenes;
+  const next = await openEvents(b, t);
+  const move = (verb, sceneId = id) => b.post(`/api/live-scene/${verb}`, { sceneId, playerId: player.id });
+  assert.equal((await move('join')).status, 200);
+  assert.equal((await move('leave')).status, 200);
+  await next((name, data) => name === 'live_npc' && data.sceneId === id && data.type === 'ready');
+  assert.doesNotMatch(b.output, /fixture-live-duration: armed/);
+  assert.equal((await move('join')).status, 200);
+  await waitFor(() => b.output.includes('fixture-live-duration: armed'));
+  assert.deepEqual((await b.state()).liveScenes[0].participantIds, [player.id]);
+  await next((name, data) => name === 'live_npc' && data.sceneId === id && data.type === 'ended');
+  assert.equal((await move('join', second.id)).status, 200);
+  assert.equal((b.output.match(/fixture-live-duration: armed/g) || []).length, 1);
+  await next((name, data) => name === 'live_npc' && data.sceneId === second.id && data.type === 'ready');
+  await waitFor(() => (b.output.match(/fixture-live-duration: armed/g) || []).length === 2);
+  await next((name, data) => name === 'live_npc' && data.sceneId === second.id && data.type === 'ended');
+  await b.post('/api/turn', { eventType: 'player_turn', actions: [] });
+  assert.deepEqual(b.latestInbox().liveSceneResults.map(({ id, endReason }) => [id, endReason]),
+    [[id, 'süre doldu'], [second.id, 'süre doldu']]);
 });

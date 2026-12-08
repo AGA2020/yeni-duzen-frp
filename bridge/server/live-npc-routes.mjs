@@ -85,6 +85,7 @@ function publishLiveEvent(entry, event) {
         else delete scene.reconnecting;
         publishState(state);
       }
+      if (!reconnecting && scene?.participantIds?.length) entry.handle.startDuration();
     }
     const pub = event.type === 'audio' ? { type: 'audio', data: event.data, rate: event.rate } : liveEventForPeers(event);
     if (pub) broadcastSSE('live_npc', { ...pub, sceneId: entry.sceneId });
@@ -115,12 +116,13 @@ function finishEntry(entry) {
 
 function launch(startSession, state, { card, sceneId, party = [] }) {
   const entry = sceneId
-    ? { sceneId, joined: new Set(), escort: card.escort, escorts: [] }
+    ? { sceneId, joined: new Set(), escort: card.escort, escorts: [], publicSpeaker: false }
     : { clients: new Set(), backlog: [] };
   entry.handle = startSession({
     card,
     party,
     drainAudio: Boolean(sceneId),
+    deferDuration: Boolean(sceneId),
     tableHint: tableLimitsForGm(state.tableLimits).hint,
     transcriptDir: LIVE_NPC_DIR,
     onEscortDecision: (decision) => sessions.get(sceneId) === entry && decideEscort(entry, decision),
@@ -171,7 +173,11 @@ function changeParticipant(state, scene, playerId, join, startSession) {
     if (opened) endScene(entry, 'sahne kaydedilemedi');
     throw err;
   }
-  if (join) entry.joined.add(playerId);
+  if (join) {
+    entry.joined.add(playerId);
+    // Bağlantı zaten kurulmuşsa hazır olayı yeniden gelmez.
+    entry.handle.startDuration();
+  }
   if (previous && (!join || previous !== scene)) {
     const previousEntry = sessions.get(previous.id);
     previousEntry?.handle.setSpeaker(partyNames(state, [playerId])[0], false);
@@ -310,7 +316,9 @@ export async function handleLiveNpcRoute(req, res, url, pathname, requireHostAut
     if (pathname === '/api/live-npc/audio') {
       const data = typeof body.data === 'string' && body.data.length <= 200_000 ? body.data : '';
       if (body.pause) entry.handle.audioPaused();
-      return reply(200, { ok: data ? entry.handle.sendAudio(data) : true });
+      const ok = data ? entry.handle.sendAudio(data) : true;
+      if (ok && data && entry.publicSpeaker) entry.handle.startDuration();
+      return reply(200, { ok });
     }
     if (pathname === '/api/live-npc/speaker') {
       const state = readJsonSafe(PUBLIC_STATE_PATH, {});
@@ -319,7 +327,15 @@ export async function handleLiveNpcRoute(req, res, url, pathname, requireHostAut
         return reply(403, { ok: false, error: 'Oyuncu bu canlı konuşmaya katılmadı.' });
       }
       const [name] = partyNames(state, [body.playerId]);
-      if (name) entry.handle.setSpeaker(name, body.on === true);
+      if (name) {
+        entry.handle.setSpeaker(name, body.on === true);
+        // Ortak konuşmada katıl düğmesi yok; ilk oyuncunun açılmış mikrofonu katılım sayılır.
+        if (scene && !scene.participantIds && body.on === true
+          && state.players[body.playerId]?.alive !== false && !state.players[body.playerId]?.afk) {
+          entry.publicSpeaker = true;
+          entry.handle.startDuration();
+        }
+      }
       return reply(200, { ok: Boolean(name) });
     }
     if (!entry.sceneId && pathname === '/api/live-npc/text') {
