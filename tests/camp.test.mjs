@@ -11,11 +11,12 @@ const state = () => ({
     c: { id: 'c', name: 'Cem', stress: 0, willpower: 4 },
     d: { id: 'd', name: 'Dila', alive: false, stress: 5 }
   },
-  codex: { npcs: [{ id: 'maya', name: 'Maya' }] }
+  codex: { npcs: [{ id: 'maya', name: 'Maya' }] },
+  tacticalMap: { tokens: [{ id: 'maya', side: 'npc' }] }
 });
 
 test('kamp etiketi: yazılır, ayrıştırılır, hedefler çözülür', () => {
-  assert.deepEqual(Object.keys(CAMP_ACTIVITIES), ['dinlen', 'sohbet', 'tamir', 'antrenman', 'ikili']);
+  assert.deepEqual(Object.keys(CAMP_ACTIVITIES), ['dinlen', 'sohbet', 'sorgula', 'tamir', 'antrenman', 'ikili']);
   assert.equal(campTag('sohbet', 'Maya'), '[Kamp: Sohbet → Maya]');
   assert.equal(campTag('dinlen', 'yok sayılır'), '[Kamp: Dinlen]');
   assert.equal(campTag('uçmak'), '');
@@ -25,11 +26,99 @@ test('kamp etiketi: yazılır, ayrıştırılır, hedefler çözülür', () => {
   assert.equal(parseCampTag('Hiç etiket yok', s), null);
   assert.equal(parseCampTag('[Kamp: Uçmak]', s), null);
   assert.deepEqual(parseCampTag('x [Kamp: sohbet -> maya]', s), { kind: 'sohbet', label: 'Sohbet', targetId: 'maya', targetName: 'Maya' });
-  assert.deepEqual(parseCampTag('[Kamp: Sohbet → Yabancı]', s), { kind: 'sohbet', label: 'Sohbet', targetName: 'Yabancı' }, 'kodekste olmayan NPC adıyla kalır');
+  assert.equal(parseCampTag('[Kamp: Sohbet → Yabancı]', s), null);
   assert.deepEqual(parseCampTag('[Kamp: Antrenman → ÇEVİKLİK]', s), { kind: 'antrenman', label: 'Antrenman', targetId: 'agi', targetName: 'ÇEVİKLİK' });
   assert.deepEqual(parseCampTag('[Kamp: İkili sahne → Bora]', s, 'a'), { kind: 'ikili', label: 'İkili sahne', targetId: 'b', targetName: 'Bora' });
   assert.equal(parseCampTag('[Kamp: İkili sahne → Ada]', s, 'a').targetId, undefined, 'kendini seçemez');
   assert.equal(parseCampTag('[Kamp: İkili sahne → Dila]', s, 'a').targetId, undefined, 'ölü seçilmez');
+});
+
+test('kamp sorgusunda yalnız erişimi doğrulanan tutsak seçilir ve sonucu Neon belirler', async (t) => {
+  const npcs = [
+    { id: 'kael', name: 'Kael', status: 'Tutsak', trust: -2, facts: [] },
+    { id: 'guard', name: 'Uzaktaki Tutsak', custody: 'held' },
+    { id: 'maya', name: 'Maya', custody: 'free' }
+  ];
+  const b = await startBridge({ state: baseState({
+    phase: 'playing', turnNumber: 44, players: { a: makePlayer('a', 'Ada'), b: makePlayer('b', 'Bora') },
+    codex: { npcs }, tacticalMap: { props: [{ id: 'wall', kind: 'cover', x: 70, y: 25 }] }
+  }) });
+  t.after(() => b.stop());
+  const runTurn = (...actions) => b.post('/api/turn', { eventType: 'player_turn', actions });
+  let state = await b.gmReply({ campPatch: { open: { label: 'Depo' }, interrogationNpcIds: ['kael', 'maya', 'unknown'] } });
+  assert.deepEqual(state.camp.interrogationNpcIds, ['kael']);
+  assert.equal(parseCampTag('[Kamp: Sorgula → Uzaktaki Tutsak]', state), null);
+  assert.equal(parseCampTag('[Kamp: Sohbet → Kael]', state), null);
+
+  const kaelAction = { playerId: 'a', playerName: 'Ada', text: 'Emri kimden aldığını soruyorum. [Kamp: Sorgula → Kael]' };
+  const rejected = { playerId: 'b', playerName: 'Bora', text: 'Bekliyorum. [Kamp: Sorgula → Uzaktaki Tutsak]', campActivity: { kind: 'sorgula', targetId: 'guard' } };
+  assert.equal((await runTurn(kaelAction, rejected)).status, 200);
+  let packet = b.latestInbox();
+  assert.deepEqual(packet.camp.interrogationTargets, [{ id: 'kael', name: 'Kael' }]);
+  assert.deepEqual(packet.actions[0].campActivity, { kind: 'sorgula', label: 'Sorgula', targetId: 'kael', targetName: 'Kael', effect: 'Erişimi ve tutsağın yanıtını Neon belirler' });
+  assert.match(packet.actions[0].text, /Emri kimden aldığını soruyorum\./);
+  assert.equal(packet.actions[1].text, 'Bekliyorum.');
+  assert.equal(packet.actions[1].campActivity, undefined);
+  state = await b.state();
+  assert.equal(state.codex.npcs[0].trust, -2);
+  assert.deepEqual(state.codex.npcs[0].facts, []);
+  assert.deepEqual(state.pendingRolls, []);
+
+  state = await b.gmReply({ feedEntries: [{ type: 'npc', speaker: 'Kael', npcId: 'kael', text: 'Bu soruya cevap vermeyeceğim.' }] });
+  assert.ok(state.feed.some((entry) => entry.type === 'npc' && entry.npcId === 'kael' && entry.text === 'Bu soruya cevap vermeyeceğim.'));
+  assert.equal((await runTurn(kaelAction)).status, 200);
+
+  state = await b.gmReply({ npcCustodyPatch: { escape: [{ npcId: 'kael' }] }, campPatch: { interrogationNpcIds: [] } });
+  assert.deepEqual(state.camp.interrogationNpcIds, ['kael'], 'gizli kaçış menüden anlaşılmaz');
+  assert.equal(state.pendingNpcEscapes, undefined);
+  assert.equal((await runTurn(kaelAction)).status, 200);
+  packet = b.latestInbox();
+  assert.equal(packet.actions[0].campActivity.targetId, 'kael');
+  assert.equal(packet.writingAid.hiddenNpcEscapes[0].npcId, 'kael');
+
+  state = await b.gmReply({ npcCustodyPatch: {
+    notice: [{ npcId: 'kael', witness: 'Nöbetçi' }],
+    report: [{ npcId: 'kael', text: 'Kael kaçtı.' }]
+  } });
+  assert.deepEqual(state.camp.interrogationNpcIds, []);
+  assert.equal(state.codex.npcs[0].custody, 'escaped');
+});
+
+test('kamp sohbeti yalnız görünür ve erişilebilir NPC’leri kabul eder', async (t) => {
+  const npcs = [
+    { id: 'maya', name: 'Maya' }, { id: 'solberg', name: 'Chairman Henrik Solberg' },
+    { id: 'guard', name: 'Gözcü', custody: 'held' }, { id: 'hidden', name: 'Gizli Dost' },
+    { id: 'healer', name: 'Doktor' }, { id: 'dead', name: 'Düşen' }
+  ];
+  const campState = baseState({
+    phase: 'playing', turnNumber: 44, players: { a: makePlayer('a', 'Ada'), b: makePlayer('b', 'Bora') },
+    camp: { label: 'Depo', chatNpcIds: ['healer'] }, codex: { npcs },
+    sceneCast: { title: 'Toplanma Noktası', ids: ['solberg', 'hidden'] },
+    tacticalMap: { tokens: [
+      { id: 'maya', side: 'ally' }, { id: 'guard', side: 'npc' },
+      { id: 'hidden', side: 'ally', hidden: true }, { id: 'dead', side: 'ally', alive: false }
+    ] }
+  });
+  assert.equal(parseCampTag('[Kamp: Sohbet → Gözcü]', campState), null);
+  assert.equal(parseCampTag('[Kamp: Sohbet → Gizli Dost]', campState), null);
+  assert.equal(parseCampTag('[Kamp: Sohbet → Düşen]', campState), null);
+  assert.equal(parseCampTag('[Kamp: Sohbet → Doktor]', campState)?.targetId, 'healer');
+  const b = await startBridge({ state: campState });
+  t.after(() => b.stop());
+  const actions = [
+    { playerId: 'a', playerName: 'Ada', text: 'Oturuyorum. [Kamp: Sohbet → Chairman Henrik Solberg]', campActivity: { kind: 'sohbet', targetId: 'solberg' } },
+    { playerId: 'b', playerName: 'Bora', text: 'Maya ile oturuyorum. [Kamp: Sohbet → Maya]' }
+  ];
+  assert.equal((await b.post('/api/turn', { eventType: 'player_turn', actions })).status, 200);
+  const packet = b.latestInbox();
+  assert.equal(packet.actions[0].text, 'Oturuyorum.');
+  assert.equal(packet.actions[0].campActivity, undefined);
+  assert.equal(packet.actions[1].campActivity.targetId, 'maya');
+  assert.deepEqual(packet.camp.chatTargets.map((npc) => npc.id), ['maya', 'healer']);
+  assert.ok(!(await b.state()).feed.some((entry) => entry.text.includes('Solberg')));
+  const updated = await b.gmReply({ campPatch: { chatNpcIds: ['healer', 'guard', 'unknown', 'healer'] } });
+  assert.deepEqual(updated.camp.chatNpcIds, ['healer']);
+  assert.equal(updated.sceneCast, undefined);
 });
 
 test('kamp etkinlikleri: dinlenme, karşılıklı / tek taraflı ikili sahne, antrenman', () => {
@@ -86,6 +175,7 @@ test('antrenman bonusu ve kampta donan tehlike sayaçları; kamp açılışı', 
 test('köprü: kamp kurulur, sayaç donar, etkinlikler uygulanır, antrenman zara eklenir, sahne değişince kamp toplanır', async () => {
   const b = await startBridge({ state: baseState({
     phase: 'playing', turnNumber: 1, scene: { title: 'Depo', summary: 'Sessiz.' },
+    tacticalMap: { title: 'Depo', props: [{ id: 'wall', kind: 'cover', x: 70, y: 25 }] },
     clocks: [{ id: 'alarm', label: 'Alarm', kind: 'danger', filled: 1, segments: 6 }],
     players: { p_ali: makePlayer('p_ali', 'Ali', { stress: 4, willpower: 5 }), p_ayse: makePlayer('p_ayse', 'Ayşe', { stress: 2, willpower: 8 }) }
   }) });

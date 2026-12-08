@@ -42,7 +42,9 @@ test('taşınan hamle yazı kutusuna bir kez, bölüm açıkken ve kutu boşken 
 test('köprü: hazır hamle taşınır, kapanış tur açmaz, bölüm kapanır; yeni oturumda açılır', async () => {
   const dogukan = makePlayer('p_d', 'Doğukan', { ready: true, draftAction: 'Kuru dereden sürünüp projektörün altından geçiyorum.' });
   const atakan = makePlayer('p_a', 'Atakan');
-  const b = await startTable([dogukan, atakan]);
+  const b = await startTable([dogukan, atakan], { extra: {
+    tacticalMap: { title: 'Çatışma', props: [{ id: 'ditch', kind: 'cover', x: 70, y: 25 }] }
+  } });
   try {
     let res = await b.post('/api/session/end', {});
     assert.equal(res.status, 200);

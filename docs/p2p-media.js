@@ -16,6 +16,7 @@ export const MEDIA_MAX_BUFFERED = 131072; // 128 KB backpressure ceiling (Chrome
 export const MEDIA_MAX_CACHED_AUDIOS = 2; // Keep only recent audio buffers in host RAM; older ones fetch on-demand
 if (typeof window !== 'undefined') window.__ydSyncStats = () => ({ ...app.syncStats });
 export const LOW_BW_BYTES_PER_SEC = 48 * 1024; // weak-uplink mode: media upload cap (~384 kbps), leaves room for Discord
+const AUDIO_CUE_WAIT_MS = 2500;
 
 export function safeSend(conn, payload) {
   if (!conn || !conn.open) return false;
@@ -110,7 +111,7 @@ export function pruneOldAudioPayloads(keepUrls) {
 export function getPeerMediaState(peerId) {
   let st = app.peerMediaState.get(peerId);
   if (!st) {
-    st = { queue: [], pumping: false, sentKeys: new Set(), audioGen: 0 };
+    st = { queue: [], activeJob: null, pumping: false, sentKeys: new Set(), audioGen: 0 };
     app.peerMediaState.set(peerId, st);
   }
   return st;
@@ -124,13 +125,22 @@ export function getPreferredMediaConn(peerId) {
   return { conn: null, dedicated: false };
 }
 
+function queueMediaJob(queue, job) {
+  const insertAt = job.isAudio ? 0 : queue.findLastIndex((queued) => queued.isAudio) + 1;
+  queue.splice(insertAt, 0, job);
+}
+
 export function enqueueMediaForPeer(peerId, key, payload, { onDemand = false } = {}) {
   if (!peerId || !key || !payload?.bytes) return;
   const { conn } = getPreferredMediaConn(peerId);
   if (!conn) return;
   const st = getPeerMediaState(peerId);
   if (!onDemand && st.sentKeys.has(key)) return;
-  if (st.queue.some((q) => q.key === key)) return;
+  const existingJob = st.activeJob?.key === key ? st.activeJob : st.queue.find((job) => job.key === key);
+  if (existingJob && (existingJob.onDemand || !existingJob.isAudio || existingJob.audioGen === st.audioGen)) {
+    if (onDemand) existingJob.onDemand = true;
+    return;
+  }
 
   let audioGen = st.audioGen;
   if (payload.isAudio && !onDemand) {
@@ -140,10 +150,8 @@ export function enqueueMediaForPeer(peerId, key, payload, { onDemand = false } =
     st.queue = st.queue.filter((q) => !q.isAudio || q.onDemand);
   }
 
-  const job = { key, payload, isAudio: Boolean(payload.isAudio), onDemand, audioGen };
-  // Visual assets and user-clicked audio jump ahead of background auto-audio
-  if (!job.isAudio || job.onDemand) st.queue.unshift(job);
-  else st.queue.push(job);
+  const job = { key, payload, isAudio: Boolean(payload.isAudio), onDemand, audioGen, nextChunk: 0 };
+  queueMediaJob(st.queue, job);
 
   if (!st.pumping) pumpPeerMedia(peerId);
 }
@@ -155,40 +163,33 @@ export async function pumpPeerMedia(peerId) {
   try {
     while (st.queue.length > 0) {
       const job = st.queue.shift();
-      if (!job) break;
+      st.activeJob = job;
       if (job.isAudio && !job.onDemand && job.audioGen < st.audioGen) continue;
 
       const bytes = job.payload.bytes;
       const total = Math.max(1, Math.ceil(bytes.byteLength / MEDIA_CHUNK_BYTES));
-      let completed = true;
+      let interrupted = false;
 
-      for (let idx = 0; idx < total; idx++) {
+      while (job.nextChunk < total) {
         // Cancel stale background audio mid-transfer if a newer turn arrived
-        if (job.isAudio && !job.onDemand && job.audioGen < st.audioGen) {
-          completed = false;
+        if (job.isAudio && !job.onDemand && job.audioGen < st.audioGen) break;
+        // Let audio through at a chunk boundary and resume the visual at its next unsent chunk.
+        if (!job.isAudio && st.queue[0]?.isAudio) {
+          interrupted = true;
           break;
         }
         const { conn, dedicated } = getPreferredMediaConn(peerId);
-        if (!conn || !conn.open) {
-          completed = false;
-          break;
-        }
+        if (!conn?.open) break;
 
         // Strict backpressure: never let RTCDataChannel buffer climb near Chrome's 16 MB limit
         let waitedMs = 0;
-        while (conn.open && getDataChannelBufferedAmount(conn) > MEDIA_MAX_BUFFERED) {
+        while (conn.open && getDataChannelBufferedAmount(conn) > MEDIA_MAX_BUFFERED && waitedMs <= 30000) {
           await sleep(40);
           waitedMs += 40;
-          if (waitedMs > 30000) {
-            completed = false;
-            break;
-          }
         }
-        if (!completed || !conn.open) {
-          completed = false;
-          break;
-        }
+        if (!conn.open || waitedMs > 30000) break;
 
+        const idx = job.nextChunk;
         const start = idx * MEDIA_CHUNK_BYTES;
         const slice = bytes.slice(start, start + MEDIA_CHUNK_BYTES);
         // Weak-uplink mode: one shared budget across all players, so media never starves voice chat
@@ -196,10 +197,7 @@ export async function pumpPeerMedia(peerId) {
           app.uploadBudget ??= createUploadBudget(LOW_BW_BYTES_PER_SEC);
           const waitMs = app.uploadBudget.take(slice.byteLength);
           if (waitMs > 0) await sleep(waitMs);
-          if (!conn.open) {
-            completed = false;
-            break;
-          }
+          if (!conn.open) break;
         }
         const ok = safeSend(conn, {
           type: 'media_chunk',
@@ -209,24 +207,25 @@ export async function pumpPeerMedia(peerId) {
           total,
           data: slice
         });
-        if (!ok) {
-          completed = false;
-          break;
-        }
+        if (!ok) break;
+        job.nextChunk++;
 
         // Gentle pacing so control messages (state_sync, roll_outcome, ping) always win weak uplinks
         const isBusyControl = app.state?.phase === 'awaiting_roll' || !dedicated;
         await sleep(isBusyControl ? 30 : 8);
       }
 
-      if (completed) {
+      if (job.nextChunk === total) {
         st.sentKeys.add(job.key);
+      } else if (interrupted) {
+        queueMediaJob(st.queue, job);
       } else if (!app.clientConns.get(peerId)?.open) {
         st.queue.length = 0;
         break;
       }
     }
   } finally {
+    st.activeJob = null;
     st.pumping = false;
   }
 }
@@ -445,14 +444,14 @@ export function hostScheduleSyncedAudioCue(entry) {
     return;
   }
 
-  // Wait up to 8s for connected clients to finish downloading the compact Opus clip, then play together
+  // Give peers a short head start. A slower peer plays once its own download finishes.
   app.pendingAudioCue = {
     url: entry.audioUrl,
     entryId: entry.id,
     filter: entry.audioFilter || 'clean',
     expectedPeers,
     readyPeers,
-    timer: setTimeout(() => hostFireAudioCue(entry.id), 8000)
+    timer: setTimeout(() => hostFireAudioCue(entry.id), AUDIO_CUE_WAIT_MS)
   };
 }
 

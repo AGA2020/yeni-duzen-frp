@@ -1,5 +1,6 @@
 // Ortam koşulları (v4.59): sahnenin sisi, karanlığı, yağmuru zara köprüde eklenir.
 // Saf modül: köprü (zar çözümü, GM cevabı) ve tarayıcı (zar şeridi, sahne rozetleri) aynı kuralı kullanır.
+import { isFirearmRoll } from './combat-rolls.js';
 
 const foldTr = (s) => String(s || '').trim().toLocaleLowerCase('tr-TR')
   .replace(/ı/g, 'i').replace(/ö/g, 'o').replace(/ü/g, 'u').replace(/ş/g, 's').replace(/ç/g, 'c').replace(/ğ/g, 'g');
@@ -48,9 +49,8 @@ export function cleanSceneConditions(raw) {
 export function rollConditionKinds(roll) {
   if (!roll || roll.kind === 'breaking' || roll.contested) return [];
   const tags = Array.isArray(roll.tags) ? roll.tags : [];
-  if (roll.defense) return ['defense'];
-  const shoot = roll.stat === 'aim' || (roll.stat === 'agi' && Boolean(roll.weaponId));
-  if (shoot) return ['shoot'];
+  if (roll.defense) return roll.defenseReaction === 'endure' ? [] : ['defense'];
+  if (isFirearmRoll(roll)) return ['shoot'];
   const kinds = [];
   if (tags.includes('stealth')) kinds.push('stealth');
   if (tags.some((t) => ['lockpick', 'hack', 'repair', 'first_aid', 'sleight'].includes(t))) kinds.push('fine');

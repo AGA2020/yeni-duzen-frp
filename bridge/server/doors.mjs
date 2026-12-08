@@ -6,6 +6,7 @@ import {
   DOOR_CREAK_NOISE_M, DOOR_FAIL_NOISE_M, DOOR_LOCK_DC, INTERACT_REACH_M, TACTICAL_M_PER_UNIT, closedDoorsAlong,
   distanceToTacticalTarget, doorClosed, exploreBlockReason, isDoor, playerTacticalPos, resolveCommittedMove
 } from '../../docs/items.js';
+import { sameMapLevel } from '../../docs/map-height.js';
 import { makeNoise } from './noise.mjs';
 import { pushSystemFeed } from './rules.mjs';
 import { formatCheck, passiveCheck, runExploreChecks } from './triggers.mjs';
@@ -50,7 +51,8 @@ export function applyDoor(state, playerId, doorId) {
   const label = door.label || door.id;
 
   if (door.open) {
-    const blocker = (tm.tokens || []).find((t) => t && t.alive !== false && t.id !== playerId && inside(door, { x: Number(t.x), y: Number(t.y) }));
+    const blocker = (tm.tokens || []).find((t) => t && t.alive !== false && t.id !== playerId &&
+      sameMapLevel(tm, t, door) && inside(door, { x: Number(t.x), y: Number(t.y) }));
     if (blocker) return { ok: false, error: `Kapı aralığında ${blocker.label || 'biri'} var; kapanmaz.` };
     delete door.open;
     pushSystemFeed(state, '🚪 KAPI', `${name} kapattı: ${label}.`);

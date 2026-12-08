@@ -7,6 +7,7 @@ import { npcMoodInfo } from '../docs/items.js';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const ROOT = path.resolve(__dirname, '..');
+const MAX_PARALLEL_TTS_SEGMENTS = 4;
 
 // Load local .env once (never overrides already-set process.env variables)
 export function loadDotEnv() {
@@ -678,7 +679,8 @@ export async function synthesizeTurnAudio(entries, outDir, fileStem, deps = {}) 
   if (segments.length === 0) return null;
 
   const TARGET_RATE = 16000;
-  const rendered = await mapWithConcurrency(segments, 2, (seg) => synthesizeSingleSegment(cfg, seg, deps));
+  const rendered = await mapWithConcurrency(segments, MAX_PARALLEL_TTS_SEGMENTS,
+    (seg) => synthesizeSingleSegment(cfg, seg, deps));
 
   // If the entire turn is a single non-PCM file (e.g. mp3/ogg), save directly
   if (rendered.length === 1 && !/pcm|l16/i.test(rendered[0].mime)) {

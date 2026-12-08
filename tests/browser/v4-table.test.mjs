@@ -12,6 +12,8 @@ test('🤝 Destek +2, 🌟 kritik rozet herkeste, 🤫 GM fısıltı şeridi yal
   const clientPlayer = lockedPlayer('p_clienta', 'Masa Oyuncu');
   // Host'un destekli zarı 17, oyuncunun zarı 20 (kritik).
   const { b, host, client } = await startTwoPlayerGame(t, { hostPlayer, clientPlayer, dice: [17, 20] });
+  // The opening map defaults to the center. The whisper alert banner is shown in scene view.
+  await Promise.all([host.page, client.page].map((page) => page.locator('#btnToggleStageLayout').click()));
 
   // 1) Oyuncu Host'a destek verir, ikisi de kilitler → tur paketi destek bilgisini taşır
   await client.page.locator('#assistTargetSelect').selectOption(hostPlayer.id);
@@ -247,6 +249,7 @@ test('▶ Kaldığın yerden devam: tur 12 kaydı Host\'ta seçimle açılır, o
     state = baseState({
       phase: 'playing', turnNumber: 12,
       scene: { title: 'Kuzey Viyadüğü', summary: 'Yağmur altında bekleyiş.' },
+      tacticalMap: { title: 'Kuzey Viyadüğü', props: [{ id: 'wall', kind: 'cover', x: 70, y: 25 }] },
       players: { [hostPlayer.id]: hostPlayer, [clientPlayer.id]: clientPlayer },
       feed: [{ id: 'f1', turn: 12, type: 'narration', speaker: 'SAHNE', text: 'Tur 12 anlatısı.' }],
       stash: { label: 'Minibüs', accessible: false, items: [GEAR.smoke()] },

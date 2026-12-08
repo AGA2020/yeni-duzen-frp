@@ -66,7 +66,10 @@ describe('köprü: npcVoices ve balance tur paketinde', () => {
       await b.gmReply({ feedEntries: [{ type: 'narration', text: 'Ali Marek\'e dönüyor.' }, { type: 'npc', speaker: 'MAREK (SÜRÜCÜ)', text: 'Ne bakıyorsun lan, sür şunu!' }] });
       await b.post('/api/turn', { eventType: 'player_turn', actions: [{ playerId: 'p_ali', playerName: 'Ali', text: 'Gülüyorum' }] });
       let pkt = b.latestInbox();
-      assert.deepEqual(pkt.writingAid.npcVoices, [{ speaker: 'MAREK (SÜRÜCÜ)', lastTurn: 2, lines: ['Ne bakıyorsun lan, sür şunu!'] }]);
+      assert.deepEqual(pkt.writingAid.continuity.recent.at(-1), {
+        type: 'npc', speaker: 'MAREK (SÜRÜCÜ)', turn: 2, text: 'Ne bakıyorsun lan, sür şunu!'
+      });
+      assert.equal(pkt.writingAid.npcVoices, undefined);
       assert.ok(pkt.gmBrief.length === 1 || pkt.gmBrief.some((l) => /npcVoices/.test(l)));
 
       // 8 kolay zar (doğal 18, zorluk 8) → masa fazla rahat

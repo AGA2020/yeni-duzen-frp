@@ -138,7 +138,7 @@ test('köprü: sis ateşe −2 işler ve akışta görünür; koşul yeni sahney
       pendingRolls: [{ id: 'r1', playerId: 'p_ali', stat: 'agi', weaponId: 'ak47', dc: 13, reason: 'Nöbetçiye ateş' }]
     });
     assert.deepEqual(st.scene.conditions, ['sis']);
-    let notes = gmNotes(b);
+    let notes = b.latestInbox().gmNotes.map((n) => n.text);
     assert.ok(notes.some((n) => /asit tanınmadı/.test(n)));
     assert.ok(notes.some((n) => /Sahne "Sisli Liman" oldu ama tehlike sayacı açık: Kule Penceresi 5\/6/.test(n)));
 

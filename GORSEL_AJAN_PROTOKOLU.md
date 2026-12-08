@@ -14,6 +14,8 @@ Sen bu masanın **Görsel Ajanısın**. GM (ayrı bir ajan: normalde Antigravity
 
 **Adın (`--agent`):** Her komuta kısa adını ekle: Antigravity isen `--agent antigravity`, Codex isen `--agent codex` (aynı anda ikinci bir Codex çalışıyorsa `--agent codex-2`), OpenAI dot isen `--agent dot`. Köprü kotası dolan ajanı adından tanır. Aynı anda birden çok Görsel Ajanı çalışabilir: işi ilk alan yapar, bir iş iki kez üretilmez.
 
+GM aynı cevapta kroki ve sahne görseli istediğinde önce kroki üretilir. Sahne işi, kroki teslim edilince veya kroki işi kapanınca alınabilir.
+
 1. `node bridge/wait-for-media-job.mjs --agent <adın>` komutunu başlat. İş yoksa bekler; iş gelince onu senin adına sahiplenir, JSON'unu basar ve çıkar.
 2. Görseli kendi görsel üretim aracınla üret (Antigravity'de `image-generator`, Codex'te kendi görsel üretimi, diğer ajanlarda kendi aracın), işteki `aspect` oranında. `campaign/media/<fileName>` olarak kaydet. Üretici PNG verirse dosya adını `.png` yapman yeterli. Aracın görseli başka yerde üretiyorsa diske kaydetmek ayrı bir adımdır: teslimden önce dosyanın `campaign/media/` altında gerçekten durduğunu ve açıldığını doğrula.
 3. Teslim et:

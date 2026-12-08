@@ -78,6 +78,7 @@ export function sceneContinuity(state, { actions = [], cast = [] } = {}) {
       return {
         type: entry.type, turn: entry.turn,
         speaker: cleanText(entry.speaker).slice(0, 80),
+        ...(entry.type !== 'narration' && entry.npcId ? { npcId: entry.npcId } : {}),
         text: text.length > RECENT_TEXT_LIMIT ? `${text.slice(0, RECENT_TEXT_LIMIT - 1).trimEnd()}…` : text
       };
     });

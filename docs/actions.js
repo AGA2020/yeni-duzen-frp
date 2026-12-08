@@ -172,8 +172,9 @@ export function setMyMoveIntent(rawIntent) {
   }
   // Çatışmada köprünün uygulayacağı yeri birebir göster (menzil çemberi + siper kenarı)
   const committed = rawIntent ? previewMyCommittedMove(rawIntent) : null;
-  const clean = cleanMoveIntent(committed ? { x: committed.x, y: committed.y, label: rawIntent?.label } : rawIntent);
+  const clean = cleanMoveIntent(committed ? { x: committed.x, y: committed.y, level: committed.level, label: rawIntent?.label } : rawIntent);
   me.moveIntent = clean;
+  app.keyboardMoveDraft = null;
   app.moveIntentMode = false;
 
   if (app.role === 'host') {

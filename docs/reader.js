@@ -4,7 +4,7 @@ import { findSyncedVnPageIndex, formatCompactRollPill, formatNarrationRate, pagi
 import { formatActionHtml } from './composer.js';
 import { $, escapeHtml } from './dom.js';
 import { bridgeUrl } from './host.js';
-import { npcMoodInfo, npcSeenInfo, npcTrustInfo } from './items.js';
+import { npcBackgroundNotes, npcMoodInfo, npcProfileInfo, npcSeenInfo } from './items.js';
 import { isAudioPlayable, resolveMediaUrl, safeSend } from './p2p-media.js';
 import { KNOWN_TACTICAL_PORTRAITS } from './tactical-svg.js';
 import { app, audio } from './state.js';
@@ -97,7 +97,8 @@ export function linkifyNpcNames(rawText) {
 export function renderNpcFactsHtml(npc) {
   const facts = Array.isArray(npc?.facts) ? npc.facts : [];
   const unknownSlots = Math.max(0, Math.min(6, Number(npc?.unknownSlots || 0)));
-  if (facts.length === 0 && unknownSlots === 0) return '';
+  const background = npcBackgroundNotes(npc);
+  if (facts.length === 0 && unknownSlots === 0 && !background.length) return '';
   const curTurn = app.state?.turnNumber || 0;
 
   const factsHtml = facts.map((f) => {
@@ -117,6 +118,12 @@ export function renderNpcFactsHtml(npc) {
       </div>
     `;
   }).join('');
+  const backgroundHtml = background.map(({ label, text }) => `
+    <div class="npc-fact-item">
+      <div class="npc-fact-head"><strong>${escapeHtml(label)}</strong></div>
+      <div class="npc-fact-text">${escapeHtml(text)}</div>
+    </div>
+  `).join('');
 
   const redactedHtml = Array.from({ length: unknownSlots }, () => `
     <div class="npc-fact-redacted" title="Bu kişi hakkında oyunda henüz öğrenilmemiş geçmiş detayları bulunuyor.">
@@ -130,22 +137,28 @@ export function renderNpcFactsHtml(npc) {
     <div class="npc-dossier-section">
       <div class="mono npc-dossier-label">GEÇMİŞ &amp; İSTİHBARAT KAYITLARI</div>
       ${factsHtml}
+      ${backgroundHtml}
       ${redactedHtml}
     </div>
   `;
 }
 
-export function openNpcModal(npcId) {
-  const npc = (app.state?.codex?.npcs || []).find((n) => n.id === npcId);
-  if (!npc) return;
+export function renderNpcModal() {
+  const modal = $('npcModal');
+  if (!modal || modal.classList.contains('hidden')) return;
+  const npc = (app.state?.codex?.npcs || []).find((n) => n.id === modal.dataset.npcId);
+  if (!npc) {
+    closeNpcModal();
+    return;
+  }
   const body = $('npcModalBody');
   const titleEl = $('npcModalTitle');
   if (!body) return;
   if (titleEl) titleEl.textContent = `👤 ${npc.name}`;
   const portraitUrl = npc.portrait ? resolveMediaUrl(npc.portrait) : '';
-  const trustInfo = npcTrustInfo(npc.trust);
+  const { held, escaped, status, cooperation, trust: trustInfo, currentNotes } = npcProfileInfo(npc);
   const seen = npcSeenInfo(npc, app.state?.turnNumber || 0);
-  const trustPipsHtml = trustInfo
+  const trustPipsHtml = Number.isInteger(trustInfo?.level)
     ? `<span class="npc-trust-pips" title="${escapeHtml(trustInfo.tip)}">${[-2, -1, 0, 1, 2].map((lvl) => `<i class="tp ${lvl <= trustInfo.level ? `on cls-${trustInfo.cls || 'mid'}` : ''}"></i>`).join('')}</span>`
     : '';
   body.innerHTML = `
@@ -155,18 +168,27 @@ export function openNpcModal(npcId) {
         <div style="font-size:1.05rem; font-weight:700; color:var(--text);">${escapeHtml(npc.name)}</div>
         <div class="mono" style="font-size:0.74rem; color:var(--cyan); margin:4px 0 8px;">${escapeHtml(npc.role || 'Bilinmeyen Rol')}</div>
         <div style="display:flex; flex-wrap:wrap; align-items:center; gap:6px;">
-          ${npc.status ? `<span class="badge amber">${escapeHtml(npc.status)}</span>` : ''}
-          ${trustInfo ? `<span class="badge ${trustInfo.cls}" title="${escapeHtml(trustInfo.tip)}">${trustInfo.icon} ${trustInfo.label}</span>${trustPipsHtml}` : ''}
+          ${held ? '<span class="badge amber">TUTSAK</span>' : ''}
+          ${escaped ? '<span class="badge amber">KAÇTI</span>' : ''}
+          ${status ? `<span class="badge">${escapeHtml(status)}</span>` : ''}
+          ${cooperation ? `<span class="badge ${cooperation.cls}">İŞBİRLİĞİ · ${cooperation.label}</span>` : ''}
+          ${trustInfo ? `<span class="badge ${trustInfo.cls}" title="${escapeHtml(trustInfo.tip)}">GÜVEN · ${trustInfo.label}</span>${trustPipsHtml}` : ''}
         </div>
       </div>
     </div>
     ${seen ? `<div class="npc-seen${seen.stale ? ' stale' : ''}" title="${escapeHtml(seen.tip)}">${escapeHtml(seen.text)}</div>` : ''}
-    ${npc.firstImpression && npc.firstImpression !== npc.notes ? `<div class="npc-first-impression"><span class="mono">👁️ İLK İZLENİM${Number.isFinite(npc.firstImpressionTurn) ? ` · TUR ${npc.firstImpressionTurn}` : ''}</span>${escapeHtml(npc.firstImpression)}</div>` : ''}
-    <div class="npc-modal-notes">${escapeHtml(npc.notes || 'Bu kişi hakkında henüz ek saha notu yok.')}</div>
+    ${currentNotes ? `<div class="npc-modal-notes">${escapeHtml(currentNotes)}</div>` : ''}
     ${renderNpcFactsHtml(npc)}
     ${npc.broadcastVideo ? `<div style="margin-top:12px;"><button type="button" class="btn-amber btn-sm" data-play-video="${escapeHtml(npc.broadcastVideo)}">📺 Propaganda Yayınını İzle</button></div>` : ''}
   `;
-  $('npcModal')?.classList.remove('hidden');
+}
+
+export function openNpcModal(npcId) {
+  const modal = $('npcModal');
+  if (!modal || !(app.state?.codex?.npcs || []).some((npc) => npc.id === npcId)) return;
+  modal.dataset.npcId = npcId;
+  modal.classList.remove('hidden');
+  renderNpcModal();
 }
 
 export function closeNpcModal() {
@@ -332,6 +354,8 @@ export function renderVnDialogue() {
   app.vnIndex = idx;
   const entry = entries[idx];
   const remaining = entries.length - 1 - idx;
+  const pageId = `${entry.id ?? idx}:${entry.pageIndex}`;
+  const readingPosition = box.dataset.pageId === pageId ? box.scrollTop : 0;
 
   const audioAnchor = findTurnAudioEntry(entry);
   const isTurnSpeaking = Boolean(audio.narrationId && audioAnchor && audioAnchor.id === audio.narrationId);
@@ -394,8 +418,8 @@ export function renderVnDialogue() {
   $('btnVnLatest')?.classList.toggle('hidden', remaining <= 1);
 
   const textEl = $('vnText');
-  textEl.innerHTML = linkifyNpcNames(entry.text || '');
-  textEl.scrollTop = 0;
+  const textHtml = linkifyNpcNames(entry.text || '');
+  if (textEl.innerHTML !== textHtml) textEl.innerHTML = textHtml;
 
   const hintEl = $('vnClickHint');
   if (hintEl) {
@@ -412,23 +436,24 @@ export function renderVnDialogue() {
     const recentMeta = (app.state.feed || [])
       .filter((e) => (e.type === 'roll' || e.type === 'action' || e.type === 'system') && (e.turn || 0) >= curTurn)
       .slice(-3);
-    if (recentMeta.length) {
-      stripEl.innerHTML = recentMeta.map((m) => {
-        if (m.type === 'roll') {
-          const pill = formatCompactRollPill(m);
-          return `<span class="vn-recent-pill type-roll ${pill.cls}" title="${escapeHtml(pill.title)}">${escapeHtml(pill.text)}</span>`;
-        }
-        const icon = m.type === 'action' ? '▸' : '⚙';
-        const body = m.type === 'action'
-          ? String(m.text || '').replace(/\s*\[Tarz:[^\]\n]*\]/u, '').replace(/\s*\n?💬\s*/u, ' 💬 ')
-          : (m.text || '');
-        const brief = `${m.speaker ? `${m.speaker}: ` : ''}${body}`;
-        return `<span class="vn-recent-pill type-${escapeHtml(m.type)}" title="${escapeHtml(brief)}">${icon} ${escapeHtml(brief.length > 64 ? brief.slice(0, 62) + '…' : brief)}</span>`;
-      }).join('');
-    } else {
-      stripEl.innerHTML = '';
-    }
+    stripEl.tabIndex = recentMeta.length ? 0 : -1;
+    const stripHtml = recentMeta.map((m) => {
+      if (m.type === 'roll') {
+        const pill = formatCompactRollPill(m);
+        return `<span class="vn-recent-pill type-roll ${pill.cls}" title="${escapeHtml(pill.title)}">${escapeHtml(pill.text)}</span>`;
+      }
+      const icon = m.type === 'action' ? '▸' : '⚙';
+      const body = m.type === 'action'
+        ? String(m.text || '').replace(/\s*\[Tarz:[^\]\n]*\]/u, '').replace(/\s*\n?💬\s*/u, ' 💬 ')
+        : (m.text || '');
+      const brief = `${m.speaker ? `${m.speaker}: ` : ''}${body}`;
+      return `<span class="vn-recent-pill type-${escapeHtml(m.type)}" title="${escapeHtml(brief)}">${icon} ${escapeHtml(brief.length > 64 ? brief.slice(0, 62) + '…' : brief)}</span>`;
+    }).join('');
+    if (stripEl.innerHTML !== stripHtml) stripEl.innerHTML = stripHtml;
   }
+
+  box.dataset.pageId = pageId;
+  box.scrollTop = readingPosition;
 
   const logBtn = $('btnOpenLog');
   if (logBtn) {

@@ -110,7 +110,7 @@ test('köprü: tier DC\'yi doldurur, çelişkide not düşer ve kıl payı ıska
     assert.equal(st.pendingRolls[0].tier, 'orta');
     assert.equal(st.pendingRolls[1].dc, 16, 'GM\'in DC\'si kalır');
     assert.equal(st.pendingRolls[1].tier, 'zor');
-    assert.ok(gmNotes(b).some((n) => /tier "Kolay" ama DC 16/.test(n)));
+    assert.ok(b.latestInbox().gmNotes.some((n) => /tier "Kolay" ama DC 16/.test(n.text)));
 
     let r = await b.post('/api/turn', { eventType: 'roll_request', rollId: 'r1', playerId: 'p_ali', offerLatePush: true, players: st.players });
     assert.equal(r.status, 200);

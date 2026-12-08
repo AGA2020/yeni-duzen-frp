@@ -54,7 +54,7 @@ export function battlemapPrompt(tm) {
 }
 
 /**
- * Bu GM cevabından sonra köprünün ısmarlayacağı görseller (mediaRequests biçiminde; en çok bir portre ve bir sahne).
+ * Bu GM cevabından sonra köprünün ısmarlayacağı görseller (mediaRequests biçiminde, kroki önce).
  * @param {object} opts.pending  bekleyen işler (listJobs): aynı NPC'ye/sahneye ikinci iş açılmaz
  * @param {string} opts.prevSceneTitle  cevaptan önceki sahne başlığı
  */
@@ -66,30 +66,30 @@ export function autoMediaRequests(state, reply, { pending = [], prevSceneTitle =
   const memo = state.autoMedia && typeof state.autoMedia === 'object' ? state.autoMedia : {};
   const out = [];
 
-  // Yeni mekân: başlık değişti, GM ne görsel ne video seçti
-  const scene = state.scene || {};
-  const sp = reply?.scenePatch || {};
-  const movedTo = typeof sp.title === 'string' && sp.title.trim() && sp.title.trim() !== prevSceneTitle ? sp.title.trim() : '';
-  if (movedTo && !sp.mediaUrl && !sp.video && !scene.mediaPending
-    && !asked.some((r) => r.kind === 'scene')
-    && !(memo.scenes || []).includes(movedTo)) {
-    const prompt = scenePrompt(scene);
-    if (prompt) {
-      out.push({ id: `auto${Date.now().toString(36).slice(-4)}`, kind: 'scene', prompt, auto: 'scene', title: movedTo });
-      room -= 1;
-    }
-  }
-
   // v4.73: Yeni saha krokisi battlemap'siz kaldı: GM bu cevapta krokiyi kurdu/değiştirdi, görsel seçmedi, istemedi
   const tm = state.tacticalMap;
   const tp = reply?.tacticalMapPatch;
-  if (room > 0 && tm && tp && typeof tp === 'object' && !tm.backdropUrl && !tm.backdropPending && !tacticalReliefEnabled(tm)
+  if (tm && tp && typeof tp === 'object' && !tm.backdropUrl && !tm.backdropPending && !tacticalReliefEnabled(tm)
     && !asked.some((r) => r.kind === 'battlemap')
     && !pending.some((j) => j.kind === 'battlemap' && !j.result && j.target?.mapTitle === tm.title)
     && !(memo.battlemaps || []).includes(tm.title)) {
     const prompt = battlemapPrompt(tm);
     if (prompt) {
       out.push({ id: `auto${Date.now().toString(36).slice(-4)}`, kind: 'battlemap', prompt, auto: 'battlemap', title: tm.title });
+      room -= 1;
+    }
+  }
+
+  // Yeni mekân: başlık değişti, GM ne görsel ne video seçti
+  const scene = state.scene || {};
+  const sp = reply?.scenePatch || {};
+  const movedTo = typeof sp.title === 'string' && sp.title.trim() && sp.title.trim() !== prevSceneTitle ? sp.title.trim() : '';
+  if (room > 0 && movedTo && !sp.mediaUrl && !sp.video && !scene.mediaPending
+    && !asked.some((r) => r.kind === 'scene')
+    && !(memo.scenes || []).includes(movedTo)) {
+    const prompt = scenePrompt(scene);
+    if (prompt) {
+      out.push({ id: `auto${Date.now().toString(36).slice(-4)}`, kind: 'scene', prompt, auto: 'scene', title: movedTo });
       room -= 1;
     }
   }

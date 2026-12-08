@@ -3,10 +3,14 @@
 import { trackCombatPressure } from './combat-pressure.mjs';
 import { enemyHitWarning, normalizeCombatEnemy, resolveEnemyProfile } from './enemy-units.mjs';
 import { trackIdleAllies } from './ally-idle.mjs';
+import { planAllyInventory } from './ally-inventory.mjs';
+import { planNpcCustody, preserveKnownCustody } from './npc-custody.mjs';
+import { planOpeningMap } from './opening-map.mjs';
 import { trackFailureCost } from './failure-cost.mjs';
 import { WORLD_MAP_FRAME, placeWorldSector } from '../../docs/world-map.js';
 import { SCENE_CONDITIONS, cleanSceneConditions } from '../../docs/conditions.js';
-import { DIFFICULTY_TIERS, ROLL_TAGS, STAT_LABELS, WILLPOWER_MAX, armorOf, bleedOutTurnsOf, difficultyTierOf, ensurePlayerSessionStats, maxStressOf, normalizeNpcTrust, npcMoodInfo, npcTrustInfo, tierForDc, willpowerTierShift } from '../../docs/items.js';
+import { combatRollFields } from '../../docs/combat-rolls.js';
+import { DIFFICULTY_TIERS, ROLL_TAGS, STAT_LABELS, WILLPOWER_MAX, armorOf, bleedOutTurnsOf, cleanNpcProfilePatch, difficultyTierOf, ensurePlayerSessionStats, maxStressOf, npcIsHeld, npcMoodInfo, npcTrustInfo, planNpcTrust, recordSessionStress, tierForDc, willpowerTierShift } from '../../docs/items.js';
 import { listJobs, normalizeMediaRequests, writeJobs } from '../media-jobs.mjs';
 import { autoMediaRequests, rememberAutoMedia } from './auto-media.mjs';
 import { reviewWillpowerWhispers } from '../willpower-aid.mjs';
@@ -20,7 +24,8 @@ import { getTtsConfig, synthesizeTurnAudio } from '../tts.mjs';
 import { bindNpcVoices, parseGender, voiceProfileFor } from './npc-identity.mjs';
 import { bindTeamAssists } from '../../docs/assist.js';
 import { cleanTransition, departureStatus, openDeparture } from '../../docs/departure.js';
-import { freezeDangerTicks, openCamp } from '../../docs/camp.js';
+import { campChatTargets, campInterrogationTargets, freezeDangerTicks, openCamp } from '../../docs/camp.js';
+import { chapterThreePending } from '../../docs/principles.js';
 import { bumpStat, recordMoment, recordTiming, reviewReply } from '../writing-aid.mjs';
 import { planContinuityPatch } from '../scene-continuity.mjs';
 import { applySurpriseOrder, applyTacticalMapPatch, gmPlacedTokenIds, resolveSurprise, rollCombatInitiative, stealthOutcome } from './battle.mjs';
@@ -28,25 +33,30 @@ import { checkTacticalMap } from './map-check.mjs';
 import { advancePatrols } from './patrol.mjs';
 import { refreshFog } from './fog.mjs';
 import { applyGmNoises } from './noise.mjs';
-import { noteGm } from './gm-feedback.mjs';
+import { acknowledgeGmBrief, noteGm } from './gm-feedback.mjs';
 import { normalizeReplyAliases } from './reply-aliases.mjs';
+import { acknowledgeGmContext } from './gm-context.mjs';
 import { checkFeedPortrait } from './portraits.mjs';
 import { applyTriggersPatch, resetTurnTriggers, syncInteractables } from './triggers.mjs';
 import { applyLiveSceneReply } from './live-scene.mjs';
 import { broadcastSSE } from './http.mjs';
 import { COVER_DAMAGE_REDUCTION, COVER_LABEL, COVER_RANK, addStress, applyClockPatch, applyStashPatch, capCover, droppedDangerClocks, isOpenDangerClock, pushSystemFeed, queueBreakingRolls, sceneCoverMax, validCover } from './rules.mjs';
 import { DOCS_DIR, INBOX_DIR, MEDIA_DIR, MEDIA_JOBS_DIR, PUBLIC_STATE_PATH, STORY_PATH, WHISPERS_PATH, appendLog, readJsonSafe, recordBridgeDiagnostic, writeJsonAtomic } from './store.mjs';
-import { archiveInboxPacket } from './turns.mjs';
+import { archiveInboxPacket, queuePreparedRolls } from './turns.mjs';
+import { rollsAwaitingReveal } from './player-rolls.mjs';
 import crypto from 'node:crypto';
 import path from 'node:path';
 import { runSessionReportInBackground } from '../session-report.mjs';
 
 export function applyOutboxReply(reply, fileName, state) {
   const whispersMap = readJsonSafe(WHISPERS_PATH, {});
-  const profiles = checkProfileReview(reply, state.pendingGmRequest?.profilePlayerIds);
+  const request = state.pendingGmRequest;
+  const profiles = checkProfileReview(reply, request?.profilePlayerIds);
   if (profiles.error) throw new Error(profiles.error);
+  const requestPacket = request?.inboxFile ? readJsonSafe(path.join(INBOX_DIR, request.inboxFile), null) : null;
+  acknowledgeGmContext(state, reply);
+  acknowledgeGmBrief(state, requestPacket, reply);
   if (profiles.corrections?.length) {
-    const request = state.pendingGmRequest;
     for (const { playerId } of profiles.corrections) state.players[playerId].locked = false;
     state.profileReview = { requestId: request.requestId, corrections: profiles.corrections };
     delete state.pendingGmRequest;
@@ -56,16 +66,56 @@ export function applyOutboxReply(reply, fileName, state) {
     broadcastSSE('state_update', { state, whispersByPlayer: whispersMap });
     return;
   }
+  const openingMap = planOpeningMap(state, reply);
+  if (openingMap.error) throw new Error(openingMap.error);
+  if (openingMap.map) {
+    const sceneTitle = state.scene?.title || null;
+    if (reply.tacticalMapPatch.replace || (state.tacticalMapScene !== undefined && state.tacticalMapScene !== sceneTitle)) {
+      state.gmTriggers = [];
+    }
+    state.tacticalMap = openingMap.map;
+    state.tacticalMapScene = sceneTitle;
+    syncInteractables(state);
+    const mapCheck = checkTacticalMap(state.tacticalMap, reply.tacticalMapPatch);
+    for (const note of mapCheck.fixed) noteGm('bilgi', note);
+    for (const problem of mapCheck.problems) noteGm('uyarı', problem);
+    refreshFog(state);
+    const { phase, resumeRollReply } = state.openingMapPending;
+    state.phase = phase;
+    if (chapterThreePending(state)) {
+      state.chapterThreeOpening.startedAt = Date.now() + 900;
+      delete state.sessionClosed;
+      delete state.sessionClosing;
+    }
+    delete state.openingMapPending;
+    delete state.pendingGmRequest;
+    if (!(phase === 'awaiting_roll' || resumeRollReply) || !queuePreparedRolls(state, { reissue: true })) {
+      writeJsonAtomic(PUBLIC_STATE_PATH, state);
+    }
+    archiveInboxPacket(request.inboxFile);
+    appendLog({ kind: 'opening_map', turnNumber: state.turnNumber, fileName });
+    broadcastSSE('state_update', { state, whispersByPlayer: whispersMap });
+    return;
+  }
+  const allyInventory = planAllyInventory(state, reply);
+  if (allyInventory.error) throw new Error(allyInventory.error);
+  const custody = planNpcCustody(state, reply);
+  if (custody.error) throw new Error(custody.error);
+  if (allyInventory.inventories) state.allyInventories = allyInventory.inventories;
+  if (custody.pending) {
+    if (Object.keys(custody.pending).length) state.pendingNpcEscapes = custody.pending;
+    else delete state.pendingNpcEscapes;
+  }
   if (profiles.corrections) delete state.profileReview;
   const now = new Date().toISOString();
   const prevSceneTitle = state.scene?.title;
+  if (state.tacticalMap && state.tacticalMapScene === undefined) state.tacticalMapScene = prevSceneTitle || null;
   // v4.58: bu cevabın yanıtladığı zarlar (aşağıda yeni zarlarla değişmeden önce)
-  const answeredRolls = (state.pendingRolls || []).filter((r) => r?.resolved && r.result);
+  const answeredRolls = [...(state.previousRollBatches || []), ...(state.pendingRolls || [])].filter((r) => r?.resolved && r.result);
+  delete state.previousRollBatches;
+  delete state.preparedRolls;
 
   const planKeys = ['plan', 'gmPlan', 'writingPlan', 'draft', 'checklist'].filter((k) => Object.hasOwn(reply, k));
-  if (reply.needBrief === true) {
-    state.gmBriefState = { ...(state.gmBriefState || {}), requested: true };
-  }
   if (planKeys.length) {
     bumpStat(state, 'planField');
     noteGm('bilgi', `Cevaptaki ${planKeys.join(', ')} alanı yok sayıldı. Planı outbox'a hiç yazma; yalnızca düşünme adımında tut.`);
@@ -89,9 +139,7 @@ export function applyOutboxReply(reply, fileName, state) {
   let willpowerLost = false;
 
   // v4.55: kapanış cevabı yeni tur açmaz (oyuncunun o turun taslağı sonraki oturumda geri gelsin)
-  const closingRequest = state.pendingGmRequest?.inboxFile
-    ? readJsonSafe(path.join(INBOX_DIR, state.pendingGmRequest.inboxFile), null)?.eventType === 'session_end'
-    : false;
+  const closingRequest = requestPacket?.eventType === 'session_end';
   if (closingRequest) {
     // tur numarası olduğu gibi kalır
   } else if (typeof reply.turnNumber === 'number') {
@@ -140,9 +188,10 @@ export function applyOutboxReply(reply, fileName, state) {
 
   const addedFeedEntries = [];
   if (!Array.isArray(state.feed)) state.feed = [];
-  if (Array.isArray(reply.feedEntries)) {
+  const feedEntries = [...(Array.isArray(reply.feedEntries) ? reply.feedEntries : []), ...custody.reports];
+  if (feedEntries.length) {
     const portraitNotes = new Set();
-    for (const item of reply.feedEntries) {
+    for (const item of feedEntries) {
       const moodInfo = npcMoodInfo(item.mood);
       const portraitCheck = checkFeedPortrait(item, { codexNpcs: state.codex?.npcs, docsDir: DOCS_DIR, mediaDir: MEDIA_DIR });
       if (portraitCheck.note) portraitNotes.add(portraitCheck.note);
@@ -234,8 +283,7 @@ export function applyOutboxReply(reply, fileName, state) {
         p.stress = Math.max(0, Math.min(maxS, patch.stress));
       }
       if (typeof patch.stressDelta === 'number' || typeof patch.stress === 'number') {
-        const pStats = ensurePlayerSessionStats(state, pid);
-        if (pStats) pStats.maxStress = Math.max(pStats.maxStress, p.stress || 0);
+        recordSessionStress(state, pid, p.stress || 0);
       }
       const wp = planWillpowerChange(state, p, patch, missionId);
       if (wp.warning) {
@@ -328,6 +376,8 @@ export function applyOutboxReply(reply, fileName, state) {
   // Pending rolls
   if (Array.isArray(reply.pendingRolls)) {
     state.pendingRolls = [];
+    const rollIds = new Set();
+    const inCombat = reply.combatPatch?.active ?? state.combat?.active;
     for (const r of reply.pendingRolls) {
       const target = state.players?.[r?.playerId];
       const label = `Zar "${r?.id || r?.reason || '?'}"`;
@@ -340,8 +390,14 @@ export function applyOutboxReply(reply, fileName, state) {
         noteGm('uyarı', `${label} ölü (KIA) oyuncu ${target.name} için istendi ve atlandı.`);
         continue;
       }
-      if (!VALID_STATS.includes(r.stat)) {
-        noteGm('uyarı', `${label}: stat "${r.stat}" geçersiz (${VALID_STATS.join(', ')}); stat bonusu 0 sayılacak.`);
+      const combatRoll = combatRollFields(r, target, state.players, inCombat);
+      if (combatRoll.error) {
+        noteGm('uyarı', `${label}: ${combatRoll.error} Zar atlandı.`);
+        continue;
+      }
+      const rollStat = combatRoll.fields?.stat || r.stat || 'agi';
+      if (!VALID_STATS.includes(rollStat)) {
+        noteGm('uyarı', `${label}: stat "${rollStat}" geçersiz (${VALID_STATS.join(', ')}); stat bonusu 0 sayılacak.`);
       }
       if (!(typeof r.reason === 'string' && r.reason.trim())) {
         noteGm('uyarı', `${label}: "reason" yazılmadı; oyuncu zarı "Kritik kontrol" diye gördü. Her zara neye atıldığını anlatan kısa bir reason yaz.`);
@@ -385,13 +441,16 @@ export function applyOutboxReply(reply, fileName, state) {
         }
       }
 
-      const rollStat = r.stat || 'agi';
+      const requestedId = typeof r.id === 'string' ? r.id.trim() : '';
+      const id = requestedId && !rollIds.has(requestedId) ? requestedId : `roll_${crypto.randomUUID()}`;
+      if (requestedId && requestedId !== id) noteGm('uyarı', `${label}: tekrar eden zar kimliği ${id} olarak değiştirildi.`);
+      rollIds.add(id);
       state.pendingRolls.push({
-        id: r.id || `roll_${Date.now()}_${crypto.randomBytes(2).toString('hex')}`,
+        id,
         playerId: r.playerId,
         playerName: r.playerName || target.name || r.playerId,
         stat: rollStat,
-        statLabel: r.statLabel || STAT_LABELS[rollStat] || String(rollStat || 'STAT').toUpperCase(),
+        statLabel: (combatRoll.fields ? STAT_LABELS[rollStat] : r.statLabel) || STAT_LABELS[rollStat] || String(rollStat).toUpperCase(),
         dc: rollDc,
         tier: r.contested ? null : tierForDc(rollDc),
         contested: Boolean(r.contested),
@@ -400,6 +459,7 @@ export function applyOutboxReply(reply, fileName, state) {
         clockOnSuccess: typeof r.clockOnSuccess === 'string' ? r.clockOnSuccess : null,
         clockTicks: Math.max(1, Math.min(4, Math.round(Number(r.clockTicks) || 1))),
         defense: Boolean(r.defense),
+        ...combatRoll.fields,
         coverOnSuccess: validCover(r.coverOnSuccess),
         tags,
         advantage: Boolean(r.advantage),
@@ -539,7 +599,7 @@ export function applyOutboxReply(reply, fileName, state) {
   const breakingAdded = queueBreakingRolls(state);
 
   // Determine next phase
-  if (breakingAdded > 0) {
+  if (breakingAdded > 0 || rollsAwaitingReveal(state)) {
     state.phase = 'awaiting_roll';
   } else if (reply.phase) {
     state.phase = reply.phase;
@@ -571,6 +631,10 @@ export function applyOutboxReply(reply, fileName, state) {
   // Live Scene Tactical Sketch (battlemap props, zones, tokens & quick tokenMoves)
   if (reply.tacticalMapPatch && typeof reply.tacticalMapPatch === 'object') {
     applyTacticalMapPatch(state, reply.tacticalMapPatch);
+    if (!state.tacticalMap) delete state.tacticalMapScene;
+    else if (reply.tacticalMapPatch.replace || !state.tacticalMapScene || ['props', 'zones', 'tokens', 'tokenMoves', 'roof'].some((field) => reply.tacticalMapPatch[field])) {
+      state.tacticalMapScene = state.scene?.title || null;
+    }
     // v4.38: a brand-new map means a new place — the old map's triggers no longer fit it
     if ((reply.tacticalMapPatch.replace || reply.tacticalMapPatch.clear) && state.gmTriggers?.length && !reply.triggersPatch) {
       noteGm('bilgi', `Kroki yenilendi; eski ${state.gmTriggers.length} tetikleyici kaldırıldı. Yeni mekâna tetikleyici gerekiyorsa triggersPatch.add ile kur.`);
@@ -582,6 +646,7 @@ export function applyOutboxReply(reply, fileName, state) {
     for (const note of mapCheck.fixed) noteGm('bilgi', note);
     for (const problem of mapCheck.problems) noteGm('uyarı', problem);
   }
+  if (state.pendingGmRequest?.profilePlayerIds?.length) state.tacticalMapScene = state.scene?.title || null;
   // v4.38: GM-defined zone / interaction triggers (secret: kept off the browser state)
   if (reply.triggersPatch && typeof reply.triggersPatch === 'object') {
     for (const problem of applyTriggersPatch(state, reply.triggersPatch)) noteGm('uyarı', problem);
@@ -626,8 +691,10 @@ export function applyOutboxReply(reply, fileName, state) {
     let totalNewFacts = 0;
 
     if (Array.isArray(reply.codexAdd.npcs)) {
-      for (const rawNpc of reply.codexAdd.npcs) {
-        if (!rawNpc || typeof rawNpc !== 'object' || !rawNpc.id) continue;
+      for (const update of reply.codexAdd.npcs) {
+        if (!update || typeof update !== 'object' || !update.id) continue;
+        const rawNpc = preserveKnownCustody(update, custody.locked);
+        if (rawNpc !== update) noteGm('uyarı', `${update.id} için tutsaklık dosyası son bilinen durumda kaldı. Nöbetçi kaçışı durdurduysa tutsaklığı sürdür. Oyuncular başarılı kaçışı fark ettiğinde npcCustodyPatch.reveal kullan.`);
         const idx = state.codex.npcs.findIndex((n) => n.id === rawNpc.id);
         const existing = idx >= 0 ? state.codex.npcs[idx] : null;
         const { factsAdd, facts: incomingFacts, unknownSlots: rawSlots, trust: rawTrust, trustDelta: rawTrustDelta, ...rest } = rawNpc;
@@ -696,6 +763,10 @@ export function applyOutboxReply(reply, fileName, state) {
         if (leaked.length) {
           noteGm('uyarı', `codexAdd.npcs "${rawNpc.id}": ${leaked.join(', ')} alanı oyunculara gideceği için atıldı. Gizli katmanı gm_secret/npcs.json'da tut; oyuncular öğrenince factsAdd ile aç.`);
         }
+        const profile = cleanNpcProfilePatch(rawNpc);
+        for (const key of profile.invalid) delete rest[key];
+        if (profile.invalid.length) noteGm('uyarı', `codexAdd.npcs "${rawNpc.id}": ${profile.invalid.join(', ')} geçersiz. KAMPANYA ekindeki NPC alanlarına bak.`);
+        Object.assign(rest, profile.fields);
         const mergedNpc = {
           ...(existing || {}),
           ...rest
@@ -705,12 +776,13 @@ export function applyOutboxReply(reply, fileName, state) {
         if (typeof rest.status === 'string' && rest.status.trim() && rest.status !== existing?.status) mergedNpc.statusTurn = state.turnNumber || 0;
         if (typeof unknownSlots === 'number') mergedNpc.unknownSlots = unknownSlots;
 
-        const prevTrust = normalizeNpcTrust(existing?.trust);
+        const { before: prevTrust, after: nextTrust, needsReason } = planNpcTrust(existing, mergedNpc, rawNpc, profile.fields.trustReason);
         let trustChanged = false;
-        if (rawTrust !== undefined || rawTrustDelta !== undefined) {
-          const nextTrust = rawTrust !== undefined
-            ? normalizeNpcTrust(rawTrust)
-            : normalizeNpcTrust((prevTrust ?? 0) + Math.round(Number(rawTrustDelta) || 0));
+        if (needsReason) noteGm('uyarı', `${mergedNpc.name || rawNpc.id}: tutsak NPC’nin güven artışı için oyuncuların gözlemlediği trustReason yaz.`);
+        if (!Object.hasOwn(profile.fields, 'trustReason') && (nextTrust !== prevTrust || (npcIsHeld(mergedNpc) && !npcIsHeld(existing)))) {
+          delete mergedNpc.trustReason;
+        }
+        if (!needsReason && (rawTrust !== undefined || rawTrustDelta !== undefined)) {
           if (nextTrust !== null) {
             mergedNpc.trust = nextTrust;
             if (existing && nextTrust !== prevTrust) {
@@ -736,7 +808,7 @@ export function applyOutboxReply(reply, fileName, state) {
         else state.codex.npcs.push(mergedNpc);
 
         // If an NPC's trust reaches -2 (DÜŞMAN), automatically flip their tacticalMap token to enemy (red)
-        if (mergedNpc.trust === -2 && Array.isArray(state.tacticalMap?.tokens)) {
+        if (mergedNpc.trust === -2 && !npcIsHeld(mergedNpc) && Array.isArray(state.tacticalMap?.tokens)) {
           const npcNameKey = String(mergedNpc.name || '').trim().toLocaleLowerCase('tr-TR');
           for (const tok of state.tacticalMap.tokens) {
             if (!tok || tok.side === 'player') continue;
@@ -772,6 +844,14 @@ export function applyOutboxReply(reply, fileName, state) {
         turn: state.turnNumber || 0
       };
     }
+  }
+
+  for (const reveal of custody.reveals) {
+    const npc = state.codex.npcs.find((record) => record?.id === reveal.npcId);
+    npc.custody = 'escaped';
+    npc.status = reveal.status;
+    npc.currentNotes = reveal.currentNotes;
+    npc.statusTurn = state.turnNumber || 0;
   }
 
   // Scene procedural SFX trigger (zero download cost on clients)
@@ -835,7 +915,7 @@ export function applyOutboxReply(reply, fileName, state) {
 
   // v4.57: çatışma baskısı için cevaptan önceki çatışma
   const combatBefore = state.combat ? { ...state.combat } : null;
-  // Combat Initiative tracker (bridge-rolled 1d20 + AGI with automatic tiebreakers)
+  // Combat initiative is rolled by the bridge, including allied NPCs on the map.
   const cp = reply.combatPatch && typeof reply.combatPatch === 'object' ? reply.combatPatch : null;
   if (cp && cp.active === false) {
     if (state.combat?.active) {
@@ -879,6 +959,20 @@ export function applyOutboxReply(reply, fileName, state) {
           enemies = enemies.filter((e) => !rm.has(e.id));
         }
       }
+
+      // Resolve hostility before choosing allied participants.
+      if (Array.isArray(state.tacticalMap?.tokens)) {
+        const enemyIdSet = new Set(enemies.map((e) => e.id));
+        const enemyNameSet = new Set(enemies.map((e) => String(e.name || '').trim().toLocaleLowerCase('tr-TR')).filter(Boolean));
+        for (const tok of state.tacticalMap.tokens) {
+          if (!tok || tok.side === 'player') continue;
+          const lbl = String(tok.label || '').trim().toLocaleLowerCase('tr-TR');
+          if (enemyIdSet.has(tok.id) || (lbl && enemyNameSet.has(lbl))) {
+            tok.side = 'enemy';
+          }
+        }
+      }
+
       const rerollEachRound = cp && typeof cp.rerollEachRound === 'boolean'
         ? cp.rerollEachRound
         : (state.combat?.rerollEachRound ?? true);
@@ -892,10 +986,10 @@ export function applyOutboxReply(reply, fileName, state) {
       const surprise = startingCombat ? resolveSurprise(cp, turnStealth) : null;
       // An interim reply (roll results, not a new player turn) keeps round 1's surprise order
       const keepSurprise = Boolean(!startingCombat && !shouldRoll && prevCombat?.surprise && state.phase !== 'playing');
-      const baseOrder = shouldRoll
-        ? rollCombatInitiative(state, enemies)
-        : (prevCombat?.baseOrder || prevCombat?.order || rollCombatInitiative(state, enemies));
-      const order = surprise ? applySurpriseOrder(baseOrder, surprise.side) : (keepSurprise ? prevCombat.order : baseOrder);
+      const previousOrder = shouldRoll ? null : (prevCombat?.baseOrder || prevCombat?.order);
+      const baseOrder = rollCombatInitiative(state, enemies, previousOrder);
+      const activeSurprise = keepSurprise ? prevCombat.surprise : surprise;
+      const order = activeSurprise ? applySurpriseOrder(baseOrder, activeSurprise.side) : baseOrder;
 
       state.combat = {
         active: true,
@@ -910,19 +1004,6 @@ export function applyOutboxReply(reply, fileName, state) {
       } else if (keepSurprise) {
         state.combat.surprise = prevCombat.surprise;
         state.combat.baseOrder = baseOrder;
-      }
-
-      // Sync combat enemies onto tacticalMap tokens so newly hostile NPCs never stay green
-      if (Array.isArray(state.tacticalMap?.tokens)) {
-        const enemyIdSet = new Set(enemies.map((e) => e.id));
-        const enemyNameSet = new Set(enemies.map((e) => String(e.name || '').trim().toLocaleLowerCase('tr-TR')).filter(Boolean));
-        for (const tok of state.tacticalMap.tokens) {
-          if (!tok || tok.side === 'player') continue;
-          const lbl = String(tok.label || '').trim().toLocaleLowerCase('tr-TR');
-          if (enemyIdSet.has(tok.id) || (lbl && enemyNameSet.has(lbl))) {
-            tok.side = 'enemy';
-          }
-        }
       }
 
       if (shouldRoll && order.length > 0) {
@@ -947,10 +1028,16 @@ export function applyOutboxReply(reply, fileName, state) {
     }
   }
 
-  // v4.57: düşmanlar her turda saldırıyor mu, çatışma masaya göre güçlü mü, ekip bedel ödedi mi
+  if ((!state.combat?.active || prevSceneTitle !== state.scene?.title || reply.tacticalMapPatch?.replace || reply.tacticalMapPatch?.clear)
+    && Array.isArray(state.squadEffects)) {
+    state.squadEffects = state.squadEffects.filter((effect) => effect?.kind !== 'suppression');
+  }
+
+  const checkedReply = Array.isArray(reply.pendingRolls) ? { ...reply, pendingRolls: state.pendingRolls } : reply;
+  // v4.57: düşman baskısı, çatışma ölçeği ve ekibin ödediği bedel
   {
     const livingPlayers = Object.values(state.players || {}).filter((p) => p && p.alive !== false).length;
-    const pressure = trackCombatPressure({ before: combatBefore, after: state.combat, reply, livingPlayers });
+    const pressure = trackCombatPressure({ before: combatBefore, after: state.combat, reply: checkedReply, livingPlayers });
     if (state.combat && pressure.carry) state.combat.pressure = pressure.carry;
     for (const note of pressure.notes) noteGm('uyarı', note);
     // v4.89: müttefik NPC çatışmada yalnız emir verip beklemesin
@@ -963,7 +1050,7 @@ export function applyOutboxReply(reply, fileName, state) {
   }
   // v4.58: başarısız zarlar bir bedel getiriyor mu
   {
-    const fc = trackFailureCost({ memory: state.failureCost, answeredRolls, reply, willpowerLost, turn: state.turnNumber || 0 });
+    const fc = trackFailureCost({ memory: state.failureCost, answeredRolls, reply: checkedReply, willpowerLost, turn: state.turnNumber || 0 });
     if (fc.memory?.recent) state.failureCost = fc.memory;
     if (fc.note) noteGm('uyarı', fc.note);
   }
@@ -1006,29 +1093,12 @@ export function applyOutboxReply(reply, fileName, state) {
     }
   }
 
-  // Görsel Ajanı işleri: GM görseli kendisi üretmez, kuyruğa ısmarlar
-  if (reply.mediaRequests != null) {
-    const { jobs, problems } = normalizeMediaRequests(reply.mediaRequests, state);
-    for (const msg of problems) noteGm('uyarı', msg);
-    writeJobs(MEDIA_JOBS_DIR, jobs);
-    // v4.66: kota doluyken istenen görsel kuyrukta bekler; GM'e bir kez daha hatırlat
-    if (jobs.length && state.mediaQuota) {
-      noteGm('uyarı', `Görsel kotası dolu (${state.mediaQuota.agents.join(', ')}): ${jobs.map((j) => j.id).join(', ')} kuyrukta bekleyecek, başka ajan gelince üretilecek. Kota açılana kadar yeni görsel isteme.`);
-    }
-    for (const job of jobs) {
-      if (job.kind === 'scene' && state.scene) state.scene.mediaPending = job.id;
-      if (job.kind === 'battlemap' && state.tacticalMap) state.tacticalMap.backdropPending = job.id;
-    }
-  }
-
   // v4.65: "Takım" desteği GM'in istediği zarlardan yakındaki ilk arkadaşınkine bağlanır
   for (const b of bindTeamAssists(state)) {
     pushSystemFeed(state, 'DESTEK', `🤝 ${b.by} takım desteğini ${b.targetName} kişisinin zarına verdi (+2).`);
   }
 
-  const request = state.pendingGmRequest;
   // Writing review: style notes for the GM's next packet + spotlight/opening memory
-  const requestPacket = request?.inboxFile ? readJsonSafe(path.join(INBOX_DIR, request.inboxFile), null) : null;
   if (Array.isArray(state.liveSceneResults) && Array.isArray(requestPacket?.liveSceneResults)) {
     const seen = new Set(requestPacket.liveSceneResults.map((result) => result.id));
     state.liveSceneResults = state.liveSceneResults.filter((result) => !seen.has(result.id));
@@ -1047,20 +1117,53 @@ export function applyOutboxReply(reply, fileName, state) {
     }
   }
   // v4.69: sahnedekiler (mekân değişince sıfırlanır; scenePatch.cast + bu cevapta konuşanlar)
+  if (state.camp && Array.isArray(reply.campPatch?.chatNpcIds)) {
+    const chatNpcIds = reply.campPatch.chatNpcIds;
+    const projected = { ...state, camp: { chatNpcIds } };
+    state.camp.chatNpcIds = campChatTargets(projected).map((npc) => npc.id).filter((id) => chatNpcIds.includes(id));
+  }
+  const declaredInterrogations = reply.campPatch?.interrogationNpcIds;
+  if (state.camp && (Array.isArray(declaredInterrogations) || Array.isArray(state.camp.interrogationNpcIds))) {
+    const previous = new Set(state.camp.interrogationNpcIds);
+    const access = new Set(Array.isArray(declaredInterrogations) ? declaredInterrogations : previous);
+    // Keep the last known access until the table learns about a successful escape.
+    for (const npcId of Object.keys(state.pendingNpcEscapes || {})) {
+      if (previous.has(npcId)) access.add(npcId);
+      else access.delete(npcId);
+    }
+    state.camp.interrogationNpcIds = campInterrogationTargets(state, [...access]).map((npc) => npc.id);
+  }
   const unknownCast = updateSceneCast(state, reply, addedFeedEntries);
   // v4.91: NPC'nin son görüldüğü tur ve sahne (dosyada "📍 Son görülme"; uzun süre görünmeyen dost NPC için GM notu)
-  markNpcsSeen(state, addedFeedEntries, state.turnNumber || 0, state.scene?.title);
+  const unseenCaptives = new Set(custody.locked);
+  for (const { npcId, name, witness } of custody.stopped) {
+    unseenCaptives.delete(npcId);
+    noteGm('bilgi', `${witness}, ${name} için kaçış girişimini durdurdu. NPC tutsak kalıyor.`);
+  }
+  markNpcsSeen(state, addedFeedEntries, state.turnNumber || 0, state.scene?.title, unseenCaptives);
   if (unknownCast.length) noteGm('uyarı', `scenePatch.cast: ${unknownCast.join(', ')} kodekste yok; sahnedekilere eklenmedi. Önce codexAdd.npcs ile ekle ya da kodeks id'sini yaz.`);
-  // v4.67: portresiz konuşan NPC'ye ve görselsiz yeni mekâna köprü kendisi görsel ısmarlar (yalnız açık bilgiden)
+  // GM'in ve köprünün görsel isteklerini birlikte kuyruğa al. Aynı cevabın sahnesi krokiyi bekler.
+  const { jobs: requestedJobs, problems } = normalizeMediaRequests(reply.mediaRequests, state);
+  for (const msg of problems) noteGm('uyarı', msg);
   const autoReqs = autoMediaRequests(state, reply, { pending: listJobs(MEDIA_JOBS_DIR), prevSceneTitle });
-  if (autoReqs.length) {
-    const { jobs: autoJobs } = normalizeMediaRequests(autoReqs, state);
-    writeJobs(MEDIA_JOBS_DIR, autoJobs);
-    rememberAutoMedia(state, autoReqs);
-    for (const job of autoJobs) {
-      if (job.kind === 'scene' && state.scene) state.scene.mediaPending = job.id;
-      if (job.kind === 'battlemap' && state.tacticalMap) state.tacticalMap.backdropPending = job.id;
+  const { jobs: autoJobs } = normalizeMediaRequests(autoReqs, state);
+  const jobs = [...requestedJobs, ...autoJobs];
+  const battlemapJobs = jobs.filter((job) => job.kind === 'battlemap');
+  const battlemapIds = battlemapJobs.map((job) => job.id);
+  for (const job of jobs) {
+    if (job.kind === 'scene') {
+      if (battlemapIds.length) job.waitForBattlemaps = battlemapIds;
+      if (state.scene) state.scene.mediaPending = job.id;
     }
+    if (job.kind === 'battlemap' && state.tacticalMap) state.tacticalMap.backdropPending = job.id;
+  }
+  // Ajanlar dosyaları ayrı süreçten alır. Beklenen battlemap dosyalarını önce görünür yap.
+  if (jobs.length) writeJobs(MEDIA_JOBS_DIR, [...battlemapJobs, ...jobs.filter((job) => job.kind !== 'battlemap')]);
+  if (requestedJobs.length && state.mediaQuota) {
+    noteGm('uyarı', `Görsel kotası dolu (${state.mediaQuota.agents.join(', ')}): ${requestedJobs.map((j) => j.id).join(', ')} kuyrukta bekleyecek, başka ajan gelince üretilecek. Kota açılana kadar yeni görsel isteme.`);
+  }
+  if (autoReqs.length) {
+    rememberAutoMedia(state, autoReqs);
     const what = autoReqs.map((r) => (r.auto === 'portrait'
       ? `${(state.codex?.npcs || []).find((n) => n.id === r.npcId)?.name || r.npcId} portresi (${r.lines} repliği var, portresi yoktu)`
       : r.auto === 'battlemap'
@@ -1104,7 +1207,7 @@ export function applyOutboxReply(reply, fileName, state) {
   } else {
     delete state.ttsPending;
   }
-  writeJsonAtomic(PUBLIC_STATE_PATH, state);
+  if (state.phase !== 'awaiting_roll' || !queuePreparedRolls(state)) writeJsonAtomic(PUBLIC_STATE_PATH, state);
   writeJsonAtomic(WHISPERS_PATH, whispersMap);
 
   // Hikâye Kitabı: cevap başarıyla uygulandıktan sonra (reddedilen cevap kitaba girmez)

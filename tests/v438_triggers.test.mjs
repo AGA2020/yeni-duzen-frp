@@ -135,7 +135,7 @@ describe('v4.38 köprüde tetikleyiciler ve gizlilik (YD_TEST_DICE ile)', () => 
       assert.equal(pkt.triggerEvents[0].id, 'tel');
       assert.equal(pkt.triggerEvents[0].note, 'GİZLİ: 2 tur sonra devriye gelir.');
       assert.equal(pkt.exploreHalt.reason, 'alarm çaldı');
-      assert.ok(pkt.triggers.some((t) => t.id === 'kasa'));
+      assert.ok(pkt.triggerChanges.upsert.some((t) => t.id === 'kasa'));
 
       const after = await b.gmReply({ phase: 'playing', feedEntries: [{ type: 'narration', text: 'Siren susmuyor.' }] });
       assert.equal(after.exploreHalt, null, 'GM cevabıyla keşif yeniden açılır');

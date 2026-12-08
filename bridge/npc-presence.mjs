@@ -55,8 +55,8 @@ export function npcsPresentIn(entry, npcs) {
 }
 
 /** Bu cevabın akışında görünen NPC'lerin seenTurn/seenAt alanlarını günceller. Döner: güncellenen id'ler. */
-export function markNpcsSeen(state, entries, turn = state.turnNumber || 0, place = state.scene?.title) {
-  const npcs = codexNpcs(state);
+export function markNpcsSeen(state, entries, turn = state.turnNumber || 0, place = state.scene?.title, excludedIds = new Set()) {
+  const npcs = codexNpcs(state).filter((npc) => !excludedIds.has(npc.id));
   const seen = new Set();
   for (const e of Array.isArray(entries) ? entries : []) for (const n of npcsPresentIn(e, npcs)) seen.add(n.id);
   for (const n of npcs) {

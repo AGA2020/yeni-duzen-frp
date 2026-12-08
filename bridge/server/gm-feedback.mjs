@@ -3,6 +3,7 @@
 import { CURRENT_VERSION } from '../../docs/changelog.js';
 import { ROLL_TAGS, armorOf, assignLoadoutSlots, isProficientWithWeapon, itemRule, playerProficiencies, weaponTierOf } from '../../docs/items.js';
 import { protocolChangesSince } from '../protocol-changes.mjs';
+import { NPC_LINE_LIMIT, npcKey } from '../writing-aid.mjs';
 import { LOGS_DIR, readJsonSafe, writeJsonAtomic } from './store.mjs';
 import path from 'node:path';
 
@@ -35,18 +36,19 @@ export function takeGmNotes() {
 export const GM_BRIEF = [
   'Düşman profilleri (MEKANIK). tokens[] ve combatPatch.enemies[] içinde profile olarak asayis_tazisi veya gozetmen_alpha kullan. Tazı keşif izini patrolEvents.kind = track ile izler. Ekip Alpha’yı ilk gördüğünde göğüs plakasına anlatıda ya da eski modeli tanıyan bir NPC’nin repliğinde bir kez değin. Alpha mızrağı savurduğunda ventsOpen: true yaz ve oyuncuya gözlem ve karşılık alanı bırak.',
   'Alpha canını azaltan veya saf dışı bırakan yama hitZone belirtir: chest, vents, other. Uyarı varsa önce hedefi netleştir; uygulanmayan hasarı olmuş gibi anlatma (protokol/MEKANIK.md).',
-  `Protokol v${CURRENT_VERSION}. Yeni sohbetteysen GM_PROTOCOL.md çekirdeğini + protokol/KAMPANYA.md'yi oku; diğer ekleri (protokol/*.md) yalnız Ekler Dizini'ndeki durumlarda. Aynı sohbette sürüm değiştiyse yalnız protocolChanges.reread dosyalarını oku.`,
+  `Protokol v${CURRENT_VERSION}. node bridge/wait-for-turn.mjs --summary açılışta kısa NPC kartlarını ve hikâye özetini verir. Ayrıntı için npcs.json veya story_ledger.md içindeki ilgili kayda bak. Yeni sohbette GM_PROTOCOL.md ve protokol/KAMPANYA.md'yi oku. Diğer ekleri Ekler Dizini'ndeki durumlarda aç. Sürüm değişince protocolChanges.reread dosyalarını oku.`,
   'Zarları köprü atar (v4.0: 6 stat str|agi|end|int|cha|ctrl, 0–20 D&D ölçeği → mod −5..+5): sen yalnızca pendingRolls iste. resolvedRolls içindeki sonuçlara mod, stres, siper, avantaj, destek, sınıf pasifi ve mermi zaten uygulanmıştır; tekrar uygulama.',
   'Zorluk (DC) ölçeği: Kolay 10 · Orta 13–14 · Zor 16–17 · Ölümcül 19. Tüm zarları 11–12 bandına SIKIŞTIRMA! Basit işlere hiç zar isteme; gerçek tehdit, güvenlik, zırhlı/elit düşman veya baskı altında 14–18 bandını cesurca kullan.',
-  'Ateş/silah zarı: nişan & ateşli silah için stat: "agi" + "weaponId" (+ seri atış için "ammoCost"); ağır yakın dövüş için stat: "str".',
+  'Ateş: fireMode "shot" ÇEV ile isabet arar; "suppress" KONTROL ile suppressForPlayerId oyuncusuna geçiş açar. İkisi için weaponId yaz. Bastırma başarılıysa sonraki turdaki ilk riskli geçiş zarına (tags: ["escape"]) köprü +2 verir. Hasar ekleme.',
   `Avantaj etiketleri ("tags"): ${Object.keys(ROLL_TAGS).join(', ')}. GM avantajı: "advantage": true / "disadvantage": true.`,
-  'Siper: her yeni sahnede scenePatch.coverAvailable (none|half|full) + coverNote yaz. Savunma zarı: "defense": true. Sipere koşma: "coverOnSuccess".',
+  'Savunma: oyuncunun tepkisine göre defenseReaction "evade" (ÇEV), "hold" (KONTROL), "endure" (DAYAN.). Sonuç konumla belliyse zar isteme. Zarsız düşman baskısı için combatPatch.pressureAction yaz. Her sahnede coverAvailable ve coverNote, siper koşusunda coverOnSuccess kullan.',
   'Hasar: playerPatches.hpDelta (siper ve zırh otomatik düşer; kuşatma/patlama için ignoreCover / ignoreArmor).',
   'Stres: stressDelta (maks 10, DAYAN. mod +3→11, +4→12, +5→13, maks değerde KONTROL kırılma zarı açılır). İrade: playerPatches[id].willpowerEvent = compromise (ilkeye ağır taviz −1), shock (sarsıcı kayıp/ihanet −2), stand_by_principle (baskıda ilkeye bağlılık +1), reflection (sarsıntıyla yüzleşme +1). Karakter başına görevde en fazla +1. Gerçek yeni görevde yeni missionId kullan. Sayaçlar: clockPatch.',
   'Tehlike sayacı: neyin ilerleteceğini ve dolunca değişecek koşulu baştan belirle; oyuncunun görebileceği riski karar öncesi göster. Dolunca sonucu aynı sahnede uygula. Riskli operasyonda temel başarı ile isteğe bağlı kazancı ayır; sırf baskı için zar zorluğunu artırma (MEKANIK/KAMPANYA).',
   'Eşya kullanımları tur gönderilirken uygulanır (actions[].itemUse); HP/stres değişimlerini tekrar ekleme. Ortak HQ/araç kasasını stashPatch: { label, accessible, add, remove } ile yönet (sahaya çıkınca accessible: false yap). Bir oyuncu destek verdiyse (actions[].assistTarget), köprü hedef arkadaşın bu turki ilk zarına +2 ekler (en çok 10 m; "team" ise istediğin ilk yakın arkadaşın zarına); bonus yazma, sahnede ortak hamleyi anlat.',
+  'Dost NPC eşyası için paketteki allyInventories miktarına bak. Her gerçekleşen bomba atışı için npcInventoryPatch.use içine { npcId, itemId: "grenade" } ekle (duman bombası "smoke"). Stok 0 ise atış ve etkisini yazma. npcInventoryPatch.add yalnız gerçekleşen ikmal için { npcId, itemId, uses } alır.',
   'İkna Çekişmesi (contested: true, stat: "cha"): görevi/ekibi tehlikeye atan çelişkili hamlelerde (ör. sessiz geçilecek noktada çatışma açma) herkese aç; çatışma içi bireysel hamle ve planlı dağılma (ör. 2\'ye ayrılan tünel) serbesttir.',
-  'Çatışma İnisiyatifi: combatPatch: { active: true, enemies: [{ id, name, ctrl }] } ile köprü tüm dost/düşman için 1d20+KONTROL modu (eşitlikte tekrar zar) atıp combat.order oluşturur; açarken surprise: players|enemies|none (gizlilik sahnesinde yazmazsan köprü seçer, 1. raundu combat.surprise ile çöz); aksiyonları yüksekten düşüğe o sırayla çöz.',
+  'Çatışma İnisiyatifi: combatPatch: { active: true, enemies: [{ id, name, ctrl }] } ile köprü oyuncular, düşmanlar ve çatışan müttefik NPC’ler için 1d20+KONTROL modu atar. Çatışmaya katılmayacak müttefikin kroki jetonuna combatant: false yaz. Açılışta surprise: players|enemies|none (gizlilikte köprü seçebilir). İlk raundu combat.surprise ile, dost NPC hamleleri dahil tüm aksiyonları combat.order sırasıyla çöz.',
   'Devriye: nöbetçiyi her tur elle taşıma; tacticalMapPatch.tokens[].patrol: [{ x, y, facing? }] ver, köprü her yeni oyuncu turunda sıradaki durağa yürütür; fark eden nöbetçi alert ile gördüğü yere yürür, orada 2 tur bakınır ve kimseyi bulamazsa rotasına ya da ilk yerine kendisi döner (alert: false erken sakinleştirir). Pakette patrolEvents gelir.',
   'Savaş sisi: tacticalMapPatch.fog: true (+ visionM, varsayılan 15 m) ile oyuncular yalnız ekibin gördüğü düşmanları görür; pusucuyu tokens[].hidden: true ile sakla. Oyuncuların görmediği düşmanı anlatıda ele verme.',
   'Gürültü: anlattığın ses için noises: [{ x, y, rM?, label }] ekle; halkadaki düşmanlar sıradaki tur oraya yürür. Tetikleyicide noise / failNoise (m). Oyuncular 🪨 Taş At ile dikkat dağıtabilir; pakette noiseEvents gelir.',
@@ -57,6 +59,7 @@ export const GM_BRIEF = [
   'Tekrarsız açılış: her start_campaign paketinde temel çerçeveyi (sivil örtü, Marek\'in minibüsü, 3. Bulvar → Direniş HQ & cephanelik hedefi) koru ama önceki denemelerin ilk sahne krizini/aynı ikincil NPC olayını tekrarlama; bu oturuma özel taze bir açılış engeli kur.',
   'Prova: cevabı önce campaign/outbox/drafts/ içine yaz, sonra `node bridge/check-reply.mjs campaign/outbox/drafts/<dosya>.json --send` çalıştır. Hata varsa gönderilmez; uyarı/üslup notlarını düzeltip tekrar çalıştır.',
   'Kampanya omurgası: bölgesel özgürlükten geniş mücadeleye oyuncu seçimiyle ilerle. Aktif hedefi, önceki kazanımın dünyadaki karşılığını ve açık iplikleri story_ledger.md içinde arşivciyle güncelle; yeni görev veya kriz dayatma. Ayrıntı: protokol/KAMPANYA.md.',
+  'İstihbarat görevi: aranan bilgi ve başarı ölçütü baştan bilinsin. Görüşme veya sızma tek başına hedefi tamamlayabilir. Belirsiz NPC iknasında normal Karizma zarı kullan. Çatışma seçimi öncesinde görünür riski ve geri çekilme imkânını göster (KAMPANYA/MEKANIK).',
   'Baş düşman: Chairman Henrik Solberg için kanonik kimlik ve NPC bilgisinin sınırlarını koru; bağımsız siyasi hedeflerini, kararlarının görünür sonuçlarını, kişisel bağları ve kayıplarını işle. Sırf görünür olsun diye anons, misilleme ya da yüzleşme dayatma (protokol/KAMPANYA.md).',
   'Yazım döngüsü: PLANLA (her hamleye bir sonuç, zar sonuçlarına sadakat, aktif hedefe bağ, kalıcı sonuç, gerekirse nedensel komplikasyon, NPC niyeti, oyuncuya karar alanı) → YAZ → DENETLE. Plan yalnızca düşünme adımında kalır; outbox\'a, feed metnine veya fısıltıya ASLA yazılmaz (köprü sızıntıyı reddeder).',
   'Zar kartı: pendingRolls[].reason somut, spoilersız hamleyi söylesin. Doğal 1: ters dönüş ve mevcut bedel ayrı kısa anlatı bloğunda; varsa kurtarış aynı turun sonraki narration bloğunda pauseBefore: true ile. Ek ceza veya tur yok (protokol/YAZIM.md).',
@@ -68,31 +71,39 @@ export const GM_BRIEF = [
   'Edebî Ritim & Anti-Kalıp (protokol/YAZIM.md): 1 tur = 1 an (çatışma sonu + yolculuk + varışı tek paragrafta özetleme); zar öncesi turu 2–3 cümle kısa tutup asıl tasviri zar sonucuna sakla; 600+ karakter duvar paragraf yerine 2–3 kısa narration bloğu yaz; NPC\'lere "birincisi/ikincisi, karar sizin" menüsü okutma; klişelerden, ünlem enflasyonundan (en fazla 1–2 "!") ve [Tarz] kelimesini sıfat diye kopyalamaktan kaçın; oyuncu RP anlarına alan bırak.',
   'writingAid.continuity: yakın anlatıya ve sahneyi ilgilendiren açık notlara bak. Hamlenin somut sonucunu, NPC’nin kendi gerekçesini ve masaya açık kalan kararı denetle. Önemli açık söz ve sonuçları continuityPatch ile tut (protokol/YAZIM.md).',
   'writingAid.npcVoices: son turlarda konuşan NPC\'lerin son replikleri; aynı NPC\'yi aynı ses, kelime dağarcığı ve tavırla sürdür. Duygusal/kritik NPC repliklerinde isteğe bağlı mood ("gergin|öfkeli|korkmuş|alaycı|sıcak|kararlı|yaralı") ver: portre atmosferi + TTS tonu uyarlanır. writingAid.balance: son zarlar fazla kolay/zor gidiyorsa zorluk ayarı ipucu.',
-  'writingAid.cast: diyalogda NPC’nin rolüne, güncel durumuna, güvenine ve kişisel amacına bak. Krokideki side çatışma içindir. Düşman ya da esir ekibe bilgi verirse bunu neden yaptığını sahnede anlaşılır kıl.',
+  'writingAid.cast içindeki tutsaklar için kişisel çıkarı, bilgiyi paylaşma koşulunu ve varsa gerçek fırsatı değerlendir. İşbirliğini cooperation, tutsaklığı custody ile kaydet. Olumlu güven artışında oyuncunun gözlemlediği trustReason yaz. Güncel gözlemi currentNotes alanında kısa tut.',
+  'Nöbetçi kaçış girişimini görürse ekibi beklemeden müdahale eder. Sonucu sen belirleyip npcCustodyPatch.intercept içine { npcId, witness, outcome: stopped|escaped } yaz. Başarılı gizli kaçışı escape, sonradan fark eden nöbetçiyi notice ile kaydet. Ekip haberi alabiliyorsa report: [{ npcId, text }] ile repliği ilet. Ekip kendi fark ederse reveal: [{ npcId, evidenceId }] kullan.',
   'writingAid: quietPlayers (son turlarda adı geçmeyenler → bu turda öne çıkar), recentOpenings (bu kalıplarla açma), habits (tekrar eden davranış → uygun NPC karakterin davranışına, oyuncunun kendisine değil, kendi üslubuyla takılabilir/tepki verebilir; gerilimli dram anında değil, dozunda; mümkünse mekanik bir sonuç da bağla).',
   'gmNotes alanındaki uyarılar bir önceki cevabındaki hatalardır; bu cevapta düzelt. "üslup" notları yazım kalitesi içindir.',
-  'Bu tam özet oturum başında, protokol değişince ve 12 pakette bir gelir; arada tek satırlık hatırlatma gelir. Tam özete ihtiyacın olursa cevabına "needBrief": true yaz.'
+  'Zar paketi özet sonuçları (rollFormat: "summary") ve değişen durum alanlarını taşır. Kadro, NPC kartları ve tetikleyiciler için contextMode ile değişiklik alanlarını uygula (protokol/MEKANIK.md). Tam hesap dökümü: --rolls [id]; tam bağlam: --context (node bridge/wait-for-turn.mjs). Sonraki paket için needContext: true; kural özeti için needBrief: true.'
 ];
 
-// Paket diyeti: tam brief yalnızca gerektiğinde, arada tek satır. Boş writingAid alanları gönderilmez.
-export const BRIEF_REFRESH_EVERY = 12;
 export const GM_BRIEF_SHORT = () => [
-  `Protokol v${CURRENT_VERSION} · kurallar değişmedi (tam özet bu oturumda gönderildi). PLANLA → YAZ → DENETLE: aktif hedef / kalıcı sonuç / oyuncu inisiyatifi; kriz zorunlu değil. Taslağı campaign/outbox/drafts/ içine yaz, \`node bridge/check-reply.mjs <taslak> --send\` ile gönder. Tam özet için "needBrief": true.`
+  `Protokol v${CURRENT_VERSION} · PLANLA → YAZ → DENETLE: aktif hedef / kalıcı sonuç / oyuncu inisiyatifi; kriz zorunlu değil. Taslağı campaign/outbox/drafts/ içine yaz, \`node bridge/check-reply.mjs <taslak> --send\` ile gönder. Tam özet için "needBrief": true.`
 ];
 
-export function takeBriefMode(state, eventType) {
-  const session = state.gmSessionId || '-';
-  const key = `${session}:${CURRENT_VERSION}`;
-  const bs = state.gmBriefState && typeof state.gmBriefState === 'object' ? state.gmBriefState : {};
-  const full = bs.key !== key || bs.requested === true || eventType === 'start_campaign'
-    || (Number(bs.sinceFull) || 0) >= BRIEF_REFRESH_EVERY - 1;
-  // Aynı oturumda protokol sürümü değiştiyse: GM'e yalnız aradaki değişiklikleri ver (tam dosyayı değil)
-  const prevVersion = typeof bs.version === 'string' ? bs.version
-    : (typeof bs.key === 'string' && bs.key.includes(':') ? bs.key.slice(bs.key.lastIndexOf(':') + 1) : null);
-  const sameSession = typeof bs.key === 'string' && bs.key.startsWith(`${session}:`);
-  const protocolChanges = sameSession ? protocolChangesSince(prevVersion, CURRENT_VERSION) : undefined;
-  state.gmBriefState = { key, version: CURRENT_VERSION, sinceFull: full ? 0 : (Number(bs.sinceFull) || 0) + 1, requested: false };
+export function briefForPacket(state) {
+  const brief = state.gmBriefState || {};
+  const legacyKey = typeof brief.key === 'string' ? brief.key : '';
+  const separator = legacyKey.lastIndexOf(':');
+  const sessionId = brief.sessionId ?? (separator < 0 ? null : legacyKey.slice(0, separator));
+  const previousVersion = brief.version ?? (separator < 0 ? null : legacyKey.slice(separator + 1));
+  const sameSession = Boolean(state.gmSessionId && sessionId === state.gmSessionId);
+  const protocolChanges = sameSession ? protocolChangesSince(previousVersion, CURRENT_VERSION) : undefined;
+  const full = !sameSession || brief.requested === true;
   return { mode: full ? 'full' : 'short', protocolChanges };
+}
+
+export function acknowledgeGmBrief(state, packet, reply) {
+  const previous = state.gmBriefState || {};
+  // A later roll request can replace a packet before Neon has answered it.
+  if (packet?.requestId === reply.requestId && packet?.sessionId === reply.sessionId
+    && (packet?.briefMode === 'full' || packet?.briefMode === 'short')) {
+    const requested = reply.needBrief === true || (previous.requested === true && packet.briefMode !== 'full');
+    state.gmBriefState = { sessionId: packet.sessionId, version: packet.protocolVersion, ...(requested ? { requested } : {}) };
+  } else if (reply.needBrief === true) {
+    state.gmBriefState = { ...previous, requested: true };
+  }
 }
 
 export function compactWritingAid(aid) {
@@ -102,6 +113,50 @@ export function compactWritingAid(aid) {
     out[k] = v;
   }
   return Object.keys(out).length ? out : undefined;
+}
+
+/** Remove redundant dialogue copies from the final packet, after context changes are selected. */
+export function dedupeNpcLines(aid, codexNpcs) {
+  if (!aid) return aid;
+  const idsByName = new Map();
+  for (const npc of Array.isArray(codexNpcs) ? codexNpcs : []) {
+    const name = npcKey(npc?.name);
+    if (name && npc.id) idsByName.set(name, idsByName.has(name) ? null : npc.id);
+  }
+  const speakerKey = (npcId, speaker) => {
+    const name = npcKey(speaker);
+    const id = npcId || idsByName.get(name);
+    return id ? `id:${id}` : name ? `speaker:${name}` : null;
+  };
+  const sent = new Map();
+  const include = (key, raw, { check = true } = {}) => {
+    if (!key || typeof raw !== 'string') return true;
+    const text = raw.replace(/\s+/gu, ' ').trim();
+    if (!text) return true;
+    const lines = sent.get(key) || new Set();
+    // Voice memory keeps the first chunk of a long line. The longer scene excerpt covers it.
+    if (check && (lines.has(text) || (raw.length === NPC_LINE_LIMIT && [...lines].some((line) => line.startsWith(text))))) return false;
+    lines.add(text);
+    sent.set(key, lines);
+    return true;
+  };
+  for (const entry of aid.continuity?.recent || []) {
+    if (entry.type === 'npc' || entry.type === 'broadcast') include(speakerKey(entry.npcId, entry.speaker), entry.text, { check: false });
+  }
+
+  const keepCastLine = (entry) => {
+    const { lastLine, ...profile } = entry;
+    return include(speakerKey(entry.id, entry.name), lastLine) ? entry : profile;
+  };
+  const cast = aid.cast?.map(keepCastLine);
+  const changes = aid.castChanges;
+  const upsert = changes?.upsert.map(keepCastLine).filter((entry) => Object.keys(entry).length > 1);
+  const castChanges = upsert?.length || changes?.remove.length ? { upsert, remove: changes.remove } : undefined;
+  const npcVoices = aid.npcVoices?.map((voice) => {
+    const key = speakerKey(voice.npcId, voice.speaker);
+    return { ...voice, lines: voice.lines.filter((line) => include(key, line)) };
+  }).filter((voice) => voice.lines.length);
+  return compactWritingAid({ ...aid, cast, castChanges, npcVoices });
 }
 
 export function loadoutOf(p) {

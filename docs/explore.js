@@ -3,9 +3,12 @@
 // cevabı beklemeden jetonu oynatır, köprü reddederse durum geri gelir.
 import { escapeHtml, showToast } from './dom.js';
 import { bridgeFetch, broadcastStateToPeers } from './host.js';
-import { EXPLORE_MAX_M, INTERACT_REACH_M, exploreBudgetM, exploreRemainingM, SEARCH_TURNS, TACTICAL_M_PER_UNIT, autoPlayerSpot, distanceToTacticalTarget, doorVerb, exploreBlockReason, isDoor, fogVisionUnits, playerTacticalPos, resolveCommittedMove, tacticalHazardsAlong, teamViewers } from './items.js';
+import { EXPLORE_MAX_M, INTERACT_REACH_M, exploreBudgetM, exploreRemainingM, SEARCH_TURNS, TACTICAL_M_PER_UNIT, autoPlayerSpot, distanceToTacticalTarget, doorVerb, exploreBlockReason, isDoor, fogVisionUnits, playerTacticalPos, tacticalHazardsAlong, teamViewers } from './items.js';
+import { levelPoint, mapPropsAtLevel, sameMapLevel } from './map-height.js';
+import { resolveTacticalMove } from './level-movement.js';
 import { renderMapModal, renderTacticalMap } from './panels.js';
 import { resolveTacticalActors } from './tactical-svg.js';
+import { tacticalPointFromEvent } from './tactical-view.js';
 import { renderFeed } from './reader.js';
 import { applyIncomingState, sendToHost } from './session.js';
 import { soloInteract, soloThrow } from './solo-gm.js';
@@ -24,7 +27,7 @@ export function previewExploreMove(rawTarget) {
   const from = playerTacticalPos(tm, app.myPlayerId, Object.values(app.state.players || {}));
   if (!from) return null;
   const remainingM = exploreRemainingM(app.state, app.myPlayerId); // v4.59: gergin sahnede tur bütçesi
-  const res = resolveCommittedMove({ from, to: rawTarget, budgetM: remainingM ?? EXPLORE_MAX_M, props: tm.props });
+  const res = resolveTacticalMove({ tm, from, to: rawTarget, budgetM: remainingM ?? EXPLORE_MAX_M });
   if (!res) return null;
   // Tarayıcıda düşmanlaşan NPC'ler de (güven −2, çatışma kaydı) düşman sayılır
   const { zones, watchers } = tacticalHazardsAlong(tm, from, res, resolveTacticalActors(tm));
@@ -40,13 +43,12 @@ function applyExploreLocally(playerId, pt) {
   Object.values(app.state.players || {})
     .filter((p) => p && p.alive !== false && !placed.has(p.id))
     .forEach((p, idx) => {
-      const spot = autoPlayerSpot(tm.props, idx);
+      const spot = autoPlayerSpot(mapPropsAtLevel(tm), idx);
       tm.tokens.push({ id: p.id, label: p.name || p.id, side: 'player', x: spot.x, y: spot.y });
     });
   const tok = tm.tokens.find((t) => t.id === playerId);
   if (tok) {
-    tok.x = pt.x;
-    tok.y = pt.y;
+    Object.assign(tok, levelPoint(tm, pt));
   }
 }
 
@@ -58,7 +60,7 @@ export async function hostExploreMove(playerId, target) {
     const res = await bridgeFetch('/api/explore-move', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ playerId, x: target?.x, y: target?.y, label: target?.label || '' })
+      body: JSON.stringify({ playerId, x: target?.x, y: target?.y, level: target?.level, label: target?.label || '', step: target?.step })
     });
     const data = await res.json();
     if (data.state) {
@@ -88,13 +90,13 @@ export function exploreMyMove(rawTarget) {
   if (!res || res.distanceM < 0.5) return false;
   const tm = app.state.tacticalMap;
   const prevTokens = JSON.parse(JSON.stringify(tm.tokens || []));
-  applyExploreLocally(app.myPlayerId, res);
+  if (!res.stairs || app.role === 'solo') applyExploreLocally(app.myPlayerId, res);
   markWalkTipDone();
   app.moveIntentMode = false;
   renderTacticalMap();
   renderMapModal();
 
-  const target = { x: res.x, y: res.y, label: rawTarget?.label || '' };
+  const target = { ...levelPoint(tm, res), label: rawTarget?.label || '' };
   const revert = (error) => {
     if (app.state?.tacticalMap === tm) tm.tokens = prevTokens;
     renderTacticalMap();
@@ -109,7 +111,7 @@ export function exploreMyMove(rawTarget) {
       else revert(r.error);
     });
   } else if (app.role === 'client') {
-    if (!sendToHost({ type: 'explore_move', x: target.x, y: target.y, label: target.label })) revert('Host\'a ulaşılamadı; hareket gönderilmedi.');
+    if (!sendToHost({ type: 'explore_move', ...target })) revert('Host\'a ulaşılamadı; hareket gönderilmedi.');
   }
   const risks = [...res.zones, ...res.watchers];
   if (risks.length && tm.stealth) {
@@ -270,12 +272,13 @@ export function buildPatrolSvg(tm, large = false) {
  * Sisli sahnede ekibin görüş menzili dışını karartır (köprü görülmeyen düşmanı zaten göndermez) ve
  * görüşten çıkan düşmanların son görüldüğü yere silik "?" işareti koyar.
  */
-export function buildFogSvg(tm, large = false) {
+export function buildFogSvg(tm, large = false, level = 0) {
   const f = (v) => Number(v).toFixed(1);
   const parts = [];
   if (tm?.fog && !app.state?.combat?.active) {
     const r = fogVisionUnits(tm);
-    const holes = teamViewers(app.state).map((v) => `<circle cx="${f(v.x)}" cy="${f(v.y)}" r="${f(r)}" fill="black" />`).join('');
+    const holes = teamViewers(app.state).filter((v) => sameMapLevel(tm, v, { level }))
+      .map((v) => `<circle cx="${f(v.x)}" cy="${f(v.y)}" r="${f(r)}" fill="black" />`).join('');
     const id = `fogmask-${large ? 'l' : 's'}`;
     parts.push(`<defs><mask id="${id}"><rect x="0" y="0" width="100" height="66" fill="white" />${holes}</mask></defs>`);
     parts.push(`<rect x="0" y="0" width="100" height="66" fill="rgba(2,6,12,0.55)" mask="url(#${id})"><title>Sis: ekibin görüş menzili dışı (~${Math.round(r * TACTICAL_M_PER_UNIT)} m). Buradaki düşmanları göremezsiniz.</title></rect>`);
@@ -378,13 +381,9 @@ export function throwAt(pt) {
 /** Krokiye tıklama taş modundaysa taşı o noktaya atar ve true döner. */
 export function tryThrowFromClick(e, svg) {
   if (!app.throwMode) return false;
-  const ctm = svg?.getScreenCTM?.();
-  if (!ctm || typeof svg.createSVGPoint !== 'function') return false;
-  const p = svg.createSVGPoint();
-  p.x = e.clientX;
-  p.y = e.clientY;
-  const local = p.matrixTransform(ctm.inverse());
-  throwAt({ x: local.x, y: local.y });
+  const target = tacticalPointFromEvent(svg, e);
+  if (!target) return false;
+  throwAt(target);
   return true;
 }
 
@@ -405,6 +404,7 @@ export function buildDoorSvg(pr, { isSel = false, isPinged = false, large = fals
   const vertical = h >= w;
   const long = Math.max(w, h);
   const parts = [`<rect x="${f(x0 - 1.4)}" y="${f(y0 - 1.4)}" width="${f(w + 2.8)}" height="${f(h + 2.8)}" fill="transparent" />`];
+  parts.push('<g class="tac-door-art">');
   if (pr.open) {
     parts.push(`<rect x="${f(x0)}" y="${f(y0)}" width="${f(w)}" height="${f(h)}" fill="rgba(163,230,53,0.08)" stroke="${edge}" stroke-width="0.3" stroke-dasharray="0.8 0.6" />`);
     // Menteşeden yana açılmış kanat
@@ -417,6 +417,7 @@ export function buildDoorSvg(pr, { isSel = false, isPinged = false, large = fals
     parts.push(`<rect x="${f(x0)}" y="${f(y0)}" width="${f(w)}" height="${f(h)}" rx="0.25" fill="rgba(120,72,32,0.95)" stroke="${edge}" stroke-width="${isSel ? '0.55' : '0.4'}" />`);
     if (pr.locked) parts.push(`<text x="${f(cx)}" y="${f(cy + (large ? 0.7 : 0.9))}" text-anchor="middle" font-size="${large ? 2 : 2.4}">🔒</text>`);
   }
+  parts.push('</g>');
   if (isPinged) parts.push(`<circle class="map-ping-ring" cx="${f(cx)}" cy="${f(cy)}" r="${f(long / 2 + 3)}" fill="rgba(56,189,248,0.16)" stroke="#38bdf8" stroke-width="0.85" />`);
   if (isSel || isPinged) {
     const fs = large ? 1.7 : 2;

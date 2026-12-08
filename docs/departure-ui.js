@@ -60,17 +60,6 @@ export function renderDepartureBanner() {
   };
 }
 
-/** v4.72: Kamp bandı: sayaçlar durdu, etkinlik seç. */
-export function renderCampBanner() {
-  const el = $('campBanner');
-  if (!el) return;
-  const camp = app.state?.camp;
-  const show = Boolean(camp) && app.state?.phase !== 'lobby';
-  el.classList.toggle('hidden', !show);
-  if (!show) return;
-  el.textContent = `⛺ KAMP: ${camp.label} · tehlike sayaçları durdu · yazı kutusunun üstündeki ⛺ Kamp listesinden bu turun etkinliğini seç`;
-}
-
 /** Yeni geçiş kartı gelince bir kez göster (sayfa ilk açıldığında eskisini tekrar oynatmaz). */
 export function maybeShowTransition() {
   const t = app.state?.sceneTransition;

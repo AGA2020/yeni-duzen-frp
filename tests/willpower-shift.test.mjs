@@ -53,7 +53,7 @@ test('köprü: ağır olaylar İradeyi düşürür, toparlanma sınırı görev 
     assert.equal((await b.state()).willpowerProgress, undefined);
 
     packet = await turn();
-    assert.equal(packet.rosterSnapshot.find((p) => p.id === kael.id).willpowerRecovered, true);
+    assert.equal(packet.rosterChanges.upsert.find((p) => p.id === kael.id).willpowerRecovered, true);
     state = await reply('reflection', {
       missionId: 'gorev-1',
       scenePatch: { title: 'Yeni sahne' },

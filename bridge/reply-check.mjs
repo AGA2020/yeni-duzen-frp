@@ -1,14 +1,20 @@
 // GM cevabı için prova denetimi: köprünün cevabı uygularken yaptığı kontrollerin "kuru" kopyası.
 // Saf fonksiyon: durum kopyası üzerinde çalışır, hiçbir dosyaya yazmaz. check-reply.mjs CLI'ı bunu kullanır.
 // Köprü yine son sözü söyler; bu araç hataları cevap masaya ulaşmadan yakalamak içindir.
-import { ALL_STAT_KEYS, ROLL_TAGS } from '../docs/items.js';
+import { ALL_STAT_KEYS, ROLL_TAGS, STAT_MAX, cleanNpcProfilePatch, planNpcTrust } from '../docs/items.js';
+import { combatRollFields } from '../docs/combat-rolls.js';
 import { findPlanLeak, reviewReply } from './writing-aid.mjs';
 import { planContinuityPatch } from './scene-continuity.mjs';
 import { enemyProfile } from '../docs/enemy-profiles.js';
+import { mapKitPiece } from '../docs/map-kit.js';
+import { normalizeMapRoof } from '../docs/map-height.js';
 import { enemyHitWarning, resolveEnemyProfile } from './server/enemy-units.mjs';
 import { normalizeMediaRequests } from './media-jobs.mjs';
 import { normalizeTrigger } from './server/triggers.mjs';
 import { normalizePatrol } from './server/battle.mjs';
+import { planAllyInventory } from './server/ally-inventory.mjs';
+import { planNpcCustody, preserveKnownCustody } from './server/npc-custody.mjs';
+import { planOpeningMap } from './server/opening-map.mjs';
 import { ROLL_REASON_ALIASES, normalizeReplyAliases } from './server/reply-aliases.mjs';
 import { cardWarnings, cleanLiveSceneCards } from './live-npc.mjs';
 import { planWillpowerChange, validMissionId, willpowerMissionId } from './willpower-rules.mjs';
@@ -71,6 +77,9 @@ export function checkReply(reply, state, packet = null) {
   } else if (reply.requestId !== request.requestId || reply.sessionId !== state.gmSessionId) {
     errors.push(`sessionId / requestId bekleyen paketle eşleşmiyor. Beklenen: sessionId "${state.gmSessionId}", requestId "${request.requestId}".`);
   }
+  if (request?.waitForRolls && state.phase === 'awaiting_roll') {
+    infos.push('Cevap şimdi gönderilebilir. Köprü son bekleyen zar açılınca uygular.');
+  }
 
   const leak = findPlanLeak(reply);
   if (leak) errors.push(`${leak}. Planı yalnızca düşünme adımında tut.`);
@@ -78,6 +87,15 @@ export function checkReply(reply, state, packet = null) {
   const profiles = checkProfileReview(reply, request?.profilePlayerIds);
   if (profiles.error) errors.push(profiles.error);
   if (profiles.error || profiles.corrections?.length) return { errors, warnings, infos, style };
+
+  const openingMap = planOpeningMap(state, reply);
+  if (openingMap.error) errors.push(openingMap.error);
+  if (state?.openingMapPending) return { errors, warnings, infos, style };
+
+  const allyInventory = planAllyInventory(state, reply);
+  if (allyInventory.error) errors.push(allyInventory.error);
+  const custody = planNpcCustody(state, reply);
+  if (custody.error) errors.push(custody.error);
 
   const planKeys = ['plan', 'gmPlan', 'writingPlan', 'draft', 'checklist'].filter((k) => Object.hasOwn(reply, k));
   if (planKeys.length) infos.push(`${planKeys.join(', ')} alanı yok sayılacak; planı outbox'a yazma.`);
@@ -122,12 +140,17 @@ export function checkReply(reply, state, packet = null) {
   ]);
   for (const id of Array.isArray(reply.clockPatch?.remove) ? reply.clockPatch.remove : []) clocks.delete(id);
   if (Array.isArray(reply.pendingRolls)) {
+    const inCombat = reply.combatPatch?.active ?? state?.combat?.active;
     for (const r of reply.pendingRolls) {
       const target = players[r?.playerId];
       const label = `Zar "${r?.id || r?.reason || '?'}"`;
       if (!target) { warnings.push(`${label}: bilinmeyen oyuncu id'si "${r?.playerId}" (zar atlanır).`); continue; }
       if (target.alive === false) { warnings.push(`${label}: ölü (KIA) oyuncu ${target.name} (zar atlanır).`); continue; }
-      if (!VALID_STATS.includes(r.stat)) warnings.push(`${label}: stat "${r.stat}" geçersiz (${VALID_STATS.join(', ')}).`);
+      const combatRoll = combatRollFields(r, target, players, inCombat);
+      if (combatRoll.error) { warnings.push(`${label}: ${combatRoll.error} Zar atlanır.`); continue; }
+      if (combatRoll.fields) {
+        if (r.stat && r.stat !== combatRoll.fields.stat) infos.push(`${label}: hamlenin statı ${combatRoll.fields.stat} olarak uygulanır.`);
+      } else if (!VALID_STATS.includes(r.stat)) warnings.push(`${label}: stat "${r.stat}" geçersiz (${VALID_STATS.join(', ')}).`);
       if (![r.reason, ...ROLL_REASON_ALIASES.map((k) => r[k])].some((v) => typeof v === 'string' && v.trim())) {
         warnings.push(`${label}: "reason" yok; oyuncu zarı "Kritik kontrol" diye görür. Neye atıldığını kısaca yaz.`);
       }
@@ -158,10 +181,20 @@ export function checkReply(reply, state, packet = null) {
     }
   }
 
-  // NPC dosyasına gizli alan
-  for (const npc of Array.isArray(reply.codexAdd?.npcs) ? reply.codexAdd.npcs : []) {
+  // NPC dosyasına giden açık alanlar ve güven değişimi
+  for (const update of Array.isArray(reply.codexAdd?.npcs) ? reply.codexAdd.npcs : []) {
+    if (!update?.id) continue;
+    const npc = custody.locked ? preserveKnownCustody(update, custody.locked) : update;
+    if (npc !== update) warnings.push(`${update.id} için tutsaklık dosyası son bilinen durumda kalır. Nöbetçi kaçışı durdurduysa tutsaklığı sürdür. Oyuncular başarılı kaçışı fark ettiğinde npcCustodyPatch.reveal kullan.`);
     const bad = secretNpcFields(npc);
     if (bad.length) warnings.push(`codexAdd.npcs "${npc?.id || '?'}": ${bad.join(', ')} alanı oyunculara gider; köprü bunu atar. Gizli katmanı gm_secret/npcs.json'da tut, oyunculara factsAdd ile aç.`);
+    const profile = cleanNpcProfilePatch(npc);
+    if (profile.invalid.length) warnings.push(`codexAdd.npcs "${npc.id}": ${profile.invalid.join(', ')} geçersiz. KAMPANYA ekindeki NPC alanlarına bak.`);
+    const previous = state?.codex?.npcs?.find((record) => record.id === npc.id);
+    const updated = { ...previous, status: npc.status ?? previous?.status, ...profile.fields };
+    if (planNpcTrust(previous, updated, npc, profile.fields.trustReason).needsReason) {
+      warnings.push(`codexAdd.npcs "${npc.id}": tutsak NPC’nin güven artışı için oyuncuların gözlemlediği trustReason yaz.`);
+    }
   }
 
   // Fısıltılar
@@ -205,6 +238,9 @@ export function checkReply(reply, state, packet = null) {
 
   // v4.40 sürpriz: yalnız çatışma açılırken geçerli
   const cpS = reply.combatPatch;
+  if (cpS?.pressureAction !== undefined && (typeof cpS.pressureAction !== 'string' || !cpS.pressureAction.trim())) {
+    warnings.push('combatPatch.pressureAction, oyuncuların gördüğü somut düşman baskısını kısa metinle belirtmeli.');
+  }
   if (cpS && typeof cpS === 'object' && cpS.surprise !== undefined) {
     if (!['players', 'enemies', 'none'].includes(cpS.surprise)) {
       warnings.push(`combatPatch.surprise "${cpS.surprise}" geçersiz ("players" | "enemies" | "none"); yok sayılır.`);
@@ -253,9 +289,26 @@ export function checkReply(reply, state, packet = null) {
   // Profil biçimi ve Gözetmen Alpha'nın zırhı, uygulamayla aynı kuralları kullanır.
   const combat = reply.combatPatch;
   const map = reply.tacticalMapPatch;
+  if (map?.roof != null && !normalizeMapRoof(map.roof)) {
+    warnings.push('tacticalMapPatch.roof: çatı sınırları ve merdivenin zemin/çatı noktaları geçerli olmalı.');
+  }
+  for (const prop of Array.isArray(map?.props) ? map.props : []) {
+    if (prop?.kitPiece !== undefined && !mapKitPiece(prop.kitPiece)) {
+      warnings.push(`tacticalMapPatch.props: "${prop.id}" için bilinmeyen kitPiece (${prop.kitPiece}).`);
+    }
+    if (mapKitPiece(prop?.kitPiece) && prop.rotation !== undefined && ![0, 90, 180, 270].includes(prop.rotation)) {
+      warnings.push(`tacticalMapPatch.props: "${prop.id}" için rotation 0/90/180/270 olmalı.`);
+    }
+  }
   const newTokens = Array.isArray(map?.tokens) ? map.tokens : [];
   for (const unit of newTokens) {
     if (unit?.profile !== undefined && !enemyProfile(unit.profile)) warnings.push(`Krokide bilinmeyen düşman profili (${unit.profile}).`);
+    if (unit?.combatant !== undefined && typeof unit.combatant !== 'boolean') {
+      warnings.push(`Kroki jetonu "${unit.id}": combatant true veya false olmalı.`);
+    }
+    if (unit?.ctrl !== undefined && (!Number.isInteger(unit.ctrl) || unit.ctrl < 0 || unit.ctrl > STAT_MAX)) {
+      warnings.push(`Kroki jetonu "${unit.id}": ctrl 0–${STAT_MAX} arasında tam sayı olmalı.`);
+    }
   }
   const combatUnits = [combat?.enemies, combat?.enemiesAdd].flatMap((list) => Array.isArray(list) ? list : []);
   for (const unit of combatUnits) {
@@ -298,8 +351,10 @@ export function checkReply(reply, state, packet = null) {
   }
 
   // v4.88: zarları çözen cevap turu ilerletmeli
+  const turnState = request?.waitForRolls && Array.isArray(packet?.resolvedRolls)
+    ? { ...state, pendingRolls: packet.resolvedRolls } : state;
   const nextTurn = typeof reply.turnNumber === 'number' && packet?.eventType !== 'session_end'
-    ? nextTurnNumber(state || {}, reply)
+    ? nextTurnNumber(turnState || {}, reply)
     : null;
   if (nextTurn?.bumped) {
     warnings.push(`turnNumber ${reply.turnNumber}: zarları çözen cevap turu ilerletmeli; köprü #${nextTurn.turn} yapacak.`);

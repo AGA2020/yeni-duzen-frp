@@ -13,17 +13,19 @@ import { gatheringLaunchSummary } from './host-rules.js';
 import { canStartChapterThree, characterPrinciples, submittedPrinciples } from './principles.js';
 import { closeIntroSequence, hostStartWatchPartyVideo, jumpIntroNextChapter, openIntroSequence, openRecapVideoSequence, syncIntroOverlays } from './intro.js';
 import { STAT_MAX_LOBBY, STAT_MIN_LOBBY, cleanMoveIntent } from './items.js';
+import { bindKeyboardMovement, cancelTacticalMoveDraft, previewTacticalMove } from './keyboard-movement.js';
 import { onLiveNarrationStateChange, syncLiveNarrationVolume } from './live-scene.js';
 import { cancelPendingNarrationCues, isAudioPlayable, requestMediaFromHost, resolveMediaUrl } from './p2p-media.js';
 import { FIELD_NOTES_COLLAPSED_KEY, clearWhisperAlert, closeMapModal, closeTacticalInspectModal, loadPersonalFieldNotes, openMapModal, openTacticalInspectModal, renderCodex, renderMap, renderMapModal, renderTacticalMap, renderWhispers, renderWorldMap, savePersonalFieldNotes, syncMapSubtabUI, syncMoveIntentControls } from './panels.js';
 import { resolveTacticalActors } from './tactical-svg.js';
+import { tacticalPointFromEvent } from './tactical-view.js';
 import { closePromotionModal, openPromotionModal, renderPromotionModal, submitPromotionClaim } from './promotion.js';
 import { closeLogModal, closeNpcModal, getStoryEntries, jumpVnLatest, openLogModal, openNpcModal, renderFeed, renderSpeakingBanner, renderVnDialogue, requestBioPolish, stepVn, syncVnToNarrationProgress } from './reader.js';
 import { renderAll, renderLobby, renderSavedProfilesModal, renderSquadAndSheet, showGameScreen, showLobbyScreen } from './render.js';
 import { closeHostLaunchModal, hostLaunchResumedSession, hostStartFreshFromLaunchModal, leaveOrCloseRoom, sendToHost, startClientMode, startHostMode, startSoloPreview, submitChapterThreePrinciples } from './session.js';
 import { soloStartCampaign } from './solo-gm.js';
 import { buildDragMovePreviewSvg, buildRangeRulerSvg, closeStashModal, closeTeammateModal, dropInventoryItem, notifyMyTyping, openStashModal, openTeammateModal, putItemInStash, sendMapPing, takeItemFromStash, transferItemToTeammate } from './squad.js';
-import { isTacticalStage, previewMyCommittedMove } from './stage-layout.js';
+import { isCommittedMoveActive, isTacticalStage, previewMyCommittedMove } from './stage-layout.js';
 import { renderUnitsPanel } from './units-panel.js';
 import { finishCredits, nextCreditStep } from './credits.js';
 import { interactWith, toggleThrowMode, tryThrowFromClick, previewExploreMove } from './explore.js';
@@ -649,7 +651,9 @@ export function bindEvents() {
   $('composerWalkHint')?.addEventListener('click', (e) => {
     const btn = e.target.closest('[data-walk-x]');
     if (!btn) return;
-    setMyMoveIntent({ x: Number(btn.dataset.walkX), y: Number(btn.dataset.walkY), label: btn.dataset.walkLabel || '' });
+    const target = { x: Number(btn.dataset.walkX), y: Number(btn.dataset.walkY), label: btn.dataset.walkLabel || '' };
+    if (isCommittedMoveActive()) previewTacticalMove(target, { approach: true });
+    else setMyMoveIntent(target);
     updateComposerNudge();
   });
   $('actionInput').addEventListener('blur', () => {
@@ -994,11 +998,15 @@ export function bindEvents() {
     const moveBtn = e.target.closest('[data-move-x]');
     if (moveBtn) {
       e.stopPropagation();
-      setMyMoveIntent({
+      const target = {
         x: Number(moveBtn.dataset.moveX),
         y: Number(moveBtn.dataset.moveY),
         label: moveBtn.dataset.moveLabel || ''
-      });
+      };
+      if (isCommittedMoveActive()) {
+        if (previewTacticalMove(target, { approach: true })) closeTacticalInspectModal();
+        else showToast('Erişilebilir bir hedef karesi yok.');
+      } else setMyMoveIntent(target);
       return;
     }
     const pingBtn = e.target.closest('[data-ping-mode]');
@@ -1086,6 +1094,7 @@ export function bindEvents() {
   document.addEventListener('keydown', (e) => {
     const tag = document.activeElement?.tagName;
     if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+    if (document.activeElement === $('vnRecentStrip')) return;
     if ($('gameScreen')?.classList.contains('hidden')) return;
     const anyModalOpen = ['logModal', 'npcModal', 'tacticalInspectModal', 'promotionModal', 'teammateModal', 'stashModal', 'mapModal', 'profileModal', 'recapModal', 'sessionSummaryModal', 'savesModal', 'savedProfilesModal', 'hostLaunchModal', 'patchNotes', 'rulesModal', 'lightbox', 'introOverlay', 'creditsOverlay', 'chapterThreeScreen']
       .some((id) => $(id) && !$(id).classList.contains('hidden'));
@@ -1283,15 +1292,13 @@ export function bindEvents() {
   const tryPlaceMoveIntentFromClick = (e, svg) => {
     if (!app.state?.tacticalMap || app.state.phase !== 'playing') return false;
     if (!app.moveIntentMode && !e.shiftKey) return false;
-    const ctm = svg?.getScreenCTM?.();
-    if (!ctm || typeof svg.createSVGPoint !== 'function') return false;
-    const pt = svg.createSVGPoint();
-    pt.x = e.clientX;
-    pt.y = e.clientY;
-    const local = pt.matrixTransform(ctm.inverse());
+    const local = tacticalPointFromEvent(svg, e);
+    if (!local) return false;
     const tacEl = e.target.closest('[data-tac-id]');
     const label = tacEl && tacEl.dataset.tacId !== app.myPlayerId ? (tacEl.dataset.tacLabel || '') : '';
-    setMyMoveIntent({ x: local.x, y: local.y, label });
+    const target = { x: local.x, y: local.y, label };
+    if (isCommittedMoveActive()) previewTacticalMove(target);
+    else setMyMoveIntent(target);
     return true;
   };
 
@@ -1319,12 +1326,8 @@ export function bindEvents() {
   let tacDrag = null;
 
   const svgPointFromEvent = (svg, e) => {
-    const ctm = svg?.getScreenCTM?.();
-    if (!ctm || typeof svg.createSVGPoint !== 'function') return null;
-    const pt = svg.createSVGPoint();
-    pt.x = e.clientX;
-    pt.y = e.clientY;
-    const local = pt.matrixTransform(ctm.inverse());
+    const local = tacticalPointFromEvent(svg, e, { allowOutside: true });
+    if (!local) return null;
     return {
       x: Math.max(3, Math.min(97, local.x)),
       y: Math.max(4, Math.min(62, local.y))
@@ -1444,7 +1447,9 @@ export function bindEvents() {
       if (e.type === 'pointerup' && finished.moved) {
         suppressNextTacClick = true;
         setTimeout(() => { suppressNextTacClick = false; }, 120);
-        setMyMoveIntent({ x: finished.lastPt.x, y: finished.lastPt.y, label: finished.lastLabel });
+        const target = { x: finished.lastPt.x, y: finished.lastPt.y, label: finished.lastLabel };
+        if (isCommittedMoveActive()) previewTacticalMove(target);
+        else setMyMoveIntent(target);
       }
     };
     svg.addEventListener('pointerup', finishDrag);
@@ -1453,11 +1458,18 @@ export function bindEvents() {
 
   bindTacticalPointerTools($('tacticalMapSvg'), false);
   bindTacticalPointerTools($('mapModalSvg'), true);
+  bindKeyboardMovement();
+
+  const previewEmptyMapPoint = (event, svg) => {
+    if (event.target.closest('[data-tac-id]')) return false;
+    return previewTacticalMove(tacticalPointFromEvent(svg, event));
+  };
 
   $('tacticalMapSvg')?.addEventListener('click', (e) => {
     if (suppressNextTacClick) return;
     if (tryThrowFromClick(e, $('tacticalMapSvg'))) return;
     if (tryPlaceMoveIntentFromClick(e, $('tacticalMapSvg'))) return;
+    if (previewEmptyMapPoint(e, $('tacticalMapSvg'))) return;
     handleTacticalItemPick(e);
   });
   $('mapSvg').addEventListener('click', handleLocalNodePick);
@@ -1477,6 +1489,7 @@ export function bindEvents() {
     if (suppressNextTacClick) return;
     if (app.modalMapMode === 'tactical' && tryThrowFromClick(e, $('mapModalSvg'))) return;
     if (app.modalMapMode === 'tactical' && tryPlaceMoveIntentFromClick(e, $('mapModalSvg'))) return;
+    if (app.modalMapMode === 'tactical' && previewEmptyMapPoint(e, $('mapModalSvg'))) return;
     handleTacticalItemPick(e);
     handleLocalNodePick(e);
     handleWorldSectorPick(e);
@@ -1766,6 +1779,7 @@ export function bindEvents() {
   });
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
+      if (cancelTacticalMoveDraft()) return;
       if (app.moveIntentMode) {
         app.moveIntentMode = false;
         syncMoveIntentControls();

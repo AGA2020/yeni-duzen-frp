@@ -216,8 +216,9 @@ describe('v4.0 köprü mekaniği (zar, siper, kırılma, inisiyatif, irade, terf
         actions: [{ playerId: 'p1', playerName: 'Cem', text: 'Kaybımı ekibe anlatıyorum.' }]
       });
       const pkt = b.latestInbox();
-      assert.equal(pkt.rosterSnapshot[0].willpower, 0);
-      assert.equal(pkt.rosterSnapshot[0].willpowerTier, 'ÇÖKÜŞ');
+      const change = pkt.rosterChanges.upsert.find((p) => p.id === p1.id);
+      assert.equal(change.willpower, 0);
+      assert.equal(change.willpowerTier, 'ÇÖKÜŞ');
 
       await b.gmReply({
         phase: 'playing',

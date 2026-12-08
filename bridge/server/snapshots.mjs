@@ -6,6 +6,7 @@ import { clearGmNotes } from './gm-feedback.mjs';
 import { broadcastSSE } from './http.mjs';
 import { restoreLiveSceneOffer } from './live-scene.mjs';
 import { pushSystemFeed } from './rules.mjs';
+import { queueOpeningMap, queuePreparedRolls } from './turns.mjs';
 import { GM_SECRET_DIR, INBOX_DIR, LOGS_DIR, OUTBOX_DIR, PUBLIC_STATE_PATH, SAVES_DIR, STORY_PATH, WHISPERS_PATH, readJsonSafe, writeJsonAtomic } from './store.mjs';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -200,12 +201,19 @@ export function loadSnapshot(id) {
     pushSystemFeed(restoredState, 'SİSTEM · v4.0', `🔄 Eski kayıttaki ${migratedCount} karakter otomatik olarak v4.0 (6 stat · 0–20 ölçeği · İrade 10/10) sistemine aktarıldı.`);
   }
   restoredState.turnSubmissionEpoch = crypto.randomUUID();
+  const waitingForRollReply = restoredState.pendingGmRequest?.waitForRolls;
   delete restoredState.gmSessionId;
+  delete restoredState.gmPacketContext;
   delete restoredState.pendingGmRequest;
+  const openingMap = restoredState.openingMapPending;
+  if (openingMap) {
+    restoredState.phase = openingMap.phase;
+    delete restoredState.openingMapPending;
+  }
   if (restoredState.profileReview?.pending) delete restoredState.profileReview;
   restoreLiveSceneOffer(restoredState);
   // Never leave a restored session deadlocked in gm_thinking after clearing stale inbox files
-  if (restoredState.phase === 'gm_thinking') {
+  if (restoredState.phase === 'gm_thinking' && !waitingForRollReply && !openingMap?.resumeRollReply) {
     const hasUnresolvedRolls = Array.isArray(restoredState.pendingRolls)
       && restoredState.pendingRolls.some((r) => !r.resolved || r.awaitingDecision);
     if (hasUnresolvedRolls) {
@@ -231,6 +239,8 @@ export function loadSnapshot(id) {
   clearJsonDir(INBOX_DIR);
   clearJsonDir(OUTBOX_DIR);
   clearGmNotes();
+  if (openingMap) queueOpeningMap(restoredState, openingMap.resumeRollReply);
+  else if (restoredState.phase === 'awaiting_roll' || waitingForRollReply) queuePreparedRolls(restoredState, { reissue: true });
 
   broadcastSSE('state_update', { state: restoredState, whispersByPlayer: restoredWhispers });
   console.log(`[bridge] Restored snapshot "${id}" -> Turn #${restoredState.turnNumber || 0}`);

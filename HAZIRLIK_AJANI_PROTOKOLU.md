@@ -49,6 +49,7 @@ _Son güncelleme: Tur <N> · Sahne: "<başlık>" · Mod: tam|sahne_
 - Son kazanım ve görünür karşılık: <dayanak + ne değişti / ne henüz doğrulanmadı>
 - Dünya aktörleri: <2–3 koşullu niyet; kurgu zamanı, tetik ve kapasite. Chairman/baş karşıtın amacı, son kararı, oyuncuların görebileceği etkiler; zorunlu karşılaşma veya misilleme yok.>
 - Fırsatlar: <farklı yöntemler, sonuçları belirlenmemiş; en az biri çatışmasız>
+- Ekip istihbarat arıyorsa: <aranan bilgi ve yeterli kanıt · konuşulabilecek kişiler veya incelenebilecek kaynaklar · şüpheyi artırabilecek eylem ve görünür sonucu · bilinen geri dönüş imkânı>.
 - Yalnız riskli operasyonda uygunsa: <temel başarı · isteğe bağlı kazanç · kalmanın görünür riski · varsa tehlike sayacının ilerleme nedeni ve dolunca değişecek koşul>.
 
 ## Şimdiki Sahne: <başlık>

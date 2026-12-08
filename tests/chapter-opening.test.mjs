@@ -5,6 +5,7 @@ import { chapterNumberOf, resumedIntroMode } from '../docs/client-rules.js';
 import { baseState, makePlayer, startBridge } from './helpers.mjs';
 
 const principles = ['Ekibimi geride bırakmam.', 'Teslim olana zarar vermem.', 'Tehlike varsa emre itiraz ederim.'];
+const tacticalMap = { title: 'Toplanma Noktası', props: [{ id: 'table', kind: 'cover', x: 45, y: 28 }] };
 
 test('Bölüm 4 introsu Bölüm 3 kapandıktan sonraki oturumda seçilir', () => {
   const closed = {
@@ -24,7 +25,7 @@ test('Bölüm 4 introsu Bölüm 3 kapandıktan sonraki oturumda seçilir', () =>
 test('Bölüm 4 brifingi ilk turda videodan bağımsız olarak Neon’a gider', async () => {
   const host = makePlayer('host', 'Host', { isHost: true });
   const b = await startBridge({ state: baseState({
-    phase: 'playing', turnNumber: 44, players: { host },
+    phase: 'playing', turnNumber: 44, players: { host }, tacticalMap,
     recap: { title: 'Önceki Bölümde — Bölüm 3: Anadolu Dağ Hattı' },
     chapterThreeOpening: { startedAt: 5000 }, sessionClosed: { turn: 44 }
   }) });
@@ -80,7 +81,7 @@ test('köprü tüm ilkeleri bekler, yeniden açılınca tekrar sormaz ve ilk tur
   const fallen = makePlayer('fallen', 'Düşen', { alive: false });
   const b = await startBridge({ state: baseState({
     phase: 'playing', turnNumber: 27, sector: { threatLabel: 'Bölüm 2' },
-    sessionClosed: { turn: 27 }, players: { host, player, fallen }
+    sessionClosed: { turn: 27 }, players: { host, player, fallen }, tacticalMap
   }) });
   const opening = (body) => b.post('/api/session/chapter-three', body);
   const submit = (playerId, values = principles) => opening({ action: 'submit', playerId, principles: values });

@@ -10,6 +10,8 @@
 //   weaponTier:   'simple' | 'expert' → uzman silahlar yeterlilik ister (yoksa Dezavantaj 2d20↓)
 //   proficiency:  'expert_military' | 'expert_alien' → gereken uzmanlık dalı
 
+import { levelPoint, mapLevel, mapPropsAtLevel, sameMapLevel } from './map-height.js';
+
 export const ROLL_TAGS = {
   bluff: 'Blöf',
   stealth: 'Gizlilik',
@@ -638,6 +640,8 @@ export function cleanMoveIntent(raw) {
   const x = Math.round(Math.max(4, Math.min(96, rx)) * 10) / 10;
   const y = Math.round(Math.max(5, Math.min(61, ry)) * 10) / 10;
   const out = { x, y };
+  const level = Array.isArray(raw) ? raw[2] : raw.level;
+  if (level === 0 || level === 1) out.level = level;
   if (!Array.isArray(raw) && typeof raw.label === 'string') {
     const lbl = raw.label.trim().slice(0, 48);
     if (lbl) out.label = lbl;
@@ -686,14 +690,14 @@ export function playerTacticalPos(tm, playerId, players = []) {
   const tokens = Array.isArray(tm.tokens) ? tm.tokens : [];
   const tok = tokens.find((t) => t && t.id === playerId);
   if (tok && Number.isFinite(Number(tok.x)) && Number.isFinite(Number(tok.y))) {
-    return { x: Number(tok.x), y: Number(tok.y) };
+    return levelPoint(tm, { ...tok, x: Number(tok.x), y: Number(tok.y) });
   }
   const placed = new Set(tokens.map((t) => t?.id));
   const unplaced = (Array.isArray(players) ? players : []).filter((p) => p && p.alive !== false && !placed.has(p.id));
   const idx = unplaced.findIndex((p) => p.id === playerId);
   if (idx < 0) return null;
-  const spot = autoPlayerSpot(tm.props, idx);
-  return { x: spot.x, y: spot.y };
+  const spot = autoPlayerSpot(mapPropsAtLevel(tm), idx);
+  return levelPoint(tm, spot);
 }
 
 function insideProp(pt, p, margin = 0) {
@@ -847,14 +851,14 @@ export function hazardSourcesAt(tm, pt, tokens = null) {
   const y = Number(pt?.y);
   if (!tm || !Number.isFinite(x) || !Number.isFinite(y)) return out;
   for (const z of Array.isArray(tm.zones) ? tm.zones : []) {
-    if (!z || z.kind !== 'danger') continue;
+    if (!z || z.kind !== 'danger' || !sameMapLevel(tm, pt, z)) continue;
     if (Math.hypot(x - Number(z.x), y - Number(z.y)) <= Number(z.r)) {
       out.push({ kind: 'zone', id: String(z.id), label: String(z.label || z.id).slice(0, 48), src: z });
     }
   }
   const list = Array.isArray(tokens) ? tokens : (Array.isArray(tm.tokens) ? tm.tokens : []);
   for (const t of list) {
-    if (!t || t.side !== 'enemy' || t.alive === false) continue;
+    if (!t || t.side !== 'enemy' || t.alive === false || !sameMapLevel(tm, pt, t)) continue;
     const len = Number(t.cone);
     const facing = Number(t.facing);
     if (!Number.isFinite(len) || !Number.isFinite(facing)) continue;
@@ -865,7 +869,7 @@ export function hazardSourcesAt(tm, pt, tokens = null) {
     const ang = (Math.atan2(dy, dx) * 180) / Math.PI;
     const diff = Math.abs((((ang - facing) % 360) + 540) % 360 - 180);
     if (diff > ENEMY_CONE_HALF_DEG) continue;
-    const sight = sightBetween(tm, { x: Number(t.x), y: Number(t.y) }, { x, y });
+    const sight = sightBetween(tm, levelPoint(tm, { ...t, x: Number(t.x), y: Number(t.y) }), levelPoint(tm, { ...pt, x, y }));
     if (sight?.block === 'full') continue;
     const h = { kind: 'watcher', id: String(t.id), label: String(t.label || t.id).slice(0, 40), src: t };
     if (sight) h.cover = sight.label;
@@ -952,8 +956,9 @@ function segmentEntry(a, b, r) {
  * Uçlardan birini içine alan nesne sayılmaz (kulübedeki nöbetçi dışarıyı görür).
  */
 export function sightBetween(tm, from, to) {
+  if (!sameMapLevel(tm, from, to)) return { block: 'full', label: 'Ayrı katlar' };
   let half = null;
-  for (const p of Array.isArray(tm?.props) ? tm.props : []) {
+  for (const p of mapPropsAtLevel(tm, mapLevel(from))) {
     const block = sightBlockOf(p);
     if (!block) continue;
     const r = propRect(p);
@@ -1009,7 +1014,10 @@ export function pathPoints(from, to, step = 3) {
   if (![fx, fy, tx, ty].every(Number.isFinite)) return [];
   const n = Math.max(1, Math.ceil(Math.hypot(tx - fx, ty - fy) / step));
   const pts = [];
-  for (let i = 1; i <= n; i++) pts.push({ x: fx + ((tx - fx) * i) / n, y: fy + ((ty - fy) * i) / n });
+  for (let i = 1; i <= n; i++) pts.push({
+    x: fx + ((tx - fx) * i) / n, y: fy + ((ty - fy) * i) / n,
+    ...(to?.level === 0 || to?.level === 1 ? { level: to.level } : {})
+  });
   return pts;
 }
 
@@ -1271,7 +1279,10 @@ export function movePoints(from, res, step = 3) {
   const path = Array.isArray(res?.path) && res.path.length > 1 ? res.path : null;
   if (!path) return pathPoints(from, res, step);
   const pts = [];
-  for (let k = 1; k < path.length; k++) pts.push(...pathPoints(path[k - 1], path[k], step));
+  for (let k = 1; k < path.length; k++) {
+    if (mapLevel(path[k - 1]) !== mapLevel(path[k])) pts.push(path[k]);
+    else pts.push(...pathPoints(path[k - 1], path[k], step));
+  }
   return pts;
 }
 
@@ -1448,7 +1459,7 @@ export function teamViewers(state) {
     if (pos) out.push(pos);
   }
   for (const t of Array.isArray(tm.tokens) ? tm.tokens : []) {
-    if (t?.side === 'ally' && t.alive !== false && !t.hidden) out.push({ x: Number(t.x), y: Number(t.y) });
+    if (t?.side === 'ally' && t.alive !== false && !t.hidden) out.push(levelPoint(tm, { ...t, x: Number(t.x), y: Number(t.y) }));
   }
   return out;
 }
@@ -1468,7 +1479,7 @@ export function fogHiddenIds(state) {
   const viewers = teamViewers(state);
   const range = fogVisionUnits(tm);
   for (const t of subject) {
-    if (!seenByTeam(tm, { x: Number(t.x), y: Number(t.y) }, viewers, range)) out.add(t.id);
+    if (!seenByTeam(tm, levelPoint(tm, { ...t, x: Number(t.x), y: Number(t.y) }), viewers, range)) out.add(t.id);
   }
   return out;
 }
@@ -1483,14 +1494,15 @@ export function distanceToTacticalTarget(tm, targetId, pt) {
   if (!tm || !targetId || !Number.isFinite(x) || !Number.isFinite(y)) return null;
   const prop = (Array.isArray(tm.props) ? tm.props : []).find((p) => p && p.id === targetId);
   if (prop) {
+    if (!sameMapLevel(tm, pt, prop)) return null;
     const dx = Math.max(0, Math.abs(x - Number(prop.x)) - Number(prop.w) / 2);
     const dy = Math.max(0, Math.abs(y - Number(prop.y)) - Number(prop.h) / 2);
     return Math.hypot(dx, dy);
   }
   const tok = (Array.isArray(tm.tokens) ? tm.tokens : []).find((t) => t && t.id === targetId);
-  if (tok) return Math.hypot(x - Number(tok.x), y - Number(tok.y));
+  if (tok) return sameMapLevel(tm, pt, tok) ? Math.hypot(x - Number(tok.x), y - Number(tok.y)) : null;
   const zone = (Array.isArray(tm.zones) ? tm.zones : []).find((z) => z && z.id === targetId);
-  if (zone) return Math.max(0, Math.hypot(x - Number(zone.x), y - Number(zone.y)) - Number(zone.r));
+  if (zone) return sameMapLevel(tm, pt, zone) ? Math.max(0, Math.hypot(x - Number(zone.x), y - Number(zone.y)) - Number(zone.r)) : null;
   return null;
 }
 
@@ -1560,10 +1572,81 @@ export function npcTrustInfo(rawTrust) {
     '-2': { level: -2, label: 'DÜŞMAN', cls: 'red', icon: '🗡️', tip: 'Ekibe açıkça düşman veya ihanet etmiş durumda.' },
     '-1': { level: -1, label: 'ŞÜPHELİ', cls: 'amber', icon: '🤨', tip: 'Ekibe şüpheyle ve mesafeli yaklaşıyor.' },
     '0': { level: 0, label: 'TEMKİNLİ', cls: '', icon: '⚖️', tip: 'Nötr · bekle-gör tavrında.' },
-    '1': { level: 1, label: 'GÜVENİYOR', cls: 'cyan', icon: '🤝', tip: 'Ekiple iş birliği yapmaya açık ve güven duyuyor.' },
+    '1': { level: 1, label: 'GÜVENİYOR', cls: 'cyan', icon: '🤝', tip: 'Ekibe güven duyduğunu dışarıdan gösteriyor.' },
     '2': { level: 2, label: 'SADIK', cls: 'green', icon: '🛡️', tip: 'Ekibin arkasında sağlam duruyor; kritik anlarda riske girebilir.' }
   };
   return map[String(level)] || null;
+}
+
+const NPC_COOPERATION = {
+  unknown: { label: 'BELİRSİZ', cls: '' },
+  conditional: { label: 'KOŞULLU', cls: 'amber' },
+  willing: { label: 'İSTEKLİ', cls: 'cyan' },
+  refusing: { label: 'REDDEDİYOR', cls: 'red' }
+};
+
+export function npcIsHeld(npc) {
+  if (npc?.custody === 'held') return true;
+  if (npc?.custody === 'free' || npc?.custody === 'escaped') return false;
+  const status = String(npc?.status || '').toLocaleLowerCase('tr');
+  return /(?:^|[^\p{L}])(?:tutsak|esir|gözaltında)(?!\p{L})/u.test(status)
+    && !/(?:tutsak|esir|gözaltında) (?:değil|olmaktan)|serbest bırakıldı/u.test(status);
+}
+
+export function npcProfileInfo(npc) {
+  const held = npcIsHeld(npc);
+  const escaped = npc?.custody === 'escaped';
+  const reason = typeof npc?.trustReason === 'string' ? npc.trustReason.trim() : '';
+  let trust = npcTrustInfo(npc?.trust);
+  if (held && (!trust || (trust.level > 0 && !reason))) {
+    trust = { label: 'BELİRSİZ', cls: '', icon: '', tip: 'Tutsaklık sırasında güveni gösteren bir davranış kaydedilmedi.' };
+  } else if (trust && reason) {
+    trust = { ...trust, tip: reason };
+  }
+  const cooperation = Object.hasOwn(NPC_COOPERATION, npc?.cooperation)
+    ? NPC_COOPERATION[npc.cooperation] : (held ? NPC_COOPERATION.unknown : null);
+  const status = typeof npc?.status === 'string' ? npc.status.trim().replace(/^(?:tutsak|esir|gözaltında)(?:\s*[·:–—-]\s*|$)/iu, '') : '';
+  return {
+    held, escaped, status: escaped && status.toLocaleLowerCase('tr') === 'kaçtı' ? '' : status,
+    trust, cooperation, currentNotes: typeof npc?.currentNotes === 'string' ? npc.currentNotes.trim() : ''
+  };
+}
+
+export function npcBackgroundNotes(npc) {
+  const notes = [];
+  const impression = typeof npc?.firstImpression === 'string' ? npc.firstImpression.trim() : '';
+  const background = typeof npc?.notes === 'string' ? npc.notes.trim() : '';
+  if (impression && impression !== background) notes.push({ label: 'İlk İzlenim', text: impression });
+  if (background) notes.push({ label: 'Önceki Saha Notu', text: background });
+  return notes;
+}
+
+export function cleanNpcProfilePatch(raw) {
+  const fields = {};
+  const invalid = [];
+  for (const [key, values] of [['custody', ['held', 'free']], ['cooperation', Object.keys(NPC_COOPERATION)]]) {
+    if (!Object.hasOwn(raw, key)) continue;
+    if (values.includes(raw[key])) fields[key] = raw[key];
+    else invalid.push(key);
+  }
+  for (const [key, max] of [['currentNotes', 160], ['trustReason', 160]]) {
+    if (!Object.hasOwn(raw, key)) continue;
+    if (typeof raw[key] === 'string') fields[key] = raw[key].replace(/\s+/g, ' ').trim().slice(0, max);
+    else invalid.push(key);
+  }
+  return { fields, invalid };
+}
+
+export function planNpcTrust(previous, updated, patch, trustReason) {
+  const before = normalizeNpcTrust(previous?.trust);
+  let after = before;
+  if (patch.trust !== undefined || patch.trustDelta !== undefined) {
+    after = patch.trust !== undefined ? normalizeNpcTrust(patch.trust)
+      : normalizeNpcTrust((before ?? 0) + Math.round(Number(patch.trustDelta) || 0));
+    if (after === null) after = before;
+  }
+  const needsReason = npcIsHeld(updated) && after > Math.max(before ?? 0, 0) && !trustReason;
+  return { before, after: needsReason ? before : after, needsReason };
 }
 
 /**
@@ -1809,13 +1892,14 @@ export function buildTacticalInspectData({ token, combatEnemy = null, npc = null
     facing: Number.isFinite(Number(token.facing)) ? Number(token.facing) : null,
     coneRangeM,
     weapon,
+    ...(side === 'ally' && Array.isArray(token.inventory) ? { inventory: token.inventory } : {}),
     traits: inspect.traits || [],
     resistances: inspect.resistances || [],
     weaknesses: inspect.weaknesses || [],
     hiddenWeakness: Boolean(inspect.hiddenWeakness),
     effects,
     summary: inspect.summary || token.note || npc?.notes || 'Çıplak gözle ek bir taktiksel detay seçilemiyor.',
-    trust: npc ? npcTrustInfo(npc.trust) : null,
+    trust: npc ? npcProfileInfo(npc).trust : null,
     npcId: npc?.id || null,
     x: Number.isFinite(Number(token.x)) ? Number(token.x) : null,
     y: Number.isFinite(Number(token.y)) ? Number(token.y) : null,
@@ -1918,166 +2002,21 @@ export function ensurePlayerSessionStats(state, playerId) {
   return state.sessionStats.players[playerId];
 }
 
-export function buildSessionAwards(state) {
-  const players = Object.values(state?.players || {});
-  const statsById = state?.sessionStats?.players || {};
-  const rows = players.map((p) => {
-    const s = statsById[p.id] || {};
-    const rolls = Number(s.rolls || 0);
-    const successes = Number(s.successes || 0);
-    const nat20 = Number(s.nat20 || 0);
-    const nat1 = Number(s.nat1 || 0);
-    const assists = Number(s.assists || 0);
-    const itemsGiven = Number(s.itemsGiven || 0);
-    const heals = Number(s.heals || 0);
-    const damageTaken = Number(s.damageTaken || 0);
-    const maxStress = Math.max(Number(s.maxStress || 0), Number(p.stress || 0));
-    const successRate = rolls > 0 ? Math.round((successes / rolls) * 100) : null;
-    return {
-      id: p.id,
-      name: p.name || p.id,
-      archetype: p.archetype || '',
-      portrait: p.portrait || '',
-      alive: p.alive !== false,
-      hp: p.hp ?? 0,
-      maxHp: p.maxHp ?? 12,
-      rolls,
-      successes,
-      successRate,
-      nat20,
-      nat1,
-      assists,
-      itemsGiven,
-      heals,
-      damageTaken,
-      maxStress
-    };
-  });
-
-  const totals = {
-    turns: Number(state?.turnNumber || 0),
-    rolls: rows.reduce((a, r) => a + r.rolls, 0),
-    successes: rows.reduce((a, r) => a + r.successes, 0),
-    nat20: rows.reduce((a, r) => a + r.nat20, 0),
-    nat1: rows.reduce((a, r) => a + r.nat1, 0),
-    assists: rows.reduce((a, r) => a + r.assists, 0),
-    heals: rows.reduce((a, r) => a + r.heals, 0),
-    aliveCount: rows.filter((r) => r.alive).length,
-    totalPlayers: rows.length,
-    codexCount: (state?.codex?.npcs?.length || 0) + (state?.codex?.intel?.length || 0)
+export function startSessionStats(state) {
+  state.sessionStats ??= { players: {} };
+  state.sessionStats.window = {
+    startTurn: Number(state.turnNumber) || 0,
+    baseline: structuredClone(state.sessionStats.players || {}),
+    peakStress: Object.fromEntries(Object.values(state.players || {}).map((p) => [p.id, Number(p.stress) || 0]))
   };
-  totals.successRate = totals.rolls > 0 ? Math.round((totals.successes / totals.rolls) * 100) : null;
-
-  const pickBest = (list, scoreFn, minScore = 1) => {
-    let best = null;
-    let bestVal = minScore - 0.001;
-    for (const r of list) {
-      const v = scoreFn(r);
-      if (v > bestVal) {
-        bestVal = v;
-        best = r;
-      }
-    }
-    return best;
-  };
-
-  const awards = [];
-  const sharp = pickBest(rows, (r) => r.nat20 * 100 + (r.rolls >= 3 ? (r.successRate || 0) : 0), 1);
-  if (sharp && (sharp.nat20 > 0 || (sharp.rolls >= 3 && sharp.successRate >= 50))) {
-    awards.push({
-      id: 'sharp_hand',
-      icon: '🎯',
-      title: 'Keskin El',
-      cls: 'amber',
-      playerId: sharp.id,
-      playerName: sharp.name,
-      detail: sharp.nat20 > 0
-        ? `${sharp.nat20} Doğal 20 · ${sharp.successes}/${sharp.rolls} başarı (%${sharp.successRate ?? 0})`
-        : `${sharp.successes}/${sharp.rolls} başarılı zar (%${sharp.successRate})`
-    });
-  }
-
-  const cursed = pickBest(rows, (r) => r.nat1, 1);
-  if (cursed) {
-    awards.push({
-      id: 'cursed_dice',
-      icon: '💀',
-      title: 'Lanetli Zar',
-      cls: 'red',
-      playerId: cursed.id,
-      playerName: cursed.name,
-      detail: `${cursed.nat1} Doğal 1 (Kritik Hata) ile masaya soğuk ter döktürdü`
-    });
-  }
-
-  const teamSpirit = pickBest(rows, (r) => r.assists * 2 + r.itemsGiven, 1);
-  if (teamSpirit) {
-    const parts = [];
-    if (teamSpirit.assists) parts.push(`${teamSpirit.assists} destek`);
-    if (teamSpirit.itemsGiven) parts.push(`${teamSpirit.itemsGiven} eşya paylaşımı`);
-    awards.push({
-      id: 'team_spirit',
-      icon: '🤝',
-      title: 'Takım Ruhu',
-      cls: 'cyan',
-      playerId: teamSpirit.id,
-      playerName: teamSpirit.name,
-      detail: parts.join(' · ')
-    });
-  }
-
-  const ironNerve = pickBest(rows.filter((r) => r.alive), (r) => r.damageTaken * 2 + r.maxStress, 4);
-  if (ironNerve) {
-    awards.push({
-      id: 'iron_nerve',
-      icon: '🛡️',
-      title: 'Demir Sinir',
-      cls: 'green',
-      playerId: ironNerve.id,
-      playerName: ironNerve.name,
-      detail: `${ironNerve.damageTaken} hasar · tepe ${ironNerve.maxStress} stresle ayakta kaldı`
-    });
-  }
-
-  const lifesaver = pickBest(rows, (r) => r.heals, 1);
-  if (lifesaver) {
-    awards.push({
-      id: 'lifesaver',
-      icon: '🩹',
-      title: 'Hayat Kurtaran',
-      cls: 'green',
-      playerId: lifesaver.id,
-      playerName: lifesaver.name,
-      detail: `${lifesaver.heals} tıbbi müdahale ile ekibi ayakta tuttu`
-    });
-  }
-
-  return { totals, awards, rows };
 }
 
-export function formatSessionSummaryDiscord(state) {
-  const { totals, awards, rows } = buildSessionAwards(state);
-  const title = state?.campaignTitle || 'YENİ DÜZEN: İŞGALİN 20. YILI';
-  const scene = state?.scene?.title || 'Sektör 04';
-  const lines = [
-    `🏁 **${title} — OTURUM KARNESİ**`,
-    `📍 Sahne: **${scene}** · Tur #${totals.turns} · Hayatta: **${totals.aliveCount}/${totals.totalPlayers}**`,
-    `🎲 Zarlar: **${totals.rolls}** (Başarı: **%${totals.successRate ?? 0}** · 🌟 ${totals.nat20} Doğal 20 · 💀 ${totals.nat1} Doğal 1)`
-  ];
-  if (awards.length) {
-    lines.push('', '🏆 **GECE ÖDÜLLERİ**');
-    for (const a of awards) {
-      lines.push(`${a.icon} **${a.title}** — ${a.playerName} (${a.detail})`);
-    }
-  }
-  if (rows.length) {
-    lines.push('', '🪖 **EKİP DÖKÜMÜ**');
-    for (const r of rows) {
-      const rateStr = r.rolls > 0 ? `${r.successes}/${r.rolls} (%${r.successRate})` : 'zar yok';
-      lines.push(`• **${r.name}** — ${r.alive ? `HP ${r.hp}/${r.maxHp}` : '💀 KIA'} · Zar: ${rateStr}${r.assists ? ` · 🤝 ${r.assists}` : ''}`);
-    }
-  }
-  return lines.join('\n');
+export function recordSessionStress(state, playerId, stress) {
+  const stats = ensurePlayerSessionStats(state, playerId);
+  if (!stats) return;
+  stats.maxStress = Math.max(stats.maxStress || 0, stress);
+  const peak = state.sessionStats.window?.peakStress;
+  if (peak) peak[playerId] = Math.max(peak[playerId] || 0, stress);
 }
 
 export function classifyTacticalRange(distM) {

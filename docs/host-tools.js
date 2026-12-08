@@ -4,7 +4,7 @@ import { TABLE_ROMANCE, cleanTableLimits, mediaIdleNotice, mediaQuotaNotice, pla
 import { diagnosticHistory } from './diagnostics.js';
 import { $, buildCharacterObject, escapeHtml, showToast } from './dom.js';
 import { bridgeFetch, broadcastStateToPeers, checkAllPlayersReadyAndSubmit, hostDiagnostics, hostPersistPlayers } from './host.js';
-import { buildSessionAwards, formatSessionSummaryDiscord } from './items.js';
+import { buildSessionAwards, formatSessionSummaryDiscord } from './session-awards.js';
 import { isAudioPlayable, safeSend } from './p2p-media.js';
 import { renderAll, showLobbyScreen } from './render.js';
 import { applyIncomingState } from './session.js';
@@ -221,7 +221,7 @@ export function renderSessionSummaryModal() {
       <span>•</span>
       <span>🎬 ${escapeHtml(st.scene?.title || 'Operasyon')}</span>
       <span>•</span>
-      <span>TUR #${totals.turns}</span>
+      <span>${totals.startTurn === null ? `KAMPANYA TOPLAMI · TUR #${totals.turns}` : `OTURUM · TUR #${totals.startTurn}–${totals.turns}`}</span>
     </div>
     <div class="session-summary-totals">
       <div class="summary-stat-pill">
@@ -242,14 +242,14 @@ export function renderSessionSummaryModal() {
       </div>
       <div class="summary-stat-pill">
         <div class="summary-stat-val mono">${totals.codexCount}</div>
-        <div class="summary-stat-lbl">Açılan Dosya</div>
+        <div class="summary-stat-lbl">Toplam Dosya</div>
       </div>
     </div>
   `;
 
   const awardsHtml = awards.length
     ? `
-      <div class="summary-section-title mono">🏆 GECE ÖDÜLLERİ</div>
+      <div class="summary-section-title mono">🏆 ${totals.startTurn === null ? 'KAMPANYA ÖDÜLLERİ' : 'GECE ÖDÜLLERİ'}</div>
       <div class="summary-awards-grid">
         ${awards.map((a) => `
           <div class="summary-award-card">
@@ -289,7 +289,7 @@ export function renderSessionSummaryModal() {
                 </td>
                 <td class="num mono">${r.rolls > 0 ? `${r.successes}/${r.rolls}` : '—'}</td>
                 <td class="num mono">${r.nat20}/${r.nat1}</td>
-                <td class="num mono">${r.assists + r.itemsGiven + r.heals}</td>
+                <td class="num mono">${r.assists}</td>
                 <td class="num mono">${r.damageTaken}</td>
                 <td class="num mono">${r.alive ? `HP ${r.hp}/${r.maxHp}` : '💀 KIA'}</td>
               </tr>

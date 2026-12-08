@@ -157,7 +157,7 @@ describe('check-reply CLI', () => {
 });
 
 describe('paket diyeti', () => {
-  test('tam özet ilk pakette; sonra tek satır ve biyografisiz; needBrief ve 12 pakette bir tazelenir', async () => {
+  test('tam kural özeti açılışta ve açık istekte gelir, rutin paketlerde tekrarlanmaz', async () => {
     const b = await startBridge({ state: baseState({ phase: 'playing', turnNumber: 1, players: { p_ali: ali, p_ayse: ayse } }) });
     try {
       const turn = async () => {
@@ -174,23 +174,25 @@ describe('paket diyeti', () => {
       assert.equal(second.briefMode, 'short');
       assert.equal(second.gmBrief.length, 1);
       assert.match(second.gmBrief[0], /needBrief/);
-      assert.equal(second.rosterSnapshot[0].bio, undefined);
-      assert.ok(second.rosterSnapshot[0].loadout, 'loadout her pakette kalır');
+      assert.equal(second.rosterSnapshot, undefined);
+      assert.equal(second.rosterChanges, undefined);
       const saved = JSON.stringify(first).length - JSON.stringify(second).length;
       assert.ok(saved > 1500, `kısa paket belirgin şekilde küçük olmalı (fark ${saved} karakter)`);
 
       // GM tam özet ister
       await b.gmReply({ needBrief: true, feedEntries: [{ type: 'narration', text: 'Ali ve Ayşe bekliyor.' }] });
-      assert.equal((await turn()).briefMode, 'full');
+      const requested = await turn();
+      assert.equal(requested.briefMode, 'full');
+      assert.deepEqual(requested.rosterSnapshot[0].loadout, first.rosterSnapshot[0].loadout);
       await b.gmReply({ feedEntries: [{ type: 'narration', text: 'Ali ve Ayşe bekliyor.' }] });
 
-      // 12 pakette bir tazelenir
+      // Normal play should stay short past the old refresh threshold.
       const modes = [];
       for (let i = 0; i < 12; i++) {
         modes.push((await turn()).briefMode);
         await b.gmReply({ feedEntries: [{ type: 'narration', text: 'Ali ve Ayşe bekliyor.' }] });
       }
-      assert.deepEqual(modes.map((m, i) => (m === 'full' ? i : -1)).filter((i) => i >= 0), [11], "tam özetten sonra 11 kısa paket, 12. paket yine tam");
+      assert.deepEqual(modes, Array(12).fill('short'));
     } catch (err) {
       err.message += `\n--- bridge output ---\n${b.output}`;
       throw err;
@@ -199,13 +201,17 @@ describe('paket diyeti', () => {
     }
   });
 
-  test('protokol sürümü değişince (eski anahtar) tam özet gelir', async () => {
+  test('eski anahtardaki protokol sürümünden yalnız değişen kurallar gelir', async () => {
     const b = await startBridge({
       state: baseState({ phase: 'playing', turnNumber: 4, players: { p_ali: ali }, gmSessionId: 'eski', gmBriefState: { key: 'eski:3.00', sinceFull: 2 } })
     });
     try {
       await b.post('/api/turn', { eventType: 'player_turn', actions: [{ playerId: 'p_ali', playerName: 'Ali', text: 'Bekliyorum' }] });
-      assert.equal(b.latestInbox().briefMode, 'full');
+      const packet = b.latestInbox();
+      assert.equal(packet.briefMode, 'short');
+      assert.equal(packet.gmBrief, undefined);
+      assert.equal(packet.protocolChanges.fromVersion, '3.00');
+      assert.ok(packet.protocolChanges.reread.length);
     } finally {
       await b.stop();
     }

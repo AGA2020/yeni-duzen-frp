@@ -15,6 +15,7 @@ export const LIVE_CARD = {
 
 export const NPC_OPENING = 'Ziyaretçi defteri nerede?';
 export const PLAYER_LINE = 'Başvuru için geldim.';
+export const RESUMED_LINE = 'Başvurunu konuşmaya devam edelim.';
 export const NPC_SUMMARY = 'GM-ÖZETİ-YALNIZCA-PAKETTE';
 export const SECOND_NPC_OPENING = 'Rafları düzenliyorum.';
 export const SECOND_LIVE_CARD = {
@@ -66,6 +67,7 @@ class LiveTestSocket extends EventTarget {
   send(raw) {
     const request = JSON.parse(raw);
     if (request.setup) {
+      this.resumed = request.setup.sessionResumption?.handle === 'fixture-live-conversation';
       this.opening = JSON.stringify(request.setup.systemInstruction).includes(SECOND_LIVE_CARD.npc.name)
         ? SECOND_NPC_OPENING : NPC_OPENING;
       setImmediate(() => this.server({ setupComplete: {} }));
@@ -75,6 +77,9 @@ class LiveTestSocket extends EventTarget {
         outputTranscription: { text: this.opening },
         turnComplete: true
       } });
+      if (process.env.YD_LIVE_IDLE_TEST === '1') {
+        this.server({ sessionResumptionUpdate: { resumable: true, newHandle: 'fixture-live-conversation' } });
+      }
     } else if (request.realtimeInput?.text?.startsWith('Eşlik isteği')) {
       const text = request.realtimeInput.text;
       const requestId = text.match(/kimlik: ([\w-]+)/)?.[1];
@@ -91,7 +96,19 @@ class LiveTestSocket extends EventTarget {
     } else if (!this.heard && request.realtimeInput?.audio) {
       if (!Buffer.from(request.realtimeInput.audio.data, 'base64').some((byte) => byte !== 0)) return;
       this.heard = true;
+      if (this.resumed) {
+        this.server({ serverContent: { modelTurn: { parts: [audioPart] }, outputTranscription: { text: RESUMED_LINE }, turnComplete: true } });
+        return;
+      }
       this.server({ serverContent: { inputTranscription: { text: PLAYER_LINE }, turnComplete: true } });
+      if (process.env.YD_LIVE_IDLE_TEST === '1') {
+        setImmediate(() => {
+          if (this.readyState !== 1) return;
+          this.readyState = 3;
+          this.dispatchEvent(Object.assign(new Event('close'), { code: 1008, reason: 'Session closed due to client inactivity.' }));
+        });
+        return;
+      }
       if (process.env.YD_LIVE_KEEP_OPEN === '1') return;
       this.server({ toolCall: { functionCalls: [{
         id: 'fixture-end', name: 'sahneyi_bitir', args: { sebep: 'başvuru alındı', ozet: NPC_SUMMARY }

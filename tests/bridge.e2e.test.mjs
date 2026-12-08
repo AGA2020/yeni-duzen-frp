@@ -71,7 +71,9 @@ describe('tam tur döngüsü', () => {
       assert.match(feedText(s), /projektörlerin/);
       assert.equal(s.pendingRolls[0].weaponId, 'ak47');
       assert.equal(s.pendingRolls[0].autoWeapon, true);
-      assert.equal(b.files('inbox').length, 0, 'GM cevabından sonra inbox arşivlenmeli');
+      assert.equal(b.files('inbox').length, 1, 'önceki paket arşivlenir ve zar sonuçları hemen sıraya girer');
+      assert.equal(b.latestInbox().eventType, 'roll_result');
+      assert.equal(b.latestInbox().resolvedRolls[0].result.total, 17);
       assert.ok(b.files('logs/processed').length >= 2);
 
       // Ali rolls: d20(15) + NİŞAN 2 = 17 ≥ 12, one round spent

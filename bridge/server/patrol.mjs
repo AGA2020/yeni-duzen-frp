@@ -4,7 +4,9 @@
 // rotasını bırakır ve o yere doğru yürür (`alert`).
 // v4.45 arama ve vazgeçme: vardığı yerde SEARCH_TURNS tur etrafa bakınır (koni sağa sola döner); kimseyi
 // görmezse şüpheyi bırakır. Rotası varsa rotasına, yoksa ilk durduğu yere (`post`) yürüyüp eski yönüne döner.
-import { EXPLORE_MAX_M, SEARCH_TURNS, TACTICAL_M_PER_UNIT, hazardSourcesAt, playerTacticalPos, resolveCommittedMove, segmentWalkable } from '../../docs/items.js';
+import { EXPLORE_MAX_M, SEARCH_TURNS, TACTICAL_M_PER_UNIT, hazardSourcesAt, playerTacticalPos, segmentWalkable } from '../../docs/items.js';
+import { levelPoint, mapLevel, sameMapLevel } from '../../docs/map-height.js';
+import { levelBlockingProps, resolveTacticalMove } from '../../docs/level-movement.js';
 import { TRACKER_HOUND } from '../../docs/enemy-profiles.js';
 import { openDoorsOnPath } from './doors.mjs';
 import { stealthCheck } from './triggers.mjs';
@@ -22,9 +24,10 @@ const SEARCH_LOOK_DEG = [90, -90]; // önce sağına, sonra soluna bakar
 
 // v4.46: nöbetçi yolundaki kapalı kapıları açıp geçer (açılanlar olay kaydına `doors` olarak düşer)
 function guardMove(tm, t, from, to, budgetM) {
-  const opened = openDoorsOnPath(tm, from, to, budgetM);
+  const level = mapLevel(t);
+  const opened = openDoorsOnPath({ ...tm, props: levelBlockingProps(tm, level) }, from, to, budgetM);
   if (opened.length) t._doors = [...(t._doors || []), ...opened];
-  return resolveCommittedMove({ from, to, budgetM, props: tm.props });
+  return resolveTacticalMove({ tm, from: levelPoint(tm, from, level), to: levelPoint(tm, to, level), budgetM }) ?? from;
 }
 
 const turnTo = (deg) => ((Math.round(deg) % 360) + 360) % 360;
@@ -86,9 +89,10 @@ function reacquireTrail(tm, token, moves) {
     if (!move?.to || !(move.distanceM > 0)) continue;
     const points = Array.isArray(move.trail) ? move.trail : [move.from || move.to, ...(Array.isArray(move.via) ? move.via : []), move.to];
     for (let i = 1; i < points.length; i++) {
+      if (!sameMapLevel(tm, token, points[i - 1]) || !sameMapLevel(tm, token, points[i])) continue;
       const point = closestOnTrail(token, points[i - 1], points[i]);
       const distance = Math.hypot(token.x - point.x, token.y - point.y);
-      if (distance <= bestDistance && segmentWalkable(tm.props, token, point)) {
+      if (distance <= bestDistance && segmentWalkable(levelBlockingProps(tm, mapLevel(token)), token, point)) {
         bestDistance = distance;
         trail = move.to;
       }

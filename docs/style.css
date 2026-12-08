@@ -2390,7 +2390,10 @@ body:has(.chapter-three-screen:not(.hidden)) { overflow: hidden; }
   display: flex;
   align-items: flex-start;
   gap: 11px;
-  max-height: 44%;
+  max-height: 62%;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(148, 163, 184, 0.28) transparent;
   transition: padding 0.16s ease;
 }
 
@@ -2432,13 +2435,13 @@ body:has(.chapter-three-screen:not(.hidden)) { overflow: hidden; }
   display: flex;
   flex-direction: column;
   gap: 6px;
-  max-height: 100%;
 }
 
 .vn-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-shrink: 0;
   gap: 8px;
   flex-wrap: wrap;
 }
@@ -2469,6 +2472,8 @@ body:has(.chapter-three-screen:not(.hidden)) { overflow: hidden; }
   display: flex;
   align-items: center;
   gap: 5px;
+  max-width: 100%;
+  flex-wrap: wrap;
 }
 
 .vn-counter {
@@ -2501,9 +2506,7 @@ body:has(.chapter-three-screen:not(.hidden)) { overflow: hidden; }
   line-height: 1.46;
   color: #f1f5f9;
   white-space: pre-line;
-  overflow-y: auto;
-  max-height: 112px;
-  padding-right: 4px;
+  overflow-wrap: anywhere;
   cursor: pointer;
 }
 
@@ -2511,6 +2514,7 @@ body:has(.chapter-three-screen:not(.hidden)) { overflow: hidden; }
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-shrink: 0;
   gap: 8px;
   min-height: 18px;
 }
@@ -2519,9 +2523,11 @@ body:has(.chapter-three-screen:not(.hidden)) { overflow: hidden; }
   display: flex;
   align-items: center;
   gap: 6px;
-  flex-wrap: wrap;
   min-width: 0;
   flex: 1;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(148, 163, 184, 0.28) transparent;
 }
 
 .vn-recent-pill {
@@ -2532,7 +2538,8 @@ body:has(.chapter-three-screen:not(.hidden)) { overflow: hidden; }
   border: 1px solid rgba(148, 163, 184, 0.2);
   border-radius: 999px;
   padding: 1px 8px;
-  max-width: 100%;
+  flex: none;
+  max-width: min(100%, 24rem);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -2822,24 +2829,53 @@ body:has(.chapter-three-screen:not(.hidden)) { overflow: hidden; }
 }
 
 .my-perks-row {
+  position: relative;
   display: flex;
-  flex-wrap: wrap;
-  gap: 5px;
+  align-items: center;
+  flex-shrink: 0;
+  gap: 4px;
   margin-bottom: 8px;
 }
 .perk-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 3px 8px;
+  display: grid;
+  place-items: center;
+  flex: 0 1 30px;
+  min-width: 0;
+  height: 28px;
+  padding: 0;
   border-radius: 999px;
   border: 1px solid rgba(245, 158, 11, 0.45);
   background: rgba(245, 158, 11, 0.13);
   color: #fde68a;
-  font-family: var(--font-mono);
-  font-size: 0.68rem;
-  font-weight: 600;
+  font-size: 0.86rem;
+  line-height: 1;
   cursor: help;
+}
+.perk-chip:focus-visible {
+  outline: 2px solid var(--amber);
+  outline-offset: 1px;
+}
+.perk-tooltip {
+  position: absolute;
+  inset: calc(100% + 5px) 0 auto;
+  z-index: 4;
+  display: none;
+  gap: 3px;
+  padding: 7px 9px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg-1);
+  color: var(--text);
+  font-size: 0.74rem;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+}
+.perk-tooltip strong { color: #fde68a; }
+.perk-chip:focus + .perk-tooltip { display: grid; }
+@media (hover: hover) {
+  .my-perks-row:has(.perk-chip:hover) .perk-chip:not(:hover) + .perk-tooltip { display: none; }
+  .perk-chip:hover + .perk-tooltip { display: grid; }
 }
 
 .promo-cta-btn {
@@ -3243,6 +3279,11 @@ body:has(.chapter-three-screen:not(.hidden)) { overflow: hidden; }
   font-size: 0.7rem;
   font-weight: 700;
   color: var(--amber);
+}
+.init-npc {
+  flex-shrink: 0;
+  font-size: 0.63rem;
+  color: var(--text-dim);
 }
 /* v4.40: surprise round */
 .init-surprise {
@@ -4411,6 +4452,28 @@ body:has(.chapter-three-screen:not(.hidden)) { overflow: hidden; }
   opacity: 0.5;
   cursor: default;
 }
+.camp-picker-wrap {
+  flex-shrink: 1;
+  flex-wrap: wrap;
+  min-width: 0;
+  max-width: 100%;
+}
+.camp-status-label {
+  display: inline-block;
+  min-width: 0;
+  max-width: 100%;
+  padding: 2px 7px;
+  border: 1px solid rgba(251, 191, 36, 0.5);
+  border-radius: 999px;
+  background: rgba(69, 47, 8, 0.5);
+  color: #fde68a;
+  font-size: 0.68rem;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+.dead-banner .camp-status-label {
+  margin-top: 4px;
+}
 
 .composer-item-hint {
   display: flex;
@@ -4948,7 +5011,6 @@ body:has(.chapter-three-screen:not(.hidden)) { overflow: hidden; }
   margin: 6px 10px 8px;
   max-height: none;
 }
-.hud-grid.tactical-stage .vn-text { max-height: 84px; }
 /* v4.60: kroki ortadayken orta sütun ızgara olur — kroki üstte büyük; anlatı ve hamle kutusu altta yan yana.
    Saatler kroki başlığına taşınır (stage-layout.js), lejant ve nesne bilgisi kroki üstüne biner. */
 .hud-grid.tactical-stage .hud-col-center {
@@ -4970,7 +5032,6 @@ body:has(.chapter-three-screen:not(.hidden)) { overflow: hidden; }
 .hud-grid.tactical-stage .stage-card.vn-stage { min-height: 0; justify-content: flex-start; }
 .hud-grid.tactical-stage .stage-card.vn-stage .stage-overlay-top { padding: 5px 10px 0; }
 .hud-grid.tactical-stage .stage-card.vn-stage .vn-dialogue-box { flex: 1 1 auto; min-height: 0; margin: 4px 8px 6px; }
-.hud-grid.tactical-stage .stage-card.vn-stage .vn-text { max-height: 96px; }
 /* Konuşan bandı anlatı başlığına iner (sahne görseli yokken üstte boş şerit bırakmaz) */
 .hud-grid.tactical-stage .stage-card.vn-stage .stage-speaker-banner {
   position: absolute;
@@ -5107,6 +5168,94 @@ body:has(.chapter-three-screen:not(.hidden)) { overflow: hidden; }
 .hud-grid.tactical-stage .hud-col-center .pinned-tactical-info:not(:has(.tac-detail-head)) {
   display: none;
 }
+.tactical-map-wrap:has(.tac-rail-view) {
+  background: #27322f;
+  border-color: #4d5c56;
+}
+.tactical-map-wrap:has(.tac-kit-view) {
+  background: #19252d;
+  border-color: #4a6065;
+}
+.tac-workshop-canvas {
+  position: absolute;
+  pointer-events: none;
+}
+.tac-live-3d {
+  position: relative;
+}
+.tac-live-3d .tac-elevated-art,
+.tac-live-3d .tac-kit-piece[data-live-model],
+.tac-live-3d .tac-door-art,
+.tac-live-3d .tac-character-travel,
+.tac-live-3d .tac-character-mesh,
+.tac-live-3d .tac-character-shadow {
+  display: none;
+}
+.tac-live-3d .tac-actor-name {
+  opacity: .83;
+}
+.pinned-tactical-panel:has(.tac-kit-view) #tacticalWalkTip { display: none; }
+.btn-confirm-tactical {
+  background: #e9c274;
+  border: 1px solid #f0d095;
+  color: #1d2530;
+  font-weight: 700;
+}
+.btn-confirm-tactical:hover { background: #f7d793; }
+.tactical-keyboard-hint { color: #c3dad7; white-space: nowrap; }
+.tactical-level-controls { display: inline-flex; align-items: center; gap: 3px; }
+.tactical-level-controls [aria-pressed="true"] { color: #ebcf89; border-color: #a58a5a; background: #344047; }
+.tac-combat-tile {
+  fill: #6fbda4;
+  fill-opacity: .15;
+  stroke: #8dcdb8;
+  stroke-width: .16;
+  stroke-opacity: .58;
+  cursor: crosshair;
+}
+.tac-combat-tile[data-tile-cover] { stroke: #edc680; stroke-opacity: .84; }
+.tac-token:hover .tac-character-mesh {
+  filter: drop-shadow(0 0 .22px var(--model-accent));
+}
+.tac-combat-tile:hover,
+.tac-combat-tile.is-selected {
+  fill: #e7b96a;
+  fill-opacity: .27;
+  stroke: #f4cb82;
+  stroke-width: .28;
+  stroke-opacity: 1;
+}
+.hud-grid.tactical-stage .hud-col-center .pinned-tactical-body:has(:is(.tac-rail-view, .tac-kit-view)) {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+}
+.hud-grid.tactical-stage .hud-col-center .pinned-battlemap-wrap:has(:is(.tac-rail-view, .tac-kit-view)) {
+  position: relative;
+  inset: auto;
+  padding: 0;
+}
+.hud-grid.tactical-stage .hud-col-center .pinned-tactical-body:has(:is(.tac-rail-view, .tac-kit-view)) > .pinned-tactical-info {
+  position: static;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 9px;
+  width: auto;
+  max-width: none;
+  max-height: 96px;
+  padding: 4px 7px;
+  backdrop-filter: none;
+}
+.hud-grid.tactical-stage .pinned-tactical-body:has(:is(.tac-rail-view, .tac-kit-view)) .pinned-tactical-info:not(:has(.tac-detail-head)) {
+  display: none;
+}
+.pinned-tactical-body:has(:is(.tac-rail-view, .tac-kit-view)) .pinned-tactical-info :is(.tac-detail-head, .tac-detail-desc, .tactical-detail-actions) {
+  gap: 5px;
+  margin: 0;
+}
+.pinned-tactical-body:has(:is(.tac-rail-view, .tac-kit-view)) .pinned-tactical-info .tactical-detail-actions {
+  margin-inline-start: auto;
+}
 /* v5.0: kroki ortadayken alttaki anlatı/hamle satırı, inisiyatif ve zar bandı sıkı kalır;
    böylece orta-küçük ekranlarda bile kroki dar şeride ezilmez, tam genişliği kullanır. */
 .hud-grid.tactical-stage .hud-col-center { gap: 5px; }
@@ -5169,14 +5318,8 @@ body:has(.chapter-three-screen:not(.hidden)) { overflow: hidden; }
 .hud-grid.tactical-stage .stage-card.vn-stage .vn-dialogue-box {
   margin: 3px 6px 5px;
   padding: 6px 9px 5px;
-  overflow-y: auto;
-  scrollbar-width: thin;
-  scrollbar-color: rgba(148, 163, 184, 0.28) transparent;
 }
-.hud-grid.tactical-stage .stage-card.vn-stage .vn-dialogue-box::-webkit-scrollbar { width: 5px; }
-.hud-grid.tactical-stage .stage-card.vn-stage .vn-dialogue-box::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.28); border-radius: 999px; }
 .hud-grid.tactical-stage .stage-card.vn-stage .vn-text {
-  max-height: none;
   font-size: 0.8rem;
   line-height: 1.38;
 }
@@ -5572,7 +5715,6 @@ body:has(.chapter-three-screen:not(.hidden)) { overflow: hidden; }
 .scene-transition-title { font-size: 1.05rem; color: var(--text-dim); letter-spacing: 0.08em; text-transform: uppercase; }
 @keyframes scene-transition { 0% { opacity: 0; } 15% { opacity: 1; } 78% { opacity: 1; } 100% { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .scene-transition-card.is-on { animation: none; opacity: 1; } }
-.camp-banner { border-color: rgba(251, 191, 36, 0.5); background: rgba(69, 47, 8, 0.5); }
 
 /* v4.74: dünya haritası sektör kartında gerçek yer */
 .sector-place { font-size: 0.68rem; color: var(--text-dim); margin: -3px 0 6px; }

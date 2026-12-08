@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { THREAD_STALL, castAid, cleanCard, mentionsNpc, readNpcCards, updateSceneCast } from '../bridge/npc-cast.mjs';
+import { THREAD_STALL, castAid, cleanCard, mentionsNpc, readNpcProfiles, updateSceneCast } from '../bridge/npc-cast.mjs';
 import { baseState, makePlayer, startBridge } from './helpers.mjs';
 
 const MAYA = { id: 'maya', name: 'Maya' };
@@ -37,10 +37,12 @@ test('kart temizliği ve npcs.json okuma', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'yd-cards-'));
   const file = path.join(dir, 'npcs.json');
   fs.writeFileSync(file, JSON.stringify({ npcs: [{ id: 'maya', card: { want: 'kaçmak' } }, { id: 'kerim' }] }));
-  assert.deepEqual(readNpcCards(file), { maya: { want: 'kaçmak' } });
-  assert.deepEqual(readNpcCards(path.join(dir, 'yok.json')), {});
+  assert.deepEqual(readNpcProfiles(file), {
+    cards: { maya: { want: 'kaçmak' } }, list: [{ id: 'maya', name: '' }, { id: 'kerim', name: '' }]
+  });
+  assert.deepEqual(readNpcProfiles(path.join(dir, 'yok.json')), { cards: {}, list: [] });
   fs.writeFileSync(file, '{bozuk');
-  assert.deepEqual(readNpcCards(file), {});
+  assert.deepEqual(readNpcProfiles(file), { cards: {}, list: [] });
 });
 
 test('sahnedekiler: cast yazar, konuşan eklenir, mekân değişince sıfırlanır', () => {
@@ -105,7 +107,7 @@ test('köprü: sahnedekiler pakette kalır, kart gm_secret/npcs.json’dan gelir
     await turn("Maya'ya gülümsüyorum.");
     const pkt = b.latestInbox();
     assert.match(pkt.gmNotes.map((n) => n.text).join('\n'), /scenePatch\.cast: Hayalet kodekste yok/);
-    const cast = pkt.writingAid.cast;
+    const cast = pkt.writingAid.castChanges.upsert;
     assert.deepEqual(cast.map((c) => c.id), ['maya', 'lukas']);
     assert.match(cast[0].reaction, /sahnede Lukas "Kurt" Brandt: Maya için abi \(korumacı\)/);
     assert.equal(cast[1].card.temperament, 'korumacı');
@@ -122,7 +124,7 @@ test('köprü: sahnedekiler pakette kalır, kart gm_secret/npcs.json’dan gelir
   }
 });
 
-test('köprü: kroki tarafı müttefik olsa da esir NPC’nin rolü ve durumu zar sonucunda GM’e ulaşır', async (t) => {
+test('köprü: esir NPC’nin tur içinde değişen durumu zar sonucunda GM’e ulaşır', async (t) => {
   const npc = { id: 'arda', name: 'Arda', role: 'Asayiş subayı', status: 'Ekibin elinde esir.', trust: 0 };
   const b = await startBridge({ dice: [14], state: baseState({
     phase: 'playing', turnNumber: 7,
@@ -144,14 +146,17 @@ test('köprü: kroki tarafı müttefik olsa da esir NPC’nin rolü ve durumu za
   assert.equal(turnPacket.writingAid.cast[0].role, npc.role);
   assert.equal(turnPacket.writingAid.cast[0].status, npc.status);
 
-  await b.gmReply({ pendingRolls: [{ id: 'r_depo', playerId: 'p_deniz', stat: 'agi', dc: 10, reason: 'Eşiği geç' }] });
+  const newStatus = 'Ekip gözetiminde, elleri bağlı.';
+  await b.gmReply({ codexAdd: { npcs: [{ id: npc.id, status: newStatus }] },
+    pendingRolls: [{ id: 'r_depo', playerId: 'p_deniz', stat: 'agi', dc: 10, reason: 'Eşiği geç' }] });
   const roll = await b.roll('r_depo', 'p_deniz');
   assert.equal(roll.status, 200);
   const rollPacket = b.latestInbox();
   assert.equal(rollPacket.eventType, 'roll_result');
-  assert.deepEqual(rollPacket.writingAid.cast.map(({ id, role, status, trust }) => ({ id, role, status, trust })), [
-    { id: npc.id, role: npc.role, status: npc.status, trust: npc.trust }
-  ]);
+  assert.equal(rollPacket.writingAid.cast, undefined);
+  const change = rollPacket.writingAid.castChanges.upsert.find(({ id }) => id === npc.id);
+  assert.equal(change.status, newStatus);
+  assert.equal(change.role, undefined);
   assert.equal(b.diskState().npcThreads[`p_deniz|${npc.id}`].attempts, 1);
   assert.equal((await b.state()).sceneCast, undefined);
 });

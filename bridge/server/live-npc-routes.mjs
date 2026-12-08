@@ -76,6 +76,16 @@ function publishState(state) {
 function publishLiveEvent(entry, event) {
   if (entry.sceneId) {
     if (sessions.get(entry.sceneId) !== entry) return;
+    if (event.type === 'reconnecting' || event.type === 'ready') {
+      const state = readJsonSafe(PUBLIC_STATE_PATH, {});
+      const scene = tableLiveScenes(state).find((item) => item.id === entry.sceneId && item.status === 'live');
+      const reconnecting = event.type === 'reconnecting';
+      if (scene && Boolean(scene.reconnecting) !== reconnecting) {
+        if (reconnecting) scene.reconnecting = true;
+        else delete scene.reconnecting;
+        publishState(state);
+      }
+    }
     const pub = event.type === 'audio' ? { type: 'audio', data: event.data, rate: event.rate } : liveEventForPeers(event);
     if (pub) broadcastSSE('live_npc', { ...pub, sceneId: entry.sceneId });
   } else if (demo === entry) {

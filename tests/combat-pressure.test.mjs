@@ -2,8 +2,6 @@
 // (4 Aralık: iki çatışmada toplam 7 hasar, kimsenin canı yarıya inmedi; 27 zarın 16'sı destekle avantajlıydı)
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import path from 'node:path';
 import { assistBonusFor } from '../docs/assist.js';
 import { DEFAULT_ENEMY_DAMAGE, combatScaleTarget, enemyDamageOf, scaleAdvice, trackCombatPressure } from '../bridge/server/combat-pressure.mjs';
 import { isTenseScene } from '../docs/items.js';
@@ -32,7 +30,7 @@ test('çatışma turu saldırısız kapanırsa not; savunma zarı ya da hasar sa
   const started = trackCombatPressure({ before: null, after: { active: true, enemies }, reply: { pendingRolls: [{ id: 'r' }] }, livingPlayers: 1 });
   assert.equal(started.notes.length, 0, 'tek oyuncuya tek düşman yeterli');
   const quiet = trackCombatPressure({ before: { active: true, pressure: started.carry }, after: { active: true, enemies }, reply: {}, livingPlayers: 1 });
-  assert.match(quiet.notes[0], /hiçbiri saldırmadı.*Gözetmen 6/);
+  assert.match(quiet.notes[0], /düşman baskısı görünmedi.*Gözetmen 6/);
   assert.equal(quiet.carry.roundsWithoutAttack, 1);
 
   const asked = trackCombatPressure({ before: { active: true, pressure: quiet.carry }, after: { active: true, enemies }, reply: { pendingRolls: [{ id: 'd', defense: true }] }, livingPlayers: 1 });
@@ -91,7 +89,7 @@ test('köprü: gergin sahnede destek +2 verir, destekçi +1 stres öder; zayıf 
       pendingRolls: [{ id: 'r1', playerId: 'p_ayse', stat: 'agi', statLabel: 'ÇEVİKLİK', dc: 15, reason: 'Kilit' }]
     });
     assert.equal(st.combat.enemies[0].damage, 6);
-    const notes = JSON.parse(fs.readFileSync(path.join(b.dir, 'logs', 'gm_notes.json'), 'utf8'));
+    const notes = b.latestInbox().gmNotes;
     assert.ok(notes.some((n) => /zayıf kuruldu/.test(n.text)), '2 oyuncuya toplam 8 can: hedef 12 can → GM notu');
     const r = await b.roll('r1', 'p_ayse');
     assert.equal(r.status, 200);

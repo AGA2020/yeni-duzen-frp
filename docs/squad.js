@@ -560,6 +560,10 @@ export function buildRangeRulerSvg(fromPt, toPt, targetLabel = '', large = false
 }
 
 export function buildDragMovePreviewSvg(fromPt, toPt, targetLabel = '', large = false, budgetM = null, route = null) {
+  return buildTacticalRouteSvg(fromPt, toPt, targetLabel, large, budgetM, route, true);
+}
+
+export function buildTacticalRouteSvg(fromPt, toPt, targetLabel, large, budgetM, route, showLabel) {
   if (!fromPt || !toPt) return '';
   const x1 = Number(fromPt.x);
   const y1 = Number(fromPt.y);
@@ -609,7 +613,7 @@ export function buildDragMovePreviewSvg(fromPt, toPt, targetLabel = '', large = 
     <polygon points="0,-1.25 2.4,0 0,1.25" fill="${col}" transform="translate(${ex.toFixed(1)},${ey.toFixed(1)}) rotate(${angleDeg.toFixed(1)})" />
     <circle cx="${x2.toFixed(1)}" cy="${y2.toFixed(1)}" r="2.4" fill="rgba(245,158,11,0.18)" stroke="${col}" stroke-width="0.52" stroke-dasharray="1.1 0.85" />
     <circle cx="${x2.toFixed(1)}" cy="${y2.toFixed(1)}" r="0.58" fill="${col}" />
-    <rect x="${(mx - pillW / 2).toFixed(1)}" y="${my.toFixed(1)}" width="${pillW.toFixed(1)}" height="${pillH.toFixed(1)}" rx="0.9" fill="rgba(4,9,16,0.95)" stroke="${col}" stroke-width="0.38" />
-    <text x="${mx.toFixed(1)}" y="${(my + pillH - 0.85).toFixed(1)}" text-anchor="middle" fill="#fde68a" font-size="${fs.toFixed(2)}" font-weight="700" font-family="JetBrains Mono, monospace">${escapeHtml(txt)}</text>
+    ${showLabel ? `<rect x="${(mx - pillW / 2).toFixed(1)}" y="${my.toFixed(1)}" width="${pillW.toFixed(1)}" height="${pillH.toFixed(1)}" rx="0.9" fill="rgba(4,9,16,0.95)" stroke="${col}" stroke-width="0.38" />
+    <text x="${mx.toFixed(1)}" y="${(my + pillH - 0.85).toFixed(1)}" text-anchor="middle" fill="#fde68a" font-size="${fs.toFixed(2)}" font-weight="700" font-family="JetBrains Mono, monospace">${escapeHtml(txt)}</text>` : ''}
   `;
 }

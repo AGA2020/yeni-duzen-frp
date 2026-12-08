@@ -155,7 +155,7 @@ export async function submitPromotionClaim() {
   }
 }
 
-// Asks the bridge to roll the d20 for a pending roll. The bridge is the only place dice are rolled.
+// Reveal the result that the bridge prepared for this pending roll.
 export async function hostResolveRoll(playerId, rollId) {
   const roll = (app.state.pendingRolls || []).find((r) => r.id === rollId);
   if (!roll || roll.resolved || roll.playerId !== playerId) {

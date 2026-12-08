@@ -6,6 +6,8 @@
 //   duraklarını GM'e not olarak yazar (bilerek kurulmuş bir hücre olabilir; karar GM'in).
 // Kapalı (kilitli dahil) kapılar açılabilir sayılır. Notlar yalnız GM'e gider.
 import { freeSpotNear, isSolidProp, reachMap, tokenStuckIn } from '../../docs/items.js';
+import { mapLevel, sameMapLevel } from '../../docs/map-height.js';
+import { levelBlockingProps } from '../../docs/level-movement.js';
 
 const MAX_PROBLEMS = 4;
 const nameOf = (t) => String(t?.label || t?.id || '?').slice(0, 40);
@@ -15,9 +17,9 @@ const pt = (o) => ({ x: Number(o.x), y: Number(o.y) });
 /** Duvarın / tam siperin içine gömülü jetonları en yakın boş yere çeker; GM notlarını döndürür. */
 export function unstickTokens(tm) {
   const notes = [];
-  const props = Array.isArray(tm?.props) ? tm.props : [];
   for (const t of Array.isArray(tm?.tokens) ? tm.tokens : []) {
     if (!hasPos(t)) continue;
+    const props = levelBlockingProps(tm, mapLevel(t));
     const wall = tokenStuckIn(props, pt(t));
     if (!wall) continue;
     const spot = freeSpotNear(props, pt(t));
@@ -31,6 +33,12 @@ export function unstickTokens(tm) {
 
 /** Kapalı alanda kalan oyuncular, ulaşılamayan çıkışlar, yolu olmayan devriye durakları (en fazla 4 not). */
 export function mapReachProblems(tm) {
+  if (tm?.roof) {
+    return [tm.roof.stairs.ground, tm.roof.stairs.landing].flatMap((stair) => mapReachProblems({
+      props: [...levelBlockingProps(tm, stair.level), { ...stair, id: 'stairs', kind: 'exit', label: 'Merdiven' }],
+      tokens: (tm.tokens || []).filter((token) => sameMapLevel(tm, token, stair))
+    })).slice(0, MAX_PROBLEMS);
+  }
   const props = Array.isArray(tm?.props) ? tm.props : [];
   if (!props.some(isSolidProp)) return [];
   const tokens = (Array.isArray(tm?.tokens) ? tm.tokens : []).filter(hasPos);

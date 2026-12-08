@@ -2,16 +2,17 @@
 // (docs/app.js'ten bölündü; ortak durum: state.js › app, DOM yardımcıları: dom.js)
 import { assistBonusFor } from './assist.js';
 import { COVER_EFFECT, COVER_LABEL, coverRollMod, stressPenalty, stressTierInfo } from './character.js';
+import { DEFENSE_REACTIONS, FIRE_MODES } from './combat-rolls.js';
 import { renderComposer } from './composer.js';
 import { $, computeStats, escapeHtml, showToast } from './dom.js';
 import { ARCHETYPES, ARCH_BIO_HINTS, GENERATIONS, MAX_FREE_POINTS, PORTRAIT_PRESETS, STATS_META, TEMPERAMENTS, portraitForArchetype } from './game-data.js';
 import { broadcastStateToPeers } from './host.js';
-import { ARCHETYPE_PASSIVES, ARCHETYPE_PROFICIENCIES, OUTCOME_LABELS, PERKS_BY_ID, ROLL_TAGS, STAT_MAX_LOBBY, STAT_MIN_LOBBY, WEAPON_PROFICIENCIES, WILLPOWER_MAX, archetypePassiveOf, archetypeRollEffects, assignLoadoutSlots, bleedOutTurnsOf, describeRule, formatMod, giveTargetOptions, hasPerk, isProficientWithWeapon, isUsable, itemRule, maxStressOf, playerHudAtmosphere, rollAdvantage, statModOf, statModifier, statScoreOf, weaponTierOf, willpowerOf, willpowerTierInfo } from './items.js';
-import { resolveMediaUrl } from './p2p-media.js';
+import { ARCHETYPE_PASSIVES, ARCHETYPE_PROFICIENCIES, OUTCOME_LABELS, PERKS_BY_ID, ROLL_TAGS, STAT_MAX_LOBBY, STAT_MIN_LOBBY, WEAPON_PROFICIENCIES, WILLPOWER_MAX, archetypePassiveOf, archetypeRollEffects, assignLoadoutSlots, bleedOutTurnsOf, describeRule, formatMod, giveTargetOptions, hasPerk, isLegacyStats, isProficientWithWeapon, isUsable, itemRule, maxStressOf, playerHudAtmosphere, rollAdvantage, statModOf, statModifier, statScoreOf, weaponTierOf, willpowerOf, willpowerTierInfo } from './items.js';
+import { resolveMediaUrl, safeSend } from './p2p-media.js';
 import { renderCodex, renderMap, renderWhispers } from './panels.js';
 import { hostDecideRoll, hostResolveRoll } from './promotion.js';
 import { SCENE_CONDITIONS, conditionRollMod } from './conditions.js';
-import { renderFeed } from './reader.js';
+import { renderFeed, renderNpcModal } from './reader.js';
 import { nextTabForInitiative, resumedIntroMode, shouldCueTurnSent, willpowerPortraitTrace } from './client-rules.js';
 import { renderClosingBanner } from './credits.js';
 import { renderMediaQuotaBanner } from './host-tools.js';
@@ -21,7 +22,7 @@ import { gatheringLaunchSummary } from './host-rules.js';
 import { soloAfterRoll } from './solo-gm.js';
 import { renderStashModal, renderTeammateModal } from './squad.js';
 import { app, audio } from './state.js';
-import { maybeShowTransition, renderCampBanner, renderDepartureBanner } from './departure-ui.js';
+import { maybeShowTransition, renderDepartureBanner } from './departure-ui.js';
 import { renderLiveSceneBand } from './live-scene.js';
 import { trainBonusFor } from './camp.js';
 
@@ -64,7 +65,6 @@ export function renderAll() {
   renderClocks();
   renderRollBanner();
   renderDepartureBanner();
-  renderCampBanner();
   renderLiveSceneBand();
   maybeShowTransition();
   renderFeed();
@@ -72,6 +72,7 @@ export function renderAll() {
   renderWhispers();
   renderMap();
   renderCodex();
+  renderNpcModal();
   renderTeammateModal();
   renderStashModal();
   syncChapterThreeOpening();
@@ -360,15 +361,18 @@ export function renderLobby() {
     }
     const isHost = app.role === 'host';
     $('lobbyGatheringHostActions')?.classList.toggle('hidden', !isHost);
-    $('lobbyGatheringWaitNote')?.classList.toggle('hidden', isHost);
+    const preparingMap = Boolean(app.state.openingMapPending);
+    $('lobbyOpeningMapStatus')?.classList.toggle('hidden', !preparingMap);
+    $('lobbyGatheringWaitNote')?.classList.toggle('hidden', isHost || preparingMap);
     const chapterThree = canStartChapterThree(app.state);
     const launch = $('btnLaunchWithIntro');
     const { total, readyCount } = gatheringLaunchSummary(app.state.players, app.gathering);
-    launch.disabled = chapterThree && (!total || readyCount !== total);
+    launch.disabled = Boolean(app.resumedLaunch) || (chapterThree && (!total || readyCount !== total));
     if (chapterThree) launch.textContent = 'Bölüm 3’ü Başlat';
     else if (resumedIntroMode(app.state) === 'intro_ch4') launch.textContent = '🎬 Bölüm 4 İntrosuyla Devam Et';
     else launch.textContent = '🎬 Özet İntroyu Başlat & Oyuna Devam Et';
     $('btnLaunchDirect').classList.toggle('hidden', chapterThree);
+    $('btnLaunchDirect').disabled = Boolean(app.resumedLaunch);
   }
 
   // Host launch button (Tur 0)
@@ -564,16 +568,19 @@ export function renderSquadAndSheet() {
   const perksRow = $('myPerksRow');
   if (perksRow) {
     const myPassive = archetypePassiveOf(me);
-    const myPerks = (me.perks || []).map((id) => PERKS_BY_ID[id]).filter(Boolean);
-    const chips = [];
-    if (myPassive) {
-      chips.push(`<span class="perk-chip is-class-passive" title="Sınıf Pasifi — ${escapeHtml(myPassive.desc)}">${myPassive.icon} ${escapeHtml(myPassive.name)}</span>`);
+    const traits = [myPassive, ...(me.perks || []).map((id) => PERKS_BY_ID[id])].filter(Boolean);
+    const traitIds = traits.map((trait) => trait.id).join(' ');
+    perksRow.classList.toggle('hidden', traits.length === 0);
+    if (perksRow.dataset.traits !== traitIds) {
+      perksRow.innerHTML = traits.map((trait, index) => {
+        const effectId = `perk-effect-${index}`;
+        const name = escapeHtml(trait.name);
+        const passiveClass = trait === myPassive ? ' is-class-passive' : '';
+        return `<button type="button" class="perk-chip${passiveClass}" aria-label="${name}" aria-describedby="${effectId}">${trait.icon}</button>
+          <span class="perk-tooltip" role="tooltip"><strong>${name}</strong><span id="${effectId}">${escapeHtml(trait.desc)}</span></span>`;
+      }).join('');
+      perksRow.dataset.traits = traitIds;
     }
-    for (const pk of myPerks) {
-      chips.push(`<span class="perk-chip" title="${escapeHtml(pk.desc)}">${pk.icon} ${escapeHtml(pk.name)}</span>`);
-    }
-    perksRow.classList.toggle('hidden', chips.length === 0);
-    perksRow.innerHTML = chips.join('');
   }
 
   const promoWrap = $('promoAlertWrap');
@@ -860,10 +867,12 @@ export function renderInitiative() {
       ${order.map((a, idx) => {
         const isMe = a.id === app.myPlayerId;
         const tbTip = a.tiebreaks?.length ? ` · Beraberlik bozma: ${a.tiebreaks.join(', ')}` : '';
-        const tip = `d20(${a.natural}) ${a.agi >= 0 ? '+' : ''}${a.agi} ÇEVİKLİK = ${a.total}${tbTip}${a.surprised ? ' · Gafil avlandı: bu raunt hareket etmez' : ''}`;
+        const stat = a.ctrl == null || isLegacyStats(app.state.players?.[a.id]?.stats) ? 'ÇEVİKLİK' : 'KONTROL';
+        const tip = `d20(${a.natural}) ${formatMod(a.ctrl ?? a.agi)} ${stat} = ${a.total}${tbTip}${a.surprised ? ' · Gafil avlandı: bu raunt hareket etmez' : ''}`;
         return `<span class="init-pill ${a.side === 'enemy' ? 'enemy' : 'ally'} ${isMe ? 'is-me' : ''} ${a.surprised ? 'surprised' : ''}" title="${escapeHtml(tip)}">
           <span class="init-rank">${idx + 1}</span>
           <span class="init-name">${a.surprised ? '💤 ' : ''}${escapeHtml(a.name)}</span>
+          ${a.npc ? '<span class="init-npc mono" aria-label="Müttefik NPC">NPC</span>' : ''}
           <span class="init-val mono">${a.total}${a.tiebreaks?.length ? '*' : ''}</span>
         </span>`;
       }).join('')}
@@ -909,6 +918,12 @@ export function renderRollBanner() {
 
   const myRoll = pending.find((r) => r.playerId === app.myPlayerId);
   const me = app.state.players?.[app.myPlayerId];
+  const proxyRolls = app.role === 'host' ? pending.filter((roll) => roll.playerId !== app.myPlayerId) : [];
+  const hostButtons = proxyRolls.length ? `<div class="roll-for-others">${proxyRolls.map((r) => (r.awaitingDecision ? `
+    <button type="button" class="btn-ghost btn-sm" data-let-go-for="${escapeHtml(r.id)}" data-roll-player="${escapeHtml(r.playerId)}">🍃 ${escapeHtml(r.playerName)} yerine bırak</button>
+  ` : `
+    <button type="button" class="btn-ghost btn-sm" data-roll-for="${escapeHtml(r.id)}" data-roll-player="${escapeHtml(r.playerId)}" title="Zarı oyuncu adına aç">🎲 ${escapeHtml(r.playerName)} yerine at</button>
+  `)).join('')}</div>` : '';
 
   if (myRoll?.awaitingDecision && myRoll.result) {
     const r = myRoll.result;
@@ -939,7 +954,7 @@ export function renderRollBanner() {
     const stressIgnored = Boolean(passFx.ignoreStress && rawPenalty !== 0);
     const penalty = passFx.ignoreStress ? 0 : rawPenalty;
     const coverMod = coverRollMod(me?.cover, myRoll, me);
-    const assist = assistBonusFor(myRoll, me, app.state.squadEffects); // v4.57: destek +2
+    const assist = assistBonusFor(myRoll, me, app.state.squadEffects);
     const cond = conditionRollMod(myRoll, app.state.scene?.conditions); // v4.59: ortam koşulları
     const train = trainBonusFor(myRoll, me); // v4.72: kamptaki antrenman
     const bonus = statBonus + perkBonus + passFx.bonus + penalty + coverMod + assist.bonus + train + cond.mod;
@@ -948,8 +963,11 @@ export function renderRollBanner() {
     const tagNames = (myRoll.tags || []).map((t) => ROLL_TAGS[t] || t);
     const weapon = myRoll.weaponId ? (me?.inventory || []).find((i) => i.id === myRoll.weaponId) : null;
     const cost = myRoll.ammoCost ?? 1;
-    const empty = weapon && typeof weapon.ammo === 'number' && weapon.ammo < cost;
-    const kindTag = myRoll.defense ? ' · 🛡️ SAVUNMA' : '';
+    const empty = (weapon && Number.isFinite(weapon.ammo) && weapon.ammo < cost)
+      || (myRoll.fireMode && !Number.isFinite(weapon?.ammo));
+    const combatLabel = DEFENSE_REACTIONS[myRoll.defenseReaction]?.label
+      || FIRE_MODES[myRoll.fireMode]?.label || (myRoll.defense ? 'Savunma' : '');
+    const kindTag = combatLabel ? ` · ${combatLabel.toLocaleUpperCase('tr-TR')}` : '';
     const headerText = isBreaking
       ? `💥 KIRILMA ANI · ZORLUK ${myRoll.dc}`
       : myRoll.contested
@@ -994,65 +1012,52 @@ export function renderRollBanner() {
   } else {
     banner.classList.remove('breaking');
     const names = pending.map((r) => `${r.playerName} (${r.awaitingDecision ? 'kıl payı kararı' : r.statLabel})`).join(', ');
-    // The host can roll for someone who stepped away — the bridge still rolls, so it stays fair
-    const hostButtons = app.role === 'host'
-      ? `<div class="roll-for-others">${pending.map((r) => (r.awaitingDecision ? `
-          <button type="button" class="btn-ghost btn-sm" data-let-go-for="${escapeHtml(r.id)}" data-roll-player="${escapeHtml(r.playerId)}" title="Oyuncu karar vermiyorsa kıl payı ıskalamayı onun yerine kabul et">🍃 ${escapeHtml(r.playerName)} yerine bırak</button>
-        ` : `
-          <button type="button" class="btn-ghost btn-sm" data-roll-for="${escapeHtml(r.id)}" data-roll-player="${escapeHtml(r.playerId)}" title="Oyuncu masada değilse zarını köprü onun yerine atar">🎲 ${escapeHtml(r.playerName)} yerine at</button>
-        `)).join('')}</div>`
-      : '';
     banner.innerHTML = `
       <div class="mono" style="font-size:0.82rem; color:var(--amber);">
         🎲 ZAR BEKLENİYOR: <strong>${escapeHtml(names)}</strong>
       </div>
-      ${hostButtons}
     `;
-    banner.querySelectorAll('[data-roll-for]').forEach((btn) => {
-      btn.onclick = () => hostRollFor(btn.dataset.rollPlayer, btn.dataset.rollFor, btn);
-    });
-    banner.querySelectorAll('[data-let-go-for]').forEach((btn) => {
-      btn.onclick = async () => {
-        btn.disabled = true;
-        const { state, ...outcome } = await hostDecideRoll(btn.dataset.rollPlayer, btn.dataset.letGoFor);
-        if (!outcome.ok) { showToast(outcome.error || 'Karar gönderilemedi.'); btn.disabled = false; }
-        if (state) {
-          applyIncomingState(state, app.whispersByPlayer);
-          broadcastStateToPeers();
-        }
-      };
-    });
   }
+  if (hostButtons) banner.insertAdjacentHTML('beforeend', hostButtons);
+  banner.querySelectorAll('[data-roll-for]').forEach((btn) => {
+    btn.onclick = () => hostRollFor(btn.dataset.rollPlayer, btn.dataset.rollFor);
+  });
+  banner.querySelectorAll('[data-let-go-for]').forEach((btn) => {
+    btn.onclick = async () => {
+      btn.disabled = true;
+      const { state, ...outcome } = await hostDecideRoll(btn.dataset.rollPlayer, btn.dataset.letGoFor);
+      if (!outcome.ok) { showToast(outcome.error || 'Karar gönderilemedi.'); btn.disabled = false; }
+      if (state) {
+        applyIncomingState(state, app.whispersByPlayer);
+        broadcastStateToPeers();
+      }
+    };
+  });
 }
 
-export async function hostRollFor(playerId, rollId, btn) {
-  if (app.role !== 'host') return;
-  if (btn) btn.disabled = true;
+export async function hostRollFor(playerId, rollId) {
+  if (app.role !== 'host' || app.rollingNow) return;
+  startDiceSpin(rollId, app.state.players?.[playerId]?.name || 'Oyuncu');
   const { state, ...outcome } = await hostResolveRoll(playerId, rollId);
-  if (!outcome.ok) {
-    showToast(outcome.error || 'Zar atılamadı.');
-    if (btn) btn.disabled = false;
-  } else {
-    const r = outcome.roll;
-    showToast(`🎲 ${r.playerName} yerine atıldı: ${r.outOfAmmo ? 'şarjör boş' : `${r.natural} → ${r.total}`}`);
+  if (outcome.ok) {
+    const conn = app.clientConns.get(app.playerToPeer.get(playerId));
+    if (conn?.open) safeSend(conn, { type: 'roll_outcome', rollId, byHost: true, ...outcome });
   }
+  if (app.rollingRollId === rollId) finishDiceSpin(outcome);
   if (state) {
     applyIncomingState(state, app.whispersByPlayer);
     broadcastStateToPeers();
   }
 }
 
-// Dice are never rolled in a player's browser: the client asks the host, the host asks the
-// local GM bridge (crypto RNG + stats from the host's state), and the result comes back here
-// only to land the animation.
+// The bridge has already decided the result. The browser only requests its reveal.
 export function requestDiceRoll(rollReq) {
   if (app.rollingNow) return;
-  app.rollingRollId = rollReq.id;
-  startDiceSpin();
+  startDiceSpin(rollReq.id);
 
   if (app.role === 'host') {
     hostResolveRoll(app.myPlayerId, rollReq.id).then(({ state, ...outcome }) => {
-      finishDiceSpin(outcome);
+      if (app.rollingRollId === rollReq.id) finishDiceSpin(outcome);
       if (state) {
         applyIncomingState(state, app.whispersByPlayer);
         broadcastStateToPeers();
@@ -1117,9 +1122,18 @@ function requestRollDecision(roll) {
   }
 }
 
-export function startDiceSpin() {
+export function startDiceSpin(rollId, playerName = '') {
   app.rollingNow = true;
+  app.rollingRollId = rollId;
+  app.diceSpinStartedAt = Date.now();
   audio.playDiceRoll();
+  if (playerName || !$('liveDiceBox')) {
+    const banner = $('rollBanner');
+    banner.classList.remove('hidden', 'breaking');
+    document.querySelector('.hud-grid')?.classList.add('roll-in-composer');
+    banner.innerHTML = `<div class="roll-banner-main"><div id="liveDiceBox" class="dice-box">d20</div>
+      <span class="roll-banner-reason">${playerName ? `${escapeHtml(playerName)} adına zar açılıyor…` : 'Zar açılıyor…'}</span></div>`;
+  }
   const box = $('liveDiceBox');
   if (box) box.classList.add('rolling');
   const btn = $('btnRollNow');
@@ -1136,23 +1150,51 @@ export function startDiceSpin() {
   }, 12000);
 }
 
-export function finishDiceSpin(outcome) {
-  if (!app.rollingNow) return;
+export function clearDiceSpin() {
   clearInterval(app.diceSpinTimer);
   clearTimeout(app.diceTimeout);
+  clearTimeout(app.diceLandingTimer);
+  app.diceLandingTimer = null;
+  app.rollingNow = false;
+  app.rollingRollId = null;
+}
+
+export function receiveDiceOutcome(outcome) {
+  if (outcome.byHost && outcome.roll?.playerId === app.myPlayerId && outcome.rollId !== app.rollingRollId) {
+    if (app.rollingNow) {
+      app.proxyDiceOutcomes.push(outcome);
+      return;
+    }
+    startDiceSpin(outcome.rollId);
+  }
+  if (app.rollingRollId === outcome.rollId) finishDiceSpin(outcome);
+}
+
+function endDiceSpin() {
+  clearDiceSpin();
+  renderRollBanner();
+  const proxy = app.proxyDiceOutcomes.shift();
+  if (proxy) receiveDiceOutcome(proxy);
+}
+
+export function finishDiceSpin(outcome) {
+  if (!app.rollingNow || app.diceLandingTimer) return;
+  clearTimeout(app.diceTimeout);
+  if (outcome?.ok && outcome.roll) {
+    app.diceLandingTimer = setTimeout(() => {
+      showDiceResult(outcome.roll);
+      app.diceLandingTimer = setTimeout(endDiceSpin, 950);
+    }, Math.max(0, 420 - (Date.now() - app.diceSpinStartedAt)));
+  } else {
+    showToast(outcome?.error || 'Zar atılamadı.');
+    endDiceSpin();
+  }
+}
+
+function showDiceResult(r) {
+  clearInterval(app.diceSpinTimer);
   const box = $('liveDiceBox');
   if (box) box.classList.remove('rolling');
-
-  if (!outcome?.ok || !outcome.roll) {
-    if (box) box.textContent = 'd20';
-    app.rollingNow = false;
-    app.rollingRollId = null;
-    showToast(outcome?.error || 'Zar atılamadı.');
-    renderRollBanner();
-    return;
-  }
-
-  const r = outcome.roll;
   if (r.outOfAmmo) {
     if (box) box.textContent = '∅';
     audio.playRollResult(1, false);
@@ -1170,9 +1212,4 @@ export function finishDiceSpin(outcome) {
         ? `🎲 ${math}`
         : `🎲 ${math} (Zorluk ${r.dc}) → ${OUTCOME_LABELS[r.outcome] || (r.success ? 'BAŞARILI' : 'BAŞARISIZ')}`);
   }
-  setTimeout(() => {
-    app.rollingNow = false;
-    app.rollingRollId = null;
-    renderRollBanner();
-  }, 1200);
 }

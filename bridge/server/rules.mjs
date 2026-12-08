@@ -1,6 +1,7 @@
 // Kurallar: zar, stres/kırılma, siper, eşya kullanımı, sayaçlar, Host kadro birleştirme
 // (bridge/gm-bridge.mjs'ten bölündü; giriş noktası ve zamanlayıcılar gm-bridge.mjs'te)
 import { ROLL_TAGS, hasPerk, isLegacyStats, itemRule, maxStressOf } from '../../docs/items.js';
+import { isFirearmRoll } from '../../docs/combat-rolls.js';
 import { cleanCharacterGender } from '../../docs/game-data.js';
 import { recordMoment } from '../writing-aid.mjs';
 import { chapterThreePending, characterPrinciples } from '../../docs/principles.js';
@@ -106,7 +107,8 @@ export function resolveBreakingRoll(state, player, rolled) {
     pushSystemFeed(state, 'STRES · KIRILMA ANI', `🧠 ${player.name} dişlerini sıkıp kendini toparladı (stres ${player.stress}/${maxS}).`);
     return;
   }
-  const effect = BREAK_EFFECTS[rollDie(BREAK_EFFECTS.length) - 1];
+  const effect = BREAK_EFFECTS.find((candidate) => candidate.name === rolled.breakEffect)
+    || BREAK_EFFECTS[rollDie(BREAK_EFFECTS.length) - 1];
   if (!Array.isArray(player.statusEffects)) player.statusEffects = [];
   if (!player.statusEffects.includes(effect.name)) player.statusEffects.push(effect.name);
   player.stress = Math.max(0, maxS - 4);
@@ -145,9 +147,8 @@ export function capCover(cover, max) {
 export function coverRollMod(cover, roll, player = null) {
   if (roll.kind === 'breaking' || roll.contested) return 0;
   const c = validCover(cover) || 'open';
-  if (roll.defense) return COVER_DEFENSE_BONUS[c];
-  const isRangedFire = roll.stat === 'aim' || (roll.stat === 'agi' && Boolean(roll.weaponId));
-  if (isRangedFire && c === 'full') return hasPerk(player, 'sharpshooter') ? 0 : -2;
+  if (roll.defense) return roll.defenseReaction === 'endure' ? 0 : COVER_DEFENSE_BONUS[c];
+  if (isFirearmRoll(roll) && c === 'full') return hasPerk(player, 'sharpshooter') ? 0 : -2;
   return 0;
 }
 

@@ -7,9 +7,204 @@
 // (Oyuncuya dönük yama notları docs/changelog.js'te ayrıca durur.)
 export const PROTOCOL_CHANGES = [
   {
+    version: '5.52',
+    changes: ['resolvedRolls artık özet biçiminde (rollFormat: "summary") gelir; neyin denendiği, doğal zar, toplam, zorluk, derece ve etki eden mekanikler korunur. Tam hesap dökümü için wait-for-turn.mjs --rolls [id] kullan.'],
+    files: ['GM_PROTOCOL.md', 'protokol/MEKANIK.md']
+  },
+  {
+    version: '5.51',
+    changes: ['Tam kural özeti ilk pakette ve needBrief isteğinde gelir. Aynı oturumda sürüm değişince protocolChanges listesini kullan.'],
+    files: ['GM_PROTOCOL.md', 'protokol/MEKANIK.md']
+  },
+  {
+    version: '5.50',
+    changes: ['Açılışta ve sahne değiştiğinde tacticalMap tam krokiyi taşır. Aynı sahnede tacticalMapChanges alanını son yanıtlanan krokiye uygula. Güncel tam kroki için wait-for-turn.mjs --map kullan.'],
+    files: ['GM_PROTOCOL.md', 'protokol/MEKANIK.md', 'protokol/HARITA_MEDYA.md']
+  },
+  {
+    version: '5.49',
+    changes: ['Aynı NPC repliğinin kopyaları tur paketinde ayıklanır. Önce continuity.recent, sonra kartın lastLine alanına bak. npcVoices diğer özgün ses örneklerini taşır.'],
+    files: ['protokol/YAZIM.md']
+  },
+  {
+    version: '5.48',
+    changes: ['Açılış özetindeki story alanını kullan. Son oturum özeti, kalıcı karar ve sonuçlar ile açık hikâye başlıkları burada gelir. Ayrıntı gerektiğinde story_ledger.md içinden ilgili kaydı aç.'],
+    files: ['GM_PROTOCOL.md', 'protokol/KAMPANYA.md']
+  },
+  {
+    version: '5.47',
+    changes: ['Açılış özeti yalnız güncel sahnedeki NPC’lerin kısa kartlarını içerir. Diğer NPC’ler veya ayrıntılar için npcs.json içinden ilgili kayda bak.'],
+    files: ['GM_PROTOCOL.md', 'protokol/KAMPANYA.md']
+  },
+  {
+    version: '5.46',
+    changes: ['Oturumu açarken node bridge/wait-for-turn.mjs --summary çalıştır. Sahne, ekip ve açık hedefler bu özette gelir. Ayrıntı gerektiğinde public_state.json içindeki ilgili alana bak.'],
+    files: ['GM_PROTOCOL.md', 'protokol/AJANLAR.md']
+  },
+  {
+    version: '5.45',
+    changes: ['Zar sonucu paketi yalnız sonuçları ve değişen durum alanlarını taşır. Kadro, NPC kartları ve tetikleyiciler için contextMode ve *Changes alanlarını kullan. Tam bağlam için wait-for-turn.mjs --context veya needContext: true.'],
+    files: ['GM_PROTOCOL.md', 'protokol/MEKANIK.md', 'protokol/YAZIM.md', 'protokol/HARITA_MEDYA.md']
+  },
+  {
+    version: '5.44',
+    changes: ['Operasyon Karnesi ve Gece Ödülleri sayaçları oturum açılışından itibaren hesaplanır.'],
+    files: []
+  },
+  {
+    version: '5.43',
+    changes: ['TTS ses parçaları eşzamanlı hazırlanır ve ses gönderimi görsellere göre önceliklidir.'],
+    files: []
+  },
+  {
+    version: '5.42',
+    changes: ['Canlı NPC kartında görev arka planda kalır, bitiş koşulu oyuncuya dayatılmaz. Biliniyorsa npc.age ve personalDetails ile kişisel konuşmayı besle.'],
+    files: ['protokol/YAZIM.md']
+  },
+  {
+    version: '5.41',
+    changes: ['Köprü pendingRolls istenir istenmez atıp roll_result yollar. Cevabı hemen gönder. Son zar açılana kadar köprü cevabı bekletir. Kırılma veya beraberlik paketi gelirse yeni requestId kullan.'],
+    files: ['GM_PROTOCOL.md', 'protokol/MEKANIK.md']
+  },
+  {
+    version: '5.40',
+    changes: ['Sahne okuyucusu tek dikey kaydırma alanı kullanır, bildirimler alttaki yatay şeritte kalır.'],
+    files: []
+  },
+  {
+    version: '5.39',
+    changes: ['Karakter panelinde trait ikonları tek sırada gösterilir. İsim ve etki ikonun açıklamasında görünür.'],
+    files: []
+  },
+  {
+    version: '5.38',
+    changes: ['Karakter panelindeki trait rozetleri yan yana dizilir ve dar alanda alt satıra geçer.'],
+    files: []
+  },
+  {
+    version: '5.37',
+    changes: ['Kamp menüsünde Sorgula etkinliği var. Oyun içinde erişilebilir tutsakları campPatch.interrogationNpcIds ile bildir. Sorgu sonucunu Neon belirler.'],
+    files: ['protokol/MEKANIK.md']
+  },
+  {
+    version: '5.36',
+    changes: ['Kamp Sohbet etkinliği yalnız kampta erişilebilir NPC’leri kabul eder. Jetonsuz ve ekibin kampta olduğunu bildiği NPC’leri campPatch.chatNpcIds ile bildir.'],
+    files: ['protokol/MEKANIK.md']
+  },
+  {
+    version: '5.35',
+    changes: ['Kayıtlı sahnenin krokisi yoksa oyun açılmadan opening_map isteği gelir. Eşleşen istek kimlikleriyle yalnız tacticalMapPatch gönder.', 'Kamp, sahnenin kullanılabilir krokisiyle aynı cevapta açılır. Kapanış kaydında dönüş sahnesinin krokisini hazır bırak.'],
+    files: ['protokol/HARITA_MEDYA.md', 'protokol/MEKANIK.md', 'protokol/KAMPANYA.md']
+  },
+  {
+    version: '5.34',
+    changes: ['Arayüz kroki olmayan sahneyi ve zemini çizilen mevcut krokiyi ayrı gösterir.'],
+    files: []
+  },
+  {
+    version: '5.33',
+    changes: ['Kamp adı ve duran sayaç bilgisi Kamp menüsünün yanındaki etikette gösterilir.'],
+    files: []
+  },
+  {
+    version: '5.32',
+    changes: ['Nöbetçi kaçış girişimini görürse oyuncuları beklemeden müdahale eder. Sonucu npcCustodyPatch.intercept ile GM belirler. stopped tutsaklığı korur, escaped nöbetçinin haberini sıraya alır.'],
+    files: ['protokol/YAZIM.md']
+  },
+  {
+    version: '5.31',
+    changes: ['Nöbetçi kaçışı fark edince npcCustodyPatch.notice ile kaydet. Haber ekibe ulaşabildiğinde oyuncunun sormasını beklemeden npcCustodyPatch.report ile nöbetçinin repliğini ilet. Köprü repliği ve dosya güncellemesini birlikte işler.'],
+    files: ['protokol/YAZIM.md']
+  },
+  {
+    version: '5.30',
+    changes: ['Gizli kaçışı npcCustodyPatch.escape ile kaydet. writingAid.hiddenNpcEscapes GM’de kalır. Oyuncular fark edince açık sahne kaydının id değerini npcCustodyPatch.reveal.evidenceId olarak ver. Oyuncu dosyası o zaman güncellenir.'],
+    files: ['GM_PROTOCOL.md', 'protokol/YAZIM.md']
+  },
+  {
+    version: '5.29',
+    changes: ['writingAid.offSceneCaptives sahne dışındaki tutsakları, adları anılmasa bile hamle ve zar sonucu paketlerinde hatırlatır. Somut fırsat doğduğunda NPC’nin girişimine GM karar verir.'],
+    files: ['protokol/YAZIM.md']
+  },
+  {
+    version: '5.28',
+    changes: ['Tutsaklığı custody, gözlenen işbirliğini cooperation ile kaydet. Tutsak NPC’nin olumlu güven artışında açık trustReason gerekli. Talebe kişisel çıkarı ve erişebildiği fırsatlar üzerinden tepki ver. Güncel gözlemleri currentNotes alanına yaz.'],
+    files: ['GM_PROTOCOL.md', 'protokol/KAMPANYA.md', 'protokol/YAZIM.md', 'protokol/MEKANIK.md']
+  },
+  {
+    version: '5.27',
+    changes: ['Dost NPC stoklarına allyInventories içinden bak. Her gerçekleşen bomba atışı için npcInventoryPatch.use içinde { npcId, itemId: "grenade" } yaz. Ek stok yalnız gerçekleşen ikmalle npcInventoryPatch.add üzerinden girilir. Stok yetmezse köprü cevabı reddeder.'],
+    files: ['GM_PROTOCOL.md', 'protokol/MEKANIK.md']
+  },
+  {
+    version: '5.26',
+    changes: ['Çatışan dost NPC’ler combat.order içinde inisiyatif alır. Hamlelerini listedeki sıralarında çöz. Çatışmaya katılmayan dost kroki jetonuna combatant: false, kodekste kaydı olmayan dost savaşçıya combatant: true yaz. Jetondaki isteğe bağlı ctrl 0–20 KONTROL değeridir.'],
+    files: ['GM_PROTOCOL.md', 'protokol/MEKANIK.md']
+  },
+  {
+    version: '5.25',
+    changes: ['Sahne metninin altındaki bildirimlerin yerleşimi düzeltildi.'],
+    files: []
+  },
+  {
+    version: '5.24',
+    changes: ['Kroki ve sahne görseli birlikte gerekiyorsa önce tacticalMapPatch ile yerleşimi kur. mediaRequests içinde önce battlemap, sonra aynı yerleşime göre scene iste. Kuyruk sahne işini kroki işi sonuçlanana kadar bekletir.'],
+    files: ['GM_PROTOCOL.md', 'protokol/AJANLAR.md', 'protokol/HARITA_MEDYA.md', 'GORSEL_AJAN_PROTOKOLU.md']
+  },
+  {
+    version: '5.23',
+    changes: ['Ateş için fireMode shot/suppress, savunma için defenseReaction evade/hold/endure kullan. Bastırmada desteklenen takım arkadaşını suppressForPlayerId ile seç. Zarsız düşman baskısını combatPatch.pressureAction ve ilgili durum yamasıyla göster.'],
+    files: ['GM_PROTOCOL.md', 'protokol/MEKANIK.md']
+  },
+  {
+    version: '5.22',
+    changes: ['İstihbarat kendi başına görev hedefi olabilir. Belirsiz NPC iknasını normal Karizma zarıyla çöz. Çatışmaya girmeden önce görünür riski göster. Hazırlığa, görüşmeye ve sonuçlara sahnede zaman ver.'],
+    files: ['GM_PROTOCOL.md', 'protokol/KAMPANYA.md', 'protokol/MEKANIK.md', 'HAZIRLIK_AJANI_PROTOKOLU.md']
+  },
+  {
+    version: '5.21',
+    changes: ['Canlı NPC bağlantısı kesilirse köprü aynı sesli oturumu sürdürmeyi dener ve konuşma dökümünü korur.'],
+    files: []
+  },
+  {
     version: '5.20',
     changes: ['Tur 0 start_campaign paketinde her kilitli profile bir profileReview kararı ver. Düzeltme varsa masa lobide bekler. Tüm profiller uygunsa aynı cevapta açılış sahnesini gönder.'],
     files: ['protokol/KAMPANYA.md']
+  },
+  {
+    version: '5.19',
+    changes: ['Modüler atölye katalog parçalarıyla sokak, kepenk, kamyonet ve taşınabilir siperleri kurabilirsin.'],
+    files: ['protokol/HARITA_MEDYA.md']
+  },
+  {
+    version: '5.18',
+    changes: ['Çok katlı Atölye görünümünde canlı 3B geometri ve duvar saydamlığı.'],
+    files: []
+  },
+  {
+    version: '5.17',
+    changes: ['Çok katlı krokide hazır model görselleri ve kamera yönlerine göre çalışan WASD.'],
+    files: []
+  },
+  {
+    version: '5.16',
+    changes: ['Çok katlı krokide karakter modelleri merdiven hareketini ve siper duruşunu gösterir.'],
+    files: []
+  },
+  {
+    version: '5.15',
+    changes: ['Bir binayı tacticalMapPatch.roof ile iki katlı kurabilirsin. Çatı nesneleri, jetonlar ve hareket uçları level: 1 taşır. Merdiven hareket bütçesinden yer ve actions[].move.stairs olayıyla gelir.'],
+    files: ['protokol/HARITA_MEDYA.md']
+  },
+  {
+    version: '5.14',
+    changes: ['Üstten modüler kroki için tacticalMapPatch.props içinde kitPiece ve 0/90/180/270° rotation kullanabilirsin. Parça geçişi ve siperi tanımlar. WASD keşfi mevcut exploreMoves, onaylanan çatışma rotası mevcut actions[].move ile gelir.'],
+    files: ['protokol/HARITA_MEDYA.md']
+  },
+  {
+    version: '5.13',
+    changes: ['Tren krokisi oyunculara eğik taktik masa olarak gösterilir.'],
+    files: []
   },
   {
     version: '5.12',

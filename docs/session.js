@@ -8,12 +8,14 @@ import { playCredits } from './credits.js';
 import { bridgeFetch, broadcastStateToPeers, bumpHostStateRev, defaultOfflineState, handleClientMessage, hostGatheringPayload, hostPersistPlayers, readHostToken, recordHostDiagnostic, syncHostGatheringState } from './host.js';
 import { findExistingHostPlayer, gatheringLaunchSummary, isResumedCampaign } from './host-rules.js';
 import { closeIntroSequence, openChapterThreeSequence, openIntroSequence, openSessionIntro } from './intro.js';
+import { settleKeyboardExploreStep } from './keyboard-movement.js';
+import { mapLevel } from './map-height.js';
 import { canStartChapterThree, chapterThreePending, characterPrinciples } from './principles.js';
 import { hostMaybeCompleteAudioCue, isAudioMediaKey, isAudioPlayable, isNarrationBlocked, resolveMediaUrl, safeSend, tryAutoPlayLatestNarration } from './p2p-media.js';
 import { clearWhisperAlert, renderCodex, renderWhispers, syncMyWhispers } from './panels.js';
 import { closePromotionModal, connectHostSSE } from './promotion.js';
 import { getStoryEntries, renderFeed } from './reader.js';
-import { enterRoomUI, finishDiceSpin, renderAll, renderSquadAndSheet, renderStage, showGameScreen, showLobbyScreen, triggerCritRollOverlay } from './render.js';
+import { clearDiceSpin, enterRoomUI, finishDiceSpin, receiveDiceOutcome, renderAll, renderSquadAndSheet, renderStage, showGameScreen, showLobbyScreen, triggerCritRollOverlay } from './render.js';
 import { soloEnsureTeammates } from './solo-gm.js';
 import { clientHandleLiveCall, clientLiveEvent, hostDropLivePeer, hostHandleLiveCall, onLiveNarrationStateChange, resetLiveScene } from './live-scene.js';
 import { applyMapPing, closeStashModal, closeTeammateModal, hostSetTyping } from './squad.js';
@@ -21,7 +23,7 @@ import { app, audio, loadHostPlayerSecrets } from './state.js';
 import { isStaleState, pendingReadyAction } from './sync.js';
 import {
   CLIENT_FIRST_JOIN_TRIES, addMediaChunk, alreadyHeardAudioIds, audioCueDecision, cleanGatheringPayload, cleanTypingIds, creditsPlan, freshOneShots, hostSilent, isValidMediaChunk, nextVnIndex,
-  pingNeedsResync, planStateSync, resumedIntroMode, retryPlan, rollSpinResolution, shouldNotifyTurn, turnSubmissionStillPending
+  openingMapReady, pingNeedsResync, planStateSync, resumedIntroMode, retryPlan, rollSpinResolution, shouldNotifyTurn, turnSubmissionStillPending
 } from './client-rules.js';
 
 // ================= CONNECTION STATUS / SESSION =================
@@ -206,7 +208,9 @@ export async function startHostMode(opts = {}) {
       await hostPersistPlayers();
     }
   }
-  const wantGathering = chapterThreePending(app.state) || (resumed && opts.gathering !== false);
+  const prepareOnReconnect = resumed && opts.gathering === false && app.bridgeAvailable
+    && (!openingMapReady(app.state) || app.state.sessionClosed || app.state.sessionClosing);
+  const wantGathering = chapterThreePending(app.state) || prepareOnReconnect || (resumed && opts.gathering !== false);
   app.gathering = {
     active: wantGathering,
     onlineIds: new Set(app.state.players?.[app.myPlayerId] ? [app.myPlayerId] : []),
@@ -214,8 +218,7 @@ export async function startHostMode(opts = {}) {
   };
   saveNetSession({ role: 'host', gathering: wantGathering });
   connectHostSSE();
-  // v4.55: toplanma lobisi yoksa oturum hemen başlar → "bölüm kapandı" kilidini kaldır
-  if (!wantGathering) reopenClosedSession();
+  if (prepareOnReconnect) hostLaunchResumedSession({ withIntro: false });
 
   if (typeof window.Peer === 'undefined') {
     recordHostDiagnostic('p2p_signaling_error');
@@ -358,20 +361,8 @@ export function hostStartPeer(code) {
   });
 }
 
-/** v4.55: Yeni oturum başlarken köprüdeki "bölüm kapandı" kilidini kaldırır (kapalı değilse bir şey yapmaz). */
-export async function reopenClosedSession() {
-  if (app.role !== 'host' || !app.bridgeAvailable || !(app.state?.sessionClosed || app.state?.sessionClosing)) return;
-  try {
-    const res = await bridgeFetch('/api/session/open', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
-    const data = await res.json();
-    if (data?.state) applyIncomingState(data.state, app.whispersByPlayer);
-  } catch (err) {
-    showToast('Yeni oturum açılamadı (köprü): ' + err.message);
-  }
-}
-
-export function hostLaunchResumedSession({ withIntro = true } = {}) {
-  if (app.role !== 'host' || !app.state) return;
+export async function hostLaunchResumedSession({ withIntro = true } = {}) {
+  if (app.role !== 'host' || !app.state || app.resumedLaunch) return;
   if (chapterThreePending(app.state)) return;
   if (canStartChapterThree(app.state)) {
     const { total, readyCount } = gatheringLaunchSummary(app.state.players, app.gathering);
@@ -379,15 +370,46 @@ export function hostLaunchResumedSession({ withIntro = true } = {}) {
     requestChapterThree({ action: 'begin' }).then((error) => { if (error) showToast(error); });
     return;
   }
-  const introMode = resumedIntroMode(app.state);
-  reopenClosedSession();
+  const requiresMap = app.bridgeAvailable;
+  const launch = { withIntro, introMode: resumedIntroMode(app.state), requiresMap, waitingForBridge: requiresMap };
+  app.resumedLaunch = launch;
+  if (launch.waitingForBridge) {
+    renderAll();
+    try {
+      const res = await bridgeFetch('/api/session/open', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+      const data = await res.json();
+      if (app.resumedLaunch !== launch) return;
+      if (!res.ok || !data.ok) throw new Error(data.error || 'Yeni oturum açılamadı.');
+      if (data.state) applyIncomingState(data.state, app.whispersByPlayer);
+      broadcastStateToPeers();
+    } catch (err) {
+      if (app.resumedLaunch !== launch) return;
+      app.resumedLaunch = null;
+      renderAll();
+      showToast(err.message);
+      return;
+    }
+    launch.waitingForBridge = false;
+  }
+  finishResumedLaunch();
+}
+
+function finishResumedLaunch() {
+  const launch = app.resumedLaunch;
+  if (app.role !== 'host' || !launch || launch.waitingForBridge) return;
+  if (launch.requiresMap && !openingMapReady(app.state)) return;
+  const { withIntro, introMode, requiresMap } = launch;
+  app.resumedLaunch = null;
+  app.tacticalCollapsed = null;
+  // Send the prepared scene while peers are still in the lobby, then launch on the same channel.
+  broadcastStateToPeers();
   app.gathering.active = false;
   app.gathering.readyIds.clear();
   saveNetSession({ role: 'host', gathering: false });
   syncHostGatheringState();
   let sentCount = 0;
   for (const conn of app.clientConns.values()) {
-    if (conn?.open && safeSend(conn, { type: 'session_launch', withIntro: Boolean(withIntro), introMode, startedAt: Date.now() })) {
+    if (conn?.open && safeSend(conn, { type: 'session_launch', withIntro: Boolean(withIntro), introMode, requiresMap, startedAt: Date.now() })) {
       sentCount += 1;
     }
   }
@@ -492,7 +514,7 @@ export function syncChapterThreeOpening() {
   }
   $('chapterThreeCharacter').textContent = me ? [me.name, me.temperament].filter(Boolean).join(' · ') : '';
   $('chapterThreeStatus').textContent = active
-    ? `${opening.submittedIds.length}/${opening.playerIds.length} oyuncu kaydetti.${needsPrinciples ? '' : ' Ekip bekleniyor.'}`
+    ? (app.state.openingMapPending ? 'Açılış krokisi hazırlanıyor…' : `${opening.submittedIds.length}/${opening.playerIds.length} oyuncu kaydetti.${needsPrinciples ? '' : ' Ekip bekleniyor.'}`)
     : 'Bölüm 3 başlıyor…';
   if (firstView || newForm) (needsPrinciples ? form.querySelector('input') : screen).focus();
   if (!showIntro || timeUntilIntro > 0) {
@@ -505,6 +527,7 @@ export function syncChapterThreeOpening() {
   app.chapterThreeSeen = opening.startedAt;
   try { sessionStorage.setItem(introKey, '1'); } catch { /* storage unavailable */ }
   app.draft.principles = characterPrinciples(me);
+  app.tacticalCollapsed = null;
   app.gathering.active = false;
   app.gathering.readyIds.clear();
   if (app.role === 'host') {
@@ -790,7 +813,7 @@ export function handleHostMessage(msg) {
     syncMyWhispers(msg.whispers, { initial: !app.didInitialWhispers });
     renderWhispers();
   } else if (msg.type === 'roll_outcome') {
-    finishDiceSpin(msg);
+    receiveDiceOutcome(msg);
   } else if (msg.type === 'typing_sync' && Array.isArray(msg.typingIds)) {
     app.typingActiveIds = new Set(cleanTypingIds(msg.typingIds));
     if (app.state) renderSquadAndSheet();
@@ -798,6 +821,8 @@ export function handleHostMessage(msg) {
     if (msg.ping.byId !== app.myPlayerId) applyMapPing(msg.ping);
   } else if (msg.type === 'host_notice' && msg.text) {
     showToast(String(msg.text));
+  } else if (msg.type === 'explore_step_result') {
+    settleKeyboardExploreStep(msg);
   } else if (msg.type === 'live_event') {
     clientLiveEvent(msg.sceneId, msg.e);
   } else if (msg.type === 'gathering_sync') {
@@ -818,11 +843,8 @@ export function handleHostMessage(msg) {
     showToast(`🎭 ${claimed?.name || 'Karakterin'} devralındı! Şimdi "Oturuma Hazırım" diyebilirsin.`);
     if (app.state) renderAll();
   } else if (msg.type === 'session_launch') {
-    app.gathering = { active: false, onlineIds: app.gathering?.onlineIds || new Set(), readyIds: new Set() };
-    $('recapModal')?.classList.add('hidden');
-    showGameScreen();
-    if (app.state) renderAll();
-    if (msg.withIntro) openSessionIntro(msg.introMode);
+    app.clientLaunch = msg;
+    if (!finishClientLaunch()) requestStateSync();
   } else if (msg.type === 'watch_party_video') {
     $('recapModal')?.classList.add('hidden');
     showToast('📺 Host "Önceki Bölümde…" özet videosunu tüm masada başlattı!');
@@ -945,6 +967,10 @@ export function exitToEntryScreen(statusMessage = '') {
   app.peerToPlayer.clear();
   app.peerSecrets.clear();
   app.gathering = { active: false, onlineIds: new Set(), readyIds: new Set() };
+  app.resumedLaunch = null;
+  app.clientLaunch = null;
+  clearDiceSpin();
+  app.proxyDiceOutcomes.length = 0;
   clearTimeout(app.chapterThreeTimer);
   app.chapterThreeTimer = null;
   app.chapterThreeSeen = null;
@@ -1054,6 +1080,19 @@ export function hydrateDraftFromPlayer(p) {
   app.draft.locked = Boolean(p.locked);
 }
 
+function finishClientLaunch() {
+  const launch = app.clientLaunch;
+  if (!launch || (launch.requiresMap && !openingMapReady(app.state))) return false;
+  app.clientLaunch = null;
+  app.tacticalCollapsed = null;
+  app.gathering = { active: false, onlineIds: app.gathering?.onlineIds || new Set(), readyIds: new Set() };
+  $('recapModal')?.classList.add('hidden');
+  showGameScreen();
+  if (app.state) renderAll();
+  if (launch.withIntro) openSessionIntro(launch.introMode);
+  return true;
+}
+
 export function applyIncomingState(newState, whispersMap) {
   if (!newState) return;
   if (isStaleState(newState, app.state)) return;
@@ -1066,6 +1105,8 @@ export function applyIncomingState(newState, whispersMap) {
   const prevFeedLen = app.state?.feed?.length || 0;
   const prevStoryCount = isFirstSnapshot ? 0 : getStoryEntries(app.state).length;
   const prevTacticalTitle = app.state?.tacticalMap?.title || null;
+  const prevCampId = app.state?.camp?.id;
+  const wasOn = mapLevel(app.state?.tacticalMap?.tokens?.find((token) => token?.id === app.myPlayerId));
   const credits = creditsPlan(app.state, newState);
   const review = newState.profileReview;
   if (review?.requestId && review.requestId !== app.state?.profileReview?.requestId
@@ -1073,7 +1114,10 @@ export function applyIncomingState(newState, whispersMap) {
     hydrateDraftFromPlayer(newState.players[app.myPlayerId]);
   }
   app.state = newState;
-  if (!isFirstSnapshot && newState.tacticalMap && newState.tacticalMap.title !== prevTacticalTitle) {
+  const nowOn = mapLevel(newState.tacticalMap?.tokens?.find((token) => token?.id === app.myPlayerId));
+  if (wasOn !== nowOn || newState.tacticalMap?.title !== prevTacticalTitle || !newState.tacticalMap?.roof) app.tacticalLevel = null;
+  if (!isFirstSnapshot && newState.tacticalMap && (newState.tacticalMap.title !== prevTacticalTitle
+    || (newState.camp && newState.camp.id !== prevCampId))) {
     app.tacticalCollapsed = null;
   }
 
@@ -1112,7 +1156,7 @@ export function applyIncomingState(newState, whispersMap) {
   }
 
   // Auto-transition between lobby and game when campaign starts or resets
-  if (newState.phase !== 'lobby' && !app.gathering?.active && !$('lobbyScreen').classList.contains('hidden')) {
+  if (newState.phase !== 'lobby' && !app.gathering?.active && !app.clientLaunch && !$('lobbyScreen').classList.contains('hidden')) {
     showGameScreen();
     if (wasReviewingProfiles && app.role === 'host') openIntroSequence(false);
     else if ((newState.turnNumber || 0) <= 1 && !sessionStorage.getItem('yd_intro_played')) openIntroSequence(true);
@@ -1132,15 +1176,14 @@ export function applyIncomingState(newState, whispersMap) {
     const spin = rollSpinResolution(newState, app.rollingRollId);
     if (spin?.action === 'finish') {
       finishDiceSpin({ ok: true, roll: spin.roll });
-    } else if (spin?.action === 'stop') {
-      clearInterval(app.diceSpinTimer);
-      clearTimeout(app.diceTimeout);
-      app.rollingNow = false;
-      app.rollingRollId = null;
+    } else if (spin?.action === 'stop' && !app.diceLandingTimer) {
+      clearDiceSpin();
     }
   }
 
   renderAll();
+  if (app.resumedLaunch) finishResumedLaunch();
+  if (app.clientLaunch) finishClientLaunch();
   tryAutoPlayLatestNarration();
   onLiveNarrationStateChange();
   // v4.61: kapanış cevabı geldi → herkeste jenerik (sayfa yeni açıldıysa oynamaz)

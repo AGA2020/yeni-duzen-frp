@@ -1,6 +1,7 @@
 // Yazım Yardımı — GM'in "Planla → Yaz → Denetle" döngüsü için köprü tarafı hafıza ve denetim.
 // Saf fonksiyonlar: durum (state.writingMemory) dışarıdan verilir, burada dosya/ağ erişimi yoktur.
 // Hepsi sezgiseldir: GM'e yalnızca ipucu ve "üslup" notu üretir, oyun durumunu asla değiştirmez.
+import { isFirearmRoll } from '../docs/combat-rolls.js';
 
 const HISTORY_LIMIT = 6;      // oyuncu başına tutulan son hamle sayısı
 const HABIT_WINDOW = 4;       // alışkanlık için bakılan son hamle sayısı
@@ -27,6 +28,7 @@ const RECAP_MIN_MOMENTS = 3;  // özet taslağı için son özetten beri gereken
 const RECAP_MIN_TURNS = 6;    // ve geçmesi gereken tur sayısı
 const RECAP_REPEAT = 4;
 const NPC_LINES_KEPT = 3;       // NPC başına saklanan son replik
+export const NPC_LINE_LIMIT = 180;
 const NPC_VOICE_WINDOW = 6;     // son bu kadar turda konuşan NPC'ler pakete girer
 const NPC_VOICES_MAX = 3;       // pakette en fazla bu kadar NPC
 const BALANCE_WINDOW = 12;      // zorluk dengesi için bakılan son zar sayısı
@@ -36,7 +38,7 @@ const BALANCE_EASY = 0.8;
 const BALANCE_HARD = 0.45;
 const BALANCE_MONO_SHARE = 0.7; // v4.59: zarların bu kadarı aynı stattaysa (4 Aralık: 27 zarın 19'u ÇEVİKLİK)
 const STAT_NAMES = { str: 'GÜÇ', agi: 'ÇEVİKLİK', end: 'DAYANIKLILIK', int: 'ZEKÂ', cha: 'KARİZMA', ctrl: 'KONTROL' };
-const STAT_SUGGESTIONS = 'Siperi tutmak, kapıyı omuzlamak, yaralıyı taşımak GÜÇ; yorgunluğa, soğuğa, acıya dayanmak DAYANIKLILIK; ateş altında soğukkanlı kalmak, bastırma ateşi, nişanı sabit tutmak KONTROL; ilk yardım, kilit, hack ZEKÂ; blöf ve ikna KARİZMA';
+const STAT_SUGGESTIONS = 'Kapıyı omuzlamak, yaralıyı taşımak GÜÇ; yorgunluğa, soğuğa, acıya dayanmak DAYANIKLILIK; ateş altında konumu korumak ve bastırma ateşiyle geçiş açmak KONTROL; ilk yardım, kilit, hack ZEKÂ; blöf ve ikna KARİZMA';
 const BALANCE_NARROW_SPREAD = 3; // en yüksek ve en düşük DC arasındaki fark bu kadar ya da azsa zorluk tekdüze
 const BALANCE_REPEAT = 5;
 
@@ -98,7 +100,8 @@ export const STAT_KEYS = [
   'tempoOffered', 'tempoAnswered', 'recapOffered', 'recapWritten', 'actionsWithStyle', 'actionsWithSpeech', 'actionsTotal',
   'prepHints', 'prepRefreshes', 'balanceHints',
   // v4.88: oturum karnesi için zar sayaçları (rolls listesi yalnız son 40 zarı tutar)
-  'rollsTotal', 'rollSuccesses', 'rollDcSum', 'rollDcCount', 'turnBumped'
+  'rollsTotal', 'rollSuccesses', 'rollDcSum', 'rollDcCount', 'turnBumped',
+  'rollsFire', 'rollsFireAgi', 'rollsDefense', 'rollsDefenseAgi', 'rollsOther', 'rollsOtherAgi'
 ];
 
 const isObj = (v) => v && typeof v === 'object' && !Array.isArray(v);
@@ -309,6 +312,10 @@ export function writingReport(state, { baseline = null } = {}) {
   if (s.recapOffered) lines.push(`Özet taslağı önerisi: ${s.recapOffered} · yazılan özet: ${s.recapWritten}.`);
   const sessionBal = sessionBalance(s);
   if (sessionBal) lines.push(`Zar dengesi (${base ? 'bu oturum' : 'toplam'}): ${sessionBal.rolls} zarın ${percentTr(sessionBal.successRate)} başarılı, ortalama zorluk ${sessionBal.avgDc ?? '?'} (hedef %60–75).`);
+  const rollMix = [
+    ['ateş', s.rollsFireAgi, s.rollsFire], ['savunma', s.rollsDefenseAgi, s.rollsDefense], ['diğer', s.rollsOtherAgi, s.rollsOther]
+  ].filter(([, , total]) => total > 0);
+  if (rollMix.length) lines.push(`Çeviklik payı (atılan zarlar): ${rollMix.map(([name, agi, total]) => `${name} ${agi}/${total}`).join(' · ')}.`);
   if (s.turnBumped) lines.push(`Tur numarasını ilerletmeyen çözüm cevabı (köprü ilerletti): ${s.turnBumped} kez.`);
   const bal = balanceSummary(state);
   if (bal) lines.push(`Zar dengesi: son ${bal.rolls} zarın ${percentTr(bal.successRate)} başarılı, ortalama zorluk ${bal.avgDc ?? '?'}${s.balanceHints ? ` · GM'e ${s.balanceHints} denge uyarısı verildi` : ''}.`);
@@ -548,7 +555,7 @@ export function rememberNpcLines(state, entries, turn = state.turnNumber || 0) {
     if (!key || !text) continue;
     const rec = mem.npcLines[key] || { speaker: String(codexName || e.speaker || key).slice(0, 60), lines: [] };
     rec.lastTurn = turn;
-    rec.lines = [...rec.lines, { turn, text: text.slice(0, 180) }].slice(-NPC_LINES_KEPT);
+    rec.lines = [...rec.lines, { turn, text: text.slice(0, NPC_LINE_LIMIT) }].slice(-NPC_LINES_KEPT);
     mem.npcLines[key] = rec;
   }
 }
@@ -556,11 +563,14 @@ export function rememberNpcLines(state, entries, turn = state.turnNumber || 0) {
 /** Son turlarda konuşan NPC'lerin son replikleri: GM aynı sesi sürdürsün diye. */
 export function npcVoices(state, turn = state.turnNumber || 0) {
   const mem = memoryOf(state);
-  return Object.values(mem.npcLines)
-    .filter((r) => typeof r.lastTurn === 'number' && turn - r.lastTurn <= NPC_VOICE_WINDOW && r.lines.length)
-    .sort((a, b) => b.lastTurn - a.lastTurn)
+  return Object.entries(mem.npcLines)
+    .filter(([, r]) => typeof r.lastTurn === 'number' && turn - r.lastTurn <= NPC_VOICE_WINDOW && r.lines.length)
+    .sort(([, a], [, b]) => b.lastTurn - a.lastTurn)
     .slice(0, NPC_VOICES_MAX)
-    .map((r) => ({ speaker: r.speaker, lastTurn: r.lastTurn, lines: r.lines.map((l) => l.text) }));
+    .map(([key, r]) => ({
+      speaker: r.speaker, ...(key.startsWith('id:') ? { npcId: key.slice(3) } : {}),
+      lastTurn: r.lastTurn, lines: r.lines.map((l) => l.text)
+    }));
 }
 
 // ================= ZORLUK DENGESİ =================
@@ -574,6 +584,11 @@ export function recordRoll(state, roll, turn = state.turnNumber || 0) {
     ...(roll.tier ? { tier: roll.tier } : {}), ...(roll.outcome ? { outcome: roll.outcome } : {})
   }].slice(-40);
   bumpStat(state, 'rollsTotal');
+  if (!roll.outOfAmmo) {
+    const category = roll.defense ? 'rollsDefense' : isFirearmRoll(roll) ? 'rollsFire' : 'rollsOther';
+    bumpStat(state, category);
+    if (roll.stat === 'agi') bumpStat(state, `${category}Agi`);
+  }
   if (roll.success) bumpStat(state, 'rollSuccesses');
   if (Number(roll.dc) > 0) {
     bumpStat(state, 'rollDcSum', Number(roll.dc));
@@ -757,6 +772,8 @@ const PLAN_LEAK_RES = [
 export function findPlanLeak(reply) {
   const fields = [];
   for (const e of Array.isArray(reply?.feedEntries) ? reply.feedEntries : []) fields.push(['feedEntries', e?.text]);
+  const reports = reply?.npcCustodyPatch?.report;
+  for (const report of Array.isArray(reports) ? reports : []) fields.push(['npcCustodyPatch.report', report?.text]);
   fields.push(['scenePatch.summary', reply?.scenePatch?.summary]);
   fields.push(['recapPatch.summary', reply?.recapPatch?.summary]);
   for (const w of Array.isArray(reply?.whispers) ? reply.whispers : []) fields.push(['whispers', w?.text]);

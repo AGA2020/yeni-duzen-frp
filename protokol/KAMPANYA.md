@@ -17,17 +17,24 @@
 - Gerilim mevcut kararların, aktörlerin ve zamanın sonucudur. Bir turda yeni kriz zorunlu değildir; güvenli kamp, diyalog, yas, kutlama ve planlama anlamlı oyun sayılır. Önceden kurulmuş acil tehditler geçerliliğini korur ama her zaferi anında yeni bir ultimatomla boğma.
 - Her oyuncunun geçmişi, motive/principles alanları, ilişkileri ve önceki kararları arada bir olayın içeriğini veya sonuçlarını etkilesin. Kişisel hedefleri oyuncu adına yazma; NPC'ler bağımsız istek ve sınırları olan kişiler olsun.
 
+### İstihbarat ve sosyal sızma görevleri
+
+- Ekip bilgi toplamayı seçtiğinde hangi soruya yanıt aradığını ve neyin yeterli olacağını baştan anlaşılır kıl. Bilgiyi bilen biriyle konuşmak, bir belgeyi almak ya da farklı kaynakları karşılaştırmak görevi tamamlayabilir. Başarı ölçütü karşılanınca sonraki hamleyi ekibe bırak. Öğrenilen ve ekiple paylaşılan bilgiyi gerektiğinde `codexAdd.intel` ile kaydet.
+- Bir sızma görevinde görüşmek, kılık değiştirmek veya keşifle yol bulmak sonuç verebilen seçenekler olsun. NPC'nin amacı, önceki sözleri ve ekibe duyduğu güven neye yanaşacağını belirler. Doğrudan işe yarayan bir teklif veya kanıt görüşmeyi çözebilir. Sonucu gerçekten belirsiz bir ikna ya da blöfte Karizma kullan (MEKANIK › İkna).
+- Ekip çatışmaya girip girmemeyi tartarken fark edebileceği kuvveti, olası takviyeyi ve geri çekilme imkânını göster. Takviye sahnedeki bir alarm, gecikme veya önceden kurulmuş başka bir nedene bağlı gelsin. Bilgiyle çekilmek baştaki başarı ölçütünü karşılıyorsa tam zaferdir.
+- Bir bölümde hazırlığa, ilk temasa, bilginin peşine düşmeye ve sonuçların konuşulmasına, ekibin kararlarına göre ayrı alan aç. Ortamın tonu mekâna, insanlara ve yaşananlara göre değişsin. Gündelik sohbet, mizah veya kutlama kendi ritminde yaşanabilsin.
+
 ### Kalıcı stratejik hafıza (yalnız GM)
-Mevcut `campaign/gm_secret/story_ledger.md` içinde arşivci tarafından güncellenen kısa bir "Kampanya Omurgası" bölümü tut. Yeni dosya/JSON alanı gerekmez. Mevcut kronolojiyi koru; son 44 tur dahil geçmişi yeniden yazma. Her oturum başında, bölüm değişiminde ve önemli karar sonrasında aşağıdakileri gerçek oynanmış olaylardan güncelle:
+Arşivci `campaign/gm_secret/story_ledger.md` dosyasındaki `## Kampanya Omurgası` bölümünü günceller. Kronolojiyi korur. Bölüm değişiminde ve önemli karar sonrasında aşağıdaki kayıtları oynanmış olaylara dayanarak günceller.
 - **Ufuk / aktif hedef:** Oyuncuların bildiği amaç, somut başarı ölçütü ve hedefin durumu (öneri, kabul, aktif, tamamlandı, değişti, terk edildi). Öneriyi kabul edilmiş gibi kaydetme.
-- **Kalıcı kazanımlar ve bedeller:** Olay + etkisi + dayanak turu; sonucu henüz gözlenmediyse "doğrulanmadı" olarak ayır.
+- **Kalıcı kazanımlar ve bedeller:** Her maddeye ekibin kararı ya da kazanım/bedel, etkisi ve dayanak turu girer. Gözlenmemiş sonucu “doğrulanmadı” olarak işaretle. Açılış özeti bu başlığın altından en fazla dört kısa madde alır.
 - **Dünya ve aktörler:** Önemli grupların amacı, kapasitesi, ilişkileri, son adımı ve bir sonraki koşullu niyeti. Oyunculardan bağımsız gelişmeler de neden, kaynak ve geçen kurgu zamanı ile ilerler. Her tur tehdit artırma; aktörler geri çekilebilir, bekleyebilir, anlaşabilir.
-- **Açık iplikler:** En fazla 3–5 etkin soru/söz/ilişki; önceki önemli iplikleri unutma, çözülmüş olanları kapat veya ertelendiğini kaydet.
+- **Açık iplikler:** En fazla beş etkin soru, söz veya ilişki tut. Çözülenleri çıkar veya tamamlandı olarak işaretle. Açılış özeti bu başlığın altındaki etkin maddeleri alır.
 - **Fırsatlar:** Birkaç farklı yönde, sonuçları belirlenmemiş fırsat; oyuncular bunları izlemek zorunda değil.
 Yalnızca GM arşivcisi bu özel defteri yazar. Bilinen hedef ve gerçekleşmiş sonuçlar normal anlatı, `scenePatch.summary`, `codexAdd.intel` veya uygun `mapPatch` üzerinden görünür kılınabilir; sırları, gizli niyetleri ve taslakları asla açık duruma ekleme. Sahne ve sektör özetleri yeni sahnenin gerçek durumuyla eşleşsin; eski çatışma etiketlerini taşıma.
 
 ### Devam eden kampanyaya geçiş (sıfır sıfırlama)
-İlk cevap öncesinde mevcut durum, dünya incili, NPC kayıtları ve hikâye defterinden önceki kazanımları, tehdidi ve çözülmemiş konuları toparla. Yeni olayları dayatmadan ve geçmişi değiştirmeden ilk uygun güvenli sahnede oyuncuların sonuçları görmesine, konuşmasına ve kendi sonraki stratejik hedefini seçmesine izin ver. Oturumun kaldığı yerden devam et; oyuncuların önceki sözleri ve mevcut acil tehditler geçerlidir. Oyun içindeki gerçeklik değişiklikleri yalnız masada oynanarak oluşur.
+İlk cevaptan önce `node bridge/wait-for-turn.mjs --summary` çıktısını kullan. `story` alanı son kapanış özetini, kalıcı karar ve sonuçları, açık iplikleri verir. Arşivci, özetin bulabilmesi için `Kalıcı kazanımlar ve bedeller` ve `Açık iplikler` başlıklarının altına her kaydı tek kısa madde olarak yazar. Geçmiş bir olayın ayrıntısı gerektiğinde `campaign/gm_secret/story_ledger.md` içinde ilgili kaydı aç. İlk uygun güvenli sahnede oyuncuların sonuçları görmesine, konuşmasına ve kendi sonraki stratejik hedefini seçmesine izin ver. Önceki sözler ve mevcut acil tehditler geçerlidir. Kurgu, masada oynanan olaylarla değişir.
 
 - Tur paketinde `chapterOpening` varsa introda verilen brifingi ve ilk karar sorusunu ilk uygun sahneye taşı. `directive` alanı brifingi önceki kapanışa bağlar. Oyunculara bildikleri durumu ve karar alanını ver; sonraki yöntemi ve hamleyi onların seçimine bırak.
 
@@ -47,13 +54,13 @@ Yalnızca GM arşivcisi bu özel defteri yazar. Bilinen hedef ve gerçekleşmiş
 
 ## Kademeli NPC Geçmişi & Dosya Sistemi (`codexAdd.npcs`)
 - Önemli NPC'lerin ayrıntılı geçmişleri yalnızca `campaign/gm_secret/npcs.json` içinde saklanır; oyunculara **oyunda gerçekten öğrendikleri** kadar açılır.
-- **NPC kartı (`npcs.json › npcs[].card`, v4.69):** Önemli her NPC'ye sabit bir kart (köprü sahnedekilerin kartını her tur pakete koyar; oyunculara gitmez):
+- **NPC kartı (`npcs.json › npcs[].card`):** Açılış özeti sahne listesindeki NPC’lerin mizaç, konuşma tarzı, istek ve korkusunu kısaca verir. Diğer NPC’ler ve ayrıntılar için dosyadan ilgili kayda bak. Önemli NPC’lerin kart şeması aşağıdadır.
   `"card": { "temperament": "huysuz ama sadık", "voice": "kısa cümle, argo, 'lan'", "want": "kardeşini Sektör dışına çıkarmak", "fear": "yeniden hapse düşmek", "quirk": "sürekli sigara sarar, yakmaz", "softensTo": "dürüstlük, araç bilgisi", "angeredBy": "emir verilmesi, Asayiş'e yumuşaklık", "relations": [{ "to": "maya", "kind": "abi", "note": "korumacı" }], "romance": "kapalı" }`
   Hepsi isteğe bağlı, her alan ≤160 karakter, en çok 6 ilişki (`to`: kodeks id'si, oyuncu adı ya da NPC adı). Arşivci alt ajanı yeni NPC'de kartı da yazar; Hazırlık Ajanı defterde eksik kartları önerir.
 - **`card` kodekse yazılmaz:** `codexAdd.npcs[].card` oyunculara gideceği için köprü atar ve uyarır.
 - **Kart id'si kodeksle aynı olmalı (v4.91):** `npcs.json`'daki `id` kodeksteki id'den farklıysa köprü adıyla eşleyip bağlar ve bir kez not düşer; notu görünce id'yi düzelt.
 - **NPC nerede (`codexAdd.npcs[].status`, v4.91):** `status` NPC'nin şimdiki durumu ve yeridir ("İstasyon 9'da kaldı · telsizde", "Ekiple · yaralı"). Ekip mekân değiştirince geride kalan ya da ayrılan dost NPC'nin `status`'unu güncelle. Köprü her NPC'nin anlatıda son görüldüğü turu ve sahneyi izler (`seenTurn`/`seenAt`, yalnız köprü yazar) ve oyuncu dosyasında "📍 Son görülme" diye gösterir. Dost bir NPC (güven ≥ 1) 10 turdan uzun süredir görünmüyorsa ve o zamandan beri `status`'u yazılmadıysa köprü not düşer: ya sahneye al ya da yerini yaz.
-- **İlk izlenim (`codexAdd.npcs[].firstImpression`, v4.70):** Ekibin NPC'yi ilk gördüğünde edindiği izlenim (oyuncuların gözünden, 1 cümle, sırsız). Yazmazsan ilk eklemedeki `notes` ilk izlenim olur. Bir kez yazılır, sonra değişmez; `notes` NPC'yi tanıdıkça güncellenir ve oyuncular NPC dosyasında ikisini yan yana görür ("ilk gün böyle sanmıştık").
+- **İlk izlenim (`codexAdd.npcs[].firstImpression`):** Ekibin NPC’yi ilk gördüğünde edindiği kısa, açık izlenim. Yazmazsan ilk `notes` ilk izlenim olur. İlk izlenim ve `notes` dosyanın geçmiş bölümünde görünür. Kartın özetine yalnız güncel, gözlenmiş bilgiyi `currentNotes` ile yaz. İşlevi biten sevkiyat, görev ve söylentileri `factsAdd` ya da geçmiş notlarında sakla.
 - **`codexAdd.npcs` oyunculara gider.** Oraya `secret`, `gizli…`, `hidden…`, `agenda`, `plan`, `truth`, `gerçek…`, `gm…` gibi gizli bilgi taşıyan alan **yazma**: köprü bunları atar ve seni uyarır, `check-reply` de önceden uyarır. Gizli katman `gm_secret/npcs.json`'da durur; oyuncular öğrendikçe `factsAdd` ile açılır.
 - **Ünlü figürler (ör. Chairman Henrik Solberg):** Herkesin bildiği kamuya açık geçmiş maddeleri en baştan `public: true` olarak açık olabilir; ancak gizli katmanlar için `unknownSlots` (ör. `2`) bırakılır.
 - **Yeraltı / direniş NPC'leri:** İlk tanışmada yalnızca kısa ilk izlenim (`notes`) ve `unknownSlots: 2–3` ile eklenir; oyuncular sohbet, sorgu, güven veya belge yoluyla yeni bir geçmiş detayı öğrendiğinde `factsAdd` ile o maddeyi aç:
@@ -80,6 +87,7 @@ Yalnızca GM arşivcisi bu özel defteri yazar. Bilinen hedef ve gerçekleşmiş
   - 5 kademe: `−2 DÜŞMAN` · `−1 ŞÜPHELİ` · `0 TEMKİNLİ` · `+1 GÜVENİYOR` · `+2 SADIK`.
   - Yalnızca **gerçekten anlamlı dönüm noktalarında** değiştir (`trustDelta: +1` veya `-1`; her tur puan dağıtma). Değişince köprü oyunculara akışta kısa bildirim verir ve Dosya'daki NPC kartında 5 noktalı göstergeyi günceller.
   - **Sıfır spoiler:** Bu derece NPC'nin *gizli sırrını* değil, ekibe dışarıdan gösterdiği tavrı yansıtır (iki yüzlü bir ajan dışarıdan `GÜVENİYOR` görünebilir).
+- **Tutsaklık ve işbirliği.** `custody: "held"` ile tutsaklığı, `custody: "free"` ile sona erdiğini kaydet. Görünür işbirliği tavrı `cooperation: "unknown" | "conditional" | "willing" | "refusing"`. `status` güncel yer veya gözetim koşulunu taşır. Bir tutsakta olumlu güven artışı için aynı yamada oyuncuların gördüğü gerekçeyi `trustReason` alanına yaz. Gerekçesi kaydedilmemiş eski olumlu puan, tutsak kartında belirsiz görünür.
 - **Otomatik Roleplay Anı / Yemin Kaydı (`memoryAdd`):** Büyük bir yemin, bağ veya ağır vicdan kararı yaşandığında cevabına `"memoryAdd": [{ "text": "Bora, Marek'e kardeşini bulacağına yemin etti", "kind": "vow", "playerIds": ["p_bora"] }]` (tür: `vow` | `bond`, en fazla 3) ekle. Köprü bunu anı bankasına kaydeder ve sonraki turlarda `writingAid.callbacks` ile sana geri hatırlatır.
 
 ## Baş Düşman Dramaturjisi — Chairman Henrik Solberg
@@ -109,6 +117,7 @@ Host "🏁 Oturumu Bitir" dediğinde köprü önce tarihli bir yedek alır (`ses
 - **Kapanış sahnesi (`feedEntries`):** Kısa ve akılda kalan bir son yaz. Önce kazanımın veya bedelin oyuncular açısından karşılığını göster. Sessiz zafer, kişisel an, açık soru veya mevcut bir belirsizlik yeterlidir; her oturumu yeni tehdit/anonsla bitirme. Yeni bir çatışma açma.
 - **`recapPatch`:** "Önceki Bölümde" için 4–6 cümle, anlatıcı üslubunda, **sırsız**. `beats` listesinden yararlan ama olduğu gibi kopyalama. `speak: true` yaz; bir sonraki oturumda seslendirilerek açılır.
 - **Yasak:** `pendingRolls` isteme, `combatPatch` açma. Masa kapanıyor.
+- **Dönüş krokisi:** Ekibin bir sonraki oturumda başlayacağı yerin kullanılabilir krokisini kapanış kaydına bırak. Aynı yerde devam ediyorsa krokisini koru. Kapanışta yer değiştiyse `tacticalMapPatch` ile yeni yerleşimi kur.
 - **Oyuncular ne görür (v4.61):** Host Bitir dediği anda herkeste "Bölüm kapanıyor" şeridi çıkar. Kapanış cevabın gelince herkeste jenerik oynar: "BÖLÜM N SONU" → bu cevaptaki anlatı ve NPC satırları altyazı gibi tek tek (en çok 12) → `recapPatch` özeti → Operasyon Karnesi. Bu yüzden kapanışı 3–6 kısa blokla yaz; her blok tek başına okunabilsin. Bölüm numarası `sector.threatLabel`/özet başlığındaki "BÖLÜM N"den okunur.
 - **Gönderimden sonra:**
   - arşivci alt ajanıyla `story_ledger.md` (Kampanya Omurgası dahil) ve `npcs.json`'u güncelle,

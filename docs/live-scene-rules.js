@@ -21,6 +21,7 @@ export function cleanLiveScene(raw) {
     npcName,
     npcRole: clip(raw.npcRole, 80).trim(),
     status: raw.status,
+    reconnecting: raw.status === 'live' && raw.reconnecting === true,
     maxMinutes: Number(raw.maxMinutes) || 0,
     offeredTurn: Number(raw.offeredTurn) || 0,
     startedAt: typeof raw.startedAt === 'string' ? raw.startedAt : '',
@@ -77,6 +78,7 @@ export function liveBandModel(rawScene, {
   if (!scene) return { show: false };
   const isHost = role === 'host';
   const who = scene.npcRole ? `${scene.npcName} (${scene.npcRole})` : scene.npcName;
+  const reconnectingHint = 'Ses bağlantısı yeniden kuruluyor. Hazır olunca konuşabilirsin.';
   if (scene.participantIds) {
     const joined = belongsToLiveScene(scene, playerId);
     const count = scene.participantIds.length;
@@ -86,13 +88,14 @@ export function liveBandModel(rawScene, {
       show: true,
       mode: scene.status,
       title: who,
-      hint: joined ? 'Konuşmak için V tuşunu veya düğmeyi basılı tut.'
+      hint: scene.reconnecting ? reconnectingHint
+        : joined ? 'Konuşmak için V tuşunu veya düğmeyi basılı tut.'
         : waitJoin ? 'Anlatıcı konuşuyor. Anlatım bitince sohbete katılabilirsin.'
         : (count ? `${count} oyuncu sohbette.` : 'Sohbete açık.'),
       talking: joined && talkingNames.length ? `${talkingNames.join(', ')} konuşuyor` : '',
       canJoin: !joined && canConnect && !waitJoin,
       canLeave: joined && canConnect,
-      canSpeak: joined && scene.status === 'live',
+      canSpeak: joined && scene.status === 'live' && !scene.reconnecting,
       canCancel: isHost && scene.status === 'offered',
       canStop: isHost && scene.status === 'live'
     };
@@ -134,9 +137,9 @@ export function liveBandModel(rawScene, {
     show: true,
     mode: 'live',
     title: `🔴 CANLI · ${who}`,
-    hint: 'Konuşmak için V tuşunu ya da 🎤 düğmesini basılı tut. Kulaklık takarsan NPC kendi sesini duymaz.',
+    hint: scene.reconnecting ? reconnectingHint : 'Konuşmak için V tuşunu ya da 🎤 düğmesini basılı tut. Kulaklık takarsan NPC kendi sesini duymaz.',
     talking: names.length ? `🎤 ${names.join(', ')} konuşuyor` : '',
-    canSpeak: true,
+    canSpeak: !scene.reconnecting,
     canStop: isHost
   };
 }

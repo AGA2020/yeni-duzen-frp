@@ -165,6 +165,7 @@ function sendPcm(int16) {
 // ---- Oturum ----
 function onLive(e) {
   if (e.type === 'ready') { status(`🟢 Canlı: ${npcName}. Mikrofonu aç ya da yaz.`); $('mic').disabled = false; $('text').disabled = false; }
+  else if (e.type === 'reconnecting') { status('Ses bağlantısı yeniden kuruluyor…'); $('text').disabled = true; }
   else if (e.type === 'audio') playChunk(e.data, e.rate || 24000);
   else if (e.type === 'heard') partial('player', e.text);
   else if (e.type === 'said') partial('npc', e.text);

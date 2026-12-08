@@ -17,6 +17,7 @@ test('Tur 0’da GM anlamsız profil alanını geri gönderir, onaydan sonra aç
   assert.equal(requested.json.state.profileReview.pending, true);
   assert.equal(requested.json.state.phase, 'lobby');
   const packet = bridge.latestInbox();
+  assert.equal(packet.briefMode, 'full');
   assert.match(packet.profileReviewDirective, /rosterSnapshot/);
   assert.deepEqual(packet.rosterSnapshot.find(({ id }) => id === 'guest').principles, guest.principles);
   assert.equal((await bridge.post('/api/sync-players', { players: { host } })).status, 409);
@@ -45,6 +46,7 @@ test('Tur 0’da GM anlamsız profil alanını geri gönderir, onaydan sonra aç
   const edited = { ...rejected.players.guest, locked: true, principles: ['Yaralıları korurum.'] };
   assert.equal((await start({ host: rejected.players.host, guest: edited })).status, 200);
   const followup = bridge.latestInbox();
+  assert.equal(followup.briefMode, 'short');
   assert.notEqual(followup.requestId, packet.requestId);
   assert.deepEqual(followup.rosterSnapshot.find(({ id }) => id === 'guest').principles, edited.principles);
   const launched = await bridge.gmApproveProfiles(opening);

@@ -168,7 +168,7 @@ export function shouldCueTurnSent(prevPhase, newState, lastCuedTurn) {
   if (!newState || newState.phase !== 'gm_thinking') return false;
   if (!prevPhase || prevPhase === 'gm_thinking' || prevPhase === 'lobby') return false;
   // v4.61: oturum kapanışı GM'e gidince telsiz sesi çalmaz (o an "Bölüm kapanıyor" ekranı açılır)
-  if (newState.sessionClosing || newState.sessionClosed) return false;
+  if (newState.sessionClosing || newState.sessionClosed || newState.openingMapPending) return false;
   return (Number(newState.turnNumber) || 0) !== lastCuedTurn;
 }
 
@@ -392,3 +392,16 @@ export function tableLimitsForGm(raw) {
   return { ...t, hint };
 }
 
+/** A background or title can arrive before there is a scene layout to view. */
+export function hasOpeningMap(map) {
+  const placed = (entry) => Number.isFinite(entry?.x) && Number.isFinite(entry?.y);
+  return Boolean(placed(map?.roof) || (Array.isArray(map?.props) && map.props.some(placed))
+    || (Array.isArray(map?.zones) && map.zones.some(placed))
+    || (Array.isArray(map?.tokens) && map.tokens.some((token) =>
+      placed(token) && !token.hidden && !(map.fog && token.side === 'enemy'))));
+}
+
+export function openingMapReady(state) {
+  return !state?.openingMapPending && hasOpeningMap(state?.tacticalMap)
+    && (state.tacticalMapScene === undefined || state.tacticalMapScene === (state.scene?.title || null));
+}

@@ -195,7 +195,7 @@ export function parsePlainProps(raw) {
  */
 export function unclaimedJobs(jobs, { now = Date.now(), idleMs, sessionId = null } = {}) {
   return (Array.isArray(jobs) ? jobs : [])
-    .filter((j) => j && !j.result && !j.prep && !j.quotaHeld
+    .filter((j) => j && !j.result && !j.prep && !j.quotaHeld && !j.waitForBattlemaps?.length
       && (!sessionId || !j.sessionId || j.sessionId === sessionId)
       && (!j.claimedAt || now - Number(j.claimedAt) > CLAIM_STALE_MS)
       && now - Date.parse(j.createdAt) > idleMs)
@@ -210,7 +210,7 @@ export function writeJobs(dir, jobs) {
 /** Kuyruktaki işler (en eskiden yeniye), sahiplik ve teslim bilgisiyle. */
 export function listJobs(dir) {
   if (!fs.existsSync(dir)) return [];
-  return fs.readdirSync(dir)
+  const jobs = fs.readdirSync(dir)
     .filter((f) => f.endsWith('.json') && !f.endsWith('.result.json') && f !== 'agents.json')
     .map((f) => readJson(path.join(dir, f)))
     .filter((j) => j && j.id)
@@ -224,6 +224,22 @@ export function listJobs(dir) {
       return { ...j, claimedAt, claimedBy, result: readJson(resultFile(dir, j.id)) };
     })
     .sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)) || String(a.id).localeCompare(String(b.id)));
+  const unfinishedMaps = new Set(jobs.filter((job) => job.kind === 'battlemap'
+    && (!job.result || (job.result.status === 'failed' && job.result.quota))).map((job) => job.id));
+  for (const job of jobs) {
+    if (job.waitForBattlemaps?.some((id) => unfinishedMaps.has(id))) job.waitingForBattlemap = true;
+  }
+  return jobs;
+}
+
+/** Sahnenin zaman aşımı ve sahipsizlik süreleri kroki bekleyişi bittiğinde başlar. */
+export function releaseSceneJob(dir, id, now) {
+  const file = jobFile(dir, id);
+  const job = readJson(file);
+  if (!job?.waitForBattlemaps?.length) return;
+  delete job.waitForBattlemaps;
+  job.createdAt = new Date(now).toISOString();
+  writeJsonAtomic(file, job);
 }
 
 /** Ajanların durumu (kota): { [ajan]: { quotaUntil, quotaAt, reason } }. */
@@ -255,7 +271,7 @@ export function claimNextJob(dir, now = Date.now(), { agent = null } = {}) {
   const name = cleanAgentName(agent);
   if (agentQuotaUntil(dir, name, now)) return null;
   for (const job of listJobs(dir)) {
-    if (job.result) continue;
+    if (job.result || job.waitingForBattlemap) continue;
     if (job.claimedAt && now - job.claimedAt < CLAIM_STALE_MS) continue;
     if (Array.isArray(job.blockedAgents) && job.blockedAgents.includes(name)) continue;
     try {
@@ -376,6 +392,7 @@ export function applyMediaResult(state, job, url) {
 export function pendingSummary(dir, now = Date.now()) {
   const pending = listJobs(dir).filter((j) => !j.result).map((j) => ({
     id: j.id, kind: j.kind, claimed: Boolean(j.claimedAt), ageSec: Math.round((now - Date.parse(j.createdAt)) / 1000),
+    ...(j.waitingForBattlemap ? { waitingForBattlemap: true } : {}),
     ...(j.quotaHeld ? { held: true } : {})
   }));
   return pending.length ? pending : undefined;

@@ -2,6 +2,7 @@
 // görür. Görülmeyen jeton tarayıcıya HİÇ gitmez (yalnız gizlenmez); en son görüldüğü yer `lastSeen` olarak
 // gider. Hafıza (`tacticalMap.fogSeen`) köprüde tutulur ve konumlar değiştiğinde güncellenir. GM tam krokiyi görür.
 import { fogApplies, fogHiddenIds } from '../../docs/items.js';
+import { levelPoint } from '../../docs/map-height.js';
 
 /** Konumlar değiştikten sonra: ekibin şu an gördüğü sisli jetonların yerini hafızaya yazar. */
 export function refreshFog(state) {
@@ -12,7 +13,7 @@ export function refreshFog(state) {
     const hidden = fogHiddenIds(state);
     const turn = state.turnNumber || 0;
     for (const t of tm.tokens) {
-      if (t && fogApplies(state, t) && !hidden.has(t.id)) mem[t.id] = { x: Number(t.x), y: Number(t.y), turn };
+      if (t && fogApplies(state, t) && !hidden.has(t.id)) mem[t.id] = { ...levelPoint(tm, { ...t, x: Number(t.x), y: Number(t.y) }), turn };
     }
   }
   const ids = new Set(tm.tokens.map((t) => t?.id));
@@ -53,7 +54,7 @@ export function fogView(state) {
     hiddenLabels.add(String(t.label || t.id).slice(0, 40));
     const seen = fogSeen?.[t.id];
     if (seen && t.alive !== false) {
-      lastSeen.push({ id: t.id, label: t.label || t.id, side: t.side, x: seen.x, y: seen.y, turn: seen.turn, ...(t.icon ? { icon: t.icon } : {}) });
+      lastSeen.push({ id: t.id, label: t.label || t.id, side: t.side, ...levelPoint(tm, seen), turn: seen.turn, ...(t.icon ? { icon: t.icon } : {}) });
     }
   }
   if (lastSeen.length) outTm.lastSeen = lastSeen;

@@ -30,7 +30,7 @@ function tryClaim() {
   }
   const job = claimNextJob(JOBS_DIR, Date.now(), { agent: AGENT });
   if (!job) return false;
-  const { claimedAt, claimedBy, result, blockedAgents, quotaHeld, ...clean } = job;
+  const { claimedAt, claimedBy, result, blockedAgents, quotaHeld, waitForBattlemaps, ...clean } = job;
   console.log(`=== MEDIA_JOB_ARRIVED: ${job.id} (${job.kindLabel}) ===`);
   console.log(JSON.stringify(clean, null, 2));
   console.log('');
@@ -51,7 +51,7 @@ function tryClaim() {
 
 if (tryClaim()) process.exit(0);
 if (process.argv.includes('--once')) {
-  console.log('=== MEDIA_QUEUE_EMPTY === Kuyrukta bekleyen görsel işi yok; alt ajan görevini bitirebilir.');
+  console.log('=== MEDIA_QUEUE_EMPTY === Şu anda alınabilecek görsel işi yok; alt ajan görevini bitirebilir.');
   process.exit(3);
 }
 const timer = setInterval(() => {

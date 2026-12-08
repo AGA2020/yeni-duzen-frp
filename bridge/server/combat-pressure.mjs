@@ -1,7 +1,7 @@
 // v4.57: Çatışma baskısı. 4 Aralık gecesi iki çatışmada toplam 7 hasar alındı, kimsenin canı yarıya inmedi:
 // düşmanların hasar değeri yoktu (GM her isabette 2–3 uydurdu), düşmanlar her turda saldırmadı ve 5 oyuncuya
 // karşı 2 düşman 2 turda düştü. Bu modül düşmana hasar değeri verir ve GM'e üç durumda not yazar:
-// zayıf kurulmuş çatışma, saldırısız geçen çatışma turu, ekibe hiç hasar vermeden biten çatışma.
+// zayıf kurulmuş çatışma, düşman baskısı olmadan geçen tur ve hasarsız tamamlanan çatışma.
 // Saf fonksiyonlar; durumu yalnız dönüş değeriyle değiştirir (apply-reply.mjs uygular).
 
 /** Düşman türüne göre isabet başına hasar (siper ve yelekten önce). İlk eşleşen kazanır. */
@@ -51,6 +51,7 @@ export function scaleAdvice(enemies, livingPlayers) {
 const hitsInReply = (reply) => Object.values(reply?.playerPatches || {})
   .reduce((sum, p) => sum + (typeof p?.hpDelta === 'number' && p.hpDelta < 0 ? -p.hpDelta : 0), 0);
 const defenseRequested = (reply) => (Array.isArray(reply?.pendingRolls) ? reply.pendingRolls : []).some((r) => r?.defense === true);
+const pressureDeclared = (reply) => typeof reply?.combatPatch?.pressureAction === 'string' && Boolean(reply.combatPatch.pressureAction.trim());
 
 /**
  * Bir GM cevabı uygulandıktan sonra çatışma baskısını izler.
@@ -65,7 +66,7 @@ export function trackCombatPressure({ before = null, after = null, reply = {}, l
   if (!wasActive && !isActive) return { carry: null, notes };
 
   const damage = hitsInReply(reply);
-  const attacked = damage > 0 || defenseRequested(reply);
+  const attacked = damage > 0 || defenseRequested(reply) || pressureDeclared(reply);
   const prev = wasActive ? (before.pressure || {}) : {};
   const pressure = {
     attackSeen: Boolean(prev.attackSeen) || attacked,
@@ -84,13 +85,13 @@ export function trackCombatPressure({ before = null, after = null, reply = {}, l
     if (!pressure.attackSeen && standing.length) {
       pressure.roundsWithoutAttack += 1;
       const dmg = standing.map((e) => `${e.name} ${e.damage ?? DEFAULT_ENEMY_DAMAGE}`).join(', ');
-      notes.push(`Bu çatışma turunda ayakta ${standing.length} düşman vardı ama hiçbiri saldırmadı. Her turda ayaktaki her düşman birini hedef alır: o oyuncudan "defense": true zarı iste ve ıskalarsa düşmanın hasarını hpDelta olarak uygula (siper/yelek köprüde düşer), ya da isabeti doğrudan yaz. Hasarlar: ${dmg}. Ateşini açıkta duran ya da ona en çok zarar verene yoğunlaştır.`);
+      notes.push(`Bu turda ayakta ${standing.length} düşman vardı ama düşman baskısı görünmedi. İnisiyatifte sırası gelen düşman somut bir tehdit oluştursun: ateş, alarm, yol kesme veya hedefe ilerleme. Belirsiz bir tepki varsa defenseReaction ile zar iste; diğer görünür baskıyı combatPatch.pressureAction ve ilgili durum yamasıyla göster. İsabet hasarları: ${dmg}.`);
     }
     pressure.attackSeen = false;
   }
 
   if (wasActive && !isActive && pressure.damageTaken === 0) {
-    notes.push('Çatışma ekibe hiç hasar vermeden bitti. Kazanmak bir bedelle gelsin: sonraki çatışmada düşmanlar her turda saldırsın, ıskalanan savunma zarları can götürsün.');
+    notes.push('Çatışma ekibe hiç hasar vermeden bitti. Ekip tehdidi iyi yönettiyse sonucu koru. Baskı zayıf kaldıysa sonraki çatışmada mevzi kaybı, zaman, ekipman veya diğer somut bedelleri de kullan.');
   }
 
   return { carry: isActive ? pressure : null, notes };

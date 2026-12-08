@@ -3,7 +3,8 @@
 // - "Takım" seçeneği: oyuncu kime gerekeceğini bilmeden destek verir; köprü GM zar istediğinde desteği
 //   yakındaki ilk arkadaşın zarına bağlar (forRollId). Belirli kişi seçimi de sürer.
 // - Bonus (v4.57): ilk destekçi +2, her ek destekçi +1 (en fazla +3); ikna çekişmesi ve kırılma zarında yok.
-// Saf modül: hem köprü hem tarayıcı kullanır; hiçbir modülü içe aktarmaz.
+// Saf modül: hem köprü hem tarayıcı kullanır.
+import { isFirearmRoll } from './combat-rolls.js';
 
 export const ASSIST_TEAM = 'team';
 export const ASSIST_RANGE_M = 10;
@@ -54,10 +55,12 @@ export function assistReach(state, helperId, targetId) {
 export function assistBonusFor(roll, player, squadEffects = []) {
   const none = { bonus: 0, sources: [], effects: [] };
   if (!roll || roll.contested || roll.kind === 'breaking' || !player?.id) return none;
-  const effects = (Array.isArray(squadEffects) ? squadEffects : []).filter((eff) => eff?.kind === 'assist'
-    && eff.targetPlayerId === player.id
-    && (!eff.forRollId || eff.forRollId === roll.id)
-    && (!eff.usedRollId || eff.usedRollId === roll.id));
+  const crossing = roll.tags?.includes('escape') && !roll.weaponId && !isFirearmRoll(roll) && roll.defenseReaction !== 'endure';
+  const effects = (Array.isArray(squadEffects) ? squadEffects : []).filter((eff) => {
+    if (eff?.targetPlayerId !== player.id || (eff.usedRollId && eff.usedRollId !== roll.id)) return false;
+    if (eff.kind === 'suppression') return crossing && eff.forNextTurn === false;
+    return eff.kind === 'assist' && (!eff.forRollId || eff.forRollId === roll.id);
+  });
   if (!effects.length) return none;
   return {
     bonus: Math.min(ASSIST_BONUS_MAX, ASSIST_BONUS + (effects.length - 1)),

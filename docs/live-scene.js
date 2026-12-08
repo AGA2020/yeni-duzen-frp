@@ -82,6 +82,7 @@ export function renderLiveSceneBand() {
     teardownLocal();
     live.sceneId = mine?.id ?? null;
   }
+  if (mine?.reconnecting && live.pttInput !== null) pttRelease();
   // Aktif canlı konuşmaya girince anlatıcı sesi üstüne binmesin
   if (mine?.status === 'live') stopConflictingNarration();
   band.classList.toggle('hidden', !scenes.length);
@@ -98,6 +99,7 @@ export function renderLiveSceneBand() {
       const h = ensureHostPipeline(scene.id);
       h?.ready.catch(() => {});
       if (h) {
+        if (scene.reconnecting) h.fill = 0;
         h.localGain.gain.value = localVolume(scene);
         hostCallPeers(h);
       }
@@ -140,7 +142,7 @@ function renderSceneRow(band, scene) {
     ].join('');
     head.innerHTML = `
       <div class="live-title">${escapeHtml(model.title)}</div>
-      <div class="live-hint">${escapeHtml(model.hint)} <strong class="live-talking" role="status"></strong></div>
+      <div class="live-hint"><span role="status">${escapeHtml(model.hint)}</span> <strong class="live-talking" role="status"></strong></div>
       <div class="live-actions">${buttons}</div>`;
   }
   const indicator = head.querySelector('.live-talking');
@@ -275,7 +277,7 @@ function markPtt(input) {
 
 async function pttPress(input) {
   const scene = sceneNow();
-  if (live.pttInput !== null || scene?.status !== 'live' || !app.role) return;
+  if (live.pttInput !== null || scene?.status !== 'live' || scene.reconnecting || !app.role) return;
   markPtt(input);
   clearTimeout(live.pttReleaseTimer);
   try {
@@ -662,7 +664,7 @@ function hostCallPeers(h) {
 function hostMicFrame(h, f32) {
   if (live.host.get(h.sceneId) !== h) return;
   const scene = sceneById(h.sceneId);
-  if (scene?.status !== 'live' || !shouldStreamMic(h.talking.size, h.lastReleaseAt, Date.now())) return;
+  if (scene?.status !== 'live' || scene.reconnecting || !shouldStreamMic(h.talking.size, h.lastReleaseAt, Date.now())) return;
   h.paused = false;
   const pcm = floatToPcm16(f32);
   for (let i = 0; i < pcm.length; i++) {
@@ -705,7 +707,7 @@ async function ensureHostLocalMic(sceneId) {
 /** Host: kim konuşuyor (köprüye: dökümde ad; oyunculara: banttaki gösterge). */
 function hostSetTalking(h, playerId, on) {
   const scene = sceneById(h?.sceneId);
-  if (!h || scene?.status !== 'live' || !playerId) return;
+  if (!h || scene?.status !== 'live' || !playerId || (on && scene.reconnecting)) return;
   const name = String(app.state?.players?.[playerId]?.name || '').trim() || 'Ekip';
   const had = h.talking.has(playerId);
   if (on) {

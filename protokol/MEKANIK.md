@@ -4,6 +4,13 @@
 
 **Ne zaman oku:** Stres/kırılma, siper, zırh, avantaj etiketleri, mermi ve silah yeterliliği, sayaçlar, ikna çekişmesi, envanter slotları veya çatışma inisiyatifi hakkında emin olmadığında. Köprü bu kuralların çoğunu kendisi uygular; çekirdekteki **Mekanik Kopya Kâğıdı** gündelik kullanım için yeterlidir.
 
+## GM paketinde bağlam ve zar sonucu
+- `contextMode: "full"` kadroyu (`rosterSnapshot`), sahnedeki NPC kartlarını (`writingAid.cast`), kurulu tetikleyicileri (`triggers`) ve krokiyi (`tacticalMap`) yeniler. Açılışta, protokol geçişinde veya bağlam istendiğinde gelir.
+- `contextMode: "changes"` paketinde `rosterChanges`, `writingAid.castChanges` ve `triggerChanges` aynı şemayı kullanır. `upsert` içindeki kayıtları `id` ile eşleştir. Var olan kaydın yalnız gelen alanlarını değiştir, `unset` listesindeki alanları sil. Yeni `id` tüm kartı taşır. `remove` listedeki kimlikleri izlenen bağlamdan çıkarır. Değişim yoksa ilgili alan gelmez. `contextBaseRequestId` farkın hangi yanıtlanmış paketten hesaplandığını gösterir.
+- `roll_result` paketi `resolvedRolls` ile o tur değişen bölümleri taşır. `rollFormat: "summary"` iken her zar özet olarak gelir (kim neyi denedi, doğal zar, toplam, zorluk, başarı derecesi ve sonuca etki eden mekanikler). Tam hesap dökümü gerekirse `node bridge/wait-for-turn.mjs --rolls [rollId]` çalıştır. Kroki farkı `tacticalMapChanges` alanındadır. `contextRemoved` artık etkin olmayan alanları listeler. Pakette yer almayan alanları son bağlamdan al. Ek zar isteği öncekinin yerini alırsa yeni paketin sonuçlarını esas al.
+- Bekleyen isteğin tam kadro, kart, tetikleyici ve krokisini almak için `node bridge/wait-for-turn.mjs --context` çalıştır. Yalnız güncel tam kroki için `node bridge/wait-for-turn.mjs --map` kullan. Sonraki pakette tam bağlam için GM cevabına `"needContext": true` yaz. `"needBrief": true` kural özetini de getirir.
+- Tam kural özeti oturumun ilk paketinde ve `"needBrief": true` isteğinde gelir. Aynı oturumda sürüm değişirse `protocolChanges` alanındaki değişiklikleri ve `reread` listesini kullan. Köprü, bu pakete geçerli bir cevap alınca aktarımı tamamlanmış sayar.
+
 ## 6 Stat (0–20 D&D Ölçeği) & Dinamik İrade (0–10)
 - **Stat Ölçeği:** `str` (`GÜÇ`), `agi` (`ÇEVİKLİK`), `end` (`DAYAN.`), `int` (`ZEKÂ`), `cha` (`KARİZMA`), `ctrl` (`KONTROL`).
   - Nötr taban `10`; D&D zar modu `Math.floor((skor - 10) / 2)` → `6–7: −2`, `8–9: −1`, `10–11: 0`, `12–13: +1`, `14–15: +2`, `16–17: +3`, `18–19: +4`, `20: +5`.
@@ -22,7 +29,7 @@
     - `shock` (−2) karakteri derinden sarsan bir kayıp, travma veya ihanette.
     - `stand_by_principle` (+1) oyuncu önemli bir bedeli göze alıp kendi ilkesine bağlı kaldığında. `reflection` (+1) oyuncu yaşadığı sarsıntıyla anlamlı bir sahnede yüzleştiğinde. Bir kamp sahnesi bu fırsatı verebilir.
   - **Görev başına karakter başına en fazla +1.** `rosterSnapshot[].willpowerRecovered` hakkın kullanıldığını gösterir. Paketteki `missionId` görev sürerken aynı kalır. Yeni bir görev gerçekten başladığında cevabın üst düzeyine `"missionId": "gorev-2"` gibi yeni ve benzersiz bir kimlik yaz. Sahne değişimi, dinlenme ve oturumu kapatıp açma bu hakkı yenilemez. Bir değişiklik yapılana kadar mevcut görev `mevcut` kimliğini kullanır.
-  - **Karakter ilkeleri.** Köprü `rosterSnapshot[].principles` dizisini her tur iletir. İlgili ilkeyi oyuncunun kendi yazdığı anlamıyla kullan. Niyet belirsizse masada sor. Bir karar birden çok ilkeye dokunsa bile karakter başına tek `willpowerEvent` uygula.
+  - **Karakter ilkeleri.** `principles` dizisini kadro bağlamından al. İlgili ilkeyi oyuncunun kendi yazdığı anlamıyla kullan. Niyet belirsizse masada sor. Bir karar birden çok ilkeye dokunsa bile karakter başına tek `willpowerEvent` uygula.
   - **İradenin yüzü (v4.68, `writingAid.willpower`):** Köprü iradesi sarsılan oyuncuları her tur verir: `{ name, willpower, tier, sign, ask, whisper? }`. SARSILMIŞ ve ÇÖKÜŞ **her tur** gelir: o turun anlatısında karakteri bir anla göster (bir cümle yeter). TEREDDÜT yalnız o kademeye indiği tur gelir. `sign` mizaca göre dışa vurumdur (İyicil: kendini suçlar, gözleri dolar · Pragmatik: donar, plana tutunur · İdealist: öfkeyle patlar · İntikamcı: gereksiz sertlik · Alaycı: şakası sertleşir · Kötücül: paranoya); örnektir, kalıplaştırma. `whisper` varsa kademe yeni düştü: o oyuncuya `whispers` ile 1–2 cümlelik **iç ses** yaz (`from: "İÇ SES"`, ikinci tekil, sırsız). Yazmazsan köprü bir sonraki pakette hatırlatır. Oyuncular da kademeyi portrede görür (amber/kırmızı çerçeve, titreme, gri).
 
 ## Sınıf Pasifleri & Yeni Zar Etiketleri (Köprü Otomatik Uygular)
@@ -53,7 +60,7 @@
 ## Siper Kuralları (Konum, Beyan Değil)
 Oyuncu siperini kendisi **seçemez**; sadece bu tur nereye geçmeye çalıştığını (`coverIntent`) beyan eder. Gerçek siperi (`cover`) köprü ve sen belirlersiniz.
 
-| Siper | Gelen hasar (`hpDelta` < 0) | Savunma zarı (`defense: true`) | Ateşli silah (`agi` + `weaponId`) |
+| Siper | Gelen hasar (`hpDelta` < 0) | Kaçınma / konumu koruma zarı | Ateşli silah (`fireMode` + `weaponId`) |
 |---|---|---|---|
 | Açıkta | — | — | — |
 | Yarım | −1 | +2 | — |
@@ -66,7 +73,7 @@ Oyuncu siperini kendisi **seçemez**; sadece bu tur nereye geçmeye çalıştı�
   3. Hiçbiri yoksa oyuncunun `coverIntent`'i uygulanır.
   4. Her durumda sonuç sahnenin `coverAvailable` sınırına indirilir (1. madde hariç). Ölüler açıkta sayılır.
 - **Hasar azaltma** oyuncunun düşman ateş ettiği andaki siperine göre yapılır, yani bu cevaptaki siper değişikliğinden *önceki* siperine göre. Kuşatma, patlama, gaz ve yukarıdan atış gibi durumlarda `playerPatches[id].ignoreCover: true` ile azaltmayı kapat. Azaltma akışa "SİPER" satırı olarak yazılır.
-- **Savunma zarı:** Kaçınma ya da geri çekilme gibi düşman saldırısına karşı zarlara `"defense": true` ekle; köprü siper bonusunu ekler. Siperden ateş eden oyuncunun NİŞAN zarına tam siperde −2 otomatik uygulanır. İkna çekişmesi ve kırılma zarları siperden etkilenmez.
+- Riskli bir savunmada oyuncunun yöntemine göre `defenseReaction` seç. Kaçınma (`"evade"`) ve konumu koruma (`"hold"`) siper bonusu alır. Bir şok ya da darbe zaten oyuncuya ulaştıysa kullanılan direnme (`"endure"`) zarı siper ve görüş bonusu almaz. İki ateş türüne de tam siper cezası uygulanır.
 - **Sipere koşmak:** Tehlikeli bir koşuysa `{ "stat": "agi", "coverOnSuccess": "full", ... }` zarı iste.
 - Inbox paketinde `coverAvailable`, `actions[].cover` / `actions[].coverIntent` ve `rosterSnapshot[].coverIntent` bulunur.
 
@@ -89,7 +96,7 @@ Eşya kuralları `docs/items.js` dosyasında tanımlı; köprü ve oyuncu arayü
   - Şema: `"stashPatch": { "label": "İstasyon 9 Cephaneliği", "accessible": true, "add": [{ "id": "smoke", "name": "Duman Bombası", "type": "tool", "uses": 2 }], "remove": ["eski_esya"] }`.
   - **Erişim Kuralı (Sihirli Sandık Yasağı):** Ekip HQ'da, güvenli evde veya aracın yanındayken `accessible: true` tut — oyuncular 5 slotluk teçhizatlarını görev rotasına göre `🚐 Kasaya` / `📤 Al` ile değiştirebilir (köprü 5 slot sınırını korur; çok kullanımlı sarf eşyalarından tek seferde 1 adet alınır). Ekip yaya olarak düşman bölgesine/tünele girdiğinde **`accessible: false`** yap; kasa yalnız görüntülenir, sahadan eşya çekilemez.
 - **Eşya Bırakma / Zulalama (`drop-item`):** Kasa erişilebilir değilken oyuncular 5 slotlu envanterde yer açmak için görev belgeleri (`type: "intel"`) dışındaki eşyaları `📦 Bırak` ile elden çıkarabilir.
-- **Mermi:** Ateş zarına `"weaponId": "ak47"` ekle (isteğe bağlı `"ammoCost": 3` ile seri atış). Köprü her atışta mermiyi düşürür. Şarjör yetmiyorsa zar atılmaz ve sonuç otomatik BAŞARISIZ olur ("ŞARJÖR BOŞ"). `ammoDelta` ile mermiyi elle düzeltmeye devam edebilirsin (şarjör bulma vb.).
+- **Mermi:** Ateş zarına eldeki `weaponId` ve gerekiyorsa `ammoCost` yaz. Köprü iki ateş türünde de mermiyi düşürür. Şarjör yetmiyorsa sonuç otomatik başarısız olur. El ile `ammoDelta` şarjör bulma gibi ayrı olaylar içindir.
 - **Basit vs. Uzman Silah Yeterliliği (Köprü Otomatik Uygular):**
   - **Basit silahlar** (`makarov`, `pistol9`, `shotgun`, `bayonet`, `crowbar` veya `tier: "simple"`): Herkes cezasız kullanır.
   - **Uzman silahlar** (`ak47`, `m4`, `silenced22` veya `rules: { weaponTier: "expert", proficiency: "expert_military" | "expert_alien" }`): Yeterlilik gerektirir. Yeterliliği olmayan bir oyuncu uzman silahla ateş ettiğinde köprü otomatik **Dezavantaj (`2d20↓`)** uygular.
@@ -119,7 +126,7 @@ Eşya kuralları `docs/items.js` dosyasında tanımlı; köprü ve oyuncu arayü
 ## Ortam Koşulları (`scenePatch.conditions` — Köprü Otomatik Uygular)
 - Sahnenin havasını ve ışığını yaz: `"conditions": ["sis", "karanlık"]` (en çok 3; Türkçe ya da İngilizce: fog, dark, rain, storm, smoke, crowd, snow). `[]` temizler. Yeni sahnede yazmazsan öncekiler sürer ve köprü not düşer.
 - Köprü etkiyi zara kendisi ekler, toplam ±3 ile sınırlı; zar satırında `[Ortam: 🌫️ Sis −2]` görünür. Aynı sebeple DC'yi ayrıca yükseltme, `disadvantage` da verme.
-  | Koşul | Ateş (`agi`+`weaponId`) | Gizlilik (`tags: stealth`) | İnce iş (kilit, hack, tamir, ilk yardım) | Koşu/tırmanma (silahsız `agi`/`str`) | Savunma (`defense`) |
+  | Koşul | İki ateş türü (`fireMode` + `weaponId`) | Gizlilik (`tags: stealth`) | İnce iş (kilit, hack, tamir, ilk yardım) | Koşu/tırmanma (silahsız `agi`/`str`) | Kaçınma / konumu koruma |
   |---|---|---|---|---|---|
   | Sis | −2 | +2 | | | +1 |
   | Karanlık | −2 | +2 | −1 | | +1 |
@@ -151,23 +158,26 @@ Baskıyı ve uzun hedefleri görünür kılmak için sahnenin altında dilimli s
 ## Kamp Aşaması (`campPatch`, v4.72 — Köprü Otomatik Uygular)
 Tehlikeden uzak, güvenli bir yerde (sığınak, metro deposu, terk edilmiş çiftlik) nefes aldır. Bir oturumda en çok bir kamp; çatışma ya da açık tehlike varken kamp kurma.
 - **Aç:** `campPatch: { "open": { "label": "Terk edilmiş metro deposu" } }`. Kapat: `campPatch: { "close": true }`; sahne değişince kamp kendiliğinden toplanır. Kamptan çıkış kalkış noktasıyla olur (`departurePatch.open`, `protokol/YAZIM.md`).
+- **İlk hamleden önce kroki:** Aynı mekânda kullanılabilir kroki varsa onu koru. Yeni mekâna varışta `campPatch.open` ile aynı cevapta `tacticalMapPatch: { "replace": true, ... }` gönder. Yerleşim veya jetonlar koordinatlarıyla hazır olmalı. Köprü kampı krokiyle birlikte açar, zemin görselini beklemez.
 - **Sayaçlar durur:** Kamp açıkken tehlike sayacının ilerlemesi (`clockPatch.tick`/`set`, zardaki `clockOnFail`) uygulanmaz; köprü uyarır. Kampı bozan bir tehlike geliyorsa önce kampı kapat.
 - **Etkinlikler:** Her oyuncu tur başına bir etkinlik seçer; köprü uygular ve `actions[].campActivity` (`kind`, `targetName`, `effect`) olarak verir:
   - `dinlen`: −2 stres (köprü uygular).
-  - `sohbet` (NPC): NPC'nin kartıyla baş başa bir sahne oynat. İyi geçerse `trustDelta: +1` (kamp başına NPC başına en çok bir kez); bir sırrın ucu, bir anı, bir rica.
+  - `sohbet` (NPC): `camp.chatTargets` kampta konuşulabilecek kişileri gösterir. Görünür NPC jetonları otomatik eklenir. Krokide jetonu olmayan, kampta bulunduğu oyuncularca bilinen kişileri `campPatch.chatNpcIds: ["npc_id"]` ile bildir. Bu liste değiştiğinde tamamını gönder, boş listeyle kaldır. NPC'nin kartıyla baş başa bir sahne oynat. İyi geçerse `trustDelta: +1` (kamp başına NPC başına en çok bir kez); bir sırrın ucu, bir anı, bir rica.
+  - `sorgula` (tutsak): Kamp açılırken ve erişim değiştiğinde, oyuncuların görüşebileceğini bildiği tutsakların kodeks kimliklerini `campPatch.interrogationNpcIds: ["npc_id"]` ile bildir. Boş liste erişimi kapatır. `camp.interrogationTargets` oyunculara açık hedeflerdir. `actions[].campActivity.kind: "sorgula"` bir görüşme isteğidir. Nöbetçi izin veriyor mu ve tutsak cevap veriyor mu, sahneye ve NPC'nin çıkarına göre sen belirle. Köprü güven, bilgi ve zar sonucu vermez. Gizli kaçışlarda son bilinen erişim korunur. Oyuncular sorguya gidip kaçışı öğrenirse `npcCustodyPatch.reveal` ile, nöbetçi haber verirse `npcCustodyPatch.report` ile kaydet.
   - `tamir`: somut bir kazanç ver: `ammoDelta`, kullanım (`uses`), araç/siper onarımı, bir eşyaya küçük bir düzeltme.
   - `antrenman` (stat): o statla atılan sonraki zara +1 (köprü uygular, tek sefer).
   - `ikili` (oyuncu): iki karakter arasında kısa bir sahne. İkisi de birbirini seçtiyse köprü ikisine −1 stres verir. Tek taraflıysa kısa bir an yeter.
 - **GM:** Pakette `camp: { label, rounds, hint }`. Her etkinliğe kısa bir sahne ver; kamp boyunca 1–2 **tehlikesiz** kamp olayı (eski bir anı, bir itiraf, bozuk telsizde bir ses, NPC'ler arası bir sürtüşme). 3 turdan sonra kampı toparla.
 
-## Özel Kural: Bireysel Özgürlük ve Kritik Çelişkilerde İkna Çekişmesi
+## İkna ve Kritik Çelişkilerde İkna Çekişmesi
+- **NPC ile görüşme.** Bir oyuncu veya ortak teklif sunan ekip, sonucu belirsiz bir ikna, pazarlık ya da blöf yaptığında normal `stat: "cha"` zarı iste. Niyeti ve oyuncunun kestirebildiği riski önce göster. Başarı bilgi, güven ya da erişim sağlayabilir. Kaçırılan fırsat, değişen NPC tavrı (`trustDelta`) veya şüphe sayacının ilerlemesi (`clockOnFail`) gibi bir bedel sahneyi somut biçimde değiştirir. Küçük bir risk küçük kalır. Çatışma ancak sahnedeki koşullar onu doğuruyorsa başlar.
 - **İkna Çekişmesi AÇILIR (`contested: true`, `stat: "cha"`, `statLabel: "KARİZMA"`):**
-  - Ortak / bölünemez grup kararlarında, NPC iknasında **veya görevi / tüm ekibin güvenliğini geri dönülmez biçimde tehlikeye atacak** çelişkili hamlelerde (ör. kontrol noktasından çatışmaya girmeden geçilebilecekken oyunculardan birinin silah çekip çatışma başlatmak istemesi).
+  - Oyuncular bölünemez bir grup kararında karşı karşıya geldiğinde, aynı NPC'ye birbirini dışlayan teklifler sunduğunda veya çelişkili hamleler görevi ya da tüm ekibin güvenliğini geri dönülmez biçimde tehlikeye attığında.
   - GM, çakışan (veya tehlike yaratan hamleye müdahil olan) tüm oyunculara `contested: true` KARİZMA zarı açar. Kişisel KARİZMA modu, stres cezası ve varsa GM'in verdiği `advantage` / `disadvantage` köprüde otomatik uygulanır.
   - En yüksek toplam (`1d20 + KARİZMA modu + bonus/ceza`) kararın yönünü belirler. En yüksek skorda 2+ oyuncu berabere kalırsa `gm-bridge.mjs` otomatik olarak **sadece berabere kalanlara tekrar zar** açar; tek kazanan çıkınca GM'i uyandırır.
   - **Hikâyesel oynatım:** Kaybeden oyuncunun fevri hamlesi yapay bir "yasak" gibi değil, sahne içinde doğal biçimde çözülür (ör. kazanan takım arkadaşı son anda kolundan tutup silahı indirir ya da sert bir ikazla vazgeçirir).
 - **İkna Çekişmesi AÇILMAZ (Serbest Bireysel Hareket):**
-  - Oyuncuların tek başına yapabileceği hamlelerde herkes tamamen özgürdür; ikna zarı açılmaz.
+  - Oyuncuların tek başına yapabileceği hamlelerde herkes serbestçe hareket eder. Belirsiz bir bireysel NPC iknası normal Karizma zarıyla çözülür.
   - Örnekler: Çatışma başladıktan sonra her oyuncunun kendi taktik hamlesine karar vermesi; plan dahilinde ekibin etrafa dağılması; ikiye ayrılan bir tünelde her oyuncunun hangi kola gideceğini kendisinin seçmesi.
 
 ## 5 Slotlu Taktik Envanter & Çatışma İnisiyatifi (`combatPatch`)
@@ -189,8 +199,8 @@ Tehlikeden uzak, güvenli bir yerde (sığınak, metro deposu, terk edilmiş çi
       ]
     }
     ```
-  - Köprü, her çatışma raundunun başında tüm yaşayan oyuncular (`ctrl` modu) ve aktif düşmanlar (`enemy.ctrl`, yoksa `enemy.agi` — 6+ değerler D&D moduna çevrilir) için otomatik **`1d20 + KONTROL modu`** atar. Aynı sonucu alan aktörler kendi aralarında otomatik tekrar zar (`tiebreaks`) atarak kesin sıraya dizilir; sonuç `state.combat.order` ve canlı `⚡ İNİSİYATİF` şeridine yansır.
-  - Oyuncular hamlelerini eşzamanlı yazıp kilitler (tempo düşmez), ancak GM hem oyuncu hem düşman aksiyonlarını **inbox paketindeki `combat.order` sırasına göre (en yüksekten en düşüğe)** çözümler.
+  - Köprü, yaşayan ve aktif oyuncular, çatışmaya katılan dost NPC’ler ve aktif düşmanlar için **`1d20 + KONTROL modu`** atar. Düşmanlar `enemy.ctrl`, o yoksa `enemy.agi` kullanır. Düşman değerleri 6 ve üzerindeyse özelliğin moduna çevrilir. Eşitlikte tekrar zar (`tiebreaks`) atılır. Sonuç `combat.order` ve **SIRA** sekmesine yansır.
+  - Oyuncular hamlelerini eşzamanlı yazıp kilitler. Oyuncu, dost NPC ve düşman hamlelerini **inbox paketindeki `combat.order` sırasına göre** çöz.
   - **Sürpriz (keşiften çatışmaya geçiş):** Çatışmayı açarken `"surprise": "players"` (ekip pusu kurdu: düşmanlar gafil), `"enemies"` (ekip fark edildi ya da düşman pusu kurdu: ilk hamle düşmanda) ya da `"none"` yaz. Gizlilik sahnesinde (`tacticalMap.stealth`) yazmazsan köprü kendisi seçer: o tur kimse fark edilmediyse `players`, biri fark edildiyse `enemies`; seçtiğini `gmNotes`'ta söyler. `surprise` yalnız çatışmayı açan cevapta geçerlidir.
     - `players`: 1. raunt sırasında önce ekip gelir, düşmanlar `surprised: true` (💤) olur. O rauntta **düşman aksiyonu çözme**: gafil avlanan düşman saldırmaz, kaçamaz, alarm veremez. Ekibin ilk saldırısı gafil hedefe avantajlıdır.
     - `enemies`: 1. raunt sırasında önce düşmanlar gelir. Ekip yine hareket eder, ama düşmanın ilk hamlesini önce çöz.
@@ -207,9 +217,12 @@ Tehlikeden uzak, güvenli bir yerde (sığınak, metro deposu, terk edilmiş çi
   | Gözetmen, uzaylı, plazma, keskin nişancı | 6 |
   | Patlama, el bombası, çökme | 6–8 (tek seferlik, `hpDelta` ile) |
   Tanınmayan düşman 4 alır. İsabette bu değeri değiştirmeden `hpDelta` olarak yaz; siper ve yelek indirimini köprü yapar.
-- **Her çatışma turunda düşman saldırır:** Ayaktaki her düşman, çözdüğün her çatışma turunda birini hedef alır (gafil avlandığı sürpriz raundu hariç). Hedeften `"defense": true` savunma zarı iste ya da isabeti doğrudan `hpDelta` ile yaz. Savunma zarı başarısızsa düşmanın hasarını uygula. Ateşi açıkta duran, siperden çıkan ya da ona en çok zarar veren oyuncuya yoğunlaştır; düşmanlar aptal değildir.
+- **Düşman baskısı:** Ayaktaki düşmanın inisiyatifteki hamlesi durumu değiştirsin. Ateş açabilir, erişimi kesebilir, hedefe ilerleyebilir veya alarmı işletebilir. Gafil avlanan ya da kendisinden önce saf dışı kalan düşman hamlesini kaybeder. Oyuncunun savunmasının sonucu belirsizse zar iste. Tehdit görünür bir konum, sayaç veya ekipman sonucuyla çözülüyorsa bunu `combatPatch.pressureAction` ve ilgili durum yamasıyla belirt. İsabeti `hpDelta` ile yaz. Mevzi, zaman ve kaynak kaybı da anlamlı bedeldir.
+- **Savunma tepkisi:** Anlatıdaki oyuncu yöntemini `defenseReaction` ile belirt. `"evade"` Çeviklik ile tehlikeden sıyrılma, `"hold"` Kontrol ile ateş altında konumu veya soğukkanlılığı koruma, `"endure"` Dayanıklılık ile ulaşmış etkinin sonucuna direnmedir. İstek `{ "playerId": "...", "defenseReaction": "hold", "dc": 13, "reason": "Baskıda konumu korumak" }` biçiminde olabilir. Sonucu siper zaten belirliyorsa zar isteme. Eski `defense: true` isteklerinde açılmış stat korunur.
+- **Hızlı Atış:** `fireMode: "shot"` + `weaponId` ile köprü Çeviklik kullanır. İsabetin sonucunu GM uygular. Eski `agi` + `weaponId` ve Nişan istekleri çalışmaya devam eder.
+- **Kontrollü Bastırma:** Bir oyuncu başka bir oyuncunun geçişini açmak istediğinde `fireMode: "suppress"`, `weaponId`, `suppressForPlayerId` ve `reason` yaz. Köprü Kontrol kullanır, mermiyi düşürür ve ateş cezalarını uygular. Başarı, belirlenen ayaktaki takım arkadaşının sonraki turdaki ilk riskli geçişine +2 verir. Bu geçiş zarı için `tags: ["escape"]` yaz. Etki sonraki hamle gönderimiyle açılır, tek zarla tüketilir ve karşılaşma sona erince kalkar. Aynı oyuncu için birden fazla bastırma birikmez. Başarının sonucu geçiş desteğidir, normal desteğin stres bedeli uygulanmaz.
 - **Masaya göre ölçek:** Çatışma en az `ceil(oyuncu/2)` düşman ve oyuncu başına 6 toplam düşman canıyla açılır (5 oyuncu → en az 3 düşman, 30 can). Az düşmanla başlayacaksan ikinci dalgayı `enemiesAdd` ile getir (takviye, keskin nişancı, dron).
-- **Köprü notları (`gmNotes`):** Çatışma zayıf kurulursa, bir çatışma turu düşman saldırısı olmadan kapanırsa ya da çatışma ekibe hiç hasar vermeden biterse köprü sonraki pakete uyarı yazar. Bu notlar ekibin canını yarıya indirebilecek bir baskı içindir: savaş bir bedelle kazanılsın.
+- **Köprü notları (`gmNotes`):** Köprü çatışma ölçeğini, düşman baskısını ve ekibin karşılaştığı bedelleri izler. Ekip konum ve işbirliğiyle hasarı önlediyse sonucu koru. Baskı zayıf kaldıysa bir sonraki çatışmada zaman, mevzi ve kaynak sonuçlarını da kullan.
 
 ### Düşman Profilleri
 
@@ -218,11 +231,18 @@ Tehlikeden uzak, güvenli bir yerde (sığınak, metro deposu, terk edilmiş çi
 - **Gözetmen Alpha (`gozetmen_alpha`).** Göğüs plakası kapalıdır. Mızrak savuruşunda `combatPatch.enemiesAdd` ile `{ "id": "alpha_1", "ventsOpen": true }` yaz. Buharı ya da açılan kanatları görünür kıl ve oyunculara bir hamle fırsatı bırak. Sonrasında `ventsOpen: false` ile kapat. İnceleme kartı durumu gösterir ve kanatlar açıldığında zayıf nokta görünür olur. Alpha’nın canını azaltırken veya onu saf dışı bırakırken `hitZone` zorunludur: göğüs plakası için `"chest"`, sırt kanatları için `"vents"`, gerçekten başka bir bölge veya bölgesiz bir etki çözüldüyse `"other"`. Bölge eksik veya geçersizse köprü canı ve ayakta olma durumunu değiştirmez, GM’e uyarır. Göğüs plakası ve kapalı kanatlar hasarı engeller. Prova uyarısında önce bölgeyi netleştir; uygulanmayan hasarı anlatıda olmuş gibi yazma. Oyuncular görevlerini Alpha’yı oyalayarak veya atlayarak da sürdürebilir.
   - **İlk karşılaşma.** Ekip Alpha’yı ilk kez net gördüğünde göğüs plakasına bir kez değin. Eski Gözetmen’i tanıyan bir NPC sahnedeyse farkı kısa bir replikle dile getirebilir. Diğer durumlarda plakayı anlatıda göster. Ekip eski modeli görmüşse karşılaştırmayı onların hatırlayabileceği bir ayrıntıya bağla. Ekip göğüs plakasına vurmayı seçer ve darbe engellenirse bunu sahnede göster; sırf tanıtım için oyuncuya vuruş yaptırma. Zayıf noktanın ipucunu kanatların gözle görülür biçimde açıldığı savuruşa sakla.
 
-## Müttefik NPC Çatışmada (v4.89 — Köprü İzler)
-- **Her raunt somut bir iş:** Çatışmadaki müttefik NPC (krokide `side: "ally"` jetonu olan, kodekste kayıtlı NPC) her raunt kendisi bir şey yapar. Yalnız emir vermez, oyunculara görev dağıtıp arkada beklemez. Seçenekler: bir oyuncunun zarına bastırma ateşiyle avantaj (`advantage: true`), bir düşmana hasar (`combatPatch` ile `hp` düşür), bir görevi kendisi üstlenmek (kapıyı tutmak, kasayı çekmek, yaralıyı sürüklemek) ya da düşman ateşini üstüne çekmek. Eylemini anlatıda adıyla yaz; jetonu gittiği yere `tokenMoves` ile taşı.
+## Müttefik NPC Çatışmada
+- Krokide `side: "ally"` olan, görünür, ayakta ve kodekste kayıtlı NPC otomatik inisiyatif atar. Tutsak NPC veya kodeks kaydı olmayan dost savaşçı çatışmaya gerçekten katılıyorsa jetonuna `combatant: true` yaz. Katılmayan dost jetonuna `combatant: false` yaz. Jetona `ctrl` (0–20 KONTROL değeri) verilmezse mod +0 olur. Sabit sıralı çatışmada yeni katılan NPC mevcut sıraya girer, sıradakilerin önceki zarları korunur.
+- **Her raunt somut bir iş:** Müttefik NPC’nin hamlesini inisiyatif sırası geldiğinde çöz. Bastırmayla bir oyuncunun zarına avantaj verebilir (`advantage: true`), düşmana hasar verebilir (`combatPatch` ile `hp` düşür), bir işi üstlenebilir ya da ateşi üzerine çekebilir. Eylemini anlatıda adıyla yaz ve jetonunu `tokenMoves` ile hareket ettir.
 - **Oyuncu ondan bir şey isterse** ya yapar ya da nedenini anlatıda gösterir: yaralı, sıkıştı, başka cepheyi tutuyor. Bu durumda reddin bir bedeli olur. "Gerek yok" demek bir neden değildir.
 - **Öne çıkan oyuncular kalır:** Müttefik işi bitirmez, kritik vuruşu oyuncuya bırakır. Ama sahnede görünür ve yükün bir kısmını taşır.
-- **Köprü notu:** Kodekste kayıtlı bir müttefik 2 raunt boyunca anlatıda kendi eylemiyle geçmezse (tırnak içindeki replikler ve ona yapılan çağrılar sayılmaz) köprü sonraki pakete uyarı yazar.
+- **Köprü notu:** Çatışmaya katılan bir müttefik 2 raunt boyunca anlatıda kendi eylemiyle geçmezse (tırnak içindeki replikler ve ona yapılan çağrılar sayılmaz) köprü sonraki pakete uyarı yazar.
+
+### Dost NPC Envanteri
+
+- GM tur paketindeki `allyInventories` kroki jetonu kimliğine göre stok gösterir. Aynı kimliği yeni krokilerde de kullan. Köprü stoku oturum kaydında saklar ve görünür dostların stokunu oyuncuya taktik incelemede gösterir. Önceki kayıtlarda tanımlanmamış stok 0 sayılır.
+- İkmal gerçekleştiğinde `npcInventoryPatch.add: [{ npcId, itemId, uses, name? }]` yaz. `uses` verilen miktardır. El bombası için `itemId: "grenade"`, duman bombası için `itemId: "smoke"` kullan. Başka tüketilebilir eşyaya kendi sabit kimliğini ve adını ver.
+- Bomba gerçekten atıldığında, hedefi tutturmasa bile, aynı GM cevabına `npcInventoryPatch.use: [{ npcId, itemId: "grenade" }]` ekle. Her kullanım 1 düşer. Oyuncunun talep etmesi tek başına stok düşürmez. Stok 0 ise atışı veya etkisini yazma. Köprü stoku aşan cevabı anlatı ve durum değişiklikleriyle birlikte reddeder, düzeltilmesi için aynı turu geri yollar.
 
 ## Ekip Kasası & Destek
 (çekirdekten taşındı)
@@ -231,6 +251,6 @@ Tehlikeden uzak, güvenli bir yerde (sığınak, metro deposu, terk edilmiş çi
 
 ## Adil Oyun: Zarlar ve Karakterler Köprüde/Host'ta Belirlenir
 (çekirdekten taşındı)
-- Zarı **sadece `gm-bridge.mjs` atar** (`crypto.randomInt`). Oyuncu tarayıcısı yalnızca bekleyen bir zarı "at" diye isteyebilir; sonuç (doğal zar, bonus, toplam, başarı) köprüde hesaplanır. `resolvedRolls` içindeki sonuçlara güvenebilirsin.
+- Köprü `pendingRolls` kabul edilir edilmez zarları GM'in yazdığı sırada atar (`crypto.randomInt`), `roll_result` paketindeki `resolvedRolls` ile gönderir. Oyuncu veya Host animasyonla sabit sonucu açar. Cevabını beklemeden gönder, köprü son zar açılınca uygular. Açılma sırasında yeni bir Kırılma veya beraberlik zarı oluşursa yeni `requestId` öncekinin yerini alır. Eski cevabı bekleme ve yeni paketteki sonuçlarla devam et.
 - Bonus, köprüdeki `players[id].stats[stat]` değerinden okunur, istemcinin söylediğinden değil.
 - Kampanya başladıktan sonra yaşayan bir karakterin stat, HP, stres, envanter ve durum etkileri **yalnızca senin `playerPatches` yamalarınla** değişir. Oyuncu sadece ad, biyografi ve portresini değiştirebilir. Yeni karakter kurmak yalnızca lobide, oyuna yeni katılan oyuncuda veya KIA sonrası takviyede mümkündür.

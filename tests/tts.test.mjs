@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { setImmediate } from 'node:timers/promises';
 import {
   downsamplePcm16,
   pcmToWav,
@@ -143,6 +144,38 @@ test('işaretli kurtarıştan önce ses parçaları birleşmez ve 320 ms durak k
     resetTtsRateLimiterForTests();
     fs.rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test('Dört ses parçası ilk yanıtı beklemeden başlar ve dosyada sahne sırasını korur', async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'yd-tts-parallel-'));
+  resetTtsRateLimiterForTests();
+  t.after(() => {
+    resetTtsRateLimiterForTests();
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+  const entries = [
+    { id: 'scene', type: 'narration', text: 'Kapı açıldı.' },
+    { id: 'elena', type: 'npc', speaker: 'KOMUTAN ELENA VARGA', text: '"Durun!"' },
+    { id: 'tarik', type: 'npc', speaker: 'TARİK', text: '"Yol açık."' },
+    { id: 'marek', type: 'npc', speaker: 'MAREK', text: '"Gidiyoruz!"' }
+  ];
+  const gates = [];
+  const pcm = Buffer.alloc(24000 * 2).toString('base64');
+  const response = { ok: true, json: async () => ({ candidates: [{ content: { parts: [
+    { inlineData: { data: pcm, mimeType: 'audio/L16;codec=pcm;rate=24000' } }
+  ] } }] }) };
+  let releaseRemaining = false;
+  const synthesis = synthesizeTurnAudio(entries, dir, 'parallel', {
+    config: { enabled: true, apiKeys: ['fixture'], model: 'fixture-tts', maxRpm: 8, maxSegments: 4 },
+    fetchImpl: () => releaseRemaining ? Promise.resolve(response) : new Promise((resolve) => gates.push(resolve))
+  });
+  await setImmediate();
+  const startedBeforeAnyResponse = gates.length;
+  releaseRemaining = true;
+  for (const resolve of gates.reverse()) resolve(response);
+  const result = await synthesis;
+  assert.equal(startedBeforeAnyResponse, 4);
+  assert.deepEqual(result.cues.map((cue) => cue.entryId), entries.map((entry) => entry.id));
 });
 
 test('RPD tasarrufu: kısa "dedi." ara tasvirleri ayrı API çağrısına bölünmez, kalabalık turda ikincil köprüler budanır', () => {

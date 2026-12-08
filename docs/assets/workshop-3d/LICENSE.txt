@@ -1,0 +1,26 @@
+Workshop 3D geometry and materials derived from CC0 assets by Quaternius.
+
+Ultimate Modular Men Pack (Worker, Casual Hoodie, Swat, and their animations)
+https://quaternius.com/packs/ultimatemodularcharacters.html
+
+Modular Sci-Fi Megakit (Wall, Wide Stairs, Crate, Vent, Door)
+https://quaternius.com/packs/modularscifimegakit.html
+
+Sci-Fi Essentials Kit (trim textures)
+https://quaternius.com/packs/scifiessentialskit.html
+
+Zombie Apocalypse Kit (Traffic Barrier, Pickup, Pallet, Barrel, Street Lights, Trash Bag, Chest)
+https://quaternius.com/packs/zombieapocalypsekit.html
+
+Fantasy Props MegaKit (Workbench)
+https://quaternius.com/packs/fantasypropsmegakit.html
+
+Poly Haven CC0 surface materials
+https://polyhaven.com/a/aerial_asphalt_01
+https://polyhaven.com/a/concrete_floor_worn_001
+https://polyhaven.com/a/brick_wall_001
+https://polyhaven.com/a/bitumen
+https://polyhaven.com/a/corrugated_iron_02
+
+CC0 1.0 Universal
+https://creativecommons.org/publicdomain/zero/1.0/

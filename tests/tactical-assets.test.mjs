@@ -14,6 +14,10 @@ test('Demiryolu krokisi oynanmış nesnelerden kurulur, olmayan tren çizilmez',
   const before = draw(tm);
   assert.match(before, /data-visual-asset="rail_bridge"/);
   assert.match(before, /data-visual-asset="creek_rocks"/);
+  assert.match(before, /tactical_rail_kit\.webp/);
+  const bridgePiece = buildTacticalAssetSprite(rail, 'rail_bridge', 0, 'test', true);
+  assert.match(bridgePiece, /<polygon/);
+  assert.doesNotMatch(bridgePiece, /<image/);
   const ground = buildTacticalReliefGround(tm);
   assert.match(ground.labels, /KÖPRÜ ÜSTÜ · RAYLAR/);
   assert.match(ground.labels, /KÖPRÜ ALTI · KURU DERE/);

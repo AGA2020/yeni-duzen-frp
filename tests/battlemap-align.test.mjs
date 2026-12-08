@@ -153,7 +153,7 @@ test('etiket katmanı: ad etiketleri jetonların üstünde ayrı katmanda, kayma
   const read = (f) => fs.readFileSync(path.join(ROOT, 'docs', f), 'utf8');
   const svg = read('tactical-svg.js');
   assert.match(svg, /labelsSvg\.push\(/);
-  assert.match(svg, /\$\{tokensSvg\}\$\{crewBadgesSvg\}\$\{buildInteractMarkersSvg\(tm, large\)\}<g class="tac-labels">\$\{labelsSvg\.join\(''\)\}<\/g>/, 'etiketler en üstte');
+  assert.match(svg, /\$\{tokensSvg\}\$\{crewBadgesSvg\}\$\{buildInteractMarkersSvg\(levelView, large\)\}<g class="tac-labels">\$\{labelsSvg\.join\(''\)\}<\/g>/, 'etiketler en üstte');
   const tokenTpl = svg.slice(svg.indexOf('<g class="tac-token"'), svg.indexOf('}).join(\'\');', svg.indexOf('<g class="tac-token"')));
   assert.doesNotMatch(tokenTpl, /tac-pill/, 'jeton grubunda etiket kalmadı');
   assert.match(read('token-motion.js'), /an\.labels = \[\.\.\.svg\.querySelectorAll\('\[data-label-of\]'\)\]/);

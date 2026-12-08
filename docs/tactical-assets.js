@@ -1,4 +1,8 @@
-// 2.5D görsel katman. Tamamı sabit yerel atlas kesitleri; oyun koordinatı, görüş ve siper burada hesaplanmaz.
+// Kroki görselleri; oyun koordinatları ve kuralları bu katmanda hesaplanmaz.
+import { drawRailPiece, drawRailTerrain } from './rail-map.js';
+import { uprightTacticalMark } from './tactical-view.js';
+import { modularMapEnabled } from './map-kit.js';
+
 const SHEET = 'assets/tactical_rail_kit.webp';
 const SHEET_W = 1536;
 const SHEET_H = 1024;
@@ -29,15 +33,16 @@ export function tacticalAssetForProp(prop, rail = false) {
 }
 export function tacticalReliefEnabled(tm) {
   if (!tm || tm.visualStyle === 'flat') return false;
-  return railReliefPreset(tm) || (Array.isArray(tm.props) && tm.props.some(p => validTacticalAsset(p?.visualAsset)));
+  return modularMapEnabled(tm) || railReliefPreset(tm) || (Array.isArray(tm.props) && tm.props.some(p => validTacticalAsset(p?.visualAsset)));
 }
 const round = n => n.toFixed(3);
 const num = (value, fallback, min, max) => {
   const n = Number(value);
   return Number.isFinite(n) ? Math.min(max, Math.max(min,n)) : fallback;
 };
-export function buildTacticalAssetSprite(prop, asset, slot = 0, prefix = "rail") {
+export function buildTacticalAssetSprite(prop, asset, slot = 0, prefix = 'rail', inclined = false) {
   if (!validTacticalAsset(asset)) return '';
+  if (inclined) return drawRailPiece(prop, asset);
   const a = TACTICAL_ASSETS[asset];
   const [sx, sy, sw, sh] = a.crop;
   const x = num(prop.x,50,0,100), y = num(prop.y,33,0,66);
@@ -52,21 +57,28 @@ export function buildTacticalAssetSprite(prop, asset, slot = 0, prefix = "rail")
     <image href="${SHEET}" x="${round(startX-sx*w/sw)}" y="${round(startY-sy*h/sh)}" width="${round(SHEET_W*w/sw)}" height="${round(SHEET_H*h/sh)}" preserveAspectRatio="none" clip-path="url(#${clip})" />
   </g>`;
 }
-export function buildTacticalReliefGround(tm) {
+export function buildTacticalReliefGround(tm, prefix = 'rail') {
+  if (!railReliefPreset(tm)) {
+    return { floor: '<rect width="100" height="66" fill="#17242b" />', labels: '' };
+  }
   const props = Array.isArray(tm?.props) ? tm.props.filter(Boolean) : [];
-  const rail = railReliefPreset(tm);
-  const railProp = rail ? props.find(p=>p.id==='rail_tracks') : null;
-  const creek = rail ? props.find(p=>p.id==='dry_creek_rocks') : null;
-  const label = (p, title, color, dy, dx) => {
-    const px = num(p.x,50,4,96), py = num(p.y,33,4,62);
-    const x = num(px+dx,50,16,84), y = num(py+dy,33,5,63);
-    return `<g pointer-events="none"><path d="M${round(x)} ${round(y+.8)}L${round(px)} ${round(py)}" stroke="${color}" stroke-opacity=".48" stroke-width=".22"/><rect x="${round(x-15)}" y="${round(y-2.8)}" width="30" height="4.05" rx=".8" fill="#0b1821" fill-opacity=".88" stroke="${color}" stroke-opacity=".65" stroke-width=".25"/><text x="${round(x)}" y="${round(y)}" text-anchor="middle" font-size="1.72" font-family="JetBrains Mono, monospace" font-weight="700" fill="${color}">${title}</text></g>`;
+  const rail = props.find((prop) => prop.id === 'rail_tracks');
+  const creek = props.find((prop) => prop.id === 'dry_creek_rocks');
+  const label = (x, y, title, color, align) => {
+    const text = `<text x="${round(x)}" y="${round(y)}" text-anchor="${align}" stroke="#21302c" stroke-width=".55" paint-order="stroke" font-size="1.44" font-family="JetBrains Mono, monospace" font-weight="700" fill="${color}">${title}</text>`;
+    return `<g pointer-events="none">${uprightTacticalMark(text, x, y, true)}</g>`;
   };
+  const railX = num(rail.x, 50, 4, 96);
+  const railY = num(rail.y, 33, 4, 62);
+  const creekX = num(creek.x, 50, 4, 96);
+  const creekY = num(creek.y, 54, 4, 62);
+  const railLabelX = num(railX - Number(rail.w ?? 14) / 2, 10, 3, 68);
+  const railLabelY = Math.max(2, railY - Number(rail.h ?? 10) / 2 - 4.7);
+  const creekLabelX = num(creekX + Number(creek.w ?? 14) / 2 + 10, 75, 33, 96);
+  const creekLabelY = Math.min(64, creekY + Number(creek.h ?? 10) / 2 + 3);
   return {
-    floor: `<g class="tac-relief-floor" pointer-events="none"><rect width="100" height="66" fill="#17242b"/>
-      ${rail ? '<path d="M0 49 Q24 42 42 50 T73 48 T100 50 V66 H0Z" fill="#10212b" stroke="#436370" stroke-width=".35"/><path d="M1 62 Q27 50 45 58 T74 53 T100 57" fill="none" stroke="#638b98" stroke-width=".38" stroke-opacity=".55" stroke-dasharray="1.1 1.6"/>' : ''}
-    </g>`,
-    // Feet are still placed from the existing prop coordinates. Level labels expose the separation; they don't create a traversable route.
-    labels: rail ? label(railProp,'KÖPRÜ ÜSTÜ · RAYLAR','#f2cd89',-12,-23) + label(creek,'KÖPRÜ ALTI · KURU DERE','#9cdef0',4,22) : ''
+    floor: drawRailTerrain(creekY, prefix),
+    labels: label(railLabelX, railLabelY, 'KÖPRÜ ÜSTÜ · RAYLAR', '#e0ca9a', 'start') +
+      label(creekLabelX, creekLabelY, 'KÖPRÜ ALTI · KURU DERE', '#b4cbc0', 'end')
   };
 }

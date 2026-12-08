@@ -3,11 +3,12 @@
 // metnine "[Kamp: Sohbet → Maya]" etiketi olarak işlenir (P2P protokolü değişmez); köprü ayrıştırıp
 // mekaniği uygular, GM sahnesini oynatır. Kamptan çıkış kalkış noktasıyla (departure) olur.
 // Saf modül: köprü de tarayıcı da kullanır.
-import { STAT_KEYS, STAT_LABELS } from './items.js';
+import { STAT_KEYS, STAT_LABELS, normalizeNpcTrust, npcIsHeld } from './items.js';
 
 export const CAMP_ACTIVITIES = {
   dinlen: { label: 'Dinlen', icon: '😴', desc: '−2 stres' },
   sohbet: { label: 'Sohbet', icon: '🗣️', target: 'npc', desc: 'Bir NPC ile baş başa; iyi geçerse güveni artar' },
+  sorgula: { label: 'Sorgula', icon: '🔎', target: 'captive', desc: 'Tutsağın cevap verip vermeyeceğini Neon belirler' },
   tamir: { label: 'Tamir', icon: '🔧', desc: 'Silah, araç ya da teçhizat elden geçer; GM bir şey kazandırır' },
   antrenman: { label: 'Antrenman', icon: '🎯', target: 'stat', desc: 'Seçtiğin statla atacağın sonraki zara +1' },
   ikili: { label: 'İkili sahne', icon: '🤝', target: 'player', desc: 'Bir takım arkadaşınla; ikiniz de birbirinizi seçerseniz ikinize −1 stres' }
@@ -18,6 +19,35 @@ const TAG_RE = /\[Kamp:\s*([^\]\n]{1,64})\]/u;
 
 const clip = (s, n) => String(s ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
 const fold = (s) => String(s || '').toLocaleLowerCase('tr').replace(/ı/g, 'i').normalize('NFD').replace(/[̀-ͯ]/g, '').trim();
+
+const tagFields = (content) => content.split(/\s*(?:→|->)\s*/u);
+
+function livingCampNpcs(state) {
+  return (state?.codex?.npcs || []).filter((npc) => npc?.id && npc.name && npc.alive !== false
+    && !/(öl[üd]|ölmüş|\bkia\b|\bdead\b|hayatını kaybetti|şehit)/iu.test(String(npc.status || '')));
+}
+
+/** Camp chat is available through a visible NPC token or the GM's public list for this camp. */
+export function campChatTargets(state) {
+  const roster = new Set(Array.isArray(state?.camp?.chatNpcIds) ? state.camp.chatNpcIds : []);
+  const currentMap = state?.tacticalMapScene === undefined || state.tacticalMapScene === (state.scene?.title || null);
+  if (currentMap && Array.isArray(state?.tacticalMap?.tokens)) {
+    for (const token of state.tacticalMap.tokens) {
+      if (token?.id && ['ally', 'npc'].includes(token.side) && !token.hidden && token.alive !== false && (token.hp ?? 1) > 0) {
+        roster.add(token.id);
+      }
+    }
+  }
+  return livingCampNpcs(state).filter((npc) => roster.has(npc.id)
+    && !npcIsHeld(npc) && npc.custody !== 'escaped' && (normalizeNpcTrust(npc.trust) ?? 0) > -2);
+}
+
+/** The public camp roster records who the group can request access to. */
+export function campInterrogationTargets(state, ids = state?.camp?.interrogationNpcIds) {
+  if (!state?.camp || !Array.isArray(ids) || !ids.length) return [];
+  const roster = new Set(ids);
+  return livingCampNpcs(state).filter((npc) => roster.has(npc.id) && npcIsHeld(npc));
+}
 
 export function openCamp(raw, turn = 0) {
   if (!raw || typeof raw !== 'object') return null;
@@ -35,23 +65,32 @@ export function campTag(kind, targetLabel = '') {
 /** Etiketsiz metin (rozet çizerken). */
 export const stripCampTag = (text) => String(text ?? '').replace(/\s*\[Kamp:\s*[^\]\n]{1,64}\]/u, '').trim();
 
+export function stripUnavailableCampNpcTags(text, state) {
+  const cleaned = text.replace(/\s*\[Kamp:\s*([^\]\n]{1,64})\]/gu, (tag, content) => {
+    const [kind] = tagFields(content);
+    return ['sohbet', 'sorgula'].includes(fold(kind)) && (!state?.camp || !parseCampTag(tag, state)) ? '' : tag;
+  });
+  return cleaned === text ? text : cleaned.trim();
+}
+
 /**
  * Hamle metnindeki kamp etiketi → { kind, label, targetId?, targetName? } ya da null.
- * Hedef: sohbet → kodeks NPC'si (ad), ikili → takım arkadaşı (ad), antrenman → stat etiketi (GÜÇ…).
+ * Hedef: sohbet → kampta erişilebilir NPC, sorgula → tutsak, ikili → takım arkadaşı, antrenman → stat etiketi.
  */
 export function parseCampTag(text, state, selfId = null) {
   const m = String(text ?? '').match(TAG_RE);
   if (!m) return null;
-  const [rawKind, rawTarget = ''] = m[1].split(/\s*(?:→|->)\s*/u);
+  const [rawKind, rawTarget = ''] = tagFields(m[1]);
   const kind = Object.keys(CAMP_ACTIVITIES).find((k) => fold(CAMP_ACTIVITIES[k].label) === fold(rawKind) || k === fold(rawKind));
   if (!kind) return null;
   const a = CAMP_ACTIVITIES[kind];
   const out = { kind, label: a.label };
   const t = fold(rawTarget);
-  if (a.target === 'npc') {
-    const npc = (state?.codex?.npcs || []).find((n) => n?.id && (fold(n.name) === t || fold(n.id) === t));
-    if (npc) Object.assign(out, { targetId: npc.id, targetName: npc.name });
-    else if (rawTarget) out.targetName = clip(rawTarget, 40);
+  if (a.target === 'npc' || a.target === 'captive') {
+    const targets = a.target === 'captive' ? campInterrogationTargets(state) : campChatTargets(state);
+    const npc = t && targets.find((n) => fold(n.name) === t || fold(clip(n.name, 40)) === t || fold(n.id) === t);
+    if (!npc) return null;
+    Object.assign(out, { targetId: npc.id, targetName: npc.name });
   } else if (a.target === 'player') {
     const p = Object.values(state?.players || {}).find((x) => x?.id && x.id !== selfId && x.alive !== false && fold(x.name) === t);
     if (p) Object.assign(out, { targetId: p.id, targetName: p.name });
@@ -105,6 +144,8 @@ export function applyCampActivities(state, actions = []) {
       } else {
         x.effect = 'tek taraflı: kısa bir an';
       }
+    } else if (x.kind === 'sorgula') {
+      x.effect = 'Erişimi ve tutsağın yanıtını Neon belirler';
     } else {
       x.effect = x.kind === 'sohbet' ? 'GM sahnesini oynar; iyi geçerse güven +1' : 'GM sahnesini oynar';
     }

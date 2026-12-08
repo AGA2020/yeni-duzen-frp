@@ -1,6 +1,6 @@
 // Görsel Ajanı teslimatlarını izleme
 // (bridge/gm-bridge.mjs'ten bölündü; giriş noktası ve zamanlayıcılar gm-bridge.mjs'te)
-import { JOB_TIMEOUT_MS, QUOTA_COOLDOWN_MS, applyMediaResult, archiveJob, clearMediaPending, listJobs, markAgentQuota, requeueAfterQuota, resolveMediaFile, unclaimedJobs } from '../media-jobs.mjs';
+import { JOB_TIMEOUT_MS, QUOTA_COOLDOWN_MS, applyMediaResult, archiveJob, clearMediaPending, listJobs, markAgentQuota, releaseSceneJob, requeueAfterQuota, resolveMediaFile, unclaimedJobs } from '../media-jobs.mjs';
 import { noteGm } from './gm-feedback.mjs';
 import { broadcastSSE } from './http.mjs';
 import { MEDIA_DIR, MEDIA_JOBS_DIR, PUBLIC_STATE_PATH, WHISPERS_PATH, readJsonSafe, writeJsonAtomic } from './store.mjs';
@@ -26,6 +26,11 @@ export function pollMediaJobs() {
       state = readJsonSafe(PUBLIC_STATE_PATH, {});
     }
     for (const job of jobs) {
+      if (job.waitingForBattlemap) continue;
+      if (job.waitForBattlemaps?.length) {
+        releaseSceneJob(MEDIA_JOBS_DIR, job.id, now);
+        if (!job.result) continue;
+      }
       // v4.66: kotaya takılıp bekleyen iş 20 dk'da düşmez, başka ajanı 3 saat bekler
       // v4.67: Hazırlık işi oturumdan önce ısmarlanır; Görsel Ajanı oturumda başlayınca alsın diye bir gün bekler
       const limit = job.prep ? PREP_TIMEOUT_MS : (job.quotaHeld ? HELD_TIMEOUT_MS : JOB_TIMEOUT_MS);

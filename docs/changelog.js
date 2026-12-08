@@ -4,10 +4,244 @@
 import { CHANGELOG_ARCHIVE } from './changelog-archive.js';
 export const CHANGELOG = [
   {
+    version: '5.52',
+    date: '2026-12-08',
+    title: 'Neon İçin Kısa Zar Özeti',
+    items: ['Neon zar paketinde her zar için denenen hamleyi, doğal zarı, toplamı, zorluğu, başarı derecesini ve etki eden mekanikleri özet biçimde alır. Tam hesap dökümü gerektiğinde ayrıca açılabilir.']
+  },
+  {
+    version: '5.51',
+    date: '2026-12-08',
+    title: 'GM Kural Özeti Açılışta ve İstekte',
+    items: ['Neon tam kural özetini ilk pakette veya istediğinde alır. Oturum içindeki sürüm geçişinde yalnız protokol değişiklikleri gösterilir.']
+  },
+  {
+    version: '5.50',
+    date: '2026-12-08',
+    title: 'GM Paketinde Kroki Değişiklikleri',
+    items: ['Neon açılışta ve sahne değiştiğinde tam krokiyi alır. Aynı sahnedeyken paket yalnız kroki değişikliklerini taşır. Neon güncel tam krokiyi istediğinde açabilir.']
+  },
+  {
+    version: '5.49',
+    date: '2026-12-08',
+    title: 'Tur Paketinde Tekrarsız NPC Replikleri',
+    items: ['Neon aynı NPC repliğinin tekrarlarını tek kopya olarak alır. Eski ve farklı replik örnekleri ile açık sahne notları pakette kalır.']
+  },
+  {
+    version: '5.48',
+    date: '2026-12-08',
+    title: 'Açılışta Kısa Hikâye Özeti',
+    items: ['Neon, açılışta son oturum özetini, kalıcı ekip kararlarını ve açık hikâye başlıklarını görür. Ayrıntıları gerektiğinde hikâye defterinden okur.']
+  },
+  {
+    version: '5.47',
+    date: '2026-12-08',
+    title: 'Açılışta Kısa NPC Kartları',
+    items: ['Neon açılışta yalnız sahnedeki NPC’lerin kısa kartlarını alır. Diğer NPC’lerin kayıtlarını gerektiğinde açar.']
+  },
+  {
+    version: '5.46',
+    date: '2026-12-08',
+    title: 'Neon İçin Kısa Açılış Özeti',
+    items: ['Neon açılışta son sahneyi, ekibin durumunu ve açık hedefleri kısa bir özetten alır. Ayrıntılar gerektiğinde ilgili kayıttan okunur.']
+  },
+  {
+    version: '5.45',
+    date: '2026-12-08',
+    title: 'Daha Küçük GM Paketleri',
+    items: ['Neon zar sonuçlarıyla birlikte yalnız değişen durum alanlarını alır. Kadro, NPC kartları ve tetikleyiciler açılıştan sonra değiştikçe veya Neon istediğinde gönderilir.']
+  },
+  {
+    version: '5.44',
+    date: '2026-12-08',
+    title: 'Oturuma Göre Operasyon Karnesi',
+    items: ['Gece Ödülleri ve ekip dökümü yalnız o oturumda kaydedilen hamleleri ve zarları sayar. Oturum ayrımı olmayan eski sayaçlar kampanya toplamı olarak görünür.']
+  },
+  {
+    version: '5.43',
+    date: '2026-12-08',
+    title: 'Daha Hızlı Anlatıcı Sesi',
+    items: ['Köprü bir turun dört ses parçasına kadar eşzamanlı üretim yapar. Ses aktarımı görsellerin önüne geçer. Sesi geç inen oyuncular için ortak başlama en fazla 2,5 saniye bekler.']
+  },
+  {
+    version: '5.42',
+    date: '2026-12-08',
+    title: 'Canlı NPC Muhabbeti',
+    items: ['Canlı NPC, kişisel soruya konunun içinde karşılık vermeye ve uygun olduğunda kendi gözlemiyle ya da teklifiyle konuşmayı ilerletmeye yönlendirilir.']
+  },
+  {
+    version: '5.41',
+    date: '2026-12-08',
+    title: 'Zarları Açarken Neon Hazırlanır',
+    items: ['Neon zar isteyince köprü sonucu hazırlar. Oyuncu veya Host zarı animasyonla açar. Neon’un cevabı son bekleyen zar açılınca uygulanır.']
+  },
+  {
+    version: '5.40',
+    date: '2026-12-08',
+    title: 'Okunabilir Sahne Metni',
+    items: ['Sahne metnine daha fazla alan ayrılır. Bildirimler ayrı, yatay kaydırılabilen bir satırda kalır. Güncellemeler okuma konumunu korur.']
+  },
+  {
+    version: '5.39',
+    date: '2026-12-08',
+    title: 'Tek Sıra Trait İkonları',
+    items: ['Karakter panelinde trait ikonları tek sırada görünür. İkonun üstüne gelince trait’in adı ve etkisi açılır.']
+  },
+  {
+    version: '5.38',
+    date: '2026-12-08',
+    title: 'Karakter Paneli Rozetleri',
+    items: ['Trait rozetleri karakter panelinde yan yana dizilir ve dar alanda taşmadan alt satıra geçer.']
+  },
+  {
+    version: '5.37',
+    date: '2026-12-08',
+    title: 'Kampta Sorgu',
+    items: ['Kamp menüsünde erişilebilen tutsaklar için Sorgula seçeneği var. Tutsağın cevabını Neon belirler.']
+  },
+  {
+    version: '5.36',
+    date: '2026-12-08',
+    title: 'Kamp Sohbeti Hedefleri',
+    items: ['Kamp menüsünde yalnız kampta sohbet edilebilen NPC’ler görünür. Köprü de aynı hedefleri doğrular.']
+  },
+  {
+    version: '5.35',
+    date: '2026-12-08',
+    title: 'Açılış ve Kamp Krokileri',
+    items: ['Oturum, kayıtlı sahnenin krokisi hazır olduğunda açılır. Kamp ilk hamleden önce krokisiyle birlikte görünür.']
+  },
+  {
+    version: '5.34',
+    date: '2026-12-08',
+    title: 'Saha Krokisi Durumu',
+    items: ['Krokisiz sahneler “Bu sahnede kroki yok” olarak gösterilir. Zemin görseli hazırlanırken mevcut kroki kullanılabilir.']
+  },
+  {
+    version: '5.33',
+    date: '2026-12-08',
+    title: 'Kamp Menüsü',
+    items: ['Kamp adı ve tehlike sayaçlarının durduğu bilgisi Kamp menüsünün yanında, etkinlik seçme yönergesi menünün içinde görünür.']
+  },
+  {
+    version: '5.32',
+    date: '2026-12-08',
+    title: 'Kaçışa Nöbetçi Müdahalesi',
+    items: ['Nöbetçi kaçış girişimini gördüğünde oyuncuları beklemeden müdahale eder. Sonucu GM belirler ve başarılı kaçışın haberi ekibe ulaştığında dosya güncellenir.']
+  },
+  {
+    version: '5.31',
+    date: '2026-12-08',
+    title: 'Nöbetçiden Kaçış Haberi',
+    items: ['Nöbetçi kaçışı fark ederse siz sormadan haber verebilir. Haber ekibe ulaştığında tutsak dosyası güncellenir.']
+  },
+  {
+    version: '5.30',
+    date: '2026-12-08',
+    title: 'Kaçışın Fark Edilmesi',
+    items: ['Tutsak dosyası son bilinen durumu gösterir. Oyuncular kaçışı sahnede fark ettiğinde dosya güncellenir.']
+  },
+  {
+    version: '5.29',
+    date: '2026-12-08',
+    title: 'Sahne Dışındaki Tutsaklar',
+    items: ['Köprü, sahne dışındaki tutsakların son durumunu oyuncular onları anmasa da GM’e hatırlatır.']
+  },
+  {
+    version: '5.28',
+    date: '2026-12-08',
+    title: 'Tutsaklık ve NPC Dosyaları',
+    items: ['NPC kartları tutsaklığı, gözlenen işbirliğini ve güveni ayrı gösterir. Eski saha notları dosyanın geçmiş bölümüne taşındı.']
+  },
+  {
+    version: '5.27',
+    date: '2026-12-08',
+    title: 'Dost NPC Envanteri',
+    items: ['Dost NPC’lerin eşyaları taktik incelemede görünür. Atılan her bomba stoktan düşer ve stoku biten NPC bomba atamaz.']
+  },
+  {
+    version: '5.26',
+    date: '2026-12-07',
+    title: 'Dost NPC İnisiyatifi',
+    items: ['Çatışmaya katılan dost NPC’ler inisiyatif atar ve SIRA sekmesinde NPC etiketiyle görünür.']
+  },
+  {
+    version: '5.25',
+    date: '2026-12-07',
+    title: 'Sahne Metni ve Bildirimler',
+    items: ['Hareket bildirimleri ve zar sonuçları sahne metninin altında görünür. Dar alanda bildirimlere sahne panelini kaydırarak ulaşılabilir.']
+  },
+  {
+    version: '5.24',
+    date: '2026-12-07',
+    title: 'Önce Saha Krokisi',
+    items: ['Kroki ve sahne görseli birlikte istendiğinde, yapay zekâ önce krokiyi çizer. Sahne görseli ardından hazırlanır.']
+  },
+  {
+    version: '5.23',
+    date: '2026-12-07',
+    title: 'Çatışmada Farklı Yaklaşımlar',
+    items: ['Kontrollü Bastırma, bir takım arkadaşının sonraki riskli geçişine destek açar.', 'Savunma yöntemine göre Çeviklik, Kontrol veya Dayanıklılık kullanılır. Karne ateş, savunma ve diğer zarlardaki Çeviklik payını gösterir.']
+  },
+  {
+    version: '5.22',
+    date: '2026-12-07',
+    title: 'İstihbarat ve Sosyal Sızma',
+    items: ['Görüşme veya sızmayla aranan bilgiye ulaşmak başlı başına görev başarısı sayılabilir.', 'Çatışma kararı öncesinde ekibin fark edebileceği riskler ve geri çekilme imkânı gösterilir.']
+  },
+  {
+    version: '5.21',
+    date: '2026-12-07',
+    title: 'Canlı NPC Bağlantısını Sürdürme',
+    items: ['Köprü, kısa kesintilerde kaydedilmiş oturumdan aynı sesli görüşmeyi sürdürmeyi dener. Oyun, yeniden bağlanırken bas-konuşu bekletir ve dökümü korur.']
+  },
+  {
     version: '5.20',
     date: '2026-12-07',
     title: 'Kampanya Başında Profil Denetimi',
     items: ['Neon Tur 0’da kilitlenen karakter profillerini inceler. Düzeltme istediği alanı ve nedenini oyuncuya gösterir. Operasyon bütün profiller onaylanınca açılır.']
+  },
+  {
+    version: '5.19',
+    date: '2026-12-07',
+    title: 'Atölye 07',
+    items: ['Bakım sokağı, kepenk, kamyonet ve paletlerle kurulabilen yeni 3B çevre kiti.', 'Sahneye yüzey dokuları, çevre gölgeleri ve giriş aydınlatması eklendi. Karakter silüetleri ve etiket ölçeği güncellendi.']
+  },
+  {
+    version: '5.18',
+    date: '2026-12-07',
+    title: 'Canlı 3B Atölye',
+    items: ['Çok katlı sahnede zemin, duvar, merdiven ve animasyonlu karakter geometrisi canlı çizilir.', 'Karakteri örten duvarlar şeffaflaşır. Aynı kamera WASD, merdiven ve çatışma karelerini hizalar.']
+  },
+  {
+    version: '5.17',
+    date: '2026-12-07',
+    title: 'Atölye Görselleri ve WASD',
+    items: ['Atölyede animasyonlu karakterler ve yeniden kullanılabilir sahne parçaları.', 'Keşifte WASD kamera yönlerinde çalışır. Yürüyüş tuşa basıldığında başlar, köprü konumu doğrular.']
+  },
+  {
+    version: '5.16',
+    date: '2026-12-07',
+    title: 'Krokide Karakter Modelleri',
+    items: ['Çok katlı krokide karakterler stilize 3B modellerle görünür. Hareket yönüne döner, yürür, merdivende adım atar ve siper aldığında çömelir.']
+  },
+  {
+    version: '5.15',
+    date: '2026-12-07',
+    title: 'Zemin, Çatı ve Merdiven',
+    items: ['Çok katlı krokide zemini ve çatıyı ayrı gör. Keşifte merdiveni kullan, çatışmada merdivenden geçen çatı rotasını seçip onayla.']
+  },
+  {
+    version: '5.14',
+    date: '2026-12-07',
+    title: 'Modüler Harita ve Klavyeyle Hareket',
+    items: ['Üstten haritalar ortak zemin, duvar, kapı, siper ve ray parçalarıyla kurulabilir.', 'Keşifte WASD ile yürü. Çatışmada erişilebilir kareyi tıkla, rotayı incele ve Enter ile onayla.']
+  },
+  {
+    version: '5.13',
+    date: '2026-12-07',
+    title: 'Eğik Taktik Masa',
+    items: ['Tren krokisi, daha geniş bir zeminde birbirine hizalanan rayları, yapıları ve dere yatağını gösterir. Kompakt jetonlar ve alt bilgi şeridi, hareket alanını açık tutar.']
   },
   {
     version: '5.12',

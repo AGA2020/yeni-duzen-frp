@@ -1,7 +1,8 @@
 // Çatışmada kroki ana sahnede (v4.36): düzen değişimi, sahne küçük kartı ve taahhütlü hareket önizlemesi
 // (panels.js'ten bölündü; ortak durum: state.js › app, kurallar: items.js)
 import { $ } from './dom.js';
-import { exploreBlockReason, exploreBudgetM, exploreRemainingM, moveBudgetM, playerTacticalPos, resolveCommittedMove } from './items.js';
+import { exploreBlockReason, exploreBudgetM, exploreRemainingM, moveBudgetM, playerTacticalPos } from './items.js';
+import { resolveTacticalMove } from './level-movement.js';
 import { walkTipVisible } from './explore.js';
 import { resolveMediaUrl } from './p2p-media.js';
 import { app } from './state.js';
@@ -18,7 +19,7 @@ export function previewMyCommittedMove(rawTarget) {
   if (!isCommittedMoveActive() || !me) return null;
   const from = playerTacticalPos(tm, app.myPlayerId, Object.values(app.state?.players || {}));
   if (!from) return null;
-  return resolveCommittedMove({ from, to: rawTarget, budgetM: moveBudgetM(me), props: tm.props });
+  return resolveTacticalMove({ tm, from, to: rawTarget, budgetM: moveBudgetM(me) });
 }
 
 // ================= v4.36: KROKİ ANA SAHNEDE (kroki varsa varsayılan) =================

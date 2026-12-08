@@ -75,6 +75,7 @@ describe('v4.41 köprüde devriye', () => {
       st = await b.gmReply({ phase: 'awaiting_roll', pendingRolls: [{ playerId: 'p1', stat: 'agi', dc: 12, reason: 'Tırmanış' }], feedEntries: [{ type: 'narration', text: 'Zar!' }] });
       assert.deepEqual([guardOf(st).x, guardOf(st).y], [70, 20], 'zar bekleyen ara cevapta yürümez');
 
+      assert.equal((await b.roll(st.pendingRolls[0].id, 'p1')).status, 200);
       st = await b.gmReply(turn());
       assert.deepEqual([guardOf(st).x, guardOf(st).y, guardOf(st).facing], [70, 50, 90], 'durağın kendi yönü');
 

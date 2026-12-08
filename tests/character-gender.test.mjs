@@ -49,5 +49,7 @@ test('Köprü karakterin profil seçimini hem ilk pakete hem sonraki tura yazar'
     actions: [],
     players: { ...updatedPlayers, p_ece: oldHostCopy }
   })).status, 200);
-  assert.deepEqual(genders(), { p_deniz: '', p_ece: 'erkek', p_doga: '' });
+  const changes = bridge.latestInbox().rosterChanges.upsert;
+  assert.deepEqual(Object.fromEntries(changes.filter((p) => Object.hasOwn(p, 'gender')).map((p) => [p.id, p.gender])),
+    { p_deniz: '', p_ece: 'erkek' });
 });

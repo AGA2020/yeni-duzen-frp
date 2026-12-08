@@ -3,6 +3,7 @@
 import { ALLOWED_CORS_ORIGINS, HOST_TOKEN, recordBridgeDiagnostic } from './store.mjs';
 import crypto from 'node:crypto';
 import { fogView } from './fog.mjs';
+import { showAllyInventories } from './ally-inventory.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -34,11 +35,11 @@ export function sseEvent(eventName, payload) {
 // Tarayıcıya giden durumdan GM'e özel defter tutma alanlarını çıkar. Host bu durumu her
 // güncellemede P2P ile HER oyuncuya ayrı ayrı yollar; zayıf yükleme hattında her bayt önemli.
 // v4.38: gmTriggers / gmTriggerEvents GM'in gizli tetikleyicileri (tuzak, sonuç metni, not) — oyuncuya asla gitmez
-export const BRIDGE_ONLY_FIELDS = ['writingMemory', 'gmBriefState', 'gmTriggers', 'gmTriggerEvents', 'doorPicks', 'willpowerAid', 'willpowerProgress', 'sceneCast', 'npcThreads', 'liveSceneCard', 'liveSceneCards', 'liveSceneResults', 'npcPresence'];
+export const BRIDGE_ONLY_FIELDS = ['writingMemory', 'gmBriefState', 'gmPacketContext', 'gmTriggers', 'gmTriggerEvents', 'doorPicks', 'willpowerAid', 'willpowerProgress', 'sceneCast', 'npcThreads', 'liveSceneCard', 'liveSceneCards', 'liveSceneResults', 'npcPresence', 'allyInventories', 'pendingNpcEscapes', 'preparedRolls', 'previousRollBatches'];
 // v4.42: savaş sisi — ekibin görmediği düşmanlar tarayıcıya hiç gitmez (fog.mjs › fogView)
 export function browserState(state) {
   if (!state || typeof state !== 'object' || Array.isArray(state)) return state;
-  const fogged = fogView(state);
+  const fogged = showAllyInventories(fogView(state));
   if (!BRIDGE_ONLY_FIELDS.some((k) => Object.hasOwn(fogged, k))) return fogged;
   const out = fogged === state ? { ...state } : fogged;
   for (const k of BRIDGE_ONLY_FIELDS) delete out[k];

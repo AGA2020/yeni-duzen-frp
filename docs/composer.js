@@ -8,7 +8,7 @@ import { linkifyNpcNames } from './reader.js';
 import { app, audio } from './state.js';
 import { carryDraftAtClose, draftForTurn, draftStorageKey, draftText, insertSpeechMarker } from './sync.js';
 import { renderWalkHint } from './walk-hint.js';
-import { CAMP_ACTIVITIES, campTag, stripCampTag } from './camp.js';
+import { CAMP_ACTIVITIES, campChatTargets, campInterrogationTargets, campTag, stripCampTag } from './camp.js';
 import { STAT_KEYS, STAT_LABELS } from './items.js';
 
 // ================= HAMLE KUTUSU: TARZ, DESTEK & REPLİK =================
@@ -168,6 +168,7 @@ function campDefaultText({ kind, target }) {
   return {
     dinlen: 'Kampta dinleniyorum.',
     sohbet: `${target} ile baş başa konuşuyorum.`,
+    sorgula: `Sorgu için ${target} ile görüşmek istiyorum.`,
     tamir: 'Teçhizatı elden geçiriyorum.',
     antrenman: `${target} üzerine çalışıyorum.`,
     ikili: `${target} ile biraz vakit geçiriyorum.`
@@ -182,13 +183,15 @@ export function renderCampSelect(disabled = false, isReady = false) {
   wrap.classList.toggle('hidden', !camp);
   if (!camp) { sel.value = ''; return; }
   const prev = sel.value;
-  const npcs = (app.state.codex?.npcs || []).filter((n) => n?.name && !/öldü|ölü|kia/i.test(String(n.status || '')));
+  const npcs = campChatTargets(app.state);
+  const captives = campInterrogationTargets(app.state);
   const mates = Object.values(app.state.players || {}).filter((p) => p && p.id !== app.myPlayerId && p.alive !== false);
   const opt = (value, label) => `<option value="${escapeHtml(value)}">${escapeHtml(label)}</option>`;
   const A = CAMP_ACTIVITIES;
-  sel.innerHTML = opt('', 'Yok')
+  sel.innerHTML = opt('', 'Bu tur etkinlik seç')
     + opt('dinlen', `${A.dinlen.icon} ${A.dinlen.label} (${A.dinlen.desc})`)
     + (npcs.length ? `<optgroup label="${A.sohbet.icon} Sohbet">${npcs.map((n) => opt(`sohbet|${n.name}`, n.name)).join('')}</optgroup>` : '')
+    + (captives.length ? `<optgroup label="${A.sorgula.icon} Sorgula">${captives.map((n) => opt(`sorgula|${n.name}`, n.name)).join('')}</optgroup>` : '')
     + opt('tamir', `${A.tamir.icon} ${A.tamir.label}`)
     + `<optgroup label="${A.antrenman.icon} Antrenman (sonraki zara +1)">${STAT_KEYS.map((k) => opt(`antrenman|${STAT_LABELS[k]}`, STAT_LABELS[k])).join('')}</optgroup>`
     + (mates.length ? `<optgroup label="${A.ikili.icon} İkili sahne">${mates.map((p) => opt(`ikili|${p.name}`, p.name)).join('')}</optgroup>` : '');
@@ -249,8 +252,19 @@ export function renderAssistSelect(disabled = false, isReady = false) {
 export function renderComposer() {
   const me = app.state.players?.[app.myPlayerId];
   const isDead = me?.alive === false;
-  $('deadBanner').classList.toggle('hidden', !isDead);
+  const deadBanner = $('deadBanner');
+  deadBanner.classList.toggle('hidden', !isDead);
   $('aliveComposerWrap').classList.toggle('hidden', isDead);
+
+  const campStatus = $('campStatusLabel');
+  const statusParent = isDead ? deadBanner.firstElementChild : $('campPickerWrap');
+  if (campStatus && statusParent) {
+    if (campStatus.parentElement !== statusParent) statusParent.append(campStatus);
+    const camp = app.state.camp;
+    const text = camp && app.state.phase !== 'lobby' ? `${camp.label || 'Kamp'} · Tehlike sayaçları durdu` : '';
+    campStatus.classList.toggle('hidden', !text);
+    if (campStatus.textContent !== text) campStatus.textContent = text;
+  }
   if (isDead) return;
 
   const closed = Boolean(app.state.sessionClosed);

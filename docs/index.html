@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=5.20" />
+  <link rel="stylesheet" href="style.css?v=5.52" />
   <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 </head>
 <body>
@@ -47,7 +47,7 @@
       <div style="display:flex; justify-content:space-between; align-items:center; margin-top:14px; gap:8px;">
         <button id="btnSoloPreview" class="btn-ghost btn-sm">🧪 Tek Başına Önizleme / Karakter Testi</button>
         <button id="btnVersion" type="button" class="version-btn" title="Yama notlarını aç" aria-haspopup="dialog">
-          <span id="versionLabel">v5.20</span> · Yama Notları<span id="versionNewDot" class="version-new hidden">YENİ</span>
+          <span id="versionLabel">v5.52</span> · Yama Notları<span id="versionNewDot" class="version-new hidden">YENİ</span>
         </button>
       </div>
 
@@ -235,6 +235,7 @@
             <span id="lobbyGatheringTurnBadge" class="badge amber">TUR #0</span>
           </div>
           <div id="lobbyGatheringSummary" class="gathering-summary"></div>
+          <div id="lobbyOpeningMapStatus" class="gathering-summary hidden" role="status">Açılış krokisi hazırlanıyor…</div>
           <div id="lobbyClaimNotice" class="gathering-claim-notice hidden">
             👆 Yeni tarayıcıdan bağlandın — yukarıdaki <strong>BAĞLI EKİP</strong> listesinden kendi karakterinin yanındaki <strong>🎭 Bu Benim</strong> butonuna tıkla.
           </div>
@@ -391,7 +392,7 @@
           <div id="stageSpeakerBanner" class="stage-speaker-banner hidden" role="status" aria-live="polite"></div>
           <div id="critRollOverlay" class="crit-roll-overlay hidden" role="status" aria-live="assertive"></div>
 
-          <div id="vnDialogueBox" class="vn-dialogue-box">
+          <div id="vnDialogueBox" class="vn-dialogue-box" tabindex="0" role="region" aria-label="Sahne metni">
             <img id="vnPortrait" class="vn-portrait hidden" src="" alt="" />
             <div class="vn-content">
               <div class="vn-head">
@@ -410,7 +411,7 @@
               </div>
               <div id="vnText" class="vn-text" title="Sonraki metne geçmek için tıkla"></div>
               <div id="vnFoot" class="vn-foot">
-                <div id="vnRecentStrip" class="vn-recent-strip"></div>
+                <div id="vnRecentStrip" class="vn-recent-strip" role="region" aria-label="Son durum bildirimleri"></div>
                 <span id="vnClickHint" class="vn-click-hint hidden">Devam için tıkla ▸</span>
               </div>
             </div>
@@ -429,7 +430,6 @@
         <div id="clockStrip" class="clock-strip hidden" aria-label="Sayaçlar"></div>
 
         <div id="rollBanner" class="roll-banner hidden"></div>
-        <div id="campBanner" class="departure-banner camp-banner hidden" role="status" aria-live="polite"></div>
         <div id="liveSceneBand" class="hidden" role="region" aria-label="Canlı NPC konuşmaları"></div>
         <div id="departureBanner" class="departure-banner hidden" role="status" aria-live="polite">
           <span id="departureText"></span>
@@ -458,12 +458,13 @@
                 <button type="button" class="quick-chip" data-style="kurnaz" aria-pressed="false">🦊 Kurnaz</button>
                 <button type="button" id="btnInsertSpeech" class="quick-chip speech-chip" title="Replik ekle: karakterinin söylediği sözü tırnak içine yaz; GM onu karakterinin sesi olarak kullanır" aria-label="Hamleye replik ekle">💬 Replik</button>
               </div>
-              <label id="campPickerWrap" class="assist-picker-wrap hidden" title="Kamp etkinliği: tur başına bir tane. Dinlen (−2 stres), Sohbet (NPC), Tamir, Antrenman (sonraki zara +1), İkili sahne">
-                <span class="style-chips-label mono">⛺ Kamp:</span>
-                <select id="campActivitySelect" class="assist-select" aria-label="Kamp etkinliği">
-                  <option value="">Yok</option>
+              <div id="campPickerWrap" class="assist-picker-wrap camp-picker-wrap hidden">
+                <label for="campActivitySelect" class="style-chips-label mono">⛺ Kamp</label>
+                <select id="campActivitySelect" class="assist-select" aria-label="Kamp etkinliği" title="Tur başına bir kamp etkinliği seçebilirsin.">
+                  <option value="">Bu tur etkinlik seç</option>
                 </select>
-              </label>
+                <span id="campStatusLabel" class="camp-status-label hidden" role="status"></span>
+              </div>
               <label id="assistPickerWrap" class="assist-picker-wrap hidden" title="Bir takım arkadaşına ya da kime gerekirse takıma destek ol: bu tur ilk zarına +2 (en çok 10 m uzaktan; gergin sahnede sana +1 stres)">
                 <span class="style-chips-label mono">🤝 Destek:</span>
                 <select id="assistTargetSelect" class="assist-select" aria-label="Destek verilecek takım arkadaşı">
@@ -521,10 +522,17 @@
               <span id="tacticalStealthPill" class="badge cyan hidden" title="Gizlilik sahnesi: bir tehlike alanına ya da düşmanın görüş alanına girersen köprü Çeviklik zarı atar; başarısızsa fark edilirsin">🤫 Gizlilik</span>
               <span id="tacticalHaltPill" class="badge red hidden">⏸️ Keşif durdu</span>
               <span id="tacticalWalkBudget" class="badge cyan hidden"></span>
+              <span id="tacticalKeyboardHint" class="badge tactical-keyboard-hint hidden"></span>
               <span id="tacticalWalkTip" class="badge amber tactical-walk-pill hidden" title="Krokide kendi jetonunu sürükle: karakterin oraya yürür">👆 Sürükle: yürü</span>
-              <span id="tacticalBackdropPending" class="badge amber media-pending-pill hidden" title="Görsel Ajanı bu sahnenin kuşbakışı zeminini çiziyor; hazır olunca otomatik yerleşir">🎨 Çiziliyor…</span>
+              <span id="tacticalBackdropPending" class="badge amber media-pending-pill hidden" title="Görsel Ajanı bu sahnenin kuşbakışı zeminini çiziyor. Hazır olunca otomatik yerleşir.">🎨 Zemin çiziliyor…</span>
             </div>
             <div class="pinned-tactical-btns">
+              <div class="tactical-level-controls hidden" data-tactical-level-bar>
+                <button type="button" class="btn-ghost btn-xs" data-tactical-level="0">Zemin</button>
+                <button type="button" class="btn-ghost btn-xs" data-tactical-level="1">Çatı</button>
+                <button type="button" class="btn-ghost btn-xs" data-use-tactical-stairs>Çatıya çık</button>
+              </div>
+              <button type="button" id="btnConfirmTacticalMove" class="btn-xs btn-confirm-tactical hidden" title="Önizlenen rotayı onayla (Enter)">Rotayı Onayla</button>
               <button type="button" id="btnThrowStone" class="btn-ghost btn-xs btn-move-toggle hidden" title="Taş at: krokide bir noktaya tıkla (en fazla 12 m); yakındaki düşmanlar sese yürür">🪨</button>
               <button type="button" id="btnToggleMoveMode" class="btn-ghost btn-xs btn-move-toggle hidden" title="Krokide hareket oku bırak (veya Shift+Tıkla)">🎯</button>
               <button type="button" id="btnClearMoveIntent" class="btn-ghost btn-xs hidden" title="Hareket okunu iptal et">✕</button>
@@ -896,7 +904,14 @@
           <button type="button" id="btnThrowStoneModal" class="btn-sm btn-move-toggle hidden" title="Taş at: krokide bir noktaya tıkla (en fazla 12 m); yakındaki düşmanlar sese yürür">🪨 Taş At</button>
           <button type="button" id="btnToggleMoveModeModal" class="btn-sm btn-move-toggle hidden" title="Krokide ilerlemek istediğin noktaya tıkla (veya Shift+Tıkla)">🎯 Hareket Oku</button>
           <button type="button" id="btnClearMoveIntentModal" class="btn-ghost btn-sm hidden" title="Hareket okunu iptal et">✕ Oku Sil</button>
-          <span id="mapModalBackdropPending" class="badge amber media-pending-pill hidden" title="Görsel Ajanı bu sahnenin kuşbakışı zeminini çiziyor; hazır olunca otomatik yerleşir">🎨 Harita çiziliyor…</span>
+          <div class="tactical-level-controls hidden" data-tactical-level-bar>
+            <button type="button" class="btn-ghost btn-xs" data-tactical-level="0">Zemin</button>
+            <button type="button" class="btn-ghost btn-xs" data-tactical-level="1">Çatı</button>
+            <button type="button" class="btn-ghost btn-xs" data-use-tactical-stairs>Çatıya çık</button>
+          </div>
+          <span id="tacticalKeyboardHintModal" class="badge tactical-keyboard-hint hidden"></span>
+          <button type="button" id="btnConfirmTacticalMoveModal" class="btn-sm btn-confirm-tactical hidden" title="Önizlenen rotayı onayla (Enter)">Rotayı Onayla</button>
+          <span id="mapModalBackdropPending" class="badge amber media-pending-pill hidden" title="Görsel Ajanı bu sahnenin kuşbakışı zeminini çiziyor. Hazır olunca otomatik yerleşir.">🎨 Zemin çiziliyor…</span>
         </div>
         <button id="btnCloseMap" type="button" class="btn-ghost btn-sm" aria-label="Kapat">✕</button>
       </div>
@@ -1114,56 +1129,73 @@
   <script type="importmap">
   {
     "imports": {
-      "./region-atlas.js": "./region-atlas.js?v=5.20",
-      "./actions.js": "./actions.js?v=5.20",
-      "./audio.js": "./audio.js?v=5.20",
-      "./boot.js": "./boot.js?v=5.20",
-      "./changelog-archive.js": "./changelog-archive.js?v=5.20",
-      "./changelog.js": "./changelog.js?v=5.20",
-      "./character.js": "./character.js?v=5.20",
-      "./client-rules.js": "./client-rules.js?v=5.20",
-      "./credits.js": "./credits.js?v=5.20",
-      "./departure.js": "./departure.js?v=5.20",
-      "./departure-ui.js": "./departure-ui.js?v=5.20",
-      "./camp.js": "./camp.js?v=5.20",
-      "./live-scene.js": "./live-scene.js?v=5.20",
-      "./live-scene-rules.js": "./live-scene-rules.js?v=5.20",
-      "./composer.js": "./composer.js?v=5.20",
-      "./conditions.js": "./conditions.js?v=5.20",
-      "./diagnostics.js": "./diagnostics.js?v=5.20",
-      "./dom.js": "./dom.js?v=5.20",
-      "./events.js": "./events.js?v=5.20",
-      "./explore.js": "./explore.js?v=5.20",
-      "./token-motion.js": "./token-motion.js?v=5.20",
-      "./token-layout.js": "./token-layout.js?v=5.20",
-      "./tactical-assets.js": "./tactical-assets.js?v=5.20",
-      "./tactical-svg.js": "./tactical-svg.js?v=5.20",
-      "./walk-hint.js": "./walk-hint.js?v=5.20",
-      "./enemy-profiles.js": "./enemy-profiles.js?v=5.20",
-      "./game-data.js": "./game-data.js?v=5.20",
-      "./host-tools.js": "./host-tools.js?v=5.20",
-      "./host-rules.js": "./host-rules.js?v=5.20",
-      "./host.js": "./host.js?v=5.20",
-      "./intro.js": "./intro.js?v=5.20",
-      "./assist.js": "./assist.js?v=5.20",
-      "./items.js": "./items.js?v=5.20",
-      "./p2p-media.js": "./p2p-media.js?v=5.20",
-      "./panels.js": "./panels.js?v=5.20",
-      "./promotion.js": "./promotion.js?v=5.20",
-      "./principles.js": "./principles.js?v=5.20",
-      "./reader.js": "./reader.js?v=5.20",
-      "./render.js": "./render.js?v=5.20",
-      "./session.js": "./session.js?v=5.20",
-      "./solo-gm.js": "./solo-gm.js?v=5.20",
-      "./squad.js": "./squad.js?v=5.20",
-      "./units-panel.js": "./units-panel.js?v=5.20",
-      "./stage-layout.js": "./stage-layout.js?v=5.20",
-      "./state.js": "./state.js?v=5.20",
-      "./sync.js": "./sync.js?v=5.20",
-      "./world-map.js": "./world-map.js?v=5.20"
+      "./region-atlas.js": "./region-atlas.js?v=5.52",
+      "./actions.js": "./actions.js?v=5.52",
+      "./audio.js": "./audio.js?v=5.52",
+      "./boot.js": "./boot.js?v=5.52",
+      "./changelog-archive.js": "./changelog-archive.js?v=5.52",
+      "./changelog.js": "./changelog.js?v=5.52",
+      "./character.js": "./character.js?v=5.52",
+      "./combat-rolls.js": "./combat-rolls.js?v=5.52",
+      "./client-rules.js": "./client-rules.js?v=5.52",
+      "./credits.js": "./credits.js?v=5.52",
+      "./departure.js": "./departure.js?v=5.52",
+      "./departure-ui.js": "./departure-ui.js?v=5.52",
+      "./camp.js": "./camp.js?v=5.52",
+      "./live-scene.js": "./live-scene.js?v=5.52",
+      "./live-scene-rules.js": "./live-scene-rules.js?v=5.52",
+      "./composer.js": "./composer.js?v=5.52",
+      "./conditions.js": "./conditions.js?v=5.52",
+      "./diagnostics.js": "./diagnostics.js?v=5.52",
+      "./dom.js": "./dom.js?v=5.52",
+      "./events.js": "./events.js?v=5.52",
+      "./explore.js": "./explore.js?v=5.52",
+      "./token-motion.js": "./token-motion.js?v=5.52",
+      "./token-layout.js": "./token-layout.js?v=5.52",
+      "./tactical-assets.js": "./tactical-assets.js?v=5.52",
+      "./rail-map.js": "./rail-map.js?v=5.52",
+      "./tactical-view.js": "./tactical-view.js?v=5.52",
+      "./map-height.js": "./map-height.js?v=5.52",
+      "./level-movement.js": "./level-movement.js?v=5.52",
+      "./elevated-map.js": "./elevated-map.js?v=5.52",
+      "./character-model.js": "./character-model.js?v=5.52",
+      "./character-animation.js": "./character-animation.js?v=5.52",
+      "./workshop-gl.js": "./workshop-gl.js?v=5.52",
+      "./workshop-scene.js": "./workshop-scene.js?v=5.52",
+      "./workshop-yard.js": "./workshop-yard.js?v=5.52",
+      "./workshop-view.js": "./workshop-view.js?v=5.52",
+      "./map-kit.js": "./map-kit.js?v=5.52",
+      "./map-kit-svg.js": "./map-kit-svg.js?v=5.52",
+      "./map-movement.js": "./map-movement.js?v=5.52",
+      "./keyboard-movement.js": "./keyboard-movement.js?v=5.52",
+      "./tactical-svg.js": "./tactical-svg.js?v=5.52",
+      "./walk-hint.js": "./walk-hint.js?v=5.52",
+      "./enemy-profiles.js": "./enemy-profiles.js?v=5.52",
+      "./game-data.js": "./game-data.js?v=5.52",
+      "./host-tools.js": "./host-tools.js?v=5.52",
+      "./session-awards.js": "./session-awards.js?v=5.52",
+      "./host-rules.js": "./host-rules.js?v=5.52",
+      "./host.js": "./host.js?v=5.52",
+      "./intro.js": "./intro.js?v=5.52",
+      "./assist.js": "./assist.js?v=5.52",
+      "./items.js": "./items.js?v=5.52",
+      "./p2p-media.js": "./p2p-media.js?v=5.52",
+      "./panels.js": "./panels.js?v=5.52",
+      "./promotion.js": "./promotion.js?v=5.52",
+      "./principles.js": "./principles.js?v=5.52",
+      "./reader.js": "./reader.js?v=5.52",
+      "./render.js": "./render.js?v=5.52",
+      "./session.js": "./session.js?v=5.52",
+      "./solo-gm.js": "./solo-gm.js?v=5.52",
+      "./squad.js": "./squad.js?v=5.52",
+      "./units-panel.js": "./units-panel.js?v=5.52",
+      "./stage-layout.js": "./stage-layout.js?v=5.52",
+      "./state.js": "./state.js?v=5.52",
+      "./sync.js": "./sync.js?v=5.52",
+      "./world-map.js": "./world-map.js?v=5.52"
     }
   }
   </script>
-  <script type="module" src="app.js?v=5.20"></script>
+  <script type="module" src="app.js?v=5.52"></script>
 </body>
 </html>

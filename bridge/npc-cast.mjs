@@ -9,7 +9,8 @@
 //    yakınlarının (relations) bakışı.
 //  - İlişki ipliği: aynı oyuncu aynı NPC'yi 5+ hamlede andı ama güven değişmediyse → ilerlet ya da kapat.
 import fs from 'node:fs';
-import { normalizeNpcTrust } from '../docs/items.js';
+import { normalizeNpcTrust, npcIsHeld } from '../docs/items.js';
+import { npcEscapePending } from './server/npc-custody.mjs';
 
 export const CAST_MAX = 8;
 export const THREAD_STALL = 5;
@@ -24,8 +25,8 @@ export const foldTr = (s) => String(s || '').toLocaleLowerCase('tr').replace(/ı
 export function mentionsNpc(text, npc) {
   const t = foldTr(text);
   if (!t || !npc) return false;
-  const first = foldTr(String(npc.name || '').replace(/["“”'(].*$/, '')).split(/\s+/).find((w) => w.length >= 3);
-  return [first, foldTr(npc.id)].filter((w) => w && w.length >= 3)
+  const parts = foldTr(String(npc.name || '').replace(/["“”'(].*$/, '')).split(/\s+/).filter((w) => w.length >= 3);
+  return [parts[0], parts.at(-1), foldTr(npc.id)].filter((w) => w && w.length >= 3)
     .some((w) => new RegExp(`(?<![\\p{L}\\p{N}])${w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`, 'u').test(t));
 }
 
@@ -43,34 +44,54 @@ export function cleanCard(raw) {
   return Object.keys(card).length ? card : null;
 }
 
-/** gm_secret/npcs.json → { npcId: card }. Dosya yoksa ya da bozuksa boş. */
-export function readNpcCards(file) {
+/** gm_secret/npcs.json → kartlar ve bunları kodekse bağlamak için kimlikler. */
+export function readNpcProfiles(file) {
   try {
     const j = JSON.parse(fs.readFileSync(file, 'utf8'));
-    const list = Array.isArray(j) ? j : (Array.isArray(j?.npcs) ? j.npcs : []);
-    const out = {};
-    for (const n of list) {
+    const profiles = Array.isArray(j) ? j : (Array.isArray(j?.npcs) ? j.npcs : []);
+    const cards = {};
+    const list = [];
+    for (const n of profiles) {
+      if (!n?.id) continue;
+      list.push({ id: String(n.id), name: clip(n.name, 80) });
       const card = cleanCard(n?.card);
-      if (n?.id && card) out[n.id] = card;
+      if (card) cards[n.id] = card;
     }
-    return out;
+    return { cards, list };
   } catch {
-    return {};
-  }
-}
-
-/** v4.91: gm_secret/npcs.json → [{ id, name }] (kart eşleme için yalnız kimlik ve ad). */
-export function readNpcList(file) {
-  try {
-    const j = JSON.parse(fs.readFileSync(file, 'utf8'));
-    const list = Array.isArray(j) ? j : (Array.isArray(j?.npcs) ? j.npcs : []);
-    return list.filter((n) => n?.id).map((n) => ({ id: String(n.id), name: clip(n.name, 80) }));
-  } catch {
-    return [];
+    return { cards: {}, list: [] };
   }
 }
 
 const codexNpcs = (state) => (Array.isArray(state?.codex?.npcs) ? state.codex.npcs.filter((n) => n?.id) : []);
+
+export function currentSceneNpcs(state) {
+  const cast = state.sceneCast;
+  if (cast?.title !== String(state.scene?.title || '') || !Array.isArray(cast?.ids)) return [];
+  const npcs = codexNpcs(state);
+  return cast.ids.map((id) => npcs.find((npc) => npc.id === id))
+    .filter((npc) => npc && !npcEscapePending(state, npc.id));
+}
+
+export function offSceneCustodyAid(state, cast = []) {
+  const covered = new Set(cast.map((npc) => npc.id));
+  const captives = codexNpcs(state)
+    .filter((npc) => !covered.has(npc.id) && npcIsHeld(npc) && !npcEscapePending(state, npc.id))
+    .map((npc) => {
+      const status = clip(npc.status, 160);
+      return {
+        id: npc.id,
+        name: clip(npc.name, 80) || npc.id,
+        ...(status ? { status } : {}),
+        ...(Number.isInteger(npc.statusTurn) ? { statusTurn: npc.statusTurn } : {})
+      };
+    });
+  if (!captives.length) return undefined;
+  return {
+    captives,
+    hint: 'Bu tutsaklar sahne listesinde yer almıyor. Son bilinen gözetim durumunu güncel olaylarla karşılaştır. Somut bir kaçış fırsatı doğduysa NPC’nin bildiklerine, imkânına ve amacına göre bir girişimde bulunup bulunmayacağına sen karar ver. Nöbetçi girişimi görürse oyuncuları beklemeden durdurmaya çalışır. Sonucu npcCustodyPatch.intercept ile kaydet.'
+  };
+}
 
 function castMem(state) {
   const m = state.sceneCast && typeof state.sceneCast === 'object' ? state.sceneCast : {};
@@ -118,11 +139,13 @@ export function castAid(state, actions = [], cards = {}, turn = state.turnNumber
   const mem = castMem(state);
   const npcs = codexNpcs(state);
   if (mem.title !== String(state.scene?.title || '')) { mem.title = String(state.scene?.title || ''); mem.ids = []; }
-  const present = mem.ids.map((id) => npcs.find((n) => n.id === id)).filter(Boolean);
+  const present = currentSceneNpcs(state);
   const acts = (Array.isArray(actions) ? actions : []).filter((a) => a?.playerId && clip(a.text, 2000));
   const nameOf = (pid) => state.players?.[pid]?.name || pid;
+  const mentionedCaptives = npcs.filter((npc) => !mem.ids.includes(npc.id) && npcIsHeld(npc) && !npcEscapePending(state, npc.id)
+    && acts.some((action) => mentionsNpc(action.text, npc)));
 
-  const cast = present.map((npc) => {
+  const cast = [...present, ...mentionedCaptives].slice(0, CAST_MAX).map((npc) => {
     const card = cards[npc.id] || null;
     const lines = state.writingMemory?.npcLines?.[`id:${npc.id}`]?.lines || [];
     const entry = { id: npc.id, name: npc.name, trust: normalizeNpcTrust(npc.trust) ?? 0 };
@@ -130,6 +153,13 @@ export function castAid(state, actions = [], cards = {}, turn = state.turnNumber
     const status = clip(npc.status, 160);
     if (role) entry.role = role;
     if (status) entry.status = status;
+    if (npcIsHeld(npc)) {
+      entry.custody = 'held';
+      entry.cooperation = npc.cooperation || 'unknown';
+      entry.custodyHint = 'NPC’nin kendi çıkarını ve erişebildiği bilgiyi hesaba kat. Talebe koşul koyabilir, reddedebilir veya bekleyebilir. Sahnede gerçek bir fırsat varsa onu değerlendirebilir. Nöbetçi kaçış girişimini görürse oyuncuları beklemeden durdurmaya çalışır. Sonucu npcCustodyPatch.intercept ile kaydet. İşbirliği kendi başına güven artışı sayılmaz.';
+      if (!mem.ids.includes(npc.id)) entry.offScene = true;
+    } else if (npc.cooperation) entry.cooperation = npc.cooperation;
+    if (npc.trustReason) entry.trustReason = clip(npc.trustReason, 160);
     if (card) entry.card = card; else entry.needsCard = true;
     if (lines.length) entry.lastLine = lines[lines.length - 1].text;
     // Bu turda onu anan oyuncular → kendi tepkisi + sahnedeki yakınlarının bakışı

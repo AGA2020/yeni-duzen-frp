@@ -6,6 +6,7 @@ import { STAT_MAX_LOBBY, STAT_MIN_LOBBY, WILLPOWER_MAX, hasPerk, isLegacyStats, 
 import { app } from './state.js';
 import { VALID_COVERS } from './host-rules.js';
 import { characterPrinciples } from './principles.js';
+import { isFirearmRoll } from './combat-rolls.js';
 
 // ================= CHARACTER RULES (HOST-AUTHORITATIVE) =================
 
@@ -24,16 +25,15 @@ export function stressPenalty(stress, stat, player = null) {
 export const COVER_LABEL = { open: 'Açıkta', half: 'Yarım siper', full: 'Tam siper' };
 export const COVER_EFFECT = {
   open: 'Siper yok.',
-  half: 'Gelen hasar −1 · savunma zarları +2.',
-  full: 'Gelen hasar −2 · savunma zarları +4 · ateşli silah atışları −2.'
+  half: 'Gelen hasar −1 · kaçınma ve konumu koruma +2.',
+  full: 'Gelen hasar −2 · kaçınma ve konumu koruma +4 · ateşli silah atışları −2.'
 };
 
 export function coverRollMod(cover, roll, player = null) {
   if (roll.kind === 'breaking' || roll.contested) return 0;
   const c = VALID_COVERS.includes(cover) ? cover : 'open';
-  if (roll.defense) return { open: 0, half: 2, full: 4 }[c];
-  const isRangedFire = roll.stat === 'aim' || (roll.stat === 'agi' && Boolean(roll.weaponId));
-  if (isRangedFire && c === 'full') {
+  if (roll.defense) return roll.defenseReaction === 'endure' ? 0 : { open: 0, half: 2, full: 4 }[c];
+  if (isFirearmRoll(roll) && c === 'full') {
     if (player && hasPerk(player, 'sharpshooter')) return 0;
     return -2;
   }

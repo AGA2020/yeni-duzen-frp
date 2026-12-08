@@ -141,11 +141,11 @@ export const ARCHETYPES = [
 
 export const STATS_META = [
   { key: 'str', label: 'GÜÇ', title: 'Yakın dövüş, ağır yük/kapı zorlama, fiziksel mücadele' },
-  { key: 'agi', label: 'ÇEVİKLİK', title: 'Gizlilik, siper, nişan alma, çevik yakın dövüş, kaçınma' },
-  { key: 'end', label: 'DAYAN.', title: 'Maks HP, strese direnç; 16+/18+/20\'de maks stres 11/12/13 ve 3–4 tur can çekişme' },
+  { key: 'agi', label: 'ÇEVİKLİK', title: 'Gizlilik, hızlı atış, çevik yakın dövüş ve kaçınma' },
+  { key: 'end', label: 'DAYAN.', title: 'Şok ve acıya direnme, azami can ve stres. 16+/18+/20\'de maks stres 11/12/13 ve 3–4 tur can çekişme' },
   { key: 'int', label: 'ZEKÂ', title: 'Hack, ilk yardım, teknoloji, araştırma' },
   { key: 'cha', label: 'KARİZMA', title: 'Konuşma, ikna, blöf, tehdit/gözdağı' },
-  { key: 'ctrl', label: 'KONTROL', title: 'Stres/panik direnci (kırılma zarı), inisiyatif, etrafı gözetleme & gizli şeyleri bulma' }
+  { key: 'ctrl', label: 'KONTROL', title: 'Bastırma ateşi, baskıda konumu koruma, inisiyatif, kırılma ve çevreyi gözetleme' }
 ];
 
 export const PORTRAIT_PRESETS = [

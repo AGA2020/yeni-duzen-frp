@@ -4,7 +4,7 @@ import { checkReply } from '../bridge/reply-check.mjs';
 import { applyLiveEscortWalk, bindLiveEscort } from '../bridge/server/live-escort.mjs';
 import { applySubtitleEvent, isPttKeyEvent, liveBandModel, liveEventForPeers } from '../docs/live-scene-rules.js';
 import { baseState, makePlayer, startBridge } from './helpers.mjs';
-import { ESCORT_CARD, LIVE_CARD, LIVE_TEST_ENV, NPC_OPENING, NPC_SUMMARY, PLAYER_LINE, SECOND_LIVE_CARD, SECOND_NPC_OPENING, escortMap } from './live-scene-fixtures.mjs';
+import { ESCORT_CARD, LIVE_CARD, LIVE_TEST_ENV, NPC_OPENING, NPC_SUMMARY, PLAYER_LINE, RESUMED_LINE, SECOND_LIVE_CARD, SECOND_NPC_OPENING, escortMap } from './live-scene-fixtures.mjs';
 
 const player = makePlayer('p_scene', 'Deneme Oyuncusu');
 const offered = { id: 'scene', npcName: 'Görevli', status: 'offered' };
@@ -22,6 +22,9 @@ test('canlı konuşma denetimleri Host’a özeldir ve bas-konuş yazı alanın�
   assert.equal(liveBandModel(group, { role: 'host', playerId: 'p_host' }).canJoin, true);
   assert.equal(liveBandModel(group, { role: 'client', playerId: player.id }).canSpeak, true);
   assert.equal(liveBandModel(group, { role: 'client', playerId: player.id }).canLeave, true);
+  const recovering = liveBandModel({ ...group, reconnecting: true }, { role: 'client', playerId: player.id });
+  assert.equal(recovering.canSpeak, false);
+  assert.match(recovering.hint, /yeniden kuruluyor/);
 });
 
 test('GM prova aracı ayrı kartları, NPC tekrarlarını ve tek alan kuralını denetler', () => {
@@ -110,14 +113,45 @@ test('canlı NPC teklifi, Host yetkisi, SSE gizliliği ve geçerli turda döküm
   assert.equal(b.diskState().liveSceneResults, undefined);
 });
 
+test('ses bağlantısı kopunca masa aynı konuşmayı ve dökümü korur', { timeout: 20_000 }, async (t) => {
+  const b = await startBridge({
+    state: baseState({ phase: 'playing', players: { [player.id]: player } }),
+    env: { ...LIVE_TEST_ENV, YD_LIVE_IDLE_TEST: '1' }
+  });
+  t.after(() => b.stop());
+  await b.gmReply({ tts: false, liveScene: LIVE_CARD });
+  const { id } = (await b.state()).liveScene;
+  const next = await openEvents(b, t);
+  await b.post('/api/live-scene/start', { sceneId: id });
+  await next((name, data) => name === 'live_npc' && data.text === NPC_OPENING);
+  await b.post('/api/live-npc/speaker', { id, playerId: player.id, on: true });
+  await b.post('/api/live-npc/audio', { id, data: 'AQI=' });
+  const recovery = await next((name, data) => name === 'state_update' && data.state.liveScene?.reconnecting);
+  assert.equal(recovery.state.liveScene.id, id);
+  assert.equal(recovery.state.liveScene.status, 'live');
+  assert.doesNotMatch(JSON.stringify(recovery), /fixture-live-conversation/);
+  const connected = await next((name, data) => name === 'state_update' && data.state.liveScene?.id === id && !data.state.liveScene.reconnecting);
+  assert.equal(connected.state.liveScene.status, 'live');
+  await b.post('/api/live-npc/audio', { id, data: 'AQI=' });
+  const resumedAudio = await next((name, data) => name === 'live_npc' && data.type === 'audio');
+  assert.equal(resumedAudio.sceneId, id);
+  assert.ok(resumedAudio.data);
+  await next((name, data) => name === 'live_npc' && data.type === 'line' && data.text === RESUMED_LINE);
+  await b.post('/api/turn', { eventType: 'player_turn', actions: [] });
+  assert.deepEqual(b.latestInbox().liveSceneResults.map((result) => ({ id: result.id, lines: result.lines.map((line) => line.text) })), [
+    { id, lines: [NPC_OPENING, PLAYER_LINE, RESUMED_LINE] }
+  ]);
+});
+
 test('köprü yeniden açılınca eski canlı sahne yeni bir Host teklifi olur', { timeout: 15_000 }, async (t) => {
-  const state = baseState({ phase: 'playing', liveSceneCard: LIVE_CARD, liveScene: { ...offered, status: 'live', startedAt: 'yesterday' } });
+  const state = baseState({ phase: 'playing', liveSceneCard: LIVE_CARD, liveScene: { ...offered, status: 'live', reconnecting: true, startedAt: 'yesterday' } });
   const b = await startBridge({ state, env: LIVE_TEST_ENV });
   t.after(async () => b.stop());
   const scene = (await b.state()).liveScene;
   assert.equal(scene.status, 'offered');
   assert.notEqual(scene.id, offered.id);
   assert.equal(scene.startedAt, undefined);
+  assert.equal(scene.reconnecting, undefined);
   assert.equal((await b.post('/api/live-scene/cancel', { sceneId: scene.id })).status, 200);
   assert.equal((await b.state()).liveScene, undefined);
   await b.post('/api/turn', { eventType: 'player_turn', actions: [] });

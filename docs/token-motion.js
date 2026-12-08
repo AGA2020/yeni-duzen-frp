@@ -5,6 +5,11 @@
 // v4.50: düz çizgi duvardan geçiyorsa jeton köprünün kullandığı yol bulmayla etrafından dolaşarak kayar;
 // yol yoksa ya da çok uzunsa yine solup belirir.
 import { resolveCommittedMove, segmentWalkable, sightBetween } from './items.js';
+import { RAIL_VIEW_BOX, TACTICAL_VIEW_BOX, tacticalDrawingPlane } from './tactical-view.js';
+import { modularMapEnabled } from './map-kit.js';
+import { animateTacticalCharacters, paintKeyboardCharacter } from './character-animation.js';
+import { mapPropsAtLevel } from './map-height.js';
+import { updateWorkshopView, workshopViewBox } from './workshop-view.js';
 
 export const MOTION_SPEED_UPS = 55; // kroki birimi / saniye (10 birim ≈ 5 m)
 export const MOTION_MIN_MS = 260;
@@ -20,7 +25,7 @@ const pathLength = (pts) => pts.slice(1).reduce((sum, q, k) => sum + Math.hypot(
 
 /** Duvarın etrafından dolaşan kayma yolu ([from, …köşeler, to]); düz gidilebiliyorsa ya da yol yoksa null. */
 function detourOf(tm, from, to) {
-  const props = Array.isArray(tm?.props) ? tm.props : [];
+  const props = mapPropsAtLevel(tm, from.level ?? 0);
   if (!props.length || segmentWalkable(props, from, to)) return null;
   const res = resolveCommittedMove({ from, to, budgetM: 9999, props });
   if (!res || !Array.isArray(res.path) || Math.hypot(res.x - to.x, res.y - to.y) > 1) return null;
@@ -69,6 +74,7 @@ export function planTokenMotion(prev, next, tm) {
 
 // ================= DOM =================
 const runs = new WeakMap();
+let keyboardPose = null;
 const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
 const ease = (p) => (p < 0.5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2);
 const clamp01 = (v) => Math.max(0, Math.min(1, v));
@@ -91,6 +97,37 @@ function tokenEls(svg) {
   const out = new Map();
   svg.querySelectorAll('g.tac-token[data-tac-id]').forEach((g) => out.set(g.getAttribute('data-tac-id'), g));
   return out;
+}
+
+// Keep the local drawing between verified coordinates without changing game state.
+function paintKeyboardPose(svg, run, pose, clear = false) {
+  const { id, position, heading, phase } = pose;
+  const anchor = run.last.get(id);
+  const actor = run.els?.get(id);
+  if (!actor || !anchor || (anchor.level != null && anchor.level !== position.level)) return;
+  run.anims.delete(id);
+  if (run.keyboardActor !== actor) {
+    run.keyboardActor = actor;
+    run.keyboardLabels = [...svg.querySelectorAll('[data-label-of]')].filter((label) => label.dataset.labelOf === id);
+  }
+  const dx = position.x - anchor.x;
+  const dy = position.y - anchor.y;
+  for (const node of [actor, ...run.keyboardLabels]) {
+    if (clear) node.removeAttribute('transform');
+    else node.setAttribute('transform', `translate(${dx.toFixed(3)} ${dy.toFixed(3)})`);
+  }
+  paintKeyboardCharacter(svg, id, heading, clear ? null : phase, clear ? undefined : position);
+}
+
+export function setKeyboardPose(pose) {
+  const previous = keyboardPose;
+  keyboardPose = pose;
+  if (!previous && !pose) return;
+  for (const id of ['tacticalMapSvg', 'mapModalSvg']) {
+    const svg = document.getElementById(id);
+    const run = svg && runs.get(svg);
+    if (run) paintKeyboardPose(svg, run, pose ?? previous, !pose);
+  }
 }
 
 function posOf(g) {
@@ -142,10 +179,11 @@ function addOverlay(svg, run, node, start, ms, from) {
 }
 
 function mountOverlays(svg, run) {
-  const anchor = svg.querySelector('g.tac-token');
+  const plane = tacticalDrawingPlane(svg);
+  const anchor = plane.querySelector('g.tac-token');
   for (const o of run.overlays) {
     if (anchor) anchor.parentNode.insertBefore(o.node, anchor);
-    else svg.appendChild(o.node);
+    else plane.appendChild(o.node);
   }
 }
 
@@ -179,6 +217,9 @@ export function paintTacticalSvg(svg, html, tm, key) {
   if (!svg) return;
   const run = runOf(svg);
   const t = now();
+  const previousPlane = tacticalDrawingPlane(svg);
+  const wasInclined = previousPlane !== svg;
+  const previousLevel = previousPlane.getAttribute('data-view-level');
   const oldEls = tokenEls(svg);
   // Başkası (dünya/yerel harita) bu SVG'yi boyadıysa hafıza bayattır
   const stale = run.last.size > 0 && oldEls.size === 0;
@@ -188,15 +229,27 @@ export function paintTacticalSvg(svg, html, tm, key) {
     visual.set(id, an?.kind === 'slide' ? slidePos(an, t) : pos);
   }
   svg.innerHTML = html;
+  const plane = tacticalDrawingPlane(svg);
+  const isInclined = plane !== svg;
+  const level = Number(plane.getAttribute('data-view-level'));
+  svg.setAttribute('viewBox', tm?.roof ? workshopViewBox(svg, tm.roof, level, key) : isInclined ? RAIL_VIEW_BOX : TACTICAL_VIEW_BOX);
+  svg.classList.toggle('tac-rail-view', isInclined && !tm?.roof);
+  svg.classList.toggle('tac-kit-view', modularMapEnabled(tm));
+  animateTacticalCharacters(svg, tm, key, keyboardPose?.id);
   const els = tokenEls(svg);
   const next = new Map();
   for (const [id, g] of els) {
     const p = posOf(g);
+    if (p && tm?.roof) p.level = level;
     if (p) next.set(id, p);
   }
-  const animate = key != null && key === run.key && !stale && !reducedMotion();
+  const changedView = wasInclined !== isInclined || previousLevel !== plane.getAttribute('data-view-level');
+  const animate = key != null && key === run.key && !stale && !changedView && !reducedMotion();
   run.key = key;
   run.last = next;
+  run.els = els;
+  if (keyboardPose) paintKeyboardPose(svg, run, keyboardPose);
+  updateWorkshopView(svg, tm, level, key);
   if (!animate) {
     run.anims.clear();
     run.overlays = [];
@@ -207,6 +260,7 @@ export function paintTacticalSvg(svg, html, tm, key) {
   const plan = planTokenMotion(visual, next, tm);
   const sliding = new Set();
   for (const s of plan.slides) {
+    if (s.id === keyboardPose?.id) continue;
     sliding.add(s.id);
     const prevAn = run.anims.get(s.id);
     if (prevAn?.kind === 'slide' && near(prevAn.to, s.to)) continue; // aynı hedefe süren kayma: devam

@@ -3,12 +3,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import {
-  buildSessionAwards,
-  classifyTacticalRange,
-  ensurePlayerSessionStats,
-  formatSessionSummaryDiscord
-} from '../docs/items.js';
+import { classifyTacticalRange, ensurePlayerSessionStats } from '../docs/items.js';
+import { buildSessionAwards, formatSessionSummaryDiscord } from '../docs/session-awards.js';
 import { baseState, makePlayer, startBridge } from './helpers.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');

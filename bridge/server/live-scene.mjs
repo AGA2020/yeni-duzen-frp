@@ -147,6 +147,7 @@ export function restoreLiveSceneOffer(state) {
     } else scene.id = makeId();
     scene.status = 'offered';
     delete scene.startedAt;
+    delete scene.reconnecting;
     delete scene.sessionId;
   }
   return changed;

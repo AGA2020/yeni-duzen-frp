@@ -57,7 +57,7 @@ test('köprü: label → reason, zar çözülünce takılan tur ilerler, GM notl
     assert.equal(state.pendingRolls[0].reason, 'Kırmızı şaltere susturuculu atış');
     assert.equal(state.pendingRolls[1].reason, 'Kritik kontrol');
     const readNotes = () => JSON.parse(fs.readFileSync(path.join(b.dir, 'logs', 'gm_notes.json'), 'utf8')).map((n) => n.text).join('\n');
-    const rollNotes = readNotes();
+    const rollNotes = b.latestInbox().gmNotes.map((note) => note.text).join('\n');
     assert.match(rollNotes, /`label`/);
     assert.match(rollNotes, /"reason" yazılmadı/);
     for (const r of state.pendingRolls) assert.equal((await b.roll(r.id, 'p1')).status, 200);

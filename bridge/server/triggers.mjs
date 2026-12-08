@@ -7,6 +7,7 @@ import {
   HALF_COVER_STEALTH_BONUS, INTERACT_REACH_M, STAT_KEYS, STAT_LABELS, TACTICAL_M_PER_UNIT, distanceToTacticalTarget,
   exploreBlockReason, fogHiddenIds, hazardSourcesAt, movePoints, playerTacticalPos, statModOf
 } from '../../docs/items.js';
+import { levelPoint, sameMapLevel } from '../../docs/map-height.js';
 import { applyDoor, doorOf } from './doors.mjs';
 import { makeNoise, noiseRadiusM } from './noise.mjs';
 import { pushSystemFeed, rollDie, stressPenalty } from './rules.mjs';
@@ -37,6 +38,8 @@ export function normalizeTrigger(raw, prev = null) {
     t.x = num(raw.x, 0, 100) ?? prev?.x;
     t.y = num(raw.y, 0, 66) ?? prev?.y;
     t.r = num(raw.r, 2, 40) ?? prev?.r;
+    const level = raw.level ?? prev?.level;
+    if (level === 0 || level === 1) t.level = level;
     if (t.x === undefined || t.y === undefined || t.r === undefined) return null;
   } else {
     t.target = text(raw.target, 48) || prev?.target;
@@ -229,7 +232,7 @@ export function runExploreChecks(state, playerId, from, to) {
         const c = stealthCheck(state, player, h, pts[i], what);
         out.checks.push(c);
         if (!c.success) {
-          out.stopAt = { x: Math.round(pts[i].x * 10) / 10, y: Math.round(pts[i].y * 10) / 10 };
+          out.stopAt = levelPoint(tm, { ...pts[i], x: Math.round(pts[i].x * 10) / 10, y: Math.round(pts[i].y * 10) / 10 });
           reached = i + 1;
           break;
         }
@@ -241,7 +244,7 @@ export function runExploreChecks(state, playerId, from, to) {
   out.walked = walked;
   for (const trig of Array.isArray(state.gmTriggers) ? state.gmTriggers : []) {
     if (trig.kind !== 'zone' || !canFire(trig, playerId)) continue;
-    if (walked.some((p) => Math.hypot(p.x - trig.x, p.y - trig.y) <= trig.r)) {
+    if (walked.some((p) => sameMapLevel(tm, p, trig) && Math.hypot(p.x - trig.x, p.y - trig.y) <= trig.r)) {
       out.events.push(fireTrigger(state, trig, player, 'zone'));
     }
   }

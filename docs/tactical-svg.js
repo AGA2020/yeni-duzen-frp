@@ -3,14 +3,24 @@
 // bağlayan panels.js / events.js'tir; burası yalnız çizer.
 import { $, escapeHtml } from './dom.js';
 import { KNOWN_TACTICAL_PORTRAITS as SHARED_TACTICAL_PORTRAITS, portraitForArchetype, resolveKnownTacticalPortrait } from './game-data.js';
-import { TACTICAL_M_PER_UNIT, autoPlayerSpot, cleanMoveIntent, moveBudgetM, visionConeOutline } from './items.js';
+import { autoPlayerSpot, cleanMoveIntent, moveBudgetM, npcIsHeld, playerTacticalPos, visionConeOutline } from './items.js';
 import { resolveMediaUrl } from './p2p-media.js';
 import { isCommittedMoveActive } from './stage-layout.js';
 import { buildDoorSvg, buildFogSvg, buildInteractMarkersSvg, buildNoiseSvg, buildPatrolSvg } from './explore.js';
 import { fanOutStacked, vehicleCrews } from './token-layout.js';
 import { app } from './state.js';
 import { buildTacticalAssetSprite, buildTacticalReliefGround, railReliefPreset, tacticalAssetForProp, tacticalReliefEnabled } from './tactical-assets.js';
+import { drawInclinedTacticalView, uprightTacticalMark } from './tactical-view.js';
+import { mapKitPiece, modularMapEnabled } from './map-kit.js';
+import { buildMapKitGround, buildMapKitPiece } from './map-kit-svg.js';
+import { tacticalCombatTiles, tacticalMoveDraft, viewedTacticalLevel } from './keyboard-movement.js';
+import { COMBAT_TILE_SIZE } from './map-movement.js';
+import { mapLevel, mapPropsAtLevel, sameMapLevel } from './map-height.js';
+import { resolveTacticalMove } from './level-movement.js';
+import { drawElevatedRoute, drawElevatedTacticalView, drawPlayerOnOtherLevel } from './elevated-map.js';
+import { buildTacticalRouteSvg } from './squad.js';
 import { enemyProfileForLabel, TRACKER_HOUND } from './enemy-profiles.js';
+import { drawCharacterModel } from './character-model.js';
 
 export const KNOWN_TACTICAL_PORTRAITS = SHARED_TACTICAL_PORTRAITS;
 
@@ -124,7 +134,7 @@ export function resolveTacticalActors(tm) {
         : (Number.isFinite(Number(t.maxHp)) ? Number(t.maxHp) : undefined);
       const alive = combatEnemy ? combatEnemy.alive !== false : (t.alive !== false);
       const trustNum = npc && Number.isFinite(Number(npc.trust)) ? Number(npc.trust) : null;
-      const effectiveSide = (combatEnemy && combatEnemy.alive !== false) || (trustNum !== null && trustNum <= -2)
+      const effectiveSide = (combatEnemy && combatEnemy.alive !== false) || (trustNum !== null && trustNum <= -2 && !npcIsHeld(npc))
         ? 'enemy'
         : (t.side || 'npc');
       const suspicious = effectiveSide !== 'enemy' && trustNum === -1;
@@ -153,7 +163,7 @@ export function resolveTacticalActors(tm) {
   // (aynı yerleşim köprüde de kullanılır: items.js › autoPlayerSpot / playerTacticalPos)
   const unplaced = players.filter((p) => p.alive !== false && !placedPlayerIds.has(p.id));
   unplaced.forEach((pl, idx) => {
-    const spot = autoPlayerSpot(tm?.props, idx);
+    const spot = autoPlayerSpot(mapPropsAtLevel(tm), idx);
     actors.push({
       id: pl.id,
       label: pl.name || pl.id,
@@ -175,18 +185,26 @@ export function resolveTacticalActors(tm) {
 
 export function buildTacticalMapSvgContent(tm, selectedId, large = false, idPrefix = null) {
   const clipPrefix = idPrefix || (large ? 'tacm' : 'tacs');
+  const elevated = Boolean(tm?.roof);
+  const level = viewedTacticalLevel(tm);
+  const roofFocus = elevated && level === 1;
+  const modular = modularMapEnabled(tm);
   const relief = tacticalReliefEnabled(tm);
-  const railPreset = relief && railReliefPreset(tm);
-  const ground = relief ? buildTacticalReliefGround(tm) : null;
+  const railPreset = relief && !modular && !elevated && railReliefPreset(tm);
+  const camera = elevated ? 'elevated' : railPreset;
+  const modelScale = roofFocus ? 1.02 : 1.27;
+  const compact = modular || railPreset;
+  const ground = relief && !modular ? buildTacticalReliefGround(tm, clipPrefix) : null;
   const hasBackdrop = !relief && Boolean(tm && typeof tm.backdropUrl === 'string' && tm.backdropUrl.trim());
-  const gridOpacityMain = hasBackdrop ? '0.16' : '0.13';
-  const gridOpacitySub = hasBackdrop ? '0.07' : '0.06';
+  const gridOpacityMain = compact ? '0.17' : hasBackdrop ? '0.16' : '0.13';
+  const gridOpacitySub = compact ? '0.09' : hasBackdrop ? '0.07' : '0.06';
+  const gridColor = compact ? '174,192,177' : '56,189,248';
   const gridLines = [];
   for (let x = 10; x < 100; x += 10) {
-    gridLines.push(`<line x1="${x}" y1="0" x2="${x}" y2="66" stroke="rgba(56,189,248,${x % 20 === 0 ? gridOpacityMain : gridOpacitySub})" stroke-width="0.22" />`);
+    gridLines.push(`<line x1="${x}" y1="0" x2="${x}" y2="66" stroke="rgba(${gridColor},${x % 20 === 0 ? gridOpacityMain : gridOpacitySub})" stroke-width="0.22" />`);
   }
   for (let y = 10; y < 66; y += 10) {
-    gridLines.push(`<line x1="0" y1="${y}" x2="100" y2="${y}" stroke="rgba(56,189,248,${y % 20 === 0 ? gridOpacityMain : gridOpacitySub})" stroke-width="0.22" />`);
+    gridLines.push(`<line x1="0" y1="${y}" x2="100" y2="${y}" stroke="rgba(${gridColor},${y % 20 === 0 ? gridOpacityMain : gridOpacitySub})" stroke-width="0.22" />`);
   }
   const cols = ['A', 'B', 'C', 'D', 'E'];
   const axisTicks = cols.map((c, i) =>
@@ -195,7 +213,11 @@ export function buildTacticalMapSvgContent(tm, selectedId, large = false, idPref
     `<text x="1.6" y="${12 + i * 20}" fill="rgba(226,232,240,${hasBackdrop ? '0.52' : '0.38'})" font-size="2.0" font-family="JetBrains Mono, monospace">${r}</text>`
   ).join('');
 
-  const bgSvg = ground ? `${ground.floor}<g>${gridLines.join('')}</g><g>${axisTicks}</g>` : hasBackdrop
+  const floors = modular
+    ? mapPropsAtLevel(tm).filter((prop) => prop.kind === 'floor').map((prop) => buildMapKitPiece(prop, elevated)).join('')
+    : '';
+  const bgSvg = modular ? `${buildMapKitGround(clipPrefix, elevated)}${floors}${elevated ? '' : `<g>${gridLines.join('')}</g><g>${axisTicks}</g>`}`
+    : ground ? `${ground.floor}<g>${gridLines.join('')}</g><g>${axisTicks}</g>` : hasBackdrop
     ? `
       <rect x="0" y="0" width="100" height="66" fill="#060c14" />
       <image href="${escapeHtml(resolveMediaUrl(tm.backdropUrl))}" x="0" y="0" width="100" height="66" preserveAspectRatio="none" opacity="0.93" />
@@ -212,21 +234,31 @@ export function buildTacticalMapSvgContent(tm, selectedId, large = false, idPref
   if (!tm || typeof tm !== 'object') {
     return bgSvg + `
       <rect x="14" y="25" width="72" height="16" rx="2" fill="rgba(10,18,30,0.9)" stroke="rgba(56,189,248,0.35)" stroke-width="0.4" stroke-dasharray="1.8 1.4" />
-      <text x="50" y="32.2" text-anchor="middle" fill="#7dd3fc" font-size="2.7" font-weight="700" font-family="JetBrains Mono, monospace">SAHA KROKİSİ BEKLENİYOR</text>
-      <text x="50" y="36.8" text-anchor="middle" fill="#94a3b8" font-size="2.05" font-family="JetBrains Mono, monospace">GM yeni sahne veya konum güncellemesi gönderdiğinde burada açılır.</text>
+      <text x="50" y="34" text-anchor="middle" fill="#7dd3fc" font-size="2.7" font-weight="700" font-family="JetBrains Mono, monospace">BU SAHNEDE KROKİ YOK</text>
     `;
   }
 
   const activePing = app.activeMapPing?.mode === 'tactical' ? app.activeMapPing : null;
-  const props = Array.isArray(tm.props) ? [...tm.props] : [];
+  const props = [...mapPropsAtLevel(tm, level)];
+  const liveProp = (prop) => elevated && ['building', 'obstacle', 'wall', 'cover'].includes(prop.kind);
   const kindOrder = { road: 0, building: 1, exit: 2, obstacle: 3, cover: 4, vehicle: 5, door: 6 };
   props.sort((a, b) => (kindOrder[a.kind] ?? 3) - (kindOrder[b.kind] ?? 3));
-  const spritesSvg = relief ? props.map((prop,i) => buildTacticalAssetSprite(prop, tacticalAssetForProp(prop, railPreset), i, clipPrefix)).join('') : '';
-  const zones = Array.isArray(tm.zones) ? tm.zones : [];
-  const actors = resolveTacticalActors(tm);
+  const spritesSvg = relief ? props.map((prop, i) => {
+    if (modular && mapKitPiece(prop.kitPiece)) return prop.kind === 'floor' ? '' : buildMapKitPiece(prop, elevated);
+    const sprite = buildTacticalAssetSprite(prop, tacticalAssetForProp(prop, railPreset), i, clipPrefix, railPreset);
+    return liveProp(prop) ? `<g class="tac-elevated-art">${sprite}</g>` : sprite;
+  }).join('') : '';
+  const zones = (Array.isArray(tm.zones) ? tm.zones : []).filter((zone) => sameMapLevel(tm, zone, { level }));
+  const allActors = resolveTacticalActors(tm);
+  const actors = elevated ? allActors.filter((actor) => mapLevel(actor) === level) : allActors;
+  const levelView = elevated ? {
+    ...tm, props, zones,
+    tokens: (tm.tokens || []).filter((token) => mapLevel(token) === level),
+    lastSeen: (tm.lastSeen || []).filter((token) => mapLevel(token) === level)
+  } : tm;
 
-  const fontSize = large ? 2.05 : 2.45;
-  const baseTokR = large ? 2.75 : 3.2;
+  const fontSize = roofFocus ? 1.6 : large ? 2.05 : 2.45;
+  const baseTokR = roofFocus ? 1.4 : compact ? 1.85 : large ? 2.75 : 3.2;
 
   // v4.60: araçtaki ekip tek "🚐 N" rozetine toplanır (ben ve seçili jeton görünür kalır)
   const crews = vehicleCrews(actors, props, [selectedId, activePing?.targetId]);
@@ -252,7 +284,7 @@ export function buildTacticalMapSvgContent(tm, selectedId, large = false, idPref
       }
     }
     const crowded = nearCount >= 1;
-    const tokR = crowded ? (large ? 2.05 : 2.2) : baseTokR;
+    const tokR = crowded ? (roofFocus ? 1.2 : compact ? 1.55 : large ? 2.05 : 2.2) : baseTokR;
     return { a, cx, cy, crowded, nearCount, hasNeighborBelow, hasNeighborAbove, tokR };
   });
   // v4.60: aynı noktaya düşen jetonlar yelpaze açar (yalnız çizim; gerçek konum köprüde)
@@ -307,12 +339,17 @@ export function buildTacticalMapSvgContent(tm, selectedId, large = false, idPref
     const isSel = pr.id === selectedId;
     const isPinged = activePing?.targetId === pr.id;
     const labelTxt = String(pr.label || pr.id);
+    if (pr.kind === 'floor') return '';
     if (pr.kind === 'door') return buildDoorSvg(pr, { isSel, isPinged, large });
-    if (relief && tacticalAssetForProp(pr, railPreset)) {
+    const reliefAsset = tacticalAssetForProp(pr, railPreset);
+    const kit = modular && mapKitPiece(pr.kitPiece);
+    if (relief && (kit || reliefAsset || liveProp(pr))) {
       const mark = isSel ? '#ffffff' : isPinged ? '#38bdf8' : 'none';
       const ly = Math.max(5, Math.min(63, y0 - 1));
-      return `<g class="tac-relief-hit" data-tac-id="${escapeHtml(pr.id)}" data-tac-label="${escapeHtml(labelTxt)}" style="cursor:pointer">
+      return `<g class="tac-relief-hit" data-tac-id="${escapeHtml(pr.id)}" data-tac-label="${escapeHtml(labelTxt)}" data-tac-x="${cx.toFixed(1)}" data-tac-y="${cy.toFixed(1)}" style="cursor:pointer">
         <title>${escapeHtml(labelTxt)}</title>
+        ${!kit && !reliefAsset && liveProp(pr) ? `<rect class="tac-elevated-art" x="${x0.toFixed(1)}" y="${y0.toFixed(1)}"
+          width="${w.toFixed(1)}" height="${h.toFixed(1)}" rx=".3" fill="#4d5654" stroke="#858984" stroke-width=".25" />` : ''}
         <rect x="${x0.toFixed(1)}" y="${y0.toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" rx="1" fill="#000000" fill-opacity="0" pointer-events="all" stroke="${mark}" stroke-width=".5" stroke-dasharray="1.5 1" />
         ${isPinged ? `<circle class="map-ping-ring" cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="4.2" fill="rgba(56,189,248,.14)" stroke="#38bdf8" stroke-width=".7" pointer-events="none"/>` : ''}
         ${isSel || isPinged ? `<text x="${cx.toFixed(1)}" y="${ly.toFixed(1)}" text-anchor="middle" fill="#eef7fb" stroke="#0c1720" stroke-width=".55" paint-order="stroke" font-size="${(fontSize * .83).toFixed(2)}" font-family="JetBrains Mono,monospace" pointer-events="none">${escapeHtml(labelTxt)}</text>` : ''}
@@ -510,7 +547,7 @@ export function buildTacticalMapSvgContent(tm, selectedId, large = false, idPref
       const y2 = cy + Math.sin(rad2) * len;
       const fill = a.side === 'enemy' ? 'rgba(239,68,68,0.11)' : 'rgba(56,189,248,0.08)'; // v4.60: koniler soluk, jetonlar öne çıksın
       const stroke = a.side === 'enemy' ? 'rgba(248,113,113,0.32)' : 'rgba(125,211,252,0.24)';
-      const cut = visionConeOutline(tm, cx, cy, deg, len);
+      const cut = visionConeOutline(levelView, cx, cy, deg, len);
       if (cut) return `<path d="M ${cx.toFixed(1)} ${cy.toFixed(1)} ${cut.map((p) => `L ${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join(' ')} Z" fill="${fill}" stroke="${stroke}" stroke-width="0.26" pointer-events="none" data-cone-of="${escapeHtml(a.id)}" />`;
       return `<path d="M ${cx.toFixed(1)} ${cy.toFixed(1)} L ${x1.toFixed(1)} ${y1.toFixed(1)} A ${len.toFixed(1)} ${len.toFixed(1)} 0 0 1 ${x2.toFixed(1)} ${y2.toFixed(1)} Z" fill="${fill}" stroke="${stroke}" stroke-width="0.26" pointer-events="none" data-cone-of="${escapeHtml(a.id)}" />`;
     }).join('');
@@ -521,7 +558,8 @@ export function buildTacticalMapSvgContent(tm, selectedId, large = false, idPref
     && box.y < p.y + p.h + 0.4 && box.y + box.h + 0.4 > p.y
   ));
   const labelsSvg = [];
-  const tokensSvg = actorMeta.map(({ a, cx, cy, crowded, hasNeighborBelow, hasNeighborAbove, tokR }) => {
+  const drawOrder = elevated ? [...actorMeta].sort((a, b) => .14 * (a.cx - b.cx) + .88 * (a.cy - b.cy)) : actorMeta;
+  const tokensSvg = drawOrder.map(({ a, cx, cy, crowded, hasNeighborBelow, hasNeighborAbove, tokR }) => {
     const isSel = a.id === selectedId;
     const isPinged = activePing?.targetId === a.id;
     const col = a.isMe ? '#f59e0b'
@@ -530,13 +568,13 @@ export function buildTacticalMapSvgContent(tm, selectedId, large = false, idPref
       : a.suspicious ? '#f59e0b'
       : '#22c55e';
     const shortName = shortTacticalLabel(a.label || a.id, a.side);
-    const labelFs = crowded ? fontSize * 0.72 : fontSize * 0.86;
-    const pillW = Math.min(28, Math.max(7.6, shortName.length * (labelFs * 0.64) + 2.2));
+    const labelFs = elevated ? fontSize * .61 : crowded ? fontSize * 0.72 : fontSize * 0.86;
+    const pillW = Math.min(28, Math.max(roofFocus ? 5.5 : 7.6, shortName.length * (labelFs * 0.64) + 2.2));
     const pillH = labelFs + 1.15;
     const clampLx = (x) => Math.max(pillW / 2 + 0.8, Math.min(100 - pillW / 2 - 0.8, x));
     const clampLy = (y) => Math.max(2.6, Math.min(65 - pillH, y));
-    const placeAbove = (hasNeighborBelow && !hasNeighborAbove) || cy > 57;
-    const yBelow = clampLy(cy + tokR + 0.55);
+    const placeAbove = !elevated && ((hasNeighborBelow && !hasNeighborAbove) || cy > 57);
+    const yBelow = clampLy(cy + (elevated ? .65 : tokR + .55));
     const yAbove = clampLy(cy - tokR - pillH - 0.55);
     // v4.60: kalabalıkta (3+ jeton) yalnız sen, seçili, işaretli ve düşman adı açık; diğerleri üstüne gelince görünür
     const nearCount = actorMeta.find((m) => m.a === a)?.nearCount || 0;
@@ -564,19 +602,35 @@ export function buildTacticalMapSvgContent(tm, selectedId, large = false, idPref
 
     // v4.73: ad etiketi ve işaret rozeti jetonların ÜSTÜNDE ayrı katmanda (komşu jeton etiketi örtmez);
     // token-motion etiketi data-label-of ile jetonla birlikte kaydırır
-    labelsSvg.push(`${isPinged ? `<g class="tac-ping-tag" data-label-of="${escapeHtml(a.id)}" pointer-events="none"><rect x="${(lx - pingW / 2).toFixed(1)}" y="${pingY.toFixed(1)}" width="${pingW.toFixed(1)}" height="${(fontSize + 1.4).toFixed(1)}" rx="0.9" fill="rgba(14,116,144,0.95)" stroke="#7dd3fc" stroke-width="0.3" /><text x="${lx.toFixed(1)}" y="${(pingY + fontSize + 0.45).toFixed(1)}" text-anchor="middle" fill="#f0f9ff" font-size="${(fontSize * 0.82).toFixed(2)}" font-weight="700" font-family="JetBrains Mono, monospace">${escapeHtml(pingTag)}</text></g>` : ''}
-        <g class="${showPill ? 'tac-pill' : 'tac-pill pill-hover-only'}" data-label-of="${escapeHtml(a.id)}"${a.alive === false ? ' opacity="0.45"' : ''} pointer-events="none"><rect x="${(lx - pillW / 2).toFixed(1)}" y="${ly.toFixed(1)}" width="${pillW.toFixed(1)}" height="${pillH.toFixed(1)}" rx="0.85" fill="rgba(4,9,16,0.92)" stroke="${isSel ? '#ffffff' : col}" stroke-width="0.32" /><text x="${lx.toFixed(1)}" y="${(ly + pillH - 0.78).toFixed(1)}" text-anchor="middle" fill="${a.isMe ? '#fde68a' : '#f1f5f9'}" font-size="${labelFs.toFixed(2)}" font-weight="${a.isMe || isSel ? '700' : '600'}" font-family="JetBrains Mono, monospace">${escapeHtml(shortName)}</text></g>`);
+    if (isPinged) {
+      const badge = `<rect x="${(lx - pingW / 2).toFixed(1)}" y="${pingY.toFixed(1)}" width="${pingW.toFixed(1)}" height="${(fontSize + 1.4).toFixed(1)}" rx="0.9" fill="rgba(14,116,144,0.95)" stroke="#7dd3fc" stroke-width="0.3" />
+        <text x="${lx.toFixed(1)}" y="${(pingY + fontSize + 0.45).toFixed(1)}" text-anchor="middle" fill="#f0f9ff" font-size="${(fontSize * 0.82).toFixed(2)}" font-weight="700" font-family="JetBrains Mono, monospace">${escapeHtml(pingTag)}</text>`;
+      labelsSvg.push(`<g class="tac-ping-tag" data-label-of="${escapeHtml(a.id)}" pointer-events="none">${uprightTacticalMark(badge, cx, cy, camera)}</g>`);
+    }
+    const nameBadge = elevated ? `<text class="tac-actor-name" x="${lx.toFixed(1)}" y="${(ly + labelFs).toFixed(1)}" text-anchor="middle"
+        fill="${a.isMe ? '#f5d89e' : '#e4edec'}" stroke="#162227" stroke-width=".26" paint-order="stroke" stroke-linejoin="round"
+        font-size="${labelFs.toFixed(2)}" font-weight="700" font-family="JetBrains Mono, monospace">${escapeHtml(shortName)}</text>`
+      : `<rect x="${(lx - pillW / 2).toFixed(1)}" y="${ly.toFixed(1)}" width="${pillW.toFixed(1)}" height="${pillH.toFixed(2)}" rx="0.85" fill="rgba(4,9,16,0.92)" stroke="${isSel ? '#ffffff' : col}" stroke-width="0.32" />
+      <text x="${lx.toFixed(1)}" y="${(ly + pillH - 0.78).toFixed(1)}" text-anchor="middle" fill="${a.isMe ? '#fde68a' : '#f1f5f9'}" font-size="${labelFs.toFixed(2)}" font-weight="${a.isMe || isSel ? '700' : '600'}" font-family="JetBrains Mono, monospace">${escapeHtml(shortName)}</text>`;
+    labelsSvg.push(`<g class="${showPill ? 'tac-pill' : 'tac-pill pill-hover-only'}" data-label-of="${escapeHtml(a.id)}"${a.alive === false ? ' opacity="0.45"' : ''} pointer-events="none">${uprightTacticalMark(nameBadge, cx, cy, camera)}</g>`);
     return `
       <g class="tac-token" data-tac-id="${escapeHtml(a.id)}" data-tac-label="${escapeHtml(a.label || a.id)}" data-tac-x="${cx.toFixed(1)}" data-tac-y="${cy.toFixed(1)}" style="cursor:${a.isMe ? 'grab' : 'pointer'};" opacity="${a.alive === false ? '0.45' : '1'}">
         <title>${escapeHtml(a.label || a.id)}${a.note ? ` — ${escapeHtml(a.note)}` : ''}</title>
+        ${elevated ? uprightTacticalMark(`
+          <g transform="translate(${cx} ${cy})">
+            <rect class="tac-character-hit" x="${-1.65 * modelScale}" y="${-5.4 * modelScale}" width="${3.3 * modelScale}" height="${5.4 * modelScale + .5}" fill="transparent" />
+            ${isPinged ? '<circle class="map-ping-ring" r="1.85" fill="none" stroke="#6edbed" stroke-width=".24" pointer-events="none" />' : ''}
+            ${drawCharacterModel(a, { scale: modelScale, selected: isSel })}
+          </g>`, cx, cy, camera) : uprightTacticalMark(`
         <circle cx="${cx.toFixed(1)}" cy="${(cy + 0.45).toFixed(1)}" r="${(tokR + 0.3).toFixed(2)}" fill="rgba(0,0,0,0.52)" pointer-events="none" />
-        ${a.isMe ? `<circle class="map-pulse-ring" cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${(tokR + 1.7).toFixed(1)}" fill="none" stroke="${col}" stroke-width="0.58" />` : ''}
+        ${a.isMe && !compact ? `<circle class="map-pulse-ring" cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${(tokR + 1.7).toFixed(1)}" fill="none" stroke="${col}" stroke-width="0.58" />` : ''}
         ${isPinged ? `<circle class="map-ping-ring" cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${(tokR + 2.6).toFixed(1)}" fill="rgba(56,189,248,0.18)" stroke="#38bdf8" stroke-width="0.9" />` : ''}
-        ${isSel ? `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${(tokR + 1.05).toFixed(1)}" fill="none" stroke="#ffffff" stroke-width="0.6" />` : ''}
-        <circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${tokR.toFixed(2)}" fill="#0b1320" stroke="${col}" stroke-width="${crowded ? '0.68' : '0.78'}" />
+        ${isSel ? `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${(tokR + (compact ? 0.6 : 1.05)).toFixed(1)}" fill="none" stroke="#ffffff" stroke-width="${compact ? '0.25' : '0.6'}" />` : ''}
+        <circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${tokR.toFixed(2)}" fill="#0b1320" stroke="${col}" stroke-width="${compact ? '0.38' : crowded ? '0.68' : '0.78'}" />
         ${a.portrait
           ? `<image href="${escapeHtml(a.portrait)}" x="${(cx - tokR).toFixed(1)}" y="${(cy - tokR).toFixed(1)}" width="${(tokR * 2).toFixed(1)}" height="${(tokR * 2).toFixed(1)}" preserveAspectRatio="xMidYMid slice" clip-path="url(#${safeId})" />`
           : renderTacticalTokenIconSvg(a, cx, cy, tokR, col, fontSize)}
+        `, cx, cy, camera)}
       </g>
     `;
   }).join('');
@@ -594,14 +648,17 @@ export function buildTacticalMapSvgContent(tm, selectedId, large = false, idPref
     return `<g class="vehicle-crew-badge" data-tac-id="${escapeHtml(v.id)}" data-tac-label="${escapeHtml(v.label || v.id)}" data-crew-ids="${escapeHtml(ids.join(' '))}"><title>${escapeHtml(`Araçta: ${names.join(', ')}`)}</title><rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" rx="${(h / 2).toFixed(2)}" fill="rgba(8,47,73,0.95)" stroke="#38bdf8" stroke-width="0.35" /><text x="${(x + w / 2).toFixed(1)}" y="${(y + h - 0.7).toFixed(1)}" text-anchor="middle" fill="#e0f2fe" font-size="${fs.toFixed(2)}" font-weight="700" font-family="JetBrains Mono, monospace">${escapeHtml(text)}</text></g>`;
   }).join('');
 
-  // v4.36 BG3-style move range: in combat my token shows how far I can commit to move this turn
-  const myMeta = actorMeta.find(({ a }) => a.isMe && a.alive !== false);
-  const myBudgetM = isCommittedMoveActive() ? moveBudgetM(app.state?.players?.[app.myPlayerId]) : 0;
-  const moveRangeSvg = myMeta && myBudgetM > 0
-    ? `<g class="move-range-ring" pointer-events="none">
-        <circle cx="${myMeta.cx.toFixed(1)}" cy="${myMeta.cy.toFixed(1)}" r="${(myBudgetM / TACTICAL_M_PER_UNIT).toFixed(1)}" fill="rgba(245,158,11,0.06)" stroke="#f59e0b" stroke-opacity="0.55" stroke-width="0.4" stroke-dasharray="1.4 1" />
-      </g>`
-    : '';
+  const draft = tacticalMoveDraft();
+  const combatTiles = tacticalCombatTiles();
+  const tileLayer = combatTiles.length ? `<g class="tac-combat-tiles">
+    ${combatTiles.map(({ x, y, cover }) => {
+      const selected = draft?.target.x === x && draft.target.y === y;
+      const size = COMBAT_TILE_SIZE - .32;
+      const coverLabel = cover === 'full' ? 'Tam siper yanı' : cover === 'half' ? 'Yarım siper yanı' : 'Erişilebilir kare';
+      return `<rect class="tac-combat-tile${selected ? ' is-selected' : ''}" data-tile-x="${x}" data-tile-y="${y}"${elevated ? ` data-tile-level="${level}"` : ''}${cover ? ` data-tile-cover="${cover}"` : ''}
+        x="${x - size / 2}" y="${y - size / 2}" width="${size}" height="${size}" rx=".22"><title>${coverLabel}</title></rect>`;
+    }).join('')}
+  </g>` : '';
 
   // XCOM-style live dashed movement intent arrows (me = amber, teammates = cyan)
   const moveArrowsSvg = actorMeta
@@ -609,14 +666,21 @@ export function buildTacticalMapSvgContent(tm, selectedId, large = false, idPref
     .map(({ a, cx, cy, tokR }) => {
       const mi = cleanMoveIntent(app.state?.players?.[a.id]?.moveIntent);
       if (!mi) return '';
-      const tx = mi.x;
-      const ty = mi.y;
+      const players = app.state?.players || {};
+      const plan = isCommittedMoveActive() ? resolveTacticalMove({
+        tm,
+        from: playerTacticalPos(tm, a.id, Object.values(players)),
+        to: mi, budgetM: moveBudgetM(players[a.id])
+      }) : null;
+      if (plan?.stairs) return '';
+      const tx = plan?.x ?? mi.x;
+      const ty = plan?.y ?? mi.y;
       const dx = tx - cx;
       const dy = ty - cy;
       const dist = Math.hypot(dx, dy);
       const col = a.isMe ? '#f59e0b' : '#38bdf8';
       const markerId = `${clipPrefix}_${a.isMe ? 'arrowMe' : 'arrowAlly'}`;
-      const distM = Math.max(1, Math.round(dist * 0.5));
+      const distM = Math.max(1, Math.round(plan?.distanceM ?? dist * 0.5));
       const shortName = shortTacticalLabel(a.label || a.id, 'player');
       const tagText = a.isMe ? `~${distM}m` : `${shortName} ~${distM}m`;
       const tagFs = fontSize * 0.7;
@@ -626,7 +690,10 @@ export function buildTacticalMapSvgContent(tm, selectedId, large = false, idPref
       const my = Math.max(2.5, Math.min(64 - tagH, (cy + ty) / 2 - tagH / 2));
 
       let lineSvg = '';
-      if (dist > tokR + 2.2) {
+      if (plan?.path?.length > 2) {
+        const points = plan.path.map((point) => `${point.x},${point.y}`).join(' ');
+        lineSvg = `<polyline class="move-intent-line" points="${points}" fill="none" stroke="${col}" stroke-width="0.62" stroke-linejoin="round" stroke-dasharray="2.1 1.3" marker-end="url(#${markerId})" />`;
+      } else if (dist > tokR + 2.2) {
         const ux = dx / dist;
         const uy = dy / dist;
         const sx = cx + ux * (tokR + 0.55);
@@ -649,5 +716,27 @@ export function buildTacticalMapSvgContent(tm, selectedId, large = false, idPref
       `;
     }).join('');
 
-  return `<defs>${sharedDefs}</defs>${bgSvg}${spritesSvg}${propsSvg}${ground?.labels || ''}${zonesSvg}${buildFogSvg(tm, large)}${buildNoiseSvg(large)}${conesSvg}${buildPatrolSvg(tm, large)}${moveRangeSvg}${moveArrowsSvg}${tokensSvg}${crewBadgesSvg}${buildInteractMarkersSvg(tm, large)}<g class="tac-labels">${labelsSvg.join('')}</g><g class="tac-hover-ruler" pointer-events="none"></g><g class="tac-drag-preview" pointer-events="none"></g>`;
+  const draftSvg = draft && !draft.preview.stairs && (!elevated || mapLevel(draft.target) === level) ? `<g class="tac-combat-draft" pointer-events="none">${buildTacticalRouteSvg(
+    draft.from, draft.preview, '', large, draft.preview.budgetM, draft.preview.path, false
+  )}</g>` : '';
+  const foreground = `${tileLayer}${spritesSvg}${propsSvg}${ground?.labels || ''}${zonesSvg}${buildFogSvg(levelView, large, level)}${buildNoiseSvg(large)}${conesSvg}${buildPatrolSvg(levelView, large)}${moveArrowsSvg}${draftSvg}${tokensSvg}${crewBadgesSvg}${buildInteractMarkersSvg(levelView, large)}<g class="tac-labels">${labelsSvg.join('')}</g><g class="tac-hover-ruler" pointer-events="none"></g><g class="tac-drag-preview" pointer-events="none"></g>`;
+  if (elevated) {
+    const roofFloors = level ? props.filter((prop) => prop.kind === 'floor').map((prop) => buildMapKitPiece(prop)).join('') : '';
+    const otherLevelPlayer = allActors.find((actor) => actor.isMe && mapLevel(actor) !== level);
+    const playerMarker = otherLevelPlayer ? drawPlayerOnOtherLevel(
+      otherLevelPlayer, escapeHtml(`${shortTacticalLabel(otherLevelPlayer.label, 'player')} · ${mapLevel(otherLevelPlayer) ? 'Çatı' : 'Zemin'}`),
+      drawCharacterModel(otherLevelPlayer, { scale: modelScale })
+    ) : '';
+    const previewRoute = draft?.preview.stairs ? `<g class="tac-combat-draft">${drawElevatedRoute(draft.preview.path)}</g>` : '';
+    const committedRoutes = isCommittedMoveActive() ? allActors.map((actor) => {
+      const player = app.state.players[actor.id];
+      const target = cleanMoveIntent(player?.moveIntent);
+      if (!target || target.level === undefined || mapLevel(actor) === target.level) return '';
+      const path = resolveTacticalMove({ tm, from: actor, to: target, budgetM: moveBudgetM(player) })?.path;
+      return drawElevatedRoute(path, actor.isMe ? '#f2bd71' : '#79cbd5');
+    }).join('') : '';
+    return `<defs>${sharedDefs}</defs>${drawElevatedTacticalView(tm.roof, level, bgSvg, `<g class="tac-elevated-art">${roofFloors}</g>` + foreground)}${committedRoutes}${previewRoute}${playerMarker}`;
+  }
+  const content = bgSvg + foreground;
+  return `<defs>${sharedDefs}</defs>${railPreset ? drawInclinedTacticalView(content, clipPrefix) : content}`;
 }

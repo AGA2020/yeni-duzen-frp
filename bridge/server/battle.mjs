@@ -1,11 +1,16 @@
 // Anlık saha krokisi (tacticalMapPatch) & çatışma inisiyatifi
 // (bridge/gm-bridge.mjs'ten bölündü; giriş noktası ve zamanlayıcılar gm-bridge.mjs'te)
-import { EXPLORE_MAX_M, STAT_KEYS, exploreBudgetM, exploreRemainingM, TACTICAL_M_PER_UNIT, autoPlayerSpot, cleanMoveIntent, cleanTokenInspect, exploreBlockReason, isLegacyStats, moveBudgetM, playerTacticalPos, resolveCommittedMove, segmentWalkable, statModOf, statModifier, tacticalHazardsOnPoints } from '../../docs/items.js';
+import { EXPLORE_MAX_M, STAT_KEYS, STAT_MAX, exploreBudgetM, exploreRemainingM, TACTICAL_M_PER_UNIT, autoPlayerSpot, cleanMoveIntent, cleanTokenInspect, exploreBlockReason, isLegacyStats, moveBudgetM, playerTacticalPos, segmentWalkable, statModOf, statModifier, tacticalHazardsOnPoints } from '../../docs/items.js';
 import { rollDie } from './rules.mjs';
 import { enemyProfile, enemyProfileForLabel, TRACKER_HOUND } from '../../docs/enemy-profiles.js';
 import { refreshFog } from './fog.mjs';
 import { validTacticalAsset } from '../../docs/tactical-assets.js';
+import { mapKitFootprint, mapKitPiece } from '../../docs/map-kit.js';
+import { combatCoverNear, keptDirectStep, matchesTacticalMovementScope } from '../../docs/map-movement.js';
+import { insideRoof, levelPoint, mapLevel, mapPropsAtLevel, normalizeMapRoof, sameMapLevel } from '../../docs/map-height.js';
+import { levelBlockingProps, resolveTacticalMove } from '../../docs/level-movement.js';
 import { runExploreChecks } from './triggers.mjs';
+import { trackedAllies } from './ally-idle.mjs';
 
 export function defaultOpeningTacticalMap() {
   return {
@@ -99,7 +104,8 @@ export function applyTacticalMapPatch(state, patch) {
         scaleLabel: state.tacticalMap.scaleLabel || '1 kare ≈ 5m',
         environment: state.tacticalMap.environment || 'street',
         backdropUrl: state.tacticalMap.backdropUrl || undefined,
-        ...(state.tacticalMap.visualStyle === 'flat' ? { visualStyle: 'flat' } : {}),
+        ...(state.tacticalMap.roof ? { roof: state.tacticalMap.roof } : {}),
+        ...(['flat', 'kit'].includes(state.tacticalMap.visualStyle) ? { visualStyle: state.tacticalMap.visualStyle } : {}),
         ...(state.tacticalMap.explore === false ? { explore: false } : {}),
         ...(state.tacticalMap.exploreNote ? { exploreNote: state.tacticalMap.exploreNote } : {}),
         ...(state.tacticalMap.stealth ? { stealth: true } : {}),
@@ -125,7 +131,19 @@ export function applyTacticalMapPatch(state, patch) {
   if (typeof patch.title === 'string' && patch.title.trim()) base.title = patch.title.trim().slice(0, 96);
   if (typeof patch.scaleLabel === 'string' && patch.scaleLabel.trim()) base.scaleLabel = patch.scaleLabel.trim().slice(0, 32);
   if (typeof patch.environment === 'string' && patch.environment.trim()) base.environment = patch.environment.trim().slice(0, 24);
-  if (patch.visualStyle === 'flat') base.visualStyle = 'flat';
+  if (patch.roof === null && base.roof) {
+    delete base.roof;
+    base.props = base.props.filter((prop) => mapLevel(prop) === 0);
+    base.zones = base.zones.filter((zone) => mapLevel(zone) === 0);
+    for (const token of base.tokens) {
+      delete token.level;
+      delete token.modelStairPath;
+    }
+  } else {
+    const roof = normalizeMapRoof(patch.roof);
+    if (roof) base.roof = roof;
+  }
+  if (['flat', 'kit'].includes(patch.visualStyle)) base.visualStyle = patch.visualStyle;
   else if (patch.visualStyle === 'auto' || patch.visualStyle === 'relief') delete base.visualStyle;
   // v4.37: GM serbest gezmeyi kapatabilir (hareketli araç, ara sahne, esaret): explore: false + exploreNote
   if (patch.explore === false) {
@@ -159,6 +177,7 @@ export function applyTacticalMapPatch(state, patch) {
     const idx = arr.findIndex((x) => x.id === id);
     const prev = idx >= 0 ? arr[idx] : null;
     const clean = normalize(item, prev);
+    if (!clean) return;
     if (idx >= 0) arr[idx] = { ...prev, ...clean };
     else arr.push(clean);
   };
@@ -166,11 +185,33 @@ export function applyTacticalMapPatch(state, patch) {
   if (Array.isArray(patch.props)) {
     for (const p of patch.props) {
       upsertById(base.props, p, (it, prev) => {
+        const kitId = mapKitPiece(it.kitPiece) ? it.kitPiece : prev?.kitPiece;
+        const piece = mapKitPiece(kitId);
+        if (piece) {
+          const out = {
+            id: String(it.id).slice(0, 48),
+            kitPiece: kitId,
+            label: String(it.label || prev?.label || piece.label).slice(0, 48),
+            kind: piece.kind,
+            cover: piece.cover,
+            x: clampCoord(it.x ?? prev?.x, 2, 98, 50),
+            y: clampCoord(it.y ?? prev?.y, 4, 62, 33),
+            ...(base.roof ? { level: mapLevel({ level: it.level ?? prev?.level }) } : {}),
+            ...mapKitFootprint(kitId, it.rotation ?? prev?.rotation),
+            ...(it.desc !== undefined ? { desc: it.desc ? String(it.desc).slice(0, 220) : undefined } : {})
+          };
+          if (piece.kind === 'door') Object.assign(out, normalizeDoor(it, prev));
+          return out;
+        }
+        if (it.kitPiece !== undefined && !prev && !it.kind) return null;
         const asset = it.visualAsset === null ? undefined
           : validTacticalAsset(it.visualAsset) ? it.visualAsset
           : prev?.visualAsset;
-        if (prev && Object.hasOwn(it, 'visualAsset') && Object.keys(it).every(k => k === 'id' || k === 'visualAsset')) {
-          return { visualAsset: asset };
+        if (prev && Object.keys(it).every(k => ['id', 'visualAsset', 'level'].includes(k))) {
+          return {
+            ...(Object.hasOwn(it, 'visualAsset') ? { visualAsset: asset } : {}),
+            ...(base.roof && it.level !== undefined ? { level: mapLevel(it) } : {})
+          };
         }
         const kind = String(it.kind || prev?.kind || 'cover').slice(0, 20);
         const out = {
@@ -182,6 +223,7 @@ export function applyTacticalMapPatch(state, patch) {
           sight: ['full', 'half', 'none'].includes(it.sight) ? it.sight : undefined,
           x: clampCoord(it.x, 2, 98, 50),
           y: clampCoord(it.y, 4, 62, 33),
+          ...(base.roof ? { level: mapLevel({ level: it.level ?? prev?.level }) } : {}),
           // v4.46: kapı ince olabilir (duvardaki boşluk)
           w: clampCoord(it.w, kind === 'door' ? 1 : 4, 96, kind === 'door' ? 2 : 14),
           h: clampCoord(it.h, kind === 'door' ? 1 : 4, 58, kind === 'door' ? 8 : 10),
@@ -206,6 +248,7 @@ export function applyTacticalMapPatch(state, patch) {
           kind: String(it.kind || 'danger').slice(0, 20),
           x: clampCoord(it.x, 4, 96, 50),
           y: clampCoord(it.y, 4, 62, 33),
+          ...(base.roof ? { level: mapLevel({ level: it.level ?? prev?.level }) } : {}),
           r: clampCoord(it.r, 4, 34, 12),
           desc: it.desc ? String(it.desc).slice(0, 220) : undefined
         };
@@ -236,6 +279,7 @@ export function applyTacticalMapPatch(state, patch) {
           ...(profile ? { profile: profile.id } : {}),
           x: it.x !== undefined ? clampCoord(it.x, 4, 96, prev?.x ?? 50) : (prev?.x ?? 50),
           y: it.y !== undefined ? clampCoord(it.y, 5, 61, prev?.y ?? 33) : (prev?.y ?? 33),
+          ...(base.roof ? { level: mapLevel({ level: it.level ?? prev?.level }) } : {}),
           facing: Number.isFinite(Number(it.facing)) ? Number(it.facing) : prev?.facing,
           cone: Number.isFinite(Number(it.cone)) ? clampCoord(it.cone, 6, 40, 18) : prev?.cone,
           portrait: it.portrait ? String(it.portrait).slice(0, 220) : prev?.portrait,
@@ -250,6 +294,10 @@ export function applyTacticalMapPatch(state, patch) {
         else if (prev?.maxHp !== undefined) out.maxHp = prev.maxHp;
         if (typeof it.alive === 'boolean') out.alive = it.alive;
         else if (prev?.alive !== undefined) out.alive = prev.alive;
+        if (typeof it.combatant === 'boolean') out.combatant = it.combatant;
+        else if (prev?.combatant !== undefined) out.combatant = prev.combatant;
+        if (Number.isInteger(it.ctrl) && it.ctrl >= 0 && it.ctrl <= STAT_MAX) out.ctrl = it.ctrl;
+        else if (prev?.ctrl !== undefined) out.ctrl = prev.ctrl;
         if (typeof it.status === 'string' && it.status.trim()) out.status = it.status.trim().slice(0, 48);
         else if (prev?.status) out.status = prev.status;
         if (mergedInspect) out.inspect = mergedInspect;
@@ -269,6 +317,7 @@ export function applyTacticalMapPatch(state, patch) {
         if (it.alert === false) out.alert = undefined;
         // v4.45: GM jetonu elle konumladıysa aramadan dönülecek eski yer unutulur
         if (it.x !== undefined || it.y !== undefined) out.post = undefined;
+        if (it.x !== undefined || it.y !== undefined || it.level !== undefined) out.modelStairPath = undefined;
         // v4.42: hidden: true jeton her sahnede sis kuralına tabidir (pusucu, keskin nişancı); false kaldırır
         if (it.hidden === true) out.hidden = true;
         else if (it.hidden === false) out.hidden = undefined;
@@ -284,9 +333,14 @@ export function applyTacticalMapPatch(state, patch) {
       const y = Array.isArray(dest) ? dest[1] : dest.y;
       if (!Number.isFinite(Number(x)) || !Number.isFinite(Number(y))) continue;
       const existing = base.tokens.find((t) => t.id === tid);
+      const requestedLevel = Array.isArray(dest) ? dest[2] : dest.level;
+      const level = mapLevel({ level: requestedLevel ?? existing?.level });
+      if (base.roof && level === 1 && !insideRoof(base.roof, { x: Number(x), y: Number(y) })) continue;
       if (existing) {
         existing.x = clampCoord(x, 4, 96, existing.x);
         existing.y = clampCoord(y, 5, 61, existing.y);
+        if (base.roof) existing.level = level;
+        delete existing.modelStairPath;
         delete existing.post;
         if (!Array.isArray(dest) && dest.note) existing.note = String(dest.note).slice(0, 200);
         if (!Array.isArray(dest) && Number.isFinite(Number(dest.facing))) existing.facing = Number(dest.facing);
@@ -302,6 +356,7 @@ export function applyTacticalMapPatch(state, patch) {
           side: player ? 'player' : ((!Array.isArray(dest) && dest.side) || 'npc'),
           x: clampCoord(x, 4, 96, 50),
           y: clampCoord(y, 5, 61, 33),
+          ...(base.roof ? { level } : {}),
           note: !Array.isArray(dest) && dest.note ? String(dest.note).slice(0, 200) : undefined
         };
         if (!Array.isArray(dest) && dest.inspect) {
@@ -318,6 +373,11 @@ export function applyTacticalMapPatch(state, patch) {
     base.tokens = base.tokens.filter((t) => !rm.has(t.id));
   }
 
+  if (base.roof) {
+    for (const token of base.tokens) {
+      if (mapLevel(token) === 1 && !insideRoof(base.roof, token)) Object.assign(token, base.roof.stairs.landing);
+    }
+  }
   state.tacticalMap = base;
 }
 
@@ -331,7 +391,7 @@ export function freezeAutoPlacedPlayers(state) {
   const placed = new Set(tm.tokens.map((t) => t?.id));
   const unplaced = Object.values(state.players || {}).filter((p) => p && p.alive !== false && !placed.has(p.id));
   unplaced.forEach((p, idx) => {
-    const spot = autoPlayerSpot(tm.props, idx);
+    const spot = autoPlayerSpot(mapPropsAtLevel(tm), idx);
     tm.tokens.push({ id: p.id, label: String(p.name || p.id).slice(0, 40), side: 'player', x: spot.x, y: spot.y });
   });
 }
@@ -351,23 +411,30 @@ export function commitCombatMove(state, playerId, rawIntent) {
   if (!intent || budgetM <= 0) return null;
   const from = playerTacticalPos(tm, playerId, Object.values(state.players || {}));
   if (!from) return null;
-  const res = resolveCommittedMove({ from, to: intent, budgetM, props: tm.props });
+  const res = resolveTacticalMove({ tm, from, to: intent, budgetM });
   if (!res || res.distanceM < 0.5) return null;
+  if (tm.roof && (tm.tokens || []).some((token) => token && token.id !== playerId && token.alive !== false &&
+      sameMapLevel(tm, token, res) && Math.hypot(token.x - res.x, token.y - res.y) < 1.4)) return null;
   freezeAutoPlacedPlayers(state);
   const tok = tm.tokens.find((t) => t.id === playerId);
   if (!tok) return null;
   tok.x = res.x;
   tok.y = res.y;
+  if (tm.roof) tok.level = res.level;
+  if (res.stairs) tok.modelStairPath = res.path;
+  else delete tok.modelStairPath;
   const move = {
     committed: true,
-    from: { x: Math.round(from.x * 10) / 10, y: Math.round(from.y * 10) / 10 },
-    to: { x: res.x, y: res.y },
+    from: levelPoint(tm, { ...from, x: Math.round(from.x * 10) / 10, y: Math.round(from.y * 10) / 10 }),
+    to: levelPoint(tm, res),
     distanceM: res.distanceM,
     budgetM: res.budgetM,
     clamped: res.clamped
   };
+  if (res.stairs) move.stairs = true;
   if (res.blockedBy) move.blockedBy = res.blockedBy;
-  if (res.coverNear) move.coverNear = res.coverNear;
+  const coverNear = res.coverNear || combatCoverNear(tm, res);
+  if (coverNear) move.coverNear = coverNear;
   if (res.label) move.label = res.label;
   if (Array.isArray(res.path)) move.via = res.path.slice(1, -1);
   return move;
@@ -382,7 +449,7 @@ export const TOKEN_SPACING_U = 3;
  */
 export function settleBesideOthers(tm, playerId, end, from) {
   const others = (Array.isArray(tm?.tokens) ? tm.tokens : []).filter((t) => t && t.id !== playerId && t.side !== 'enemy'
-    && t.alive !== false && Number.isFinite(Number(t.x)) && Number.isFinite(Number(t.y)));
+    && t.alive !== false && sameMapLevel(tm, t, end) && Number.isFinite(Number(t.x)) && Number.isFinite(Number(t.y)));
   const clear = (p) => others.every((t) => Math.hypot(Number(t.x) - p.x, Number(t.y) - p.y) >= TOKEN_SPACING_U);
   if (clear(end)) return end;
   const dx = from.x - end.x;
@@ -404,8 +471,9 @@ export function settleBesideOthers(tm, playerId, end, from) {
   for (const c of cands) {
     const p = { x: round(c.x), y: round(c.y) };
     if (p.x < 2 || p.x > 98 || p.y < 2 || p.y > 64) continue;
-    if (!clear(p) || !segmentWalkable(tm?.props, end, p)) continue;
-    return p;
+    if (tm?.roof && mapLevel(end) === 1 && !insideRoof(tm.roof, p)) continue;
+    if (!clear(p) || !segmentWalkable(levelBlockingProps(tm, mapLevel(end)), end, p)) continue;
+    return levelPoint(tm, p, mapLevel(end));
   }
   return end;
 }
@@ -418,6 +486,9 @@ export function settleBesideOthers(tm, playerId, end, from) {
  * Sonuç `{ ok, move }` ya da `{ ok: false, error }`.
  */
 export function applyExploreMove(state, playerId, rawTarget) {
+  if (rawTarget?.step && !matchesTacticalMovementScope(state, rawTarget.step)) {
+    return { ok: false, error: 'Kroki veya tur değişti; yürüyüş durdu.' };
+  }
   const block = exploreBlockReason(state, playerId);
   if (block) return { ok: false, error: block.reason };
   const tm = state.tacticalMap;
@@ -431,9 +502,9 @@ export function applyExploreMove(state, playerId, rawTarget) {
   if (remainingM != null && remainingM < 0.5) {
     return { ok: false, error: `Bu tur yürüme hakkın bitti (${exploreBudgetM(state)} m). Hamleni yaz; sonraki turda yeniden yürüyebilirsin.` };
   }
-  const res = resolveCommittedMove({ from, to: target, budgetM: remainingM ?? EXPLORE_MAX_M, props: tm.props });
+  const res = resolveTacticalMove({ tm, from, to: target, budgetM: remainingM ?? EXPLORE_MAX_M });
   if (!res) return { ok: false, error: 'Geçersiz hedef nokta.' };
-  if (res.distanceM < 0.5) return { ok: true, move: null };
+  if (res.distanceM < 0.5 || (rawTarget.step && !keptDirectStep(from, target, res))) return { ok: true, move: null };
   freezeAutoPlacedPlayers(state);
   const tok = tm.tokens.find((t) => t.id === playerId);
   if (!tok) return { ok: false, error: 'Krokide konumun bulunamadı.' };
@@ -441,18 +512,24 @@ export function applyExploreMove(state, playerId, rawTarget) {
   refreshFog(state);
   // v4.38: gizlilik zarı ve bölge tetikleyicileri yol boyunca; fark edilen oyuncu o noktada durur
   const run = runExploreChecks(state, playerId, from, res);
-  const end = run.stopAt || { x: res.x, y: res.y };
+  const end = run.stopAt || levelPoint(tm, res);
   // v4.49: fark edilip durduysa mesafe yol boyunca durduğu yere kadar
-  let walkedU = 0;
+  let walkedM = 0;
   run.walked.reduce((a, b) => {
-    walkedU += Math.hypot(b.x - a.x, b.y - a.y);
+    walkedM += sameMapLevel(tm, a, b) ? Math.hypot(b.x - a.x, b.y - a.y) * TACTICAL_M_PER_UNIT : tm.roof.stairs.costM;
     return b;
   }, from);
-  const stepM = run.stopAt ? Math.round(walkedU * TACTICAL_M_PER_UNIT * 10) / 10 : res.distanceM;
+  const stepM = run.stopAt ? Math.round(walkedM * 10) / 10 : res.distanceM;
   // v4.60: dolu noktaya yürüyen (ekip arkadaşı/NPC'nin üstü) yanına bırakılır — jetonlar üst üste binmez
   const settled = settleBesideOthers(tm, playerId, end, from);
   tok.x = settled.x;
   tok.y = settled.y;
+  if (tm.roof) tok.level = mapLevel(settled);
+  if (!sameMapLevel(tm, from, settled)) {
+    // Yalnız yürünmüş rota: bir gizlilik kontrolü hareketi yarıda kesebilir.
+    const path = run.stopAt ? [from, ...run.walked] : res.path;
+    tok.modelStairPath = [...path.slice(0, -1), levelPoint(tm, settled)];
+  } else delete tok.modelStairPath;
   // Yol boyunca girilen tehlike alanları ve görüş konileri (hızlı koşu da yoldakinden geçer)
   const { zones, watchers } = tacticalHazardsOnPoints(tm, run.walked);
   const turn = state.turnNumber || 0;
@@ -463,7 +540,7 @@ export function applyExploreMove(state, playerId, rawTarget) {
       playerId,
       name: String(player.name || playerId).slice(0, 48),
       turn,
-      from: { x: Math.round(from.x * 10) / 10, y: Math.round(from.y * 10) / 10 },
+      from: levelPoint(tm, { ...from, x: Math.round(from.x * 10) / 10, y: Math.round(from.y * 10) / 10 }),
       to: null,
       distanceM: 0,
       steps: 0
@@ -471,7 +548,7 @@ export function applyExploreMove(state, playerId, rawTarget) {
     state.exploreMoves.push(entry);
     if (state.exploreMoves.length > 12) state.exploreMoves.splice(0, state.exploreMoves.length - 12);
   }
-  entry.to = { x: settled.x, y: settled.y };
+  entry.to = levelPoint(tm, settled);
   if (tm.tokens.some((t) => t?.profile === TRACKER_HOUND && t.side === 'enemy' && t.alive !== false)) {
     const points = [...(entry.trail || [entry.from]), ...run.walked];
     if (points.at(-1)?.x !== settled.x || points.at(-1)?.y !== settled.y) points.push(entry.to);
@@ -506,6 +583,7 @@ export function applyExploreMove(state, playerId, rawTarget) {
     move: {
       x: settled.x,
       y: settled.y,
+      ...(tm.roof ? { level: mapLevel(settled) } : {}),
       distanceM: stepM,
       blockedBy: run.stopAt ? null : (res.blockedBy || null),
       zones,
@@ -517,10 +595,6 @@ export function applyExploreMove(state, playerId, rawTarget) {
   };
 }
 
-// ================= COMBAT INITIATIVE ENGINE =================
-// v4.0: Rolls 1d20 + KONTROL modifier (ctrl) for every living player (legacy v3.x players fall back to agi)
-// and active enemy (accepts ctrl or agi, either 0–20 score or -5..+5 modifier).
-// Actors who tie on the same total automatically re-roll among themselves until strictly ordered.
 // ================= PATROL ROUTES (v4.41) =================
 export const PATROL_MAX_STOPS = 8;
 
@@ -602,47 +676,17 @@ export function applySurpriseOrder(order, side) {
   return [...lead, ...rest];
 }
 
-export function rollCombatInitiative(state, enemies = []) {
-  const actors = [];
-  for (const p of Object.values(state.players || {})) {
-    if (!p || p.alive === false || p.afk) continue;
-    const legacy = isLegacyStats(p.stats);
-    const mod = legacy ? statModOf(p, 'agi') : statModOf(p, 'ctrl');
-    const natural = rollDie(20);
-    actors.push({
-      id: p.id,
-      name: p.name,
-      side: 'ally',
-      agi: mod,
-      ctrl: mod,
-      natural,
-      total: natural + mod,
-      tiebreaks: []
-    });
-  }
-  for (const e of Array.isArray(enemies) ? enemies : []) {
-    if (!e || e.alive === false || !e.name) continue;
-    const rawStat = e.ctrl ?? e.agi;
-    const num = Number(rawStat);
-    const mod = Number.isFinite(num) ? (num >= 6 ? statModifier(num) : num) : 0;
-    const natural = rollDie(20);
-    actors.push({
-      id: String(e.id || `enemy_${actors.length + 1}`),
-      name: String(e.name).slice(0, 48),
-      side: 'enemy',
-      agi: mod,
-      ctrl: mod,
-      natural,
-      total: natural + mod,
-      tiebreaks: []
-    });
-  }
+function initiativeActor(id, name, side, mod) {
+  const natural = rollDie(20);
+  return { id, name, side, agi: mod, ctrl: mod, natural, total: natural + mod, tiebreaks: [] };
+}
 
-  // Strictly break all ties by re-rolling ONLY among tied actors
-  for (let guard = 0; guard < 10; guard++) {
+function rankInitiative(actors) {
+  // A late arrival rolls against existing tiebreaks without changing anyone's dice.
+  for (let depth = 0; depth < 10; depth++) {
     const groups = new Map();
     for (const a of actors) {
-      const key = `${a.total}|${a.tiebreaks.join(',')}`;
+      const key = `${a.total}|${a.tiebreaks.slice(0, depth).join(',')}`;
       if (!groups.has(key)) groups.set(key, []);
       groups.get(key).push(a);
     }
@@ -650,7 +694,9 @@ export function rollCombatInitiative(state, enemies = []) {
     for (const grp of groups.values()) {
       if (grp.length > 1) {
         anyTied = true;
-        for (const a of grp) a.tiebreaks.push(rollDie(20));
+        for (const a of grp) {
+          if (a.tiebreaks.length === depth) a.tiebreaks.push(rollDie(20));
+        }
       }
     }
     if (!anyTied) break;
@@ -668,4 +714,38 @@ export function rollCombatInitiative(state, enemies = []) {
   });
 
   return actors;
+}
+
+export function rollCombatInitiative(state, enemies = [], previousOrder = null) {
+  const players = state.players || {};
+  const allies = trackedAllies(state.tacticalMap, state.codex?.npcs).filter((token) => !Object.hasOwn(players, token.id));
+  const rollAlly = (token) => ({
+    ...initiativeActor(token.id, token.label || token.id, 'ally', statModifier(token.ctrl ?? 10)),
+    npc: true
+  });
+  if (previousOrder) {
+    const allyIds = new Set(allies.map((token) => token.id));
+    const kept = previousOrder.filter((actor) => actor.npc ? allyIds.has(actor.id) : actor.side !== 'enemy' || !allyIds.has(actor.id));
+    const keptIds = new Set(kept.map((actor) => actor.id));
+    const arrivals = allies.filter((token) => !keptIds.has(token.id));
+    if (!arrivals.length) return kept;
+    return rankInitiative([
+      ...kept.map((actor) => ({ ...actor, tiebreaks: [...(actor.tiebreaks || [])] })),
+      ...arrivals.map(rollAlly)
+    ]);
+  }
+
+  const actors = [];
+  for (const player of Object.values(players)) {
+    if (!player || player.alive === false || player.afk) continue;
+    const stat = isLegacyStats(player.stats) ? 'agi' : 'ctrl';
+    actors.push(initiativeActor(player.id, player.name, 'ally', statModOf(player, stat)));
+  }
+  for (const enemy of Array.isArray(enemies) ? enemies : []) {
+    if (!enemy || enemy.alive === false || !enemy.name) continue;
+    const rawStat = Number(enemy.ctrl ?? enemy.agi);
+    const mod = Number.isFinite(rawStat) ? (rawStat >= 6 ? statModifier(rawStat) : rawStat) : 0;
+    actors.push(initiativeActor(String(enemy.id || `enemy_${actors.length + 1}`), String(enemy.name).slice(0, 48), 'enemy', mod));
+  }
+  return rankInitiative([...actors, ...allies.map(rollAlly)]);
 }

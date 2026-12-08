@@ -81,6 +81,30 @@ test('canlı NPC talimatı konu değişimini ve sahne kartındaki tepkileri içe
   assert.doesNotMatch(text, /KART-DIŞI/);
 });
 
+test('görev kartı kişisel soruyu rota seçimine zorlamaz ve doğrulanmış kişisel bilgiyi korur', () => {
+  const { card } = cleanSceneCard({
+    ...CARD, npc: { ...CARD.npc, age: 42 },
+    situation: 'Ekip iki rotadan hangisini kullanacağını konuşuyor.',
+    personalDetails: ['  Çayı   şekersiz içersin.  '],
+    endWhen: 'Ekip rotasını seçip konuşmayı kapatırsa.'
+  });
+  assert.equal(card.npc.age, 42);
+  assert.deepEqual(card.personalDetails, ['Çayı şekersiz içersin.']);
+  assert.equal(cleanSceneCard({ ...CARD, npc: { ...CARD.npc, age: '42' } }).card.npc.age, undefined);
+  const text = buildSystemInstruction(card, 'MASA-KURALI');
+  assert.match(text, /Yaşın: 42/);
+  assert.match(text, /Çayı şekersiz içersin/);
+  assert.match(text, /“Yaş kaç\?”[\s\S]*yaş uydurma/);
+  assert.match(text, /son sorunun[\s\S]*görev konusuna dönme/i);
+  assert.match(text, /koşullar değişmedikçe aynı çağrıyı tekrarlama/);
+  assert.match(text, /Kendi inisiyatifinle[\s\S]*karşı teklif/);
+  assert.match(text, /Bitiş koşulu[\s\S]*ulaşman gereken bir hedef değil/);
+  assert.match(text, /rüşvet verilirse/);
+  assert.deepEqual(cardWarnings(cleanSceneCard({ ...CARD, personalDetails: ['GM notu: uydurma'] }).card).length, 1);
+  const legacy = buildSystemInstruction(cleanSceneCard(CARD).card);
+  assert.doesNotMatch(legacy, /Yaşın:/, 'eski karta yaş uydurulmaz');
+});
+
 test('kartta GM’e ait görünen ifade uyarı verir', () => {
   const { card } = cleanSceneCard({ ...CARD, knows: ['GM notu: komutan aslında hain', 'oyuncular bilmiyor ama köprü mayınlı'] });
   const w = cardWarnings(card);
@@ -186,6 +210,66 @@ test('bağlantı kurulamazsa anahtar hata mesajında gizlenir', () => {
   assert.ok(events.some((e) => e.type === 'error' && /bağlantısı kurulamadı/.test(e.message)));
   assert.ok(!JSON.stringify(events).includes('SECRETKEY123'));
   assert.throws(() => startLiveNpcSession({ card, cfg: { ...CFG, apiKeys: [] }, WebSocketImpl: FakeSocket }), /anahtar/);
+});
+
+test('hareketsizlik kesintisi aynı görüşmeyi son geçerli oturum anahtarıyla sürdürür', (t) => {
+  let time = 0;
+  const events = [];
+  const { card } = cleanSceneCard(CARD);
+  const h = startLiveNpcSession({ card, cfg: CFG, now: () => new Date(time), onEvent: (e) => events.push(e), WebSocketImpl: FakeSocket });
+  t.after(() => h.stop());
+  const first = FakeSocket.last;
+  first.open();
+  assert.deepEqual(first.sent[0].setup.sessionResumption, {});
+  first.server({ setupComplete: {} });
+  first.server({ serverContent: { outputTranscription: { text: 'Hoş geldin.' }, turnComplete: true } });
+  first.server({ sessionResumptionUpdate: { resumable: true, newHandle: 'fixture-resume-handle' } });
+  h.setSpeaker('Deniz', true);
+  assert.equal(h.sendAudio('AAAA'), true);
+  first.server({ sessionResumptionUpdate: { resumable: false } });
+
+  time = 170_000;
+  first.emit('close', { code: 1008, reason: 'Session closed due to client inactivity.' });
+  const resumed = FakeSocket.last;
+  assert.notEqual(resumed, first);
+  assert.equal(h.session.status, 'reconnecting');
+  assert.equal(h.sendAudio('AAAA'), false);
+  assert.equal(events.some((e) => e.type === 'ended'), false);
+  h.setSpeaker('Deniz', false);
+  resumed.open();
+  assert.deepEqual(resumed.sent[0].setup.sessionResumption, { handle: 'fixture-resume-handle' });
+  resumed.server({ setupComplete: {} });
+  assert.equal(h.session.status, 'live');
+  assert.equal(resumed.sent.length, 1, 'açılış repliği ikinci kez tetiklenmez');
+  first.server({ serverContent: { outputTranscription: { text: 'Eski soket' }, turnComplete: true } });
+  resumed.server({ serverContent: { outputTranscription: { text: 'Devam edelim.' }, turnComplete: true } });
+  assert.deepEqual(h.session.lines.map((line) => line.text), ['Hoş geldin.', 'Devam edelim.']);
+  assert.equal(h.sendAudio('AAAA'), true);
+  assert.deepEqual(h.session.connectionEvents[0], {
+    at: new Date(time).toISOString(), cause: 'inactivity', closeCode: 1008,
+    audioFrames: 1, lastAudioAgoMs: time, activeSpeakers: 1
+  });
+  assert.doesNotMatch(JSON.stringify({ events, session: h.session }), /fixture-resume-handle/);
+});
+
+test('kapanış uyarısı yeni bağlantıya geçer ve Host durdurduğunda geri dönüş iptal olur', (t) => {
+  const events = [];
+  const { card } = cleanSceneCard(CARD);
+  const h = startLiveNpcSession({ card, cfg: CFG, onEvent: (e) => events.push(e), WebSocketImpl: FakeSocket });
+  t.after(() => h.stop());
+  const first = FakeSocket.last;
+  first.open();
+  first.server({ setupComplete: {} });
+  first.server({ goAway: { timeLeft: '5s' }, sessionResumptionUpdate: { resumable: true, newHandle: 'handoff' } });
+  const resumed = FakeSocket.last;
+  assert.notEqual(resumed, first);
+  assert.equal(first.readyState, 3);
+  h.stop('Host bitirdi');
+  resumed.open();
+  resumed.server({ setupComplete: {} });
+  assert.equal(h.session.status, 'closed');
+  assert.equal(resumed.sent.length, 0);
+  assert.deepEqual(events.map((event) => event.type), ['ready', 'reconnecting', 'ended']);
 });
 
 test('döküm Markdown’ı NPC adı ve özetle yazılır', () => {

@@ -59,11 +59,12 @@ describe('v3.24 yüksek Dayanıklılık (DAYAN.) maks stres ve can çekişme öd
       assert.equal(rolled.status, 200);
       assert.equal(rolled.json.state.players.p_tank.stress, 9);
 
-      // Check GM inbox rosterSnapshot exposes maxStress: 11 and bleedOutTurns: 3
+      // The result packet reports the new stress; static limits stay in the base roster.
       const packet = JSON.parse(fs.readFileSync(path.join(b.dir, 'inbox', rolled.json.queued), 'utf8'));
-      const snap = packet.rosterSnapshot.find((p) => p.id === 'p_tank');
-      assert.equal(snap.maxStress, 11);
-      assert.equal(snap.bleedOutTurns, 3);
+      const change = packet.rosterChanges.upsert.find((p) => p.id === 'p_tank');
+      assert.equal(change.stress, 9);
+      assert.equal(change.maxStress, undefined);
+      assert.equal(change.bleedOutTurns, undefined);
 
       // Drop tank to 0 HP -> dyingTurns automatically set to 3!
       await b.gmReply({

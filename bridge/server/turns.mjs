@@ -5,14 +5,19 @@ import { cleanCharacterGender } from '../../docs/game-data.js';
 import { STAT_KEYS, WILLPOWER_MAX, archetypePassiveOf, bleedOutTurnsOf, cleanMoveIntent, maxStressOf, statModOf, willpowerOf, willpowerTierInfo } from '../../docs/items.js';
 import { migrateWorldMap } from '../../docs/world-map.js';
 import { pendingSummary } from '../media-jobs.mjs';
-import { castAid, readNpcCards, readNpcList } from '../npc-cast.mjs';
+import { castAid, offSceneCustodyAid, readNpcProfiles } from '../npc-cast.mjs';
 import { aliasNote, bindCardsToCodex } from '../npc-presence.mjs';
 import { buildWritingAid, bumpStat, findPlanLeak, prepHint } from '../writing-aid.mjs';
 import { willpowerAid } from '../willpower-aid.mjs';
 import { chapterNumberOf, tableLimitsForGm } from '../../docs/client-rules.js';
 import { departureStatus } from '../../docs/departure.js';
+import { campChatTargets, campInterrogationTargets } from '../../docs/camp.js';
 import { applyOutboxReply } from './apply-reply.mjs';
-import { GM_BRIEF, GM_BRIEF_SHORT, compactWritingAid, loadoutOf, noteGm, takeBriefMode, takeGmNotes } from './gm-feedback.mjs';
+import { prepareGmContext } from './gm-context.mjs';
+import { allyInventoryForPacket } from './ally-inventory.mjs';
+import { npcEscapesForGm } from './npc-custody.mjs';
+import { preparePlayerRolls, previewRollConsequences, rollsAwaitingReveal } from './player-rolls.mjs';
+import { GM_BRIEF, GM_BRIEF_SHORT, briefForPacket, compactWritingAid, dedupeNpcLines, loadoutOf, noteGm, takeGmNotes } from './gm-feedback.mjs';
 import { sceneCoverMax, stressTier, validCover } from './rules.mjs';
 import { INBOX_DIR, MEDIA_JOBS_DIR, NPCS_SECRET_PATH, OUTBOX_DIR, PROCESSED_DIR, PUBLIC_STATE_PATH, STAGED_TURN_PATH, appendLog, prepStatus, readJsonSafe, recordBridgeDiagnostic, writeJsonAtomic } from './store.mjs';
 import { triggersForPacket } from './triggers.mjs';
@@ -33,26 +38,30 @@ const CHAPTER_FOUR_OPENING = {
 };
 
 // Brief + notes go first: wait-for-turn prints this packet to the GM agent every turn
-export function buildInboxPacket(state, { eventType, actions = [], resolvedRolls = [], habits = [], callbacks = [], tempo = null, recap = null, prepTurn = false, voices = [], balance = null, extra = {} }) {
-  const { mode: briefMode, protocolChanges } = takeBriefMode(state, eventType);
+export function buildInboxPacket(state, { eventType, actions = [], resolvedRolls = [], rollPreview = state,
+  habits = [], callbacks = [], tempo = null, recap = null, prepTurn = false, voices = [], balance = null, extra = {} }) {
+  const { mode: briefMode, protocolChanges } = briefForPacket(state);
   const prep = prepTurn ? prepHint(state, prepStatus(), { tempo, briefFull: briefMode === 'full' }) : null;
   const missionId = willpowerMissionId(state);
   const playerTurn = eventType === 'player_turn';
+  const resolvingAction = playerTurn || eventType === 'roll_result';
   const chapterFourStarted = Number.isInteger(state.chapterFourStartedTurn);
-  const chapterFourOpening = (playerTurn || eventType === 'roll_result') && state.chapterFourStartedTurn === (state.turnNumber || 0);
+  const chapterFourOpening = resolvingAction && state.chapterFourStartedTurn === (state.turnNumber || 0);
   let npcCast;
   if (playerTurn || state.sceneCast?.ids?.length) {
-    const bound = bindCardsToCodex(readNpcCards(NPCS_SECRET_PATH), readNpcList(NPCS_SECRET_PATH), state.codex?.npcs);
+    const { cards, list } = readNpcProfiles(NPCS_SECRET_PATH);
+    const bound = bindCardsToCodex(cards, list, state.codex?.npcs);
     const cardAlias = aliasNote(state, bound.aliases);
     if (cardAlias) noteGm('bilgi', cardAlias);
     npcCast = castAid(state, playerTurn ? actions : [], bound.cards);
   }
+  const allyInventories = allyInventoryForPacket(state);
   return {
     protocolVersion: CURRENT_VERSION,
     gmNotes: takeGmNotes(),
     briefMode,
     protocolChanges,
-    gmBrief: briefMode === 'full' ? GM_BRIEF : GM_BRIEF_SHORT(),
+    gmBrief: briefMode === 'full' ? GM_BRIEF : protocolChanges ? undefined : GM_BRIEF_SHORT(),
     eventType,
     ...extra,
     turnNumber: state.turnNumber || 0,
@@ -62,9 +71,10 @@ export function buildInboxPacket(state, { eventType, actions = [], resolvedRolls
     missionId,
     ...(state.chapterThreeOpening?.startedAt || chapterFourStarted ? { chapter: chapterNumberOf(state) } : {}),
     ...(chapterFourOpening ? { chapterOpening: CHAPTER_FOUR_OPENING } : {}),
-    clocks: state.clocks || [],
+    clocks: rollPreview.clocks || [],
     combat: state.combat || null,
     tacticalMap: state.tacticalMap || null,
+    ...(Object.keys(allyInventories).length ? { allyInventories } : {}),
     // v4.37: çatışma dışında bu tur krokide yürüyenler (konumlar tacticalMap'te zaten güncel)
     ...(Array.isArray(state.exploreMoves) && state.exploreMoves.length ? { exploreMoves: state.exploreMoves } : {}),
     ...(Array.isArray(state.patrolEvents) && state.patrolEvents.length ? { patrolEvents: state.patrolEvents } : {}),
@@ -76,7 +86,7 @@ export function buildInboxPacket(state, { eventType, actions = [], resolvedRolls
     ...(Array.isArray(state.gmTriggers) && state.gmTriggers.length ? { triggers: triggersForPacket(state) } : {}),
     ...(state.exploreHalt ? { exploreHalt: state.exploreHalt } : {}),
     // v4.72: kamp aşaması: sayaçlar durdu; etkinlikler actions[].campActivity'de
-    ...(state.camp ? { camp: campForGm(state.camp) } : {}),
+    ...(state.camp ? { camp: campForGm(state) } : {}),
     // v4.71: açık kalkış noktası: kim bindi, kim bekleniyor
     ...(state.departure ? { departure: departureForGm(state) } : {}),
     // v4.81: bu tur biten canlı NPC konuşmaları (döküm + NPC'nin GM'e özeti)
@@ -84,7 +94,7 @@ export function buildInboxPacket(state, { eventType, actions = [], resolvedRolls
     // v4.70: Host'un masa sınırları (romantizm, kesin sınırlar)
     tableLimits: tableLimitsForGm(state.tableLimits),
     coverAvailable: sceneCoverMax(state),
-    squadEffects: state.squadEffects || [],
+    squadEffects: rollPreview.squadEffects || [],
     ...(state.stash ? {
       stash: {
         label: state.stash.label || 'Ekip Kasası',
@@ -104,10 +114,12 @@ export function buildInboxPacket(state, { eventType, actions = [], resolvedRolls
     // v4.68: iradesi sarsılanlar (her tur bir an; kademe inince iç ses fısıltısı)
     writingAid: compactWritingAid({
       ...buildWritingAid(state, { habits, callbacks, tempo, recap, prep, voices, balance }),
-      continuity: playerTurn || eventType === 'roll_result' ? sceneContinuity(state, { actions, cast: npcCast?.cast }) : undefined,
+      continuity: resolvingAction ? sceneContinuity(state, { actions, cast: npcCast?.cast }) : undefined,
+      offSceneCaptives: resolvingAction ? offSceneCustodyAid(state, npcCast?.cast) : undefined,
+      hiddenNpcEscapes: npcEscapesForGm(state),
       willpower: willpowerAid(state), cast: npcCast?.cast, npcThreads: npcCast?.threads
     }),
-    rosterSnapshot: Object.values(state.players || {}).map((p) => ({
+    rosterSnapshot: Object.values(rollPreview.players || {}).map((p) => ({
       id: p.id,
       name: p.name,
       age: p.age,
@@ -138,17 +150,19 @@ export function buildInboxPacket(state, { eventType, actions = [], resolvedRolls
       temperament: p.temperament || '',
       motive: p.motive || '',
       principles: characterPrinciples(p),
-      // Biyografi uzun ve değişmez: yalnız tam özetli paketlerde gönderilir
-      ...(briefMode === 'full' ? { bio: p.bio || '' } : {}),
+      bio: p.bio || '',
       loadout: loadoutOf(p)
     }))
   };
 }
 
-function campForGm(c) {
+function campForGm(state) {
+  const c = state.camp;
   const rounds = Number(c.rounds) || 0;
   return {
     label: c.label, openedTurn: c.openedTurn, rounds,
+    chatTargets: campChatTargets(state).map(({ id, name }) => ({ id, name })),
+    interrogationTargets: campInterrogationTargets(state).map(({ id, name }) => ({ id, name })),
     hint: rounds >= 3
       ? `Kamp ${rounds} turdur sürüyor: toparla. Son bir kamp anı ver ve departurePatch ile kalkış aç (ya da campPatch.close).`
       : 'Kamp: tehlike sayaçları durdu. Her oyuncunun actions[].campActivity etkinliğine kısa bir sahne ver (sohbette NPC kartını kullan, iyi geçerse trustDelta +1; tamirde somut bir kazanç: mermi, kullanım, siper). Kamp boyunca 1–2 tehlikesiz kamp olayı (eski bir anı, bir itiraf, telsizde bir ses). Kamptan çıkış kalkış noktasıyla.'
@@ -171,9 +185,9 @@ export function inboxFileName(state, suffix = '') {
   return `turn_${Date.now()}_${String(state.turnNumber || 0).padStart(3, '0')}${suffix}.json`;
 }
 
-export function writeInboxPacket(state, inboxPacket, inboxFile = inboxFileName(state)) {
+export function writeInboxPacket(state, inboxPacket, inboxFile = inboxFileName(state), rollDetails) {
   writeJsonAtomic(path.join(INBOX_DIR, inboxFile), inboxPacket);
-  appendLog({ kind: 'player_inbox', fileName: inboxFile, packet: inboxPacket });
+  appendLog({ kind: 'player_inbox', fileName: inboxFile, packet: inboxPacket, ...(rollDetails?.length ? { rollDetails } : {}) });
   return inboxFile;
 }
 
@@ -195,7 +209,7 @@ export function publishStagedTurn(state) {
   if (typeof staged.inboxFile === 'string' && (matchesRequest || matchesLegacy)
     && (current.turnSubmissionEpoch ?? null) === staged.epoch) {
     if (staged.replace || !fs.existsSync(path.join(INBOX_DIR, staged.inboxFile))) {
-      writeInboxPacket(current, staged.packet, staged.inboxFile);
+      writeInboxPacket(current, staged.packet, staged.inboxFile, staged.rollDetails);
       recordBridgeDiagnostic('turn_queued', current, { submissionId: staged.id });
     }
   }
@@ -204,19 +218,23 @@ export function publishStagedTurn(state) {
 
 export function queueInboxPacket(state, opts, submissionId, profilePlayerIds) {
   const previous = state.pendingGmRequest;
-  if (['player_turn', 'roll_result', 'session_end'].includes(opts.eventType)) {
-    const reason = opts.eventType === 'session_end' ? 'oturum kapanıyor' : 'tur gönderildi';
-    endTableLiveScenes(reason, state);
-    for (const scene of tableLiveScenes(state)) dropOfferedLiveScene(state, scene);
+  if (!opts.waitForRolls && ['player_turn', 'roll_result', 'session_end'].includes(opts.eventType)) {
+    closeLiveScenesForTurn(state, opts.eventType === 'session_end' ? 'oturum kapanıyor' : 'tur gönderildi');
   }
   migrateWorldMap(state.worldMap); // v4.55: GM dünya haritasını hep görselle aynı çerçevede görür
   const sessionId = state.gmSessionId ??= crypto.randomUUID();
   const requestId = crypto.randomUUID();
   const inboxFile = inboxFileName(state, `_${requestId}`);
   const inboxPacket = { ...buildInboxPacket(state, opts), sessionId, requestId };
-  state.pendingGmRequest = { requestId, inboxFile, submissionId, queuedAt: Date.now(), ...(profilePlayerIds ? { profilePlayerIds } : {}) };
+  prepareGmContext(state, inboxPacket);
+  inboxPacket.writingAid = dedupeNpcLines(inboxPacket.writingAid, state.codex?.npcs);
+  state.pendingGmRequest = { requestId, inboxFile, submissionId, queuedAt: Date.now(),
+    ...(profilePlayerIds ? { profilePlayerIds } : {}), ...(opts.waitForRolls ? { waitForRolls: true } : {}) };
   // Publish after committing the state so the GM only sees a request the bridge can accept.
-  writeJsonAtomic(STAGED_TURN_PATH, { id: submissionId, epoch: state.turnSubmissionEpoch ?? null, inboxFile, packet: inboxPacket });
+  writeJsonAtomic(STAGED_TURN_PATH, {
+    id: submissionId, epoch: state.turnSubmissionEpoch ?? null, inboxFile, packet: inboxPacket,
+    ...(opts.resolvedRolls?.length ? { rollDetails: opts.resolvedRolls } : {})
+  });
   if (submissionId) {
     state.turnSubmissions = { ...state.turnSubmissions, [submissionId]: inboxFile };
   }
@@ -224,6 +242,41 @@ export function queueInboxPacket(state, opts, submissionId, profilePlayerIds) {
   publishStagedTurn(state);
   archiveInboxPacket(previous?.inboxFile);
   return { inboxFile, inboxPacket };
+}
+
+export function closeLiveScenesForTurn(state, reason = 'tur gönderildi') {
+  endTableLiveScenes(reason, state);
+  for (const scene of tableLiveScenes(state)) dropOfferedLiveScene(state, scene);
+}
+
+export function queueOpeningMap(state, resumeRollReply = state.pendingGmRequest?.waitForRolls) {
+  const phase = state.phase === 'awaiting_roll' ? 'awaiting_roll' : resumeRollReply ? 'gm_thinking' : 'playing';
+  state.openingMapPending = { phase, ...(resumeRollReply ? { resumeRollReply: true } : {}) };
+  state.phase = 'gm_thinking';
+  return queueInboxPacket(state, {
+    eventType: 'opening_map',
+    extra: { openingMap: {
+      scene: state.scene,
+      directive: 'Oyun açılmadan kayıtlı sahnenin oynanabilir yerleşimini kur. Cevapta yalnız tacticalMapPatch ve eşleşen istek kimliklerini gönder. Sahneyi, turu ve hamleleri ilerletme. Zemin görselini bekleme.'
+    } }
+  });
+}
+
+export function queuePreparedRolls(state, { reissue = false } = {}) {
+  const prepared = preparePlayerRolls(state);
+  if ((!prepared && !reissue) || (state.pendingRolls || []).some((roll) => roll.awaitingDecision)) return false;
+  const pending = (state.pendingRolls || []).map((roll) => roll.resolved ? roll : {
+    ...roll, resolved: true, result: state.preparedRolls[roll.id].result
+  });
+  if (!pending.length) return false;
+  const resolvedRolls = [...(state.previousRollBatches || []), ...pending];
+  queueInboxPacket(state, {
+    eventType: 'roll_result', resolvedRolls, rollPreview: previewRollConsequences(state), waitForRolls: true,
+    extra: { rollReveal: {
+      directive: 'Zarlar hazır. Cevabını şimdi gönder. Köprü son zar açılınca uygular. Ek kırılma veya beraberlik zarı bu isteğin yerini alır. Tam hesap dökümü için node bridge/wait-for-turn.mjs --rolls.'
+    } }
+  });
+  return true;
 }
 
 export function migrateLegacyInbox() {
@@ -310,6 +363,7 @@ export function pollOutbox() {
         }
         const leak = findPlanLeak(parsed);
         if (leak) throw Object.assign(new Error(leak), { planLeak: true });
+        if (request.waitForRolls && rollsAwaitingReveal(state)) continue;
         applyOutboxReply(parsed, file, state);
       } catch (err) {
         const current = readJsonSafe(PUBLIC_STATE_PATH, {});

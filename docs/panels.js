@@ -2,13 +2,17 @@
 // (docs/app.js'ten bölündü; ortak durum: state.js › app, DOM yardımcıları: dom.js)
 import { $, escapeHtml, showToast } from './dom.js';
 import { defaultOfflineState } from './host.js';
-import { buildTacticalInspectData, cleanMoveIntent, npcSeenInfo, npcTrustInfo } from './items.js';
+import { TACTICAL_M_PER_UNIT, buildTacticalInspectData, cleanMoveIntent, npcBackgroundNotes, npcProfileInfo, npcSeenInfo } from './items.js';
+import { COMBAT_TILE_SIZE } from './map-movement.js';
+import { syncTacticalKeyboardUi, viewedTacticalLevel } from './keyboard-movement.js';
+import { sameMapLevel } from './map-height.js';
 import { resolveMediaUrl } from './p2p-media.js';
-import { syncStageLayout } from './stage-layout.js';
+import { isCommittedMoveActive, syncStageLayout } from './stage-layout.js';
 import { interactButtonHtml } from './explore.js';
 import { WORLD_MAP_H, WORLD_MAP_W, placeSectorLabels, worldMapView } from './world-map.js';
 import { buildTacticalMapSvgContent, renderTacticalTokenIconSvg, resolveTacticalActors } from './tactical-svg.js';
 import { paintTacticalSvg, resetTokenMotion } from './token-motion.js';
+import { hideWorkshopView } from './workshop-view.js';
 import { renderUnitsPanel } from './units-panel.js';
 import { app, audio } from './state.js';
 import { REGION_ATLAS_ANCHORS, REGION_ATLAS_IMAGE, REGION_ATLAS_VIEWBOX, regionalMapView } from './region-atlas.js';
@@ -377,7 +381,7 @@ export function formatWorldSectorDetailHtml(sel) {
 
 export function formatTacticalDetailHtml(tm, selectedId) {
   if (!tm || typeof tm !== 'object') {
-    return '<span style="color:var(--text-dim);">Bu sahne için henüz anlık kroki yok — yeni sahnede veya GM güncellemesinde burada belirecek.</span>';
+    return '<span style="color:var(--text-dim);">Kroki eklendiğinde burada görünür.</span>';
   }
   const actors = resolveTacticalActors(tm);
   const myActor = actors.find((a) => a.isMe) || actors.find((a) => a.side === 'player') || null;
@@ -580,6 +584,11 @@ export function renderTacticalInspectModal() {
   const engageSnippet = info.side === 'enemy'
     ? `${info.label} hedefine karşı hamle yapıyorum: `
     : `${info.label} ile etkileşime geçiyorum: `;
+  const me = app.state?.players?.[app.myPlayerId];
+  const canSuppress = canAct && info.side === 'enemy' && (info.hp ?? 1) > 0 && app.state.combat?.active
+    && (me?.hp ?? 0) > 0 && me.inventory?.some((item) => Number.isFinite(item.ammo) && item.ammo > 0)
+    && Object.values(app.state.players).some((player) => player && player.id !== me.id && player.alive !== false && (player.hp ?? 1) > 0);
+  const suppressSnippet = `${info.label} üzerine bastırma ateşi açıyorum. Geçişine alan açtığım takım arkadaşım: `;
 
   body.innerHTML = `
     <div class="inspect-hero side-${escapeHtml(info.side)}">
@@ -615,6 +624,8 @@ export function renderTacticalInspectModal() {
         <strong>${escapeHtml(info.weapon)}</strong>
       </div>
     ` : ''}
+    ${info.inventory ? chipGroup('🎒 ENVANTER', info.inventory.map(({ name, uses }) => `${name} ×${uses}`), 'trait',
+      info.inventory.length ? '' : '<span class="inspect-chip">Kayıtlı eşya yok</span>') : ''}
     ${chipGroup('⚡ ZAYIF NOKTALAR', info.weaknesses, 'weak', hiddenWeakHtml)}
     ${chipGroup('🛡️ DİRENÇLER', info.resistances, 'resist')}
     ${chipGroup('✦ ÖZELLİKLER & DONANIM', info.traits, 'trait')}
@@ -626,6 +637,7 @@ export function renderTacticalInspectModal() {
     <div class="inspect-actions">
       ${info.canDeepInspect && canAct ? `<button type="button" class="btn-sm btn-inspect-deep" data-tac-action="${escapeHtml(deepInspectSnippet)}" title="Hamle kutusuna detaylı inceleme / zayıf nokta arama aksiyonu yazar">🔎 Zayıf Nokta Ara (ZEK)</button>` : ''}
       ${!info.isMe && canAct ? `<button type="button" class="btn-sm" data-tac-action="${escapeHtml(engageSnippet)}">✍️ ${info.side === 'enemy' ? 'Hedef Al' : 'Etkileşime Geç'}</button>` : ''}
+      ${canSuppress ? `<button type="button" class="btn-sm" data-tac-action="${escapeHtml(suppressSnippet)}" title="Geçişine yardım edeceğin oyuncuyu hamlede belirt">Bastır (Kontrol)</button>` : ''}
       ${info.npcId ? `<button type="button" class="btn-sm" data-npc-id="${escapeHtml(info.npcId)}">📁 NPC Dosyası</button>` : ''}
       ${info.side === 'player' && !info.isMe ? `<button type="button" class="btn-sm" data-inspect-player="${escapeHtml(info.id)}">🎒 Tam Teçhizat</button>` : ''}
       ${canMove ? `<button type="button" class="btn-sm btn-move-here" data-move-x="${info.x}" data-move-y="${info.y}" data-move-label="${escapeHtml(info.label)}">🎯 Buraya İlerle</button>` : ''}
@@ -650,6 +662,7 @@ export function closeTacticalInspectModal() {
 }
 
 export function syncMoveIntentControls() {
+  syncTacticalKeyboardUi();
   const tm = app.state?.tacticalMap || null;
   const me = app.state?.players?.[app.myPlayerId];
   const canMove = Boolean(tm && app.state?.phase === 'playing' && me && me.alive !== false);
@@ -675,6 +688,12 @@ export function syncMoveIntentControls() {
   $('mapModalSvg')?.classList.toggle('move-mode-active', Boolean(app.moveIntentMode && canMove && app.modalMapMode === 'tactical'));
 }
 
+function tacticalScaleLabel(tm) {
+  if (!tm) return '';
+  if (!isCommittedMoveActive()) return tm.scaleLabel || '1 kare ≈ 5m';
+  return `1 kare ≈ ${(COMBAT_TILE_SIZE * TACTICAL_M_PER_UNIT).toLocaleString('tr-TR')} m`;
+}
+
 export function renderTacticalMap() {
   const tm = app.state?.tacticalMap || null;
   const onStage = syncStageLayout();
@@ -687,17 +706,18 @@ export function renderTacticalMap() {
     toggleBtn.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
   }
   if ($('tacticalMapTitle')) {
-    $('tacticalMapTitle').textContent = tm?.title || 'Anlık Saha Krokisi · Bekleniyor';
+    $('tacticalMapTitle').textContent = tm ? (tm.title || 'Anlık Saha Krokisi') : 'Bu sahnede kroki yok';
   }
   if ($('tacticalMapScale')) {
-    $('tacticalMapScale').textContent = tm ? (tm.scaleLabel || '1 kare ≈ 5m') : '';
+    $('tacticalMapScale').textContent = tacticalScaleLabel(tm);
   }
   $('tacticalBackdropPending')?.classList.toggle('hidden', !(tm?.backdropPending && !tm?.backdropUrl));
-  const actors = tm ? resolveTacticalActors(tm) : [];
+  const view = { level: viewedTacticalLevel(tm) };
+  const actors = tm ? resolveTacticalActors(tm).filter((actor) => sameMapLevel(tm, view, actor)) : [];
   const allIds = new Set([
     ...actors.map((a) => a.id),
-    ...((tm?.props || []).map((p) => p.id)),
-    ...((tm?.zones || []).map((z) => z.id))
+    ...((tm?.props || []).filter((p) => p.kind !== 'floor' && sameMapLevel(tm, view, p)).map((p) => p.id)),
+    ...((tm?.zones || []).filter((z) => sameMapLevel(tm, view, z)).map((z) => z.id))
   ]);
   if (app.selectedTacticalItem && !allIds.has(app.selectedTacticalItem)) {
     app.selectedTacticalItem = null;
@@ -775,15 +795,15 @@ export function renderMapModal() {
   const legend = $('mapModalLegend');
   if (!svg || !info || !list) return;
   syncMoveIntentControls();
-  svg.classList.remove('map-atlas-svg');
+  svg.classList.remove('map-atlas-svg', 'tac-rail-view', 'tac-kit-view');
+  if (app.modalMapMode !== 'tactical') hideWorkshopView(svg);
 
   if (app.modalMapMode === 'tactical') {
     const tm = app.state.tacticalMap || null;
     $('mapModalBackdropPending')?.classList.toggle('hidden', !(tm?.backdropPending && !tm?.backdropUrl));
-    svg.setAttribute('viewBox', '0 0 100 66');
     paintTacticalSvg(svg, buildTacticalMapSvgContent(tm, app.selectedTacticalItem, true), tm, tm ? `${tm.title || ''}|modal` : null);
     if (subhead) {
-      subhead.textContent = tm ? `${tm.title || 'Anlık Saha Krokisi'} · ${tm.scaleLabel || '1 kare ≈ 5m'}` : 'Anlık Saha Krokisi';
+      subhead.textContent = tm ? `${tm.title || 'Anlık Saha Krokisi'} · ${tacticalScaleLabel(tm)}` : 'Anlık Saha Krokisi';
     }
     info.innerHTML = formatTacticalDetailHtml(tm, app.selectedTacticalItem);
     if (legend) {
@@ -798,9 +818,11 @@ export function renderMapModal() {
     if (!tm) {
       list.innerHTML = '';
     } else {
-      const actors = resolveTacticalActors(tm);
-      const props = (tm.props || []).filter((p) => p.kind !== 'road');
-      const zones = tm.zones || [];
+      const view = { level: viewedTacticalLevel(tm) };
+      const actors = resolveTacticalActors(tm).filter((actor) => sameMapLevel(tm, view, actor));
+      const props = (tm.props || []).filter((p) => !['road', 'floor'].includes(p.kind) && sameMapLevel(tm, view, p) &&
+        (!tm.roof || p.kind !== 'wall' || p.id === app.selectedTacticalItem || p.label !== 'Duvar'));
+      const zones = (tm.zones || []).filter((z) => sameMapLevel(tm, view, z));
       const rows = [
         ...actors.map((a) => ({
           id: a.id,
@@ -915,12 +937,14 @@ export function renderCodex() {
     const unknown = Math.max(0, Math.min(6, Number(n.unknownSlots || 0)));
     const hasFresh = facts.some((f) => !f.public && curTurn > 0 && Number(f.turn || 0) === curTurn);
     const metaBadges = [];
-    const trustInfo = npcTrustInfo(n.trust);
+    const { held, escaped, status, cooperation, trust, currentNotes } = npcProfileInfo(n);
     const seen = npcSeenInfo(n, curTurn);
-    if (trustInfo) {
-      metaBadges.push(`<span class="badge ${trustInfo.cls}" title="${escapeHtml(trustInfo.tip)}">${trustInfo.icon} ${trustInfo.label}</span>`);
-    }
-    if (facts.length > 0) metaBadges.push(`<span class="badge cyan">📖 ${facts.length} Kayıt</span>`);
+    if (held) metaBadges.push('<span class="badge amber">TUTSAK</span>');
+    if (escaped) metaBadges.push('<span class="badge amber">KAÇTI</span>');
+    if (cooperation) metaBadges.push(`<span class="badge ${cooperation.cls}">İŞBİRLİĞİ · ${cooperation.label}</span>`);
+    if (trust) metaBadges.push(`<span class="badge ${trust.cls}" title="${escapeHtml(trust.tip)}">GÜVEN · ${trust.label}</span>`);
+    const recordCount = facts.length + npcBackgroundNotes(n).length;
+    if (recordCount > 0) metaBadges.push(`<span class="badge cyan">📖 ${recordCount} Kayıt</span>`);
     if (unknown > 0) metaBadges.push(`<span class="badge">🔒 ${unknown} Gizli</span>`);
     if (hasFresh) metaBadges.push('<span class="badge amber">🆕 YENİ</span>');
     return `
@@ -928,8 +952,8 @@ export function renderCodex() {
         ${n.portrait ? `<img src="${escapeHtml(resolveMediaUrl(n.portrait))}" alt="${escapeHtml(n.name)}" />` : ''}
         <div style="flex:1; min-width:0;">
           <div style="font-weight:700; font-size:0.86rem;">${escapeHtml(n.name)}</div>
-          <div class="mono" style="font-size:0.68rem; color:var(--cyan); margin:2px 0 4px;">${escapeHtml(n.role || '')}${n.status ? ` · ${escapeHtml(n.status)}` : ''}</div>
-          <div style="font-size:0.76rem; color:var(--text-dim); line-height:1.4;">${escapeHtml(n.notes || '')}</div>
+          <div class="mono" style="font-size:0.68rem; color:var(--cyan); margin:2px 0 4px;">${escapeHtml(n.role || '')}${status ? ` · ${escapeHtml(status)}` : ''}</div>
+          ${currentNotes ? `<div style="font-size:0.76rem; color:var(--text-dim); line-height:1.4;">${escapeHtml(currentNotes)}</div>` : ''}
           ${seen ? `<div class="npc-seen${seen.stale ? ' stale' : ''}" title="${escapeHtml(seen.tip)}">${escapeHtml(seen.text)}</div>` : ''}
           ${metaBadges.length ? `<div style="display:flex; flex-wrap:wrap; gap:4px; margin-top:6px;">${metaBadges.join('')}</div>` : ''}
           ${n.broadcastVideo ? `<button type="button" class="btn-sm" style="margin-top:6px;" data-play-video="${escapeHtml(n.broadcastVideo)}">📺 Propaganda Yayınını İzle</button>` : ''}

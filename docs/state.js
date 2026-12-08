@@ -85,6 +85,8 @@ export const app = {
   peerSecrets: new Map(), // peerId -> client secret (host only, for character reclaim)
   playerSecrets: new Map(), // playerId -> secret (host only, persisted locally)
   gathering: { active: false, onlineIds: new Set(), readyIds: new Set() }, // resumed-session staging lobby
+  resumedLaunch: null,
+  clientLaunch: null,
   chapterThreeTimer: null,
   chapterThreeSeen: null,
   rollsInFlight: new Set(), // rollIds currently being resolved (host only)
@@ -96,6 +98,8 @@ export const app = {
   syncStats: { patched: 0, full: 0, patchMisses: 0 }, // client only: how state_sync arrived (diagnostics/tests)
   pendingReady: null, // client only: "Hazır" pressed while the host was unreachable -> { turn, draftAction, coverIntent, moveIntent }
   moveIntentMode: false, // tactical battlemap click-to-set movement arrow mode
+  keyboardMoveDraft: null, // yerel rota taslağı; yalnız oyuncu onaylayınca eşitlenir
+  tacticalLevel: null, // null ise oyuncunun bulunduğu kat izlenir
   throwMode: false, // v4.43: next battlemap click throws a stone (distraction)
   inspectedTacticalId: null, // active token id in BG3-style tactical inspect modal
   lastStateJson: '', // host dedup for identical back-to-back SSE + HTTP broadcasts
@@ -190,5 +194,8 @@ export const app = {
   promoSelectedPerk: null,
   diceSpinTimer: null,
   diceTimeout: null,
+  diceSpinStartedAt: 0,
+  diceLandingTimer: null,
+  proxyDiceOutcomes: [],
   respawning: false
 };

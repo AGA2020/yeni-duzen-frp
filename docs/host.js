@@ -819,7 +819,13 @@ export function handleClientMessage(conn, msg) {
   } else if (msg.type === 'explore_move') {
     // v4.37 keşif: çatışma dışında serbest yürüme; köprü doğrular, yeni durum herkese gider
     if (!p) return;
-    hostExploreMove(playerId, { x: msg.x, y: msg.y, label: String(msg.label || '').slice(0, 48) }).then((r) => {
+    const requestId = Number.isSafeInteger(msg.requestId) && msg.requestId > 0 && msg.step ? msg.requestId : null;
+    hostExploreMove(playerId, { x: msg.x, y: msg.y, level: msg.level, label: String(msg.label || '').slice(0, 48), step: requestId ? msg.step : undefined }).then((r) => {
+      if (requestId) {
+        if (!r.ok && !r.stateApplied) sendStateToPeer(conn, playerId);
+        safeSend(conn, { type: 'explore_step_result', requestId, ok: r.ok, moved: Boolean(r.move), error: r.error });
+        return;
+      }
       if (r.ok) return;
       safeSend(conn, { type: 'host_notice', text: `🚶 ${r.error}` });
       if (!r.stateApplied) sendStateToPeer(conn, playerId);

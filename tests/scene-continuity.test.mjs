@@ -102,6 +102,39 @@ test('kamp konuşmasında NPC’nin gerekçesi ve kazanım içeren yakın anlat�
   }
 });
 
+test('Bir NPC repliği sahne geçmişinde durur, kart ve ses hafızası yalnız farklı replikleri taşır', async (t) => {
+  const bridge = await startBridge({ state: baseState({
+    phase: 'playing', turnNumber: 41, scene: { title: 'Depo' }, players,
+    codex: { npcs: [{ id: 'defne', name: 'Defne' }, { id: 'gokce', name: 'Gökçe' }] }
+  }) });
+  t.after(() => bridge.stop());
+  const historical = 'Şu anahtarı yıllarca sakladım.';
+  const dialogue = `Kanal hâlâ kapalı. ${'Herkes cevabı burada bekliyor. '.repeat(8)}`.trim();
+  await play(bridge, 'Kapıda bekliyorum.');
+  await bridge.gmReply({ turnNumber: 42, tts: false, feedEntries: [
+    { type: 'npc', speaker: 'Defne', npcId: 'defne', text: historical },
+    { type: 'npc', speaker: 'Gökçe', npcId: 'gokce', text: dialogue }
+  ] });
+  await play(bridge, 'Defne orada mı?');
+  await bridge.gmReply({ turnNumber: 43, tts: false, feedEntries: [
+    { type: 'narration', text: 'Kapının önünde bekleyen ekip yerinde kalıyor.' },
+    { type: 'npc', speaker: 'Gözcü Defne (Telsiz)', npcId: 'defne', text: dialogue },
+    { type: 'narration', text: 'Arkadaki geçit açık.' }
+  ], continuityPatch: { open: [{ id: 'kanal', text: 'Kanalı kimin açacağına ekip karar verecek.' }] } });
+
+  const packet = await play(bridge, 'Geçidi kontrol ediyorum.');
+  const { continuity, castChanges, npcVoices } = packet.writingAid;
+  assert.deepEqual(continuity.notes, [{ id: 'kanal', text: 'Kanalı kimin açacağına ekip karar verecek.' }]);
+  assert.equal(continuity.recent[1].speaker, 'Gözcü Defne (Telsiz)');
+  assert.equal(continuity.recent[1].text, dialogue);
+  assert.equal(continuity.recent[2].text, 'Arkadaki geçit açık.');
+  assert.ok(!castChanges?.upsert.some((entry) => entry.id === 'defne' && entry.lastLine));
+  assert.deepEqual(npcVoices.find((voice) => voice.speaker === 'Defne')?.lines, [historical]);
+  assert.deepEqual(npcVoices.find((voice) => voice.speaker === 'Gökçe')?.lines, [dialogue.slice(0, 180)]);
+  assert.equal(bridge.diskState().writingMemory.npcLines['id:defne'].lines.at(-1).text, dialogue.slice(0, 180));
+  assert.equal((await bridge.state()).feed.find((entry) => entry.speaker === 'Gözcü Defne (Telsiz)').text, dialogue);
+});
+
 test('prova, açık not sınırını ve geçersiz notu köprüyle aynı şekilde bildirir', () => {
   const state = baseState({ scene: { title: 'Depo' } });
   const initial = Array.from({ length: 5 }, (_, i) => ({ id: `note_${i}`, text: `Açık konu ${i}` }));
