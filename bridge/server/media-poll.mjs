@@ -1,6 +1,6 @@
 // Görsel Ajanı teslimatlarını izleme
 // (bridge/gm-bridge.mjs'ten bölündü; giriş noktası ve zamanlayıcılar gm-bridge.mjs'te)
-import { JOB_TIMEOUT_MS, QUOTA_COOLDOWN_MS, applyMediaResult, archiveJob, clearMediaPending, listJobs, markAgentQuota, releaseSceneJob, requeueAfterQuota, resolveMediaFile, unclaimedJobs } from '../media-jobs.mjs';
+import { JOB_TIMEOUT_MS, QUOTA_COOLDOWN_MS, applyMediaResult, archiveJob, clearMediaPending, listJobs, markAgentQuota, mediaBackupEnabled, releaseSceneJob, requeueAfterQuota, resolveMediaFile, unclaimedJobs } from '../media-jobs.mjs';
 import { noteGm } from './gm-feedback.mjs';
 import { PRIMARY_MEDIA_AGENT, mediaAgentFamily } from '../../docs/media-routing.js';
 import { broadcastSSE } from './http.mjs';
@@ -121,7 +121,8 @@ function noteMediaQuota(state, agent, job, now) {
   };
   if (!prev || !quotaAgentsOf({ mediaQuota: prev }).includes(agent)) {
     const primaryLimited = agents.some((name) => mediaAgentFamily(name) === PRIMARY_MEDIA_AGENT);
-    const direction = primaryLimited ? 'İş gerekiyorsa Codex yedek olarak devralabilir.' : 'Önce Antigravity görsel hattını kontrol et.';
+    const direction = !mediaBackupEnabled(MEDIA_JOBS_DIR) ? 'Host yedeği kapattı; Codex isteme.'
+      : primaryLimited ? 'İş gerekiyorsa Codex yedek olarak devralabilir.' : 'Önce Antigravity görsel hattını kontrol et.';
     noteGm('uyarı', `Görsel Ajanı (${agent}) kotası doldu (${job.id}). İş kuyrukta bekliyor. Kota açılana kadar YENİ görsel isteme (mediaRequests yazma), sahneyi eldeki görsellerle ve anlatıyla sür. ${direction}`);
   }
 }

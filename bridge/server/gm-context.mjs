@@ -9,7 +9,7 @@ const ROLL_FIELDS = [
   'missionId', 'chapter', 'chapterOpening', 'clocks', 'combat', 'allyInventories',
   'exploreMoves', 'patrolEvents', 'noiseEvents', 'doorEvents', 'triggerEvents', 'exploreHalt',
   'camp', 'departure', 'liveSceneResults', 'tableLimits', 'coverAvailable', 'squadEffects',
-  'stash', 'mediaJobs', 'mediaQuota'
+  'stash', 'mediaJobs', 'mediaQuota', 'mediaBackupEnabled'
 ];
 const OPTIONAL_STATE_FIELDS = ['chapter', 'exploreHalt', 'camp', 'departure', 'stash', 'allyInventories', 'mediaJobs', 'mediaQuota'];
 const OPTIONAL_AID_FIELDS = ['continuity', 'offSceneCaptives', 'hiddenNpcEscapes'];

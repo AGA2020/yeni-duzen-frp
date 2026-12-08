@@ -4,6 +4,12 @@
 import { CHANGELOG_ARCHIVE } from './changelog-archive.js';
 export const CHANGELOG = [
   {
+    version: '5.64',
+    date: '2026-12-08',
+    title: 'Görsel Yedeği Kapatılabilir',
+    items: ['Host uyarıdan yedek görselciyi kapatabilir, Oturum Kayıtları’ndan yeniden açabilir. Oyun ve Antigravity görselleri devam eder.']
+  },
+  {
     version: '5.63',
     date: '2026-12-08',
     title: 'Görsellerde Önce Antigravity',

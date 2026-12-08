@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=5.63" />
+  <link rel="stylesheet" href="style.css?v=5.64" />
   <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 </head>
 <body>
@@ -47,7 +47,7 @@
       <div style="display:flex; justify-content:space-between; align-items:center; margin-top:14px; gap:8px;">
         <button id="btnSoloPreview" class="btn-ghost btn-sm">🧪 Tek Başına Önizleme / Karakter Testi</button>
         <button id="btnVersion" type="button" class="version-btn" title="Yama notlarını aç" aria-haspopup="dialog">
-          <span id="versionLabel">v5.63</span> · Yama Notları<span id="versionNewDot" class="version-new hidden">YENİ</span>
+          <span id="versionLabel">v5.64</span> · Yama Notları<span id="versionNewDot" class="version-new hidden">YENİ</span>
         </button>
       </div>
 
@@ -655,6 +655,7 @@
   <div id="mediaQuotaBanner" class="media-quota-banner hidden" role="status" aria-live="polite">
     <span id="mediaQuotaText"></span>
     <button type="button" id="btnCopyMediaAgent" class="btn-ghost btn-xs">📋 Talimatı Kopyala</button>
+    <button type="button" id="btnDisableMediaBackup" class="btn-ghost btn-xs" title="Yedek görselciyi kapat ve bu uyarıyı gizle">Yedeği kapat</button>
   </div>
   <div id="sceneTransitionCard" class="scene-transition-card hidden" aria-live="polite">
     <div id="sceneTransitionText" class="scene-transition-text"></div>
@@ -782,6 +783,10 @@
         <div class="lowbw-row">
           <label class="lowbw-label"><input id="lowBandwidthToggle" type="checkbox" /> 📶 Zayıf Bağlantı Modu</label>
           <div class="mono writing-report-note">Host olarak her oyuncuya görselleri ve sesleri senin yükleme hattın taşır. Bu mod medya gönderimini ~384 kbps ile sınırlar (Discord'a pay kalır) ve anlatıcı seslerini otomatik göndermez; oyuncular "📥 Dinle" ile ister. Görseller birkaç saniye geç gelebilir.</div>
+        </div>
+        <div class="lowbw-row">
+          <label class="lowbw-label"><input id="mediaBackupToggle" type="checkbox" disabled /> Codex görsel yedeği</label>
+          <div class="mono writing-report-note">Kapalıyken yedek ajan yeni iş almaz, görsel uyarısı görünmez. Antigravity ve oyun devam eder.</div>
         </div>
         <div class="table-limits-row">
           <div class="table-limits-head">
@@ -1129,74 +1134,74 @@
   <script type="importmap">
   {
     "imports": {
-      "./region-atlas.js": "./region-atlas.js?v=5.63",
-      "./actions.js": "./actions.js?v=5.63",
-      "./audio.js": "./audio.js?v=5.63",
-      "./boot.js": "./boot.js?v=5.63",
-      "./changelog-archive.js": "./changelog-archive.js?v=5.63",
-      "./changelog.js": "./changelog.js?v=5.63",
-      "./character.js": "./character.js?v=5.63",
-      "./combat-rolls.js": "./combat-rolls.js?v=5.63",
-      "./client-rules.js": "./client-rules.js?v=5.63",
-      "./credits.js": "./credits.js?v=5.63",
-      "./departure.js": "./departure.js?v=5.63",
-      "./departure-ui.js": "./departure-ui.js?v=5.63",
-      "./camp.js": "./camp.js?v=5.63",
-      "./media-routing.js": "./media-routing.js?v=5.63",
-      "./live-scene.js": "./live-scene.js?v=5.63",
-      "./live-scene-rules.js": "./live-scene-rules.js?v=5.63",
-      "./composer.js": "./composer.js?v=5.63",
-      "./conditions.js": "./conditions.js?v=5.63",
-      "./diagnostics.js": "./diagnostics.js?v=5.63",
-      "./dom.js": "./dom.js?v=5.63",
-      "./events.js": "./events.js?v=5.63",
-      "./explore.js": "./explore.js?v=5.63",
-      "./token-motion.js": "./token-motion.js?v=5.63",
-      "./token-layout.js": "./token-layout.js?v=5.63",
-      "./tactical-assets.js": "./tactical-assets.js?v=5.63",
-      "./rail-map.js": "./rail-map.js?v=5.63",
-      "./tactical-view.js": "./tactical-view.js?v=5.63",
-      "./map-height.js": "./map-height.js?v=5.63",
-      "./level-movement.js": "./level-movement.js?v=5.63",
-      "./elevated-map.js": "./elevated-map.js?v=5.63",
-      "./character-model.js": "./character-model.js?v=5.63",
-      "./character-animation.js": "./character-animation.js?v=5.63",
-      "./workshop-gl.js": "./workshop-gl.js?v=5.63",
-      "./workshop-scene.js": "./workshop-scene.js?v=5.63",
-      "./workshop-yard.js": "./workshop-yard.js?v=5.63",
-      "./workshop-view.js": "./workshop-view.js?v=5.63",
-      "./map-kit.js": "./map-kit.js?v=5.63",
-      "./map-kit-svg.js": "./map-kit-svg.js?v=5.63",
-      "./map-movement.js": "./map-movement.js?v=5.63",
-      "./keyboard-movement.js": "./keyboard-movement.js?v=5.63",
-      "./tactical-svg.js": "./tactical-svg.js?v=5.63",
-      "./walk-hint.js": "./walk-hint.js?v=5.63",
-      "./enemy-profiles.js": "./enemy-profiles.js?v=5.63",
-      "./game-data.js": "./game-data.js?v=5.63",
-      "./host-tools.js": "./host-tools.js?v=5.63",
-      "./session-awards.js": "./session-awards.js?v=5.63",
-      "./host-rules.js": "./host-rules.js?v=5.63",
-      "./host.js": "./host.js?v=5.63",
-      "./intro.js": "./intro.js?v=5.63",
-      "./assist.js": "./assist.js?v=5.63",
-      "./items.js": "./items.js?v=5.63",
-      "./p2p-media.js": "./p2p-media.js?v=5.63",
-      "./panels.js": "./panels.js?v=5.63",
-      "./promotion.js": "./promotion.js?v=5.63",
-      "./principles.js": "./principles.js?v=5.63",
-      "./reader.js": "./reader.js?v=5.63",
-      "./render.js": "./render.js?v=5.63",
-      "./session.js": "./session.js?v=5.63",
-      "./solo-gm.js": "./solo-gm.js?v=5.63",
-      "./squad.js": "./squad.js?v=5.63",
-      "./units-panel.js": "./units-panel.js?v=5.63",
-      "./stage-layout.js": "./stage-layout.js?v=5.63",
-      "./state.js": "./state.js?v=5.63",
-      "./sync.js": "./sync.js?v=5.63",
-      "./world-map.js": "./world-map.js?v=5.63"
+      "./region-atlas.js": "./region-atlas.js?v=5.64",
+      "./actions.js": "./actions.js?v=5.64",
+      "./audio.js": "./audio.js?v=5.64",
+      "./boot.js": "./boot.js?v=5.64",
+      "./changelog-archive.js": "./changelog-archive.js?v=5.64",
+      "./changelog.js": "./changelog.js?v=5.64",
+      "./character.js": "./character.js?v=5.64",
+      "./combat-rolls.js": "./combat-rolls.js?v=5.64",
+      "./client-rules.js": "./client-rules.js?v=5.64",
+      "./credits.js": "./credits.js?v=5.64",
+      "./departure.js": "./departure.js?v=5.64",
+      "./departure-ui.js": "./departure-ui.js?v=5.64",
+      "./camp.js": "./camp.js?v=5.64",
+      "./media-routing.js": "./media-routing.js?v=5.64",
+      "./live-scene.js": "./live-scene.js?v=5.64",
+      "./live-scene-rules.js": "./live-scene-rules.js?v=5.64",
+      "./composer.js": "./composer.js?v=5.64",
+      "./conditions.js": "./conditions.js?v=5.64",
+      "./diagnostics.js": "./diagnostics.js?v=5.64",
+      "./dom.js": "./dom.js?v=5.64",
+      "./events.js": "./events.js?v=5.64",
+      "./explore.js": "./explore.js?v=5.64",
+      "./token-motion.js": "./token-motion.js?v=5.64",
+      "./token-layout.js": "./token-layout.js?v=5.64",
+      "./tactical-assets.js": "./tactical-assets.js?v=5.64",
+      "./rail-map.js": "./rail-map.js?v=5.64",
+      "./tactical-view.js": "./tactical-view.js?v=5.64",
+      "./map-height.js": "./map-height.js?v=5.64",
+      "./level-movement.js": "./level-movement.js?v=5.64",
+      "./elevated-map.js": "./elevated-map.js?v=5.64",
+      "./character-model.js": "./character-model.js?v=5.64",
+      "./character-animation.js": "./character-animation.js?v=5.64",
+      "./workshop-gl.js": "./workshop-gl.js?v=5.64",
+      "./workshop-scene.js": "./workshop-scene.js?v=5.64",
+      "./workshop-yard.js": "./workshop-yard.js?v=5.64",
+      "./workshop-view.js": "./workshop-view.js?v=5.64",
+      "./map-kit.js": "./map-kit.js?v=5.64",
+      "./map-kit-svg.js": "./map-kit-svg.js?v=5.64",
+      "./map-movement.js": "./map-movement.js?v=5.64",
+      "./keyboard-movement.js": "./keyboard-movement.js?v=5.64",
+      "./tactical-svg.js": "./tactical-svg.js?v=5.64",
+      "./walk-hint.js": "./walk-hint.js?v=5.64",
+      "./enemy-profiles.js": "./enemy-profiles.js?v=5.64",
+      "./game-data.js": "./game-data.js?v=5.64",
+      "./host-tools.js": "./host-tools.js?v=5.64",
+      "./session-awards.js": "./session-awards.js?v=5.64",
+      "./host-rules.js": "./host-rules.js?v=5.64",
+      "./host.js": "./host.js?v=5.64",
+      "./intro.js": "./intro.js?v=5.64",
+      "./assist.js": "./assist.js?v=5.64",
+      "./items.js": "./items.js?v=5.64",
+      "./p2p-media.js": "./p2p-media.js?v=5.64",
+      "./panels.js": "./panels.js?v=5.64",
+      "./promotion.js": "./promotion.js?v=5.64",
+      "./principles.js": "./principles.js?v=5.64",
+      "./reader.js": "./reader.js?v=5.64",
+      "./render.js": "./render.js?v=5.64",
+      "./session.js": "./session.js?v=5.64",
+      "./solo-gm.js": "./solo-gm.js?v=5.64",
+      "./squad.js": "./squad.js?v=5.64",
+      "./units-panel.js": "./units-panel.js?v=5.64",
+      "./stage-layout.js": "./stage-layout.js?v=5.64",
+      "./state.js": "./state.js?v=5.64",
+      "./sync.js": "./sync.js?v=5.64",
+      "./world-map.js": "./world-map.js?v=5.64"
     }
   }
   </script>
-  <script type="module" src="app.js?v=5.63"></script>
+  <script type="module" src="app.js?v=5.64"></script>
 </body>
 </html>

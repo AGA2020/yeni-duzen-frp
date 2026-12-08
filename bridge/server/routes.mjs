@@ -5,6 +5,7 @@ import { ASSIST_RANGE_M, ASSIST_STRESS_COST, ASSIST_TEAM, assistReach, cleanAssi
 import { PERKS_BY_ID, STAT_KEYS, STAT_LABELS, STAT_MAX, canFitInLoadout, cleanMoveIntent, ensurePlayerSessionStats, hasPerk, isLegacyStats, startSessionStats, statModifier, isTenseScene } from '../../docs/items.js';
 import { polishCharacterBio } from '../bio-polish.mjs';
 import { retryReportPublishInBackground } from '../session-report.mjs';
+import { mediaBackupEnabled, setMediaBackupEnabled } from '../media-jobs.mjs';
 import { PROFILE_REVIEW_DIRECTIVE } from '../profile-review.mjs';
 import { VALID_STATS } from '../reply-check.mjs';
 import { appendStory, readStory, renderStoryHtml, renderStoryMarkdown } from '../story-book.mjs';
@@ -24,7 +25,7 @@ import { TABLE_ROMANCE, cleanTableLimits, openingMapReady, resumedIntroMode } fr
 import { canStartChapterThree, chapterThreePending, submittedPrinciples } from '../../docs/principles.js';
 import { departureEligible, departureStatus, setBoarded } from '../../docs/departure.js';
 import { applyCampActivities, stripUnavailableCampNpcTags, trainBonusFor } from '../../docs/camp.js';
-import { DOCS_DIR, MEDIA_DIR, PUBLIC_STATE_PATH, STORY_PATH, WHISPERS_PATH, appendLog, bridgeDiagnostics, readJsonSafe, recordBridgeDiagnostic, writeJsonAtomic } from './store.mjs';
+import { DOCS_DIR, MEDIA_DIR, MEDIA_JOBS_DIR, PUBLIC_STATE_PATH, STORY_PATH, WHISPERS_PATH, appendLog, bridgeDiagnostics, readJsonSafe, recordBridgeDiagnostic, writeJsonAtomic } from './store.mjs';
 import { closeLiveScenesForTurn, publishStagedTurn, queueInboxPacket, queueOpeningMap, queuePreparedRolls } from './turns.mjs';
 import crypto from 'node:crypto';
 import http from 'node:http';
@@ -224,6 +225,20 @@ export const server = http.createServer(async (req, res) => {
     writeJsonAtomic(PUBLIC_STATE_PATH, state);
     broadcastSSE('state_update', { state, whispersByPlayer: readJsonSafe(WHISPERS_PATH, {}) });
     return sendJson(res, 200, { ok: true, departure: dep, status: st, state }, req);
+  }
+
+  if (pathname === '/api/media-preferences' && (req.method === 'GET' || req.method === 'POST')) {
+    if (!requireHostAuth()) return;
+    if (req.method === 'POST') {
+      const body = await parseBody(req).catch(() => null);
+      if (typeof body?.backupEnabled !== 'boolean') return sendJson(res, 400, { ok: false, error: 'Geçersiz tercih.' }, req);
+      try {
+        setMediaBackupEnabled(MEDIA_JOBS_DIR, body.backupEnabled);
+      } catch {
+        return sendJson(res, 500, { ok: false, error: 'Görsel tercihi kaydedilemedi.' }, req);
+      }
+    }
+    return sendJson(res, 200, { ok: true, backupEnabled: mediaBackupEnabled(MEDIA_JOBS_DIR) }, req);
   }
 
   // v4.70: Masa sınırları (romantizm, kesin sınırlar) — Host belirler, GM'e her tur gider

@@ -111,7 +111,7 @@ export async function openSavesModal() {
   $('savesModal')?.classList.remove('hidden');
   if ($('lowBandwidthToggle')) $('lowBandwidthToggle').checked = app.lowBandwidth;
   fillTableLimits();
-  await Promise.all([refreshSavesList(), refreshWritingReport()]);
+  await Promise.all([refreshSavesList(), refreshWritingReport(), loadMediaBackupPreference()]);
 }
 
 /** v4.70: Masa sınırları formunu köprüdeki değerle doldurur. */
@@ -179,11 +179,77 @@ export async function endSession() {
  * v4.66: görsel kotası doldu uyarısı (yalnız Host; köprü ajan işi alınca ya da teslim edince kaldırır).
  * v4.77: kota yoksa "Görsel Ajanı bağlı değil" uyarısı (iş ~3 dk kimse almadı).
  */
-export function renderMediaQuotaBanner() {
+let mediaBackupPreference = { bridge: null, enabled: null, pending: false };
+
+function currentMediaBackupPreference() {
+  if (mediaBackupPreference.bridge !== app.bridgeBase) {
+    mediaBackupPreference = { bridge: app.bridgeBase, enabled: null, pending: false };
+  }
+  return mediaBackupPreference;
+}
+
+function syncMediaBackupControls(pref) {
+  const toggle = $('mediaBackupToggle');
+  if (toggle) {
+    if (!pref.pending) toggle.checked = pref.enabled === true;
+    toggle.disabled = pref.pending || pref.enabled === null;
+    toggle.onchange = () => saveMediaBackupPreference(toggle.checked);
+  }
+  const close = $('btnDisableMediaBackup');
+  if (close) {
+    close.disabled = pref.pending || pref.enabled !== true;
+    close.onclick = () => saveMediaBackupPreference(false);
+  }
+}
+
+async function loadMediaBackupPreference() {
+  if (app.role !== 'host' || !app.bridgeAvailable) return;
+  const pref = currentMediaBackupPreference();
+  if (pref.pending) return;
+  pref.pending = true;
+  syncMediaBackupControls(pref);
+  try {
+    const res = await bridgeFetch('/api/media-preferences');
+    const data = await res.json();
+    if (res.ok && typeof data.backupEnabled === 'boolean') pref.enabled = data.backupEnabled;
+  } catch { /* Try again when the Host opens the settings. */ }
+  finally {
+    pref.pending = false;
+    if (pref === mediaBackupPreference && pref.bridge === app.bridgeBase) renderMediaQuotaBanner(false);
+  }
+}
+
+async function saveMediaBackupPreference(enabled) {
+  if (app.role !== 'host' || !app.bridgeAvailable) return;
+  const pref = currentMediaBackupPreference();
+  if (pref.pending || pref.enabled === null) return;
+  pref.pending = true;
+  syncMediaBackupControls(pref);
+  try {
+    const res = await bridgeFetch('/api/media-preferences', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ backupEnabled: enabled })
+    });
+    const data = await res.json();
+    if (!res.ok || typeof data.backupEnabled !== 'boolean') throw new Error(data.error || 'Tercih kaydedilemedi.');
+    pref.enabled = data.backupEnabled;
+    showToast(pref.enabled ? 'Görsel yedeği açıldı.' : 'Görsel yedeği kapatıldı. Antigravity devam ediyor.');
+  } catch (err) {
+    showToast(err.message);
+  } finally {
+    pref.pending = false;
+    if (pref === mediaBackupPreference && pref.bridge === app.bridgeBase) renderMediaQuotaBanner(false);
+  }
+}
+
+export function renderMediaQuotaBanner(allowLoad = true) {
   const el = $('mediaQuotaBanner');
   if (!el) return;
-  const notice = app.role === 'host' ? (mediaQuotaNotice(app.state?.mediaQuota) || mediaIdleNotice(app.state?.mediaIdle)) : null;
-  el.classList.toggle('hidden', !notice);
+  const host = app.role === 'host' && app.bridgeAvailable;
+  const pref = currentMediaBackupPreference();
+  const notice = host ? (mediaQuotaNotice(app.state?.mediaQuota) || mediaIdleNotice(app.state?.mediaIdle)) : null;
+  syncMediaBackupControls(pref);
+  if (notice && pref.enabled === null && allowLoad && !pref.pending) void loadMediaBackupPreference();
+  el.classList.toggle('hidden', !notice || pref.enabled !== true);
   if (!notice) return;
   $('mediaQuotaText').textContent = notice.text;
   const btn = $('btnCopyMediaAgent');

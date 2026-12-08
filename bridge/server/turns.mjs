@@ -4,7 +4,7 @@ import { CURRENT_VERSION } from '../../docs/changelog.js';
 import { cleanCharacterGender } from '../../docs/game-data.js';
 import { STAT_KEYS, WILLPOWER_MAX, archetypePassiveOf, bleedOutTurnsOf, cleanMoveIntent, maxStressOf, statModOf, willpowerOf, willpowerTierInfo } from '../../docs/items.js';
 import { migrateWorldMap } from '../../docs/world-map.js';
-import { pendingSummary } from '../media-jobs.mjs';
+import { mediaBackupEnabled, pendingSummary } from '../media-jobs.mjs';
 import { castAid, offSceneCustodyAid, readNpcProfiles } from '../npc-cast.mjs';
 import { aliasNote, bindCardsToCodex } from '../npc-presence.mjs';
 import { buildWritingAid, bumpStat, findPlanLeak, prepHint } from '../writing-aid.mjs';
@@ -57,6 +57,7 @@ export function buildInboxPacket(state, { eventType, actions = [], resolvedRolls
     npcCast = castAid(state, playerTurn ? actions : [], bound.cards);
   }
   const allyInventories = allyInventoryForPacket(state);
+  const backupEnabled = mediaBackupEnabled(MEDIA_JOBS_DIR);
   return {
     protocolVersion: CURRENT_VERSION,
     gmNotes: takeGmNotes(),
@@ -110,8 +111,11 @@ export function buildInboxPacket(state, { eventType, actions = [], resolvedRolls
       }
     } : {}),
     mediaJobs: pendingSummary(MEDIA_JOBS_DIR),
+    mediaBackupEnabled: backupEnabled,
     // v4.66: görsel kotası doluyken: hangi ajanlar, kaç iş bekliyor → yeni görsel isteme
-    ...(state.mediaQuota ? { mediaQuota: { ...state.mediaQuota, hint: 'Görsel kotası dolu: yeni mediaRequests yazma; bekleyen işler başka Görsel Ajanı gelince üretilir. Sahneyi eldeki görsellerle sür.' } } : {}),
+    ...(state.mediaQuota ? { mediaQuota: { ...state.mediaQuota, hint: backupEnabled
+      ? 'Görsel kotası dolu: yeni mediaRequests yazma; Antigravity kotası doluysa yedek üretici devralabilir. Sahneyi eldeki görsellerle sür.'
+      : 'Görsel kotası dolu ve Host yedeği kapattı. Codex isteme; yeni mediaRequests yazma. Oyun eldeki görsellerle sürer.' } } : {}),
     // v4.68: iradesi sarsılanlar (her tur bir an; kademe inince iç ses fısıltısı)
     writingAid: compactWritingAid({
       ...buildWritingAid(state, { habits, callbacks, tempo, recap, prep, voices, balance }),

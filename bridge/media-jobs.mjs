@@ -34,6 +34,7 @@ const isObj = (v) => v && typeof v === 'object' && !Array.isArray(v);
 const slug = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9_-]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 32);
 
 export const agentsFile = (dir) => path.join(dir, 'agents.json');
+const mediaSettingsFile = (dir) => path.join(dir, 'media-settings.json');
 export const jobFile = (dir, id) => path.join(dir, `${id}.json`);
 export const claimFile = (dir, id) => path.join(dir, `${id}.claimed`);
 export const resultFile = (dir, id) => path.join(dir, `${id}.result.json`);
@@ -212,7 +213,7 @@ export function writeJobs(dir, jobs) {
 export function listJobs(dir) {
   if (!fs.existsSync(dir)) return [];
   const jobs = fs.readdirSync(dir)
-    .filter((f) => f.endsWith('.json') && !f.endsWith('.result.json') && f !== 'agents.json')
+    .filter((f) => f.endsWith('.json') && !f.endsWith('.result.json') && f !== 'agents.json' && f !== 'media-settings.json')
     .map((f) => readJson(path.join(dir, f)))
     .filter((j) => j && j.id)
     .map((j) => {
@@ -241,6 +242,17 @@ export function releaseSceneJob(dir, id, now) {
   delete job.waitForBattlemaps;
   job.createdAt = new Date(now).toISOString();
   writeJsonAtomic(file, job);
+}
+
+// Host preference, kept out of session saves. Older installs default to backup enabled.
+export function mediaBackupEnabled(dir) {
+  return readJson(mediaSettingsFile(dir))?.backupEnabled !== false;
+}
+
+export function setMediaBackupEnabled(dir, enabled) {
+  if (typeof enabled !== 'boolean') throw new TypeError('backupEnabled boolean olmalı.');
+  fs.mkdirSync(dir, { recursive: true });
+  writeJsonAtomic(mediaSettingsFile(dir), { backupEnabled: enabled });
 }
 
 /** Ajanların durumu (kota): { [ajan]: { quotaUntil, quotaAt, reason } }. */
@@ -277,6 +289,8 @@ export function markAgentQuota(dir, agent, reason = '', now = Date.now()) {
  */
 export function claimNextJob(dir, now = Date.now(), { agent = null } = {}) {
   const name = cleanAgentName(agent);
+  const backup = isBackupMediaAgent(name);
+  if (backup && !mediaBackupEnabled(dir)) return null;
   const agents = readAgents(dir);
   if (quotaUntilFor(agents, name, now)) return null;
   const family = mediaAgentFamily(name);
@@ -286,7 +300,7 @@ export function claimNextJob(dir, now = Date.now(), { agent = null } = {}) {
     if (job.claimedAt && now - job.claimedAt < CLAIM_STALE_MS) continue;
     const blockedFamilies = (Array.isArray(job.blockedAgents) ? job.blockedAgents : []).map(mediaAgentFamily);
     if (blockedFamilies.includes(family)) continue;
-    if (isBackupMediaAgent(name) && !primaryLimited && !blockedFamilies.includes(PRIMARY_MEDIA_AGENT)) continue;
+    if (backup && !primaryLimited && !blockedFamilies.includes(PRIMARY_MEDIA_AGENT)) continue;
     try {
       if (job.claimedAt) fs.unlinkSync(claimFile(dir, job.id));
       fs.writeFileSync(claimFile(dir, job.id), JSON.stringify({ at: now, agent: name }), { flag: 'wx' });

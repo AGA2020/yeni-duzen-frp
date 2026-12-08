@@ -1,6 +1,6 @@
 # ANTIGRAVITY GM PROTOKOLÜ — ÇEKİRDEK (UZUN KAMPANYA & SIFIR SPOILER)
 
-**Protokol sürümü: 5.63** — Her tur paketinin `protocolVersion` alanı bu sayıyla eşleşmeli.
+**Protokol sürümü: 5.64** — Her tur paketinin `protocolVersion` alanı bu sayıyla eşleşmeli.
 - **Yeni bir sohbette:** Bu çekirdek dosyayı baştan sona oku, ardından aşağıdaki kampanya dosyalarını ve `protokol/KAMPANYA.md` dosyasını oku. Diğer ekleri (`protokol/*.md`) yalnızca **Ekler Dizini**'ndeki durumlar oluşunca oku.
 - **Aynı sohbette sürüm değişirse:** Her şeyi baştan okuma. Paketteki `protocolChanges` alanı neyin değiştiğini ve **hangi dosyaları** yeniden okuman gerektiğini söyler; yalnızca onları oku.
 
@@ -23,7 +23,7 @@ Okunacak kampanya dosyaları:
    - Köprü eşleşen cevabı uygular ve güncel durumu oyunculara yayınlar.
    - Taslağı **doğrudan `campaign/outbox/` köküne yazma**: köprü onu denetimi beklemeden hemen alır.
 6. **Gönderimden sonra (oyuncular okurken):**
-   - Bekleyen görselleri önce kendi Antigravity görsel aracınla veya alt ajanınla paralelde üret (`--agent antigravity`). Codex’i yalnız kendi görsel kotan dolunca iste (AJANLAR).
+   - Bekleyen görselleri önce kendi Antigravity görsel aracınla veya alt ajanınla paralelde üret (`--agent antigravity`). Codex’i yalnız kotan dolduysa ve Host yedeği açık bıraktıysa iste (AJANLAR).
    - Sahne/bölüm geçişi veya kalıcı karar/sonuçta **arşivciye** `story_ledger.md` ve `npcs.json` güncellemesini ver (KAMPANYA).
    - `writingAid.prep` defteri tazelemeni söylediyse bir **hazırlık alt ajanı** çıkar (`sahne` modu; defter hiç yoksa `tam` modu).
 7. Alt ajanları beklemeden hemen `node bridge/wait-for-turn.mjs` ile sonraki turu beklemeye başla.
