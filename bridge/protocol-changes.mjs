@@ -7,6 +7,11 @@
 // (Oyuncuya dönük yama notları docs/changelog.js'te ayrıca durur.)
 export const PROTOCOL_CHANGES = [
   {
+    version: '5.63',
+    changes: ['Görselleri önce kendi Antigravity hattında (antigravity) üret. Codex’i oyun başında veya iş sahipsiz diye çağırma; yalnız Antigravity görsel kotası dolduğunda yedek iste. Tur görseli beklemez.'],
+    files: ['GM_PROTOCOL.md', 'protokol/AJANLAR.md', 'protokol/KAMPANYA.md', 'GORSEL_AJAN_PROTOKOLU.md']
+  },
+  {
     version: '5.62',
     changes: ['Sisli sahnede belirli hedefe atış için pendingRolls[].targetTokenId yaz. Köprü krokide 2 m içinde ve görünür hedefte yalnız sisin atış cezasını kaldırır.'],
     files: ['protokol/MEKANIK.md']

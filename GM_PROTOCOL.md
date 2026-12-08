@@ -1,6 +1,6 @@
 # ANTIGRAVITY GM PROTOKOLÜ — ÇEKİRDEK (UZUN KAMPANYA & SIFIR SPOILER)
 
-**Protokol sürümü: 5.62** — Her tur paketinin `protocolVersion` alanı bu sayıyla eşleşmeli.
+**Protokol sürümü: 5.63** — Her tur paketinin `protocolVersion` alanı bu sayıyla eşleşmeli.
 - **Yeni bir sohbette:** Bu çekirdek dosyayı baştan sona oku, ardından aşağıdaki kampanya dosyalarını ve `protokol/KAMPANYA.md` dosyasını oku. Diğer ekleri (`protokol/*.md`) yalnızca **Ekler Dizini**'ndeki durumlar oluşunca oku.
 - **Aynı sohbette sürüm değişirse:** Her şeyi baştan okuma. Paketteki `protocolChanges` alanı neyin değiştiğini ve **hangi dosyaları** yeniden okuman gerektiğini söyler; yalnızca onları oku.
 
@@ -13,7 +13,7 @@ Okunacak kampanya dosyaları:
 2. `node bridge/wait-for-turn.mjs` komutunu arka planda başlat (`WaitMsBeforeAsync: 500`, `NotificationTimeoutSeconds: 600`).
    - **Ön hazırlık:** Hazırlık defteri yoksa, 12 saatten eskiyse ya da kampanya Tur 0'daysa bekleme başlarken arka planda `tam` modda bir hazırlık alt ajanı çıkar; kullanıcıya yalnızca *"Köprü açık, hazırım."* de (ayrıntı: `protokol/AJANLAR.md` › Oturum Başında Otomatik Ön Hazırlık).
 3. Hamleler kilitlenince veya köprü zarları atınca dinleyici seni uyandırır. Cevabı hemen gönder. Köprü son zar açılana kadar bekletir. Ek zar paketi gelirse yeni `requestId` ile cevapla.
-4. Turu değerlendir. Yeni görsel gerekiyorsa **kendin üretip turu bekletme**; cevabına `mediaRequests` yaz, ayrı çalışan **Görsel Ajanı** paralelde üretir (bkz. `protokol/AJANLAR.md` › Görsel Ajanı). İkisi de gerekiyorsa önce `tacticalMapPatch` ile yerleşimi kur ve `battlemap` isteğini yaz. Ardından aynı yerleşime göre `scene` isteğini yaz. Görsel Ajanı sohbeti açık değilse görseli kendin üretme; gönderimden sonra bir **görsel alt ajanı** çıkar (bkz. `protokol/AJANLAR.md` › Alt Ajanlar).
+4. Turu değerlendir. Yeni görsel için `mediaRequests` yaz; üretimi bekleme. İkisi de gerekiyorsa önce yerleşimi kur, `battlemap`, sonra `scene` iste (AJANLAR).
 5. Bekleyen paketteki `sessionId` ve `requestId` değerlerini yanıtın üst düzey alanlarına aynen kopyala. Cevabı **önce taslak olarak** `campaign/outbox/drafts/reply_<turn>.json` içine yaz, ardından prova aracıyla denetleyip gönder:
    ```
    node bridge/check-reply.mjs campaign/outbox/drafts/reply_<turn>.json --send
@@ -23,7 +23,7 @@ Okunacak kampanya dosyaları:
    - Köprü eşleşen cevabı uygular ve güncel durumu oyunculara yayınlar.
    - Taslağı **doğrudan `campaign/outbox/` köküne yazma**: köprü onu denetimi beklemeden hemen alır.
 6. **Gönderimden sonra (oyuncular okurken):**
-   - Görsel istediysen ~3 sn bekleyip `node bridge/media-job.mjs list` çalıştır. İş hâlâ "bekliyor" ise Görsel Ajanı sohbeti açık değildir; bir görsel alt ajanı çıkar.
+   - Bekleyen görselleri önce kendi Antigravity görsel aracınla veya alt ajanınla paralelde üret (`--agent antigravity`). Codex’i yalnız kendi görsel kotan dolunca iste (AJANLAR).
    - Sahne/bölüm geçişi veya kalıcı karar/sonuçta **arşivciye** `story_ledger.md` ve `npcs.json` güncellemesini ver (KAMPANYA).
    - `writingAid.prep` defteri tazelemeni söylediyse bir **hazırlık alt ajanı** çıkar (`sahne` modu; defter hiç yoksa `tam` modu).
 7. Alt ajanları beklemeden hemen `node bridge/wait-for-turn.mjs` ile sonraki turu beklemeye başla.

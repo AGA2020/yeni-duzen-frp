@@ -68,7 +68,7 @@ try {
     const quota = argv.includes('--quota') || isQuotaReason(reason);
     writeResult(JOBS_DIR, id, { status: 'failed', reason, agent, ...(quota ? { quota: true } : {}) });
     console.log(quota
-      ? `⛔ Kota bildirildi: ${id} kuyrukta bekleyecek; ${agent} 60 dakika iş almayacak. Başka bir Görsel Ajanı (ör. Codex) işi alabilir.`
+      ? `⛔ Kota bildirildi: ${id} kuyrukta bekleyecek; ${agent} 60 dakika iş almayacak. Bu birincil Antigravity kotasıysa yedek ajan işi alabilir.`
       : `⚠️ Başarısız olarak bildirildi: ${id}`);
   } else if (cmd === 'request') {
     // id = tür, arg = prompt

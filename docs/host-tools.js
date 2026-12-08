@@ -187,15 +187,16 @@ export function renderMediaQuotaBanner() {
   if (!notice) return;
   $('mediaQuotaText').textContent = notice.text;
   const btn = $('btnCopyMediaAgent');
-  btn.title = notice.copy;
-  btn.onclick = async () => {
+  btn.classList.toggle('hidden', !notice.copy);
+  btn.title = notice.copy || '';
+  btn.onclick = notice.copy ? async () => {
     try {
       await navigator.clipboard.writeText(notice.copy);
-      showToast('📋 Yedek Görsel Ajanı talimatı kopyalandı.');
+      showToast('📋 Görsel Ajanı talimatı kopyalandı.');
     } catch {
       showToast(notice.copy);
     }
-  };
+  } : null;
 }
 
 export function openSessionSummaryModal() {

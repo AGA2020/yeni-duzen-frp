@@ -4,6 +4,12 @@
 import { CHANGELOG_ARCHIVE } from './changelog-archive.js';
 export const CHANGELOG = [
   {
+    version: '5.63',
+    date: '2026-12-08',
+    title: 'Görsellerde Önce Antigravity',
+    items: ['Görselleri önce Neon’un Antigravity hattı alır. Codex, Antigravity görsel kotası dolduğunda yedek olur. Bekleme tek başına Codex’e devir başlatmaz.']
+  },
+  {
     version: '5.62',
     date: '2026-12-08',
     title: 'Sis Bitişik Hedefin İsabetini Düşürmez',

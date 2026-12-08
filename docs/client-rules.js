@@ -6,6 +6,7 @@
 import { applyFeedPatch } from './sync.js';
 import { willpowerTierInfo } from './items.js';
 import { findSyncedVnPageIndex, splitTextIntoVnPages } from './audio.js';
+import { PRIMARY_MEDIA_AGENT, mediaAgentFamily } from './media-routing.js';
 
 export const HOST_SILENCE_MS = 20000; // Host'tan bu kadar süre ses gelmezse bağlantı ölü sayılır
 export const CLIENT_RETRY_DELAYS = [1000, 2000, 4000, 7000, 10000];
@@ -329,12 +330,16 @@ export function mediaQuotaNotice(mq) {
   const until = Date.parse(mq.until);
   const at = Number.isFinite(until) ? new Date(until).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' }) : '';
   const held = Number(mq.held) || 0;
-  const codexBusy = agents.some((a) => /^codex/.test(a));
-  const backup = codexBusy ? 'Antigravity’de ya da yeni bir Codex sohbetinde' : 'Codex’te';
-  const name = codexBusy ? `codex-${agents.filter((a) => /^codex/.test(a)).length + 1}` : 'codex';
+  const families = agents.map(mediaAgentFamily);
+  const primaryLimited = families.includes(PRIMARY_MEDIA_AGENT);
+  const codexLimited = families.includes('codex');
+  const next = primaryLimited ? (codexLimited ? null : 'codex') : PRIMARY_MEDIA_AGENT;
+  const direction = next === 'codex' ? 'Codex’te yedek Görsel Ajanı başlat.'
+    : next === PRIMARY_MEDIA_AGENT ? 'Birincil Görsel Ajanını Antigravity’de kontrol et.'
+      : 'İki görsel hattı da dolu; oyun eldeki görsellerle devam edebilir.';
   return {
-    text: `🖼️ Görsel kotası doldu (${agents.join(', ')})${held ? ` · ${held} görsel bekliyor` : ''}${at ? ` · ${at}'e kadar` : ''}. ${backup} yedek Görsel Ajanı başlat; o işleri alınca uyarı kalkar.`,
-    copy: `GORSEL_AJAN_PROTOKOLU.md'yi oku ve Görsel Ajanı ol. Bütün komutlarda --agent ${name} kullan.`
+    text: `🖼️ Görsel kotası doldu (${agents.join(', ')})${held ? ` · ${held} görsel bekliyor` : ''}${at ? ` · ${at}'e kadar` : ''}. ${direction}`,
+    copy: next ? `GORSEL_AJAN_PROTOKOLU.md'yi oku ve Görsel Ajanı ol. Bütün komutlarda --agent ${next} kullan.` : null
   };
 }
 
@@ -346,8 +351,8 @@ export function mediaIdleNotice(mi) {
   const n = Number(mi?.jobs) || 0;
   if (!n) return null;
   return {
-    text: `🖼️ Görsel Ajanı bağlı değil: ${n} görsel ${Math.max(3, Number(mi.oldestMin) || 0)} dakikadır bekliyor. Codex’te yeni bir sohbet aç ve talimatı yapıştır; işleri alınca uyarı kalkar.`,
-    copy: "GORSEL_AJAN_PROTOKOLU.md'yi oku ve Görsel Ajanı ol. Bütün komutlarda --agent codex kullan."
+    text: `🖼️ Görsel Ajanı bağlı değil: ${n} görsel ${Math.max(3, Number(mi.oldestMin) || 0)} dakikadır bekliyor. Önce Antigravity Görsel Ajanını çalıştır; bekleme tek başına kota dolduğu anlamına gelmez.`,
+    copy: "GORSEL_AJAN_PROTOKOLU.md'yi oku ve Görsel Ajanı ol. Bütün komutlarda --agent antigravity kullan."
   };
 }
 

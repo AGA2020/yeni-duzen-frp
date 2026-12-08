@@ -118,17 +118,17 @@ test('köprü: kroki kurulur → battlemap kendiliğinden ısmarlanır (yerleşi
     assert.match(b.latestInbox().gmNotes.map((n) => n.text).join('\n'), /Liman Deposu" battlemap'i \(yeni kroki/);
 
     // v4.75: ajan protokolü yeniden okumasa da iş çıktısında hazır --props şablonunu görür
-    const waited = spawnSync(process.execPath, [WAIT, '--once', '--agent', 'codex'], { env, encoding: 'utf8', timeout: 5000 });
+    const waited = spawnSync(process.execPath, [WAIT, '--once', '--agent', 'antigravity'], { env, encoding: 'utf8', timeout: 5000 });
     assert.equal(waited.status, 0, waited.stderr);
     assert.match(waited.stdout, /her nesnenin görseldeki MERKEZİNİ ölç/);
-    assert.ok(waited.stdout.includes(`done ${jobId} campaign/media/${jobId}.jpg --agent codex --props konteyner:50:30/rampa:10:55`), waited.stdout);
+    assert.ok(waited.stdout.includes(`done ${jobId} campaign/media/${jobId}.jpg --agent antigravity --props konteyner:50:30/rampa:10:55`), waited.stdout);
 
     // Hatalı --props reddedilir
     fs.writeFileSync(path.join(b.dir, 'media', `${jobId}.jpg`), JPG);
     let res = spawnSync(process.execPath, [JOB_CLI, 'done', jobId, `campaign/media/${jobId}.jpg`, '--props', '{bozuk'], { env, encoding: 'utf8' });
     assert.equal(res.status, 1);
     assert.match(res.stderr, /--props okunamadı.*konteyner:42:30/);
-    res = spawnSync(process.execPath, [JOB_CLI, 'done', jobId, `campaign/media/${jobId}.jpg`, '--props', 'konteyner:60:36', '--agent', 'codex'], { env, encoding: 'utf8' });
+    res = spawnSync(process.execPath, [JOB_CLI, 'done', jobId, `campaign/media/${jobId}.jpg`, '--props', 'konteyner:60:36', '--agent', 'antigravity'], { env, encoding: 'utf8' });
     assert.equal(res.status, 0, res.stderr);
     assert.match(res.stdout, /1 nesne konumu bildirildi/);
 

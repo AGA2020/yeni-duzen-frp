@@ -33,12 +33,12 @@ test('sahipsiz iş: hazırlık, kota bekleyen, teslim edilmiş, yeni alınmış,
   assert.deepEqual(unclaimedJobs(null, { now, idleMs: 1 }), []);
 });
 
-test('Host uyarısı: metin ve Codex talimatı', () => {
+test('Host uyarısı: metin ve Antigravity talimatı', () => {
   assert.equal(mediaIdleNotice(null), null);
   assert.equal(mediaIdleNotice({ jobs: 0 }), null);
   const n = mediaIdleNotice({ jobs: 2, oldestMin: 7 });
-  assert.match(n.text, /Görsel Ajanı bağlı değil: 2 görsel 7 dakikadır bekliyor\. Codex’te yeni bir sohbet aç/);
-  assert.equal(n.copy, "GORSEL_AJAN_PROTOKOLU.md'yi oku ve Görsel Ajanı ol. Bütün komutlarda --agent codex kullan.");
+  assert.match(n.text, /Görsel Ajanı bağlı değil: 2 görsel 7 dakikadır bekliyor\. Önce Antigravity Görsel Ajanını çalıştır/);
+  assert.equal(n.copy, "GORSEL_AJAN_PROTOKOLU.md'yi oku ve Görsel Ajanı ol. Bütün komutlarda --agent antigravity kullan.");
   assert.match(mediaIdleNotice({ jobs: 1, oldestMin: 0 }).text, /3 dakikadır/);
 });
 
@@ -60,8 +60,11 @@ test('köprü: iş alınmayınca Host bandı + GM uyarısı; bir ajan alınca ka
     await turn('Bekliyorum.');
     assert.match(b.latestInbox().gmNotes.map((n) => `${n.level}:${n.text}`).join(' | '), /uyarı:Görsel Ajanı bağlı değil: scene_t002_depo/);
 
-    // Codex başlar, işi alır → uyarı kalkar
-    const res = spawnSync(process.execPath, [WAIT, '--once', '--agent', 'codex'], { env, encoding: 'utf8', timeout: 5000 });
+    // Gecikme kota değildir. Codex alamaz, Antigravity alınca uyarı kalkar.
+    const backup = spawnSync(process.execPath, [WAIT, '--once', '--agent', 'codex'], { env, encoding: 'utf8', timeout: 5000 });
+    assert.equal(backup.status, 3);
+    assert.match(backup.stdout, /MEDIA_QUEUE_EMPTY/);
+    const res = spawnSync(process.execPath, [WAIT, '--once', '--agent', 'antigravity'], { env, encoding: 'utf8', timeout: 5000 });
     assert.equal(res.status, 0, res.stderr);
     s = await waitFor(async () => { const st = await b.state(); return !st.mediaIdle && st; }, { what: 'uyarının kalkması' });
     assert.equal(s.mediaIdle, undefined);

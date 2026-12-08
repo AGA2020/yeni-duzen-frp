@@ -9,7 +9,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import {
   QUOTA_COOLDOWN_MS, agentQuotaUntil, claimNextJob, cleanAgentName, isQuotaReason, listJobs, markAgentQuota,
-  normalizeMediaRequests, pendingSummary, requeueAfterQuota, writeJobs
+  normalizeMediaRequests, pendingSummary, requeueAfterQuota, writeJobs, writeResult
 } from '../bridge/media-jobs.mjs';
 import { mediaQuotaNotice } from '../docs/client-rules.js';
 import { baseState, makePlayer, startBridge, waitFor } from './helpers.mjs';
@@ -32,6 +32,8 @@ test('kuyruk: kotası dolan ajan iş almaz, takıldığı işi bir daha almaz; b
   const st = { turnNumber: 4, scene: { title: 'Avlu' }, codex: { npcs: [{ id: 'maya', name: 'Maya' }] } };
   const { jobs } = normalizeMediaRequests([{ id: 'avlu', kind: 'scene', prompt: PROMPT }, { id: 'maya', kind: 'portrait', npcId: 'maya', prompt: 'Genç kadın, ıslak saçlar, yorgun bakış, yırtık parka.' }], st);
   writeJobs(dir, jobs);
+  assert.equal(claimNextJob(dir, Date.now(), { agent: 'codex' }), null, 'Antigravity kotası dolmadan Codex iş almaz');
+  assert.equal(claimNextJob(dir, Date.now(), { agent: 'dot' }), null);
   const first = claimNextJob(dir, Date.now(), { agent: 'antigravity' });
   assert.equal(first.id, 'scene_t004_avlu');
   assert.equal(listJobs(dir)[0].claimedBy, 'antigravity');
@@ -46,9 +48,12 @@ test('kuyruk: kotası dolan ajan iş almaz, takıldığı işi bir daha almaz; b
 
   assert.ok(agentQuotaUntil(dir, 'antigravity', now) >= now + QUOTA_COOLDOWN_MS - 1);
   assert.equal(claimNextJob(dir, now, { agent: 'antigravity' }), null, 'kotası dolu: hiçbir iş almaz');
+  assert.equal(claimNextJob(dir, now, { agent: 'neon' }), null, 'birincil hattın alternatif adı kotayı atlamaz');
   const later = now + QUOTA_COOLDOWN_MS + 1;
-  assert.equal(claimNextJob(dir, later, { agent: 'antigravity' }).id, 'portrait_t004_maya', 'kota açılınca diğer işi alır, takıldığını değil');
-  assert.equal(claimNextJob(dir, now, { agent: 'codex' }).id, 'scene_t004_avlu', 'yedek ajan bekleyen işi alır');
+  assert.equal(claimNextJob(dir, later, { agent: 'codex' }).id, 'scene_t004_avlu', 'kotaya takılmış eski işi yedek tamamlayabilir');
+  writeResult(dir, 'scene_t004_avlu', { status: 'done', agent: 'codex' });
+  assert.equal(claimNextJob(dir, later, { agent: 'codex' }), null, 'kota açıldıktan sonra el değmemiş iş birincil hattın');
+  assert.equal(claimNextJob(dir, later, { agent: 'antigravity' }).id, 'portrait_t004_maya', 'birincil hat yeni işi alır');
 });
 
 test('Host uyarısı: kotası dolan ajan, bekleyen iş, saat ve yedek ajan talimatı', () => {
@@ -58,7 +63,8 @@ test('Host uyarısı: kotası dolan ajan, bekleyen iş, saat ve yedek ajan talim
   assert.match(n.text, /Codex’te yedek Görsel Ajanı başlat/);
   assert.equal(n.copy, "GORSEL_AJAN_PROTOKOLU.md'yi oku ve Görsel Ajanı ol. Bütün komutlarda --agent codex kullan.");
   const both = mediaQuotaNotice({ agents: ['antigravity', 'codex'], held: 1, until });
-  assert.match(both.copy, /--agent codex-2/, 'Codex de doluysa ikinci Codex');
+  assert.equal(both.copy, null, 'Codex kotası da doluysa başka adla tekrar denenmez');
+  assert.match(mediaQuotaNotice({ agents: ['codex'], held: 1, until }).copy, /--agent antigravity/);
   assert.equal(mediaQuotaNotice(null), null);
   assert.equal(mediaQuotaNotice({ agents: [] }), null);
 });
@@ -71,6 +77,10 @@ test('köprü: kota bildirimi işi bekletir, GM uyarılır ve görsel dürtmesi 
     await b.post('/api/turn', { eventType: 'player_turn', actions: [{ playerId: 'p_ali', playerName: 'Ali', text: 'Avluya çıkıyorum' }] });
     let s = await b.gmReply({ feedEntries: [{ type: 'narration', text: 'Avlu ıslak.' }], mediaRequests: [{ id: 'avlu', kind: 'scene', prompt: PROMPT }] });
     assert.equal(s.scene.mediaPending, 'scene_t002_avlu');
+    const early = spawnSync(process.execPath, [WAIT, '--once', '--agent', 'codex'], { env, encoding: 'utf8', timeout: 5000 });
+    assert.equal(early.status, 3, 'açılışta yedek görselci işi alamaz');
+    const direct = spawnSync(process.execPath, [JOB_CLI, 'fail', 'scene_t002_avlu', 'kota doldu', '--agent', 'codex', '--quota'], { env, encoding: 'utf8', timeout: 5000 });
+    assert.equal(direct.status, 1, 'yedek sahiplenmeden teslim veya kota kaydı yazamaz');
 
     let res = spawnSync(process.execPath, [WAIT, '--once', '--agent', 'antigravity'], { env, encoding: 'utf8', timeout: 5000 });
     assert.equal(res.status, 0);

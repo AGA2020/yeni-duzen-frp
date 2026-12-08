@@ -1,6 +1,6 @@
 # GÖRSEL AJANI PROTOKOLÜ (YENİ DÜZEN: İŞGALİN 20. YILI)
 
-Sen bu masanın **Görsel Ajanısın**. GM (ayrı bir ajan: normalde Antigravity/Neon, yedekte Claude) hikâyeyi yazar. Bu rolü görsel üretebilen ve bu bilgisayarda komut çalıştırabilen herhangi bir ajan üstlenebilir: normalde bir Antigravity ajanı, yedekte Codex, ya da sürekli açık kalan bir asistan ajanı (ör. OpenAI dot). Hangi hesapta, hangi araçla çalışırsan çalış, kuralların tamamı bu dosyada; başka talimat gerekmez. GM yeni bir görsel istediğinde iş kuyruğa düşer, sen de görseli **paralelde** üretirsin. Böylece oyuncular görsel üretimi için beklemez. Hazır olan görseli köprü kendisi sahneye, saha krokisine ya da NPC dosyasına yerleştirir.
+Sen görsel kuyruğunu işlersin; hikâyeyi GM yönetir. Önce Neon kendi Antigravity görsel hattını kullanır. Codex veya dot ancak Antigravity’nin görsel kotası bildirilmişse yedek olarak iş alır. İşleri paralelde üret; görsel beklenirken oyun devam eder.
 
 ## ⚠️ Sıfır Spoiler & Sınırlar
 - **Yalnızca şunları oku:** bu dosya, sana basılan iş (`MEDIA_JOB_ARRIVED`) ve stil referansı olarak `docs/assets/` içindeki görseller.
@@ -12,7 +12,7 @@ Sen bu masanın **Görsel Ajanısın**. GM (ayrı bir ajan: normalde Antigravity
 ## Döngü
 **Klasör:** Bütün komutları proje klasöründe, yani bu dosyanın bulunduğu klasörde çalıştır. Bu dosyadaki `campaign/…`, `bridge/…` ve `docs/…` yolları o klasöre göredir. Yolu Host sana verir; vermediyse sor, bilgisayarda klasör aramaya kalkma.
 
-**Adın (`--agent`):** Her komuta kısa adını ekle: Antigravity isen `--agent antigravity`, Codex isen `--agent codex` (aynı anda ikinci bir Codex çalışıyorsa `--agent codex-2`), OpenAI dot isen `--agent dot`. Köprü kotası dolan ajanı adından tanır. Aynı anda birden çok Görsel Ajanı çalışabilir: işi ilk alan yapar, bir iş iki kez üretilmez.
+**Adın (`--agent`):** Antigravity’de `--agent antigravity`, yedek Codex’te `--agent codex`, yedek dot’ta `--agent dot` kullan. Bir iş bir kez sahiplenilir. Boş kuyruk veya gecikme kota kanıtı değildir; isim değiştirerek kota bekleme süresini atlama.
 
 GM aynı cevapta kroki ve sahne görseli istediğinde önce kroki üretilir. Sahne işi, kroki teslim edilince veya kroki işi kapanınca alınabilir.
 
@@ -31,7 +31,7 @@ GM aynı cevapta kroki ve sahne görseli istediğinde önce kroki üretilir. Sah
    ```
    node bridge/media-job.mjs fail <jobId> "kota doldu" --agent <adın> --quota
    ```
-   İş düşmez, kuyrukta bekler; sen o işi bir daha almazsın ve 60 dakika boyunca iş almazsın (`wait-for-media-job` sana `MEDIA_AGENT_QUOTA` yazar; `--once` ile kod 4 döner). Host'a yedek ajan başlatması söylenir. Aynı işi tekrar tekrar deneme.
+   İş düşmez, kuyrukta bekler; sen o işi bir daha almazsın ve 60 dakika boyunca iş almazsın (`wait-for-media-job` sana `MEDIA_AGENT_QUOTA` yazar; `--once` ile kod 4 döner). Birincil Antigravity kotası dolmuşsa Host’a yedek ajan önerilir. Aynı işi tekrar tekrar deneme.
 4. Tekrar 1. adıma dön. `node bridge/media-job.mjs list` kuyruğu gösterir.
 
 Ortamın uzun süre bekleyen bir komutu kesiyorsa (komut süre sınırı), 1. adımda `node bridge/wait-for-media-job.mjs --agent <adın> --once` kullan ve `MEDIA_QUEUE_EMPTY` gelince kısa bir aradan sonra tekrar dene.

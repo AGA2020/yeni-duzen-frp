@@ -130,5 +130,5 @@ Host "🏁 Oturumu Bitir" dediğinde köprü önce tarihli bir yedek alır (`ses
 - **Gönderimden sonra:**
   - arşivci alt ajanıyla `story_ledger.md` (Kampanya Omurgası dahil) ve `npcs.json`'u güncelle,
   - hazırlık alt ajanını `tam` modda çalıştırıp sonraki oturumun defterini hazırla (`HAZIRLIK_AJANI_PROTOKOLU.md`),
-  - sohbette kullanıcıya tek satır yaz: *"Görsel Ajanına (dot) 'oyun bitti' yaz."* (v4.86; Görsel Ajanı oyun dışında kuyruğa daha seyrek bakar, hazırlık görsellerini yine üretir).
+  - O oturumda gerçekten ayrı bir yedek Görsel Ajanı açılmışsa Host’a işinin bittiğini söyle. Yedek kullanılmadıysa ek mesaj isteme.
 - `check-reply` bu pakette `recapPatch` eksikse ve zar istenmişse uyarır.

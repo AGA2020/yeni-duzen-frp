@@ -2,6 +2,7 @@
 // (bridge/gm-bridge.mjs'ten bölündü; giriş noktası ve zamanlayıcılar gm-bridge.mjs'te)
 import { JOB_TIMEOUT_MS, QUOTA_COOLDOWN_MS, applyMediaResult, archiveJob, clearMediaPending, listJobs, markAgentQuota, releaseSceneJob, requeueAfterQuota, resolveMediaFile, unclaimedJobs } from '../media-jobs.mjs';
 import { noteGm } from './gm-feedback.mjs';
+import { PRIMARY_MEDIA_AGENT, mediaAgentFamily } from '../../docs/media-routing.js';
 import { broadcastSSE } from './http.mjs';
 import { MEDIA_DIR, MEDIA_JOBS_DIR, PUBLIC_STATE_PATH, WHISPERS_PATH, readJsonSafe, writeJsonAtomic } from './store.mjs';
 
@@ -119,7 +120,9 @@ function noteMediaQuota(state, agent, job, now) {
     lastJob: job.id
   };
   if (!prev || !quotaAgentsOf({ mediaQuota: prev }).includes(agent)) {
-    noteGm('uyarı', `Görsel Ajanı (${agent}) kotası doldu (${job.id}). İş kuyrukta bekliyor; başka bir Görsel Ajanı gelince üretilecek. Kota açılana kadar YENİ görsel isteme (mediaRequests yazma), sahneyi eldeki görsellerle ve anlatıyla sür. Host'a yedek ajan başlatması söylendi.`);
+    const primaryLimited = agents.some((name) => mediaAgentFamily(name) === PRIMARY_MEDIA_AGENT);
+    const direction = primaryLimited ? 'İş gerekiyorsa Codex yedek olarak devralabilir.' : 'Önce Antigravity görsel hattını kontrol et.';
+    noteGm('uyarı', `Görsel Ajanı (${agent}) kotası doldu (${job.id}). İş kuyrukta bekliyor. Kota açılana kadar YENİ görsel isteme (mediaRequests yazma), sahneyi eldeki görsellerle ve anlatıyla sür. ${direction}`);
   }
 }
 
@@ -135,7 +138,7 @@ function updateMediaIdle(state, idle) {
   const next = { since: prev?.since || new Date().toISOString(), jobs: idle.length, oldestMin: Math.max(...idle.map((j) => j.ageMin)) };
   if (prev && prev.jobs === next.jobs) return false;
   state.mediaIdle = next;
-  if (!prev) noteGm('uyarı', `Görsel Ajanı bağlı değil: ${idle.map((j) => j.id).join(', ')} ${Math.round(MEDIA_IDLE_MS / 60000)} dakikadır alınmadı. Host'a yedek Görsel Ajanı (Codex) başlatması söylendi; protokol gereği görsel alt ajanı da çıkarabilirsin. Bu arada yeni görsel isteme, anlatıyı sür.`);
+  if (!prev) noteGm('uyarı', `Görsel Ajanı bağlı değil: ${idle.map((j) => j.id).join(', ')} ${Math.round(MEDIA_IDLE_MS / 60000)} dakikadır alınmadı. Önce Antigravity Görsel Ajanını başlat veya kendi Antigravity görsel hattını kullan. Bekleme, kota bildirimi değildir; Codex isteme. Bu arada yeni görsel isteme, anlatıyı sür.`);
   return true;
 }
 

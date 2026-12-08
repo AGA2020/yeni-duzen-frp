@@ -9,6 +9,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import { PRIMARY_MEDIA_AGENT, isBackupMediaAgent, mediaAgentFamily } from '../docs/media-routing.js';
 
 export const MEDIA_KINDS = {
   scene: { label: 'sahne görseli', aspect: '16:9' },
@@ -249,9 +250,16 @@ export function readAgents(dir) {
 }
 
 /** Ajanın kotası ne zamana kadar dolu (ms; dolu değilse 0). */
+function quotaUntilFor(agents, agent, now) {
+  const family = mediaAgentFamily(cleanAgentName(agent));
+  return Object.entries(agents).reduce((latest, [name, quota]) => {
+    const until = Number(quota?.quotaUntil);
+    return mediaAgentFamily(name) === family && until > now ? Math.max(latest, until) : latest;
+  }, 0);
+}
+
 export function agentQuotaUntil(dir, agent, now = Date.now()) {
-  const until = Number(readAgents(dir)[cleanAgentName(agent)]?.quotaUntil) || 0;
-  return until > now ? until : 0;
+  return quotaUntilFor(readAgents(dir), agent, now);
 }
 
 export function markAgentQuota(dir, agent, reason = '', now = Date.now()) {
@@ -269,11 +277,16 @@ export function markAgentQuota(dir, agent, reason = '', now = Date.now()) {
  */
 export function claimNextJob(dir, now = Date.now(), { agent = null } = {}) {
   const name = cleanAgentName(agent);
-  if (agentQuotaUntil(dir, name, now)) return null;
+  const agents = readAgents(dir);
+  if (quotaUntilFor(agents, name, now)) return null;
+  const family = mediaAgentFamily(name);
+  const primaryLimited = quotaUntilFor(agents, PRIMARY_MEDIA_AGENT, now) > 0;
   for (const job of listJobs(dir)) {
     if (job.result || job.waitingForBattlemap) continue;
     if (job.claimedAt && now - job.claimedAt < CLAIM_STALE_MS) continue;
-    if (Array.isArray(job.blockedAgents) && job.blockedAgents.includes(name)) continue;
+    const blockedFamilies = (Array.isArray(job.blockedAgents) ? job.blockedAgents : []).map(mediaAgentFamily);
+    if (blockedFamilies.includes(family)) continue;
+    if (isBackupMediaAgent(name) && !primaryLimited && !blockedFamilies.includes(PRIMARY_MEDIA_AGENT)) continue;
     try {
       if (job.claimedAt) fs.unlinkSync(claimFile(dir, job.id));
       fs.writeFileSync(claimFile(dir, job.id), JSON.stringify({ at: now, agent: name }), { flag: 'wx' });
@@ -318,6 +331,9 @@ export function resolveMediaFile(mediaDir, input) {
 
 export function writeResult(dir, id, result) {
   if (!readJson(jobFile(dir, id))) throw new Error(`"${id}" adında bir iş yok.`);
+  if (isBackupMediaAgent(result?.agent) && readJson(claimFile(dir, id))?.agent !== cleanAgentName(result.agent)) {
+    throw new Error('Yedek Görsel Ajanı önce işi kendi adıyla kuyruktan almalı.');
+  }
   if (fs.existsSync(resultFile(dir, id))) throw new Error(`"${id}" zaten teslim edilmiş.`);
   writeJsonAtomic(resultFile(dir, id), { ...result, finishedAt: new Date().toISOString() });
 }
