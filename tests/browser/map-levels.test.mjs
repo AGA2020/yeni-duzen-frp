@@ -53,8 +53,9 @@ test('Üstten görünümde merdiven rotası seçilir, turda çatıya çıkılır
   await page.locator('#actionInput').fill('Merdivenden çatıya çıkıyorum.');
   await page.locator('#btnToggleReady').click();
   await host.page.locator('#actionInput').fill('Zeminde bekliyorum.');
+  const climbingUp = board.locator('.tac-character-travel[data-model-pose="climb"]').waitFor({ state: 'attached' });
   await host.page.locator('#btnToggleReady').click();
-  await board.locator('.tac-character-travel[data-model-pose="climb"]').waitFor({ state: 'attached' });
+  await climbingUp;
   assert.ok(await liveCanvas.isVisible());
   assert.equal(await board.locator('.tac-character-travel').isVisible(), false);
   const packet = await waitInbox(b, 'player_turn');
@@ -67,8 +68,9 @@ test('Üstten görünümde merdiven rotası seçilir, turda çatıya çıkılır
   await b.gmReply({ turnNumber: 3, tts: false, playerPatches: { [clientPlayer.id]: { cover: 'half' } }, combatPatch: { active: false } });
   await expectTurn(page, 3);
   await clientModel.locator('xpath=self::*[@data-model-pose="crouch"]').waitFor({ state: 'attached' });
+  const climbingDown = board.locator('.tac-character-travel[data-model-pose="climb"]').waitFor({ state: 'attached' });
   await controls.getByRole('button', { name: 'Merdivenden in' }).click();
-  await board.locator('.tac-character-travel[data-model-pose="climb"]').waitFor({ state: 'attached' });
+  await climbingDown;
   await waitFor(async () => (await tokenOf()).level === 0, { what: 'keşifte merdivenden iniş' });
   await onFloor(0).locator(`.tac-token[data-tac-id="${clientPlayer.id}"]`).waitFor({ state: 'attached' });
   await board.locator('.tac-character-travel').waitFor({ state: 'detached' });

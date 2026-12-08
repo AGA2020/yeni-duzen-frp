@@ -4,6 +4,12 @@
 import { CHANGELOG_ARCHIVE } from './changelog-archive.js';
 export const CHANGELOG = [
   {
+    version: '5.54',
+    date: '2026-12-08',
+    title: 'Düşük Kare Hızında Akıcı Merdiven Animasyonu',
+    items: ['3B krokideki merdiven ve yürüyüş animasyonlarında kare adımı sınırlandı; düşük kare hızında karakter ışınlanmadan merdivenden çıkar.']
+  },
+  {
     version: '5.53',
     date: '2026-12-08',
     title: 'Kare Hızından Bağımsız 3B Kroki Kamerası',

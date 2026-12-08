@@ -7,6 +7,11 @@
 // (Oyuncuya dönük yama notları docs/changelog.js'te ayrıca durur.)
 export const PROTOCOL_CHANGES = [
   {
+    version: '5.54',
+    changes: ['Merdiven ve karakter yürüyüş animasyonları yavaş karelerde atlanmadan adım adım ilerler.'],
+    files: []
+  },
+  {
     version: '5.53',
     changes: ['3B atölye kamerası ve duvar geçişleri kare hızından bağımsız zamana göre yumuşatılır.'],
     files: []

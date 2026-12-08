@@ -97,8 +97,8 @@ export function animateTacticalCharacters(svg, tm, key, keyboardActorId) {
     const last = matching ? previous.models.get(id) : null;
     const oldPosition = matching ? previous.positions.get(id) ?? last?.position : null;
     const existing = matching && previous.active.get(id);
-    const current = id !== keyboardActorId && !reduce && ((existing && close(existing.end, model.position) && at - existing.at < existing.duration)
-      ? existing : animationOf(tm, model.position, model, last, oldPosition, at));
+    const current = id !== keyboardActorId && !reduce && ((existing && close(existing.end, model.position) && (existing.elapsed || 0) < existing.duration)
+      ? { ...existing, lastT: at } : animationOf(tm, model.position, model, last, oldPosition, at));
     if (current) {
       if (current.path) {
         const lastStep = current.path.at(-2);
@@ -120,7 +120,10 @@ export function animateTacticalCharacters(svg, tm, key, keyboardActorId) {
   function paint(t) {
     for (const [id, animation] of active) {
       const model = models.get(id);
-      const p = Math.max(0, Math.min(1, (t - animation.at) / animation.duration));
+      const step = animation.lastT == null ? 0 : Math.min(140, Math.max(0, t - animation.lastT));
+      animation.elapsed = (animation.elapsed || 0) + step;
+      animation.lastT = t;
+      const p = Math.max(0, Math.min(1, animation.elapsed / animation.duration));
       const actorLabels = labels.filter((label) => label.getAttribute('data-label-of') === id);
       if (p >= 1) {
         animation.overlay?.group.remove();

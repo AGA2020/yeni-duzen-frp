@@ -114,8 +114,11 @@ test('👥 5 kişilik masa: gelmeyen AFK, aynı anda iki zar, geç gelen döner,
   await Promise.all([ayse, bora].map((p) => seats[p.id].page.locator('#btnRollNow').waitFor({ state: 'visible' })));
   assert.equal(await seats[cem.id].page.locator('#btnRollNow').count(), 0, 'zar istenmeyen oyuncuda zar düğmesi yok');
   await Promise.all([ayse, bora].map((p) => seats[p.id].page.locator('#btnRollNow').click()));
-  await waitInbox(b, 'roll_result', 'both rolls resolved');
-  const s13 = await b.state();
+  const s13 = await waitFor(async () => {
+    const state = await b.state();
+    return state.pendingRolls?.length === 2 && state.pendingRolls.every((r) => r.resolved && r.result) ? state : null;
+  }, { what: 'both rolls resolved' });
+  await waitInbox(b, 'roll_result', 'roll result packet queued');
   const naturals = ['r_ayse', 'r_bora'].map((id) => s13.pendingRolls.find((r) => r.id === id).result.natural).sort((x, y) => x - y);
   assert.deepEqual(naturals, [8, 14], 'iki zar da bir kez atıldı, sonuç kaybolmadı');
   assert.equal(s13.feed.filter((e) => e.type === 'roll' && e.turn === 13).length, 2);
