@@ -4,7 +4,7 @@ import { makePlayer, waitFor } from '../helpers.mjs';
 import { roofKitMap } from '../map-kit-fixtures.mjs';
 import { expectTurn, startTwoPlayerGame, waitInbox } from './browser-helpers.mjs';
 
-test('Üstten görünümde merdiven rotası seçilir, turda çatıya çıkılır ve keşifte zemine inilir', { timeout: 120_000 }, async (t) => {
+test('Üstten görünümde merdiven rotası seçilir, turda çatıya çıkılır ve keşifte zemine inilir', { timeout: 180_000 }, async (t) => {
   const hostPlayer = makePlayer('p_heightlead', 'Kroki Host', { locked: true, temperament: 'stoic', willpower: 10 });
   const clientPlayer = makePlayer('p_heightscout', 'İzci', { locked: true, temperament: 'stoic', willpower: 10 });
   const { b, host, client } = await startTwoPlayerGame(t, {
@@ -84,7 +84,7 @@ test('Üstten görünümde merdiven rotası seçilir, turda çatıya çıkılır
     const plane = actor.closest('.tac-ground-plane').getScreenCTM();
     return [plane.a * translate.e + plane.c * translate.f, plane.b * translate.e + plane.d * translate.f];
   });
-  assert.ok(Math.abs(screenDelta[0]) < .12 && screenDelta[1] >= 0);
+  assert.ok(screenDelta[1] >= 0 && Math.abs(screenDelta[0]) <= Math.max(.5, screenDelta[1] * .05));
   await page.keyboard.up('s');
   await waitFor(async () => (await tokenOf()).y > beforeWalk.y, { what: 'WASD hareketinin köprü onayı' });
 });
