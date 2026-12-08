@@ -82,7 +82,10 @@ test('Host P2P bağlantısı tur gönderilirken 30 saniye kopar ve iki tarayıc�
   }, { what: 'client roll after reconnection' });
   assert.equal(result.resolvedRolls[0].result.natural, 15);
   assert.equal(b.files('inbox').length, 1);
-  const s = await b.state();
+  const s = await waitFor(async () => {
+    const state = await b.state();
+    return state.pendingRolls.some((roll) => roll.id === 'outage_roll' && roll.resolved) && state;
+  }, { what: 'revealed roll after reconnection' });
   assert.equal(s.players[remotePlayer.id].hp, 7);
   assert.equal(s.players[remotePlayer.id].inventory[0].uses, 1);
   assert.equal(s.feed.filter((entry) => entry.type === 'action').length, 2);

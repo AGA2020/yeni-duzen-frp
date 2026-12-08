@@ -13,12 +13,13 @@ test('Host görsel bandını kapatır, yenilemede kapalı kalır ve ayarlardan a
   const state = { ...await b.state(), mediaIdle: { jobs: 2, oldestMin: 3 } };
   async function load() {
     await page.goto(b.base, { waitUntil: 'domcontentloaded' });
-    await page.evaluate(async ({ state, base, token }) => {
+    await page.locator('#bridgeStatusPill.online').waitFor({ state: 'visible' });
+    await page.evaluate(async ({ state, token }) => {
       const { app } = await import('./state.js');
       const { renderMediaQuotaBanner } = await import('./host-tools.js');
-      Object.assign(app, { role: 'host', state, bridgeAvailable: true, bridgeBase: base, hostToken: token });
+      Object.assign(app, { role: 'host', state, hostToken: token });
       renderMediaQuotaBanner();
-    }, { state, base: b.base, token: b.hostToken });
+    }, { state, token: b.hostToken });
   }
   await load();
   const banner = page.locator('#mediaQuotaBanner');

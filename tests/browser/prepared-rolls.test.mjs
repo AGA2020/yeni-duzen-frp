@@ -38,8 +38,10 @@ test('oyuncu ve Host hazır zarları animasyonla açar, GM cevabı son zarı bek
   await revealed(client.page, 7);
   assert.equal((await b.state()).turnNumber, 2);
 
-  await host.page.locator('[data-roll-for="client_roll_2"]').click();
-  await Promise.all([host.page, client.page].map((page) => page.locator('#liveDiceBox.rolling').waitFor({ state: 'visible' })));
+  await Promise.all([
+    ...[host.page, client.page].map((page) => page.locator('#liveDiceBox.rolling').waitFor({ state: 'visible' })),
+    host.page.locator('[data-roll-for="client_roll_2"]').click()
+  ]);
   await Promise.all([host.page, client.page].map((page) => revealed(page, 13)));
   assert.equal((await b.state()).turnNumber, 2);
 
