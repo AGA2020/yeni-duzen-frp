@@ -983,9 +983,27 @@ export function renderCodex() {
     </div>
   `).join('');
 
+  const traces = Array.isArray(codex.traces) ? codex.traces : [];
+  const traceHtml = traces.map((trace) => {
+    const isClosed = trace.closedTurn != null;
+    const row = (label, value) => `<div><strong>${label}:</strong> ${escapeHtml(value || '')}</div>`;
+    return `<article class="codex-intel" data-decision-trace>
+      <div style="display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin-bottom:4px;">
+        <strong>${escapeHtml(trace.title)}</strong>
+        <span class="badge ${isClosed ? 'green' : 'amber'}">${isClosed ? 'Kapandı' : 'Açık'}</span>
+      </div>
+      <div style="font-size:0.77rem; color:var(--text-dim); line-height:1.45; overflow-wrap:anywhere;">
+        ${row('Neden', trace.cause)}
+        ${row('Nerede', trace.scope)}
+        ${row(isClosed ? 'Önceki sonuç' : 'Etkisi', trace.effect)}
+        ${row(isClosed ? 'Nasıl kapandı' : 'Nasıl kapanır', isClosed ? trace.outcome : trace.repair)}
+      </div>
+    </article>`;
+  }).join('');
   const codexTarget = $('codexContent') || $('tabCodex');
   if (codexTarget) {
     codexTarget.innerHTML = `
+      ${traceHtml ? `<section aria-label="İzler"><div class="mono" style="font-size:0.72rem; color:var(--amber); margin-bottom:6px;">İZLER</div>${traceHtml}</section>` : ''}
       <div class="mono" style="font-size:0.72rem; color:var(--amber); margin-bottom:6px;">ÖNEMLİ KİŞİLER</div>
       ${npcsHtml || '<div class="mono" style="font-size:0.75rem; color:var(--text-muted); margin-bottom:10px;">Henüz kayıt yok.</div>'}
       <div class="mono" style="font-size:0.72rem; color:var(--amber); margin:10px 0 6px;">İSTİHBARAT & BELGELER</div>

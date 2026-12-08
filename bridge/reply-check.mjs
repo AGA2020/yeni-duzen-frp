@@ -5,6 +5,7 @@ import { ALL_STAT_KEYS, ROLL_TAGS, STAT_MAX, cleanNpcProfilePatch, planNpcTrust 
 import { combatRollFields } from '../docs/combat-rolls.js';
 import { findPlanLeak, reviewReply } from './writing-aid.mjs';
 import { planContinuityPatch } from './scene-continuity.mjs';
+import { planDecisionTraces } from './decision-traces.mjs';
 import { enemyProfile } from '../docs/enemy-profiles.js';
 import { mapKitPiece } from '../docs/map-kit.js';
 import { normalizeMapRoof } from '../docs/map-height.js';
@@ -285,6 +286,8 @@ export function checkReply(reply, state, packet = null) {
   }
 
   warnings.push(...planContinuityPatch(state, reply.continuityPatch, sp?.title ?? state?.scene?.title).warnings);
+
+  warnings.push(...planDecisionTraces(state, reply.tracePatch).warnings);
 
   // Profil biçimi ve Gözetmen Alpha'nın zırhı, uygulamayla aynı kuralları kullanır.
   const combat = reply.combatPatch;

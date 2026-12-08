@@ -26,6 +26,7 @@ import { endTableLiveScenes } from './live-npc-routes.mjs';
 import { recoveredThisMission, willpowerMissionId } from '../willpower-rules.mjs';
 import { characterPrinciples } from '../../docs/principles.js';
 import { sceneContinuity } from '../scene-continuity.mjs';
+import { activeDecisionTraces } from '../decision-traces.mjs';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -115,6 +116,7 @@ export function buildInboxPacket(state, { eventType, actions = [], resolvedRolls
     writingAid: compactWritingAid({
       ...buildWritingAid(state, { habits, callbacks, tempo, recap, prep, voices, balance }),
       continuity: resolvingAction ? sceneContinuity(state, { actions, cast: npcCast?.cast }) : undefined,
+      traces: resolvingAction ? activeDecisionTraces(state) : undefined,
       offSceneCaptives: resolvingAction ? offSceneCustodyAid(state, npcCast?.cast) : undefined,
       hiddenNpcEscapes: npcEscapesForGm(state),
       willpower: willpowerAid(state), cast: npcCast?.cast, npcThreads: npcCast?.threads

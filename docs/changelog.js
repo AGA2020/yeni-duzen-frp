@@ -4,6 +4,12 @@
 import { CHANGELOG_ARCHIVE } from './changelog-archive.js';
 export const CHANGELOG = [
   {
+    version: '5.61',
+    date: '2026-12-08',
+    title: 'Kararların İzleri Kodeks’te',
+    items: ['Kalıcı seçim sonuçları Kodeks’in İzler bölümünde görünür: nedeni, etkilediği yer, sonucu ve nasıl kapanacağı. İzler perk, stres veya zar cezası eklemez.']
+  },
+  {
     version: '5.60',
     date: '2026-12-08',
     title: 'Perk Havuzu Dolduğunda Terfi Kilitlenmez',

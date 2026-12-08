@@ -103,6 +103,13 @@ Baş düşmanın ağırlığı ekrana çıkma sıklığı ya da asker sayısı d
 
 Kampanya hedefi ve karşıtın iradesi oyuncu inisiyatifini destekler. Nihai yüzleşmenin biçimi, zamanı ve sonucu önceden yazılmaz; gizli niyetler yalnız uygun keşif ve oyun içi gelişmelerle açığa çıkar. Yeni kayıt/GM sırrı herkese açık repoya yazılmaz.
 
+## İzler (`tracePatch`)
+İz, oynanmış bir seçimden kalan ve oyuncuların zaten bildiği somut karşılıktır. Örneğin tutulmayan söz yüzünden bir bağlantı yalnız kendi mahallesinde kefil olmaz. Tek kötü zar veya geçici aksilik kalıcı iz değildir. Stres, güven veya mevcut görev sonucunun üstüne ikinci bedel ekleme; iz hiçbir sayıyı değiştirmez.
+
+- `tracePatch.open: [{ id, title, cause, scope, effect, repair }]`: `id` küçük harf, rakam, tire veya alt çizgiden oluşur (en çok 48). `title` 64, `scope` 96, diğer üç metin en çok 180 karakter. `cause` oynanmış karar; `scope` etkili kişi/yer; `effect` gözle görülmüş sonuç; `repair` masaya açık somut telafi yolu. Aynı açık id’yi gerektiğinde güncelle; kopya açma. Kapanmış bir izin sonrasında gerçekten yeni bir sonuç oluşursa yeni id kullan.
+- `tracePatch.close: [{ id, outcome }]`: Telafi masada gerçekleştiğinde veya iz artık geçerli değilse, oyuncuların bildiği kapanış sonucunu yaz (en çok 180 karakter). En çok 5 açık ve son 3 kapanan iz Kodeks’te görünür. Açık olanlar `writingAid.traces` ile Neon’a gelir.
+- Bütün alanlar oyunculara açıktır. Gizli niyet, gerçekleşmemiş sonuç veya gizli telafi koşulu yazma. İz zaten başka bir sonuçla kaydedildiyse aynı bedeli başka bir kuralla tekrar uygulama.
+
 ## Bölüm Terfisi (`promotionPatch`) & Ekip İçi Eşya Devri
 - **`promotionPatch` (bölüm sonu / büyük dönüm noktası):** Yaşayan oyunculara köprü-yetkili terfi hakkı açar (`playerIds: ["all"]` veya belirli oyuncu ID listesi). Oyuncu arayüzde +1 Stat (maks +4) ve 5 kalıcı saha uzmanlığından birini seçer:
   - `iron_nerves` (Çelik Sinirler): +1 İRADE bonusu + GERGİN (5–7 stres) cezasını yok sayar.

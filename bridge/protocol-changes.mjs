@@ -7,6 +7,11 @@
 // (Oyuncuya dönük yama notları docs/changelog.js'te ayrıca durur.)
 export const PROTOCOL_CHANGES = [
   {
+    version: '5.61',
+    changes: ['Oyuncuların bildiği kalıcı seçim sonuçları Kodeks → İzler için tracePatch ile kaydedilir. Açık izler writingAid.traces alanında gelir. İzler ek mekanik ceza uygulamaz.'],
+    files: ['protokol/KAMPANYA.md']
+  },
+  {
     version: '5.60',
     changes: ['Terfide alınabilir stat veya saha uzmanlığı kalmadıysa köprü yalnız diğer ödülü ister. İkisi de tükendiyse terfi ödül eklemeden kapanır.'],
     files: ['protokol/KAMPANYA.md']
