@@ -4,6 +4,12 @@
 import { CHANGELOG_ARCHIVE } from './changelog-archive.js';
 export const CHANGELOG = [
   {
+    version: '5.55',
+    date: '2026-12-08',
+    title: '3B Krokide Daha Hafif Bekleme ve Gölge Çizimi',
+    items: ['3B atölye krokisinde kimse hareket etmezken gölge haritası gereksiz yere yeniden çizilmez ve kare sıklığı donanım hızına uyarlanır.']
+  },
+  {
     version: '5.54',
     date: '2026-12-08',
     title: 'Düşük Kare Hızında Akıcı Merdiven Animasyonu',

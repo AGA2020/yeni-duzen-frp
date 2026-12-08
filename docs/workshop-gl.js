@@ -277,7 +277,7 @@ export function createWorkshopGl(canvas, { manifest, data, images }) {
       gl.drawElements(gl.TRIANGLES, part.count, gl.UNSIGNED_SHORT, 0);
     }
   }
-  return (view, opaque, translucent, time, lights, refreshShadow) => {
+  return (view, opaque, translucent, time, lights, refreshShadow, animateShadow = false) => {
     const aspect = view[2] / view[3];
     const aspectCanvas = canvas.width / canvas.height;
     gl.useProgram(program);
@@ -290,7 +290,7 @@ export function createWorkshopGl(canvas, { manifest, data, images }) {
     gl.uniform3fv(unis.uEntryLight, lights.entry);
     gl.uniform3fv(unis.uYardLight, lights.yard);
     for (const attribute of Object.values(attrs)) gl.enableVertexAttribArray(attribute);
-    if (refreshShadow || time - lastShadow >= 96) {
+    if (refreshShadow || (animateShadow && time - lastShadow >= 160)) {
       gl.activeTexture(gl.TEXTURE1);
       gl.bindTexture(gl.TEXTURE_2D, white);
       gl.activeTexture(gl.TEXTURE0);

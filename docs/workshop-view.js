@@ -14,7 +14,25 @@ function setLive(view, live) {
 
 function start(view) {
   if (view.frame || !view.render || !view.scene || !view.inViewport || document.hidden) return;
+  if (view.timer) {
+    clearTimeout(view.timer);
+    view.timer = 0;
+  }
+  view.scheduledAt = performance.now();
   view.frame = requestAnimationFrame((time) => draw(view, time));
+}
+
+function scheduleNext(view, delay) {
+  if (!view.render || !view.scene || !view.inViewport || document.hidden) return;
+  if (delay <= 16) {
+    start(view);
+    return;
+  }
+  if (view.timer) clearTimeout(view.timer);
+  view.timer = setTimeout(() => {
+    view.timer = 0;
+    start(view);
+  }, delay);
 }
 
 function canvasSize(view) {
@@ -45,8 +63,10 @@ function draw(view, time) {
   const poses = workshopCharacterPoses(view.svg);
   const moving = poses.some(actor => ['walk', 'climb'].includes(actor.action));
   const refresh = view.drawnScene !== view.scene;
+  const lag = view.scheduledAt ? Math.max(0, performance.now() - view.scheduledAt) : 16;
+  view.frameLag = view.frameLag == null ? lag : view.frameLag * .6 + lag * .4;
   if (!refresh && time - view.lastDraw < (moving ? 29 : 47)) {
-    start(view);
+    scheduleNext(view, moving ? 29 : 47);
     return;
   }
   if (!canvasSize(view)) return;
@@ -62,6 +82,7 @@ function draw(view, time) {
   const settled = !camera || targetBox.every((value, i) => Math.abs(camera[i] - value) < .05);
   const nextBox = settled || reduce ? targetBox : camera.map((value, i) => value + (targetBox[i] - value) * blend);
   view.box = targetBox.every((value, i) => Math.abs(nextBox[i] - value) < .05) ? targetBox : nextBox;
+  const cameraActive = view.box !== targetBox;
   const serialized = view.box.join(' ');
   if (view.svg.getAttribute('viewBox') !== serialized) view.svg.setAttribute('viewBox', serialized);
   const { x, y, width, height } = view.svg.viewBox.baseVal;
@@ -69,22 +90,34 @@ function draw(view, time) {
   const solid = [...opaque, ...actors.opaque];
   const blended = [...actors.translucent];
   let cutaways = 0;
+  let wallActive = false;
+  const wallBlend = reduce ? 1 : Math.min(1, 1 - Math.exp(-elapsed / 110));
   for (const wall of walls) {
     const target = workshopWallBlocks(wall.bounds, focus) ? .16 : 1;
-    wall.opacity = (wall.opacity ?? 1) + (target - (wall.opacity ?? 1)) * (reduce ? 1 : Math.min(1, 1 - Math.exp(-elapsed / 110)));
+    const prev = wall.opacity ?? 1;
+    wall.opacity = Math.abs(target - prev) < .02 ? target : prev + (target - prev) * wallBlend;
+    if (wall.opacity !== target) wallActive = true;
     if (wall.opacity > .99) solid.push(...wall.meshes);
     else {
       cutaways++;
       for (const model of wall.meshes) blended.push({ ...model, opacity: wall.opacity });
     }
   }
-  view.render([x, y, width, height], solid, blended, reduce ? 0 : time, lights, refresh || cutaways !== view.cutaways);
+  const active = moving || cameraActive || wallActive;
+  const renderStart = performance.now();
+  view.render([x, y, width, height], solid, blended, reduce ? 0 : time, lights, refresh || cutaways !== view.cutaways, moving || wallActive);
+  const renderMs = performance.now() - renderStart;
+  view.frameLag = Math.max(view.frameLag, renderMs);
   if (view.cutaways !== cutaways) {
     view.cutaways = cutaways;
     view.canvas.dataset.cutaways = String(cutaways);
   }
   if (view.canvas.hidden) setLive(view, true);
-  start(view);
+  if (reduce && !active) return;
+  const delay = active
+    ? Math.min(120, Math.max(29, Math.round(view.frameLag * .5)))
+    : Math.min(900, Math.max(110, Math.round(view.frameLag * 2.5)));
+  scheduleNext(view, delay);
 }
 
 function initRenderer(view) {
@@ -163,6 +196,10 @@ export function hideWorkshopView(svg) {
   if (!view) return;
   cancelAnimationFrame(view.frame);
   view.frame = 0;
+  if (view.timer) {
+    clearTimeout(view.timer);
+    view.timer = 0;
+  }
   view.scene = null;
   view.sceneKey = null;
   view.roof = null;

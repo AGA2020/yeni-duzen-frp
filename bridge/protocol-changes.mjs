@@ -7,6 +7,11 @@
 // (Oyuncuya dönük yama notları docs/changelog.js'te ayrıca durur.)
 export const PROTOCOL_CHANGES = [
   {
+    version: '5.55',
+    changes: ['3B atölye krokisinde bekleme kareleri ve gölge haritası uyarlanır; sakin anlarda işlemci/GPU yükü düşer.'],
+    files: []
+  },
+  {
     version: '5.54',
     changes: ['Merdiven ve karakter yürüyüş animasyonları yavaş karelerde atlanmadan adım adım ilerler.'],
     files: []
