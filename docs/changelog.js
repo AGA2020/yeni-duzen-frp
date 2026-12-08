@@ -4,6 +4,12 @@
 import { CHANGELOG_ARCHIVE } from './changelog-archive.js';
 export const CHANGELOG = [
   {
+    version: '5.57',
+    date: '2026-12-08',
+    title: 'Sahne Geçişlerinde Oyuncuya Karşılık',
+    items: ['Oyuncunun açtığı soru, itiraz veya teklif sahne geçişinde kaybolmaz. Ekip hazırsa yolculuk beklemeden başlar.']
+  },
+  {
     version: '5.56',
     date: '2026-12-08',
     title: 'Bölüm Sonu Altyazıları Anlatıcıyla İlerler',

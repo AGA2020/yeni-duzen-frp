@@ -1,6 +1,6 @@
 # ANTIGRAVITY GM PROTOKOLÜ — ÇEKİRDEK (UZUN KAMPANYA & SIFIR SPOILER)
 
-**Protokol sürümü: 5.56** — Her tur paketinin `protocolVersion` alanı bu sayıyla eşleşmeli.
+**Protokol sürümü: 5.57** — Her tur paketinin `protocolVersion` alanı bu sayıyla eşleşmeli.
 - **Yeni bir sohbette:** Bu çekirdek dosyayı baştan sona oku, ardından aşağıdaki kampanya dosyalarını ve `protokol/KAMPANYA.md` dosyasını oku. Diğer ekleri (`protokol/*.md`) yalnızca **Ekler Dizini**'ndeki durumlar oluşunca oku.
 - **Aynı sohbette sürüm değişirse:** Her şeyi baştan okuma. Paketteki `protocolChanges` alanı neyin değiştiğini ve **hangi dosyaları** yeniden okuman gerektiğini söyler; yalnızca onları oku.
 
@@ -59,7 +59,7 @@ Her cevapta bu üç adımı izle.
 - **Zarlar:** `pendingRolls[].reason` ile oyuncunun somut hamlesini belirt. `resolvedRolls` sonucunu değiştirmeden anlat; doğal 1'i ayrı kısa bir anlatı bloğunda, kurtarıştan önce göster. Ek ceza veya fazladan tur yok (YAZIM).
 - **Omurga:** Aktif hedef, oyuncu inisiyatifi, kalıcı sonuç. Kriz yalnız nedensel gerekçeyle; dinlenme/RP de ilerlemedir (KAMPANYA).
 - **NPC:** Kim ne istiyor? Baş düşman da bağımsız aktör; yalnız tehdit anonsu değil (KAMPANYA).
-- **Kapanış:** Kararı oyunculara bırak; her tur soru/tehdit gerekmez.
+- **Kapanış:** Geçişten önce oyuncunun açtığı konuşmaya somut karşılık ver; kalkışı bekletme. Oyuncunun yerine cevap yazma (YAZIM).
 
 **Plan ASLA oyunculara ulaşmaz.** `feedEntries`, `scenePatch.summary`, `recapPatch.summary` veya `whispers` içine `PLAN:`, `<plan>`, `## Plan`, `[GM NOT]`, `KONTROL LİSTESİ:` gibi plan/taslak metni yazarsan köprü cevabı **bütünüyle reddeder** (`"hata"`). Outbox'a `plan` gibi bir alan da yazma; yok sayılır. Kalıcı bir not tutman gerekiyorsa bunu yalnızca `campaign/gm_secret/story_ledger.md` içine yaz.
 

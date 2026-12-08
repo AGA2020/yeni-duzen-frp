@@ -7,6 +7,11 @@
 // (Oyuncuya dönük yama notları docs/changelog.js'te ayrıca durur.)
 export const PROTOCOL_CHANGES = [
   {
+    version: '5.57',
+    changes: ['Oyuncunun açtığı anlamlı konuşmaya geçişten önce uygun NPC’den somut bir karşılık ver. Kalkış hazırsa karşılığı yolda ver; kalkışı geciktirme ve oyuncunun yanıtını yazma.'],
+    files: ['GM_PROTOCOL.md', 'protokol/YAZIM.md']
+  },
+  {
     version: '5.56',
     changes: ['Bölüm sonu altyazıları anlatıcı paragraflarının ses zamanına göre ilerler.'],
     files: []

@@ -4,6 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { cleanTransition, departureBanner, departureEligible, departureStatus, openDeparture, setBoarded } from '../docs/departure.js';
 import { baseState, makePlayer, startBridge } from './helpers.mjs';
+import { CURRENT_VERSION } from '../docs/changelog.js';
 
 const players = () => ({
   a: { id: 'a', name: 'Ada' },
@@ -105,6 +106,48 @@ test('köprü: kalkış açılır, binenler sayılır, erken atlamada GM uyarıl
   } catch (err) {
     err.message += `\n--- bridge output ---\n${b.output}`;
     throw err;
+  } finally {
+    await b.stop();
+  }
+});
+
+
+test('hazır kalkışta oyuncunun itirazı ve geçiş kuralı aynı GM paketine gelir', async () => {
+  const b = await startBridge({ state: baseState({
+    phase: 'playing', turnNumber: 3, scene: { title: 'Avlu' },
+    players: { p_ali: makePlayer('p_ali', 'Ali') },
+    departure: openDeparture({ label: 'Minibüs', destination: 'Kuzey Yolu' }, 3),
+    gmSessionId: 's1', gmBriefState: { key: 's1:5.56' }
+  }) });
+  try {
+    assert.equal((await b.post('/api/departure/board', { all: true })).json.status.ready, true);
+    const speech = 'O sözü neye dayanarak verdiniz?';
+    const posted = await b.post('/api/turn', { eventType: 'player_turn', actions: [
+      { playerId: 'p_ali', playerName: 'Ali', text: speech, speech }
+    ] });
+    assert.equal(posted.status, 200);
+    const pkt = b.latestInbox();
+    assert.equal(pkt.protocolVersion, CURRENT_VERSION);
+    assert.ok(pkt.protocolChanges.reread.includes('GM_PROTOCOL.md'));
+    assert.ok(pkt.protocolChanges.reread.includes('protokol/YAZIM.md'));
+    assert.ok(pkt.protocolChanges.entries.some((entry) => entry.changes.some((change) =>
+      change.includes('somut bir karşılık') && change.includes('kalkışı geciktirme'))));
+    assert.equal(pkt.actions[0].speech, speech);
+    assert.equal(pkt.departure.ready, true);
+    assert.equal(pkt.departure.destination, 'Kuzey Yolu');
+
+    // Örnek GM yanıtı: diyalog için kalkışı ayrı bir tura bırakmak gerekmez.
+    const reply = 'Ben onun adına söz veremem.';
+    const state = await b.gmReply({
+      scenePatch: { title: 'Kuzey Yolu', coverAvailable: 'none' },
+      feedEntries: [
+        { type: 'narration', text: 'Minibüs avludan çıkıyor.' },
+        { type: 'npc', speaker: 'Marek', text: reply }
+      ]
+    });
+    assert.equal(state.scene.title, 'Kuzey Yolu');
+    assert.equal(state.departure, undefined);
+    assert.ok(state.feed.some((entry) => entry.text === reply));
   } finally {
     await b.stop();
   }
