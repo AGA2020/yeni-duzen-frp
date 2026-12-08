@@ -7,6 +7,11 @@
 // (Oyuncuya dönük yama notları docs/changelog.js'te ayrıca durur.)
 export const PROTOCOL_CHANGES = [
   {
+    version: '5.58',
+    changes: ['Kural değişikliği yok: canlı sohbetler açıkken kısa ekranda orta sütun kaydırılabilir.'],
+    files: []
+  },
+  {
     version: '5.57',
     changes: ['Oyuncunun açtığı anlamlı konuşmaya geçişten önce uygun NPC’den somut bir karşılık ver. Kalkış hazırsa karşılığı yolda ver; kalkışı geciktirme ve oyuncunun yanıtını yazma.'],
     files: ['GM_PROTOCOL.md', 'protokol/YAZIM.md']

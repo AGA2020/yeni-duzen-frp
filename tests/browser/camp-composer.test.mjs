@@ -88,3 +88,59 @@ test('Kamp durumu hamle menüsünün yanında görünür ve etkinlik seçimi ça
   assert.equal(await menu.isVisible(), false);
   assert.equal(await menu.inputValue(), '');
 });
+
+test('Kısa ekranda iki kamp sohbeti krokiden ayrı kalır ve hamle kutusuna kaydırılır', async (t) => {
+  const player = makePlayer('p1', 'Deniz');
+  const state = baseState({
+    phase: 'playing',
+    turnNumber: 3,
+    players: { [player.id]: player },
+    scene: { title: 'Yayla Sığınağı — Kamp Avlusu' },
+    camp: { label: 'Yayla Sığınağı' },
+    tacticalMap: { title: 'Yayla Sığınağı — Kamp Avlusu', props: [], tokens: [] },
+    liveScenes: [
+      { id: 'suna', npcName: 'Suna Kaya', npcRole: 'Anadolu Dağ Hattı komutanı', status: 'live', participantIds: ['p1'],
+        escortTargets: [{ id: 'radyo', label: 'Radyo Kulübesi (Harita Masası)' }] },
+      { id: 'kael', npcName: 'Asayiş Subayı Kael', npcRole: 'Eski Sektör 04 Sevkiyat Komutanı (Esir)', status: 'live', participantIds: [] }
+    ]
+  });
+  const b = await startBridge({ state: baseState() });
+  t.after(() => b.stop());
+  const browser = await chromium.launch({ channel: process.env.YD_HOST_BROWSER || 'chrome' });
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 1180, height: 600 } });
+  await page.route('**/*', (route) => route.request().url().startsWith(b.base) ? route.continue() : route.abort());
+  await page.goto(b.base, { waitUntil: 'domcontentloaded' });
+  await page.evaluate(async (initial) => {
+    const { app } = await import('./state.js');
+    const { renderAll } = await import('./render.js');
+    app.state = initial;
+    app.myPlayerId = 'p1';
+    app.role = 'client';
+    document.getElementById('entryScreen').classList.add('hidden');
+    document.getElementById('gameScreen').classList.remove('hidden');
+    renderAll();
+    // Bağlantı kurmadan, canlı konuşmanın en çok dört altyazı satırlık halini göster.
+    const subtitles = document.querySelector('[data-live-scene-id="suna"] .live-subs');
+    subtitles.classList.remove('hidden');
+    for (let i = 0; i < 4; i++) {
+      const line = document.createElement('p');
+      line.className = 'live-line';
+      line.textContent = 'Suna: Harita masasına geçince yarınki hazırlıkları da konuşalım. '.repeat(i % 2 + 1);
+      subtitles.append(line);
+    }
+  }, state);
+
+  const mapHeader = await page.locator('.pinned-tactical-head').boundingBox();
+  const live = await page.locator('#liveSceneBand').boundingBox();
+  assert.ok(mapHeader.y + mapHeader.height <= live.y, 'kroki başlığı sohbet alanına taşmaz');
+  const center = page.locator('.hud-col-center');
+  assert.equal(await center.evaluate((el) => el.scrollHeight > el.clientHeight && getComputedStyle(el).overflowY === 'auto'), true);
+  await page.locator('#campActivitySelect').scrollIntoViewIfNeeded();
+  assert.ok(await center.evaluate((el) => el.scrollTop > 0), 'kamp menüsüne kaydırılabilir');
+  await page.locator('#actionInput').fill('Kampta bekliyorum.');
+  assert.equal(await page.locator('#actionInput').inputValue(), 'Kampta bekliyorum.');
+
+  await page.setViewportSize({ width: 1760, height: 900 });
+  assert.equal(await center.evaluate((el) => el.scrollHeight <= el.clientHeight + 1), true, 'normal pencerede fazladan kaydırma gerekmez');
+});

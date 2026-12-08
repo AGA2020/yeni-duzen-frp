@@ -5675,6 +5675,15 @@ body:has(.chapter-three-screen:not(.hidden)) { overflow: hidden; }
 .departure-banner { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 6px 0; padding: 8px 12px; border-radius: 8px; border: 1px solid rgba(34, 211, 238, 0.45); background: rgba(8, 47, 73, 0.55); font-size: 0.82rem; color: var(--text); }
 .departure-banner.is-ready { border-color: rgba(52, 211, 153, 0.6); background: rgba(6, 78, 59, 0.5); }
 
+/* Canlı sohbet kartları krokinin üstüne taşmasın. Ekrana sığmayan orta sütun kayar. */
+.hud-col-center:has(> #liveSceneBand:not(.hidden)) {
+  overflow-y: auto;
+}
+.hud-grid.tactical-stage .hud-col-center:has(> #liveSceneBand:not(.hidden)) {
+  grid-template-rows: minmax(144px, 1fr);
+}
+#liveSceneBand { flex: 0 0 auto; }
+
 .live-band {
   margin: 6px 0;
   padding: 10px 12px;

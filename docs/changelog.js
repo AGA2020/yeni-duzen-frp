@@ -4,6 +4,12 @@
 import { CHANGELOG_ARCHIVE } from './changelog-archive.js';
 export const CHANGELOG = [
   {
+    version: '5.58',
+    date: '2026-12-08',
+    title: 'Kamp Sohbetleri Krokiden Ayrı Kalır',
+    items: ['Kısa pencerede canlı sohbetler krokinin üstüne binmez; ekrana sığmayan orta sütun kaydırılabilir.']
+  },
+  {
     version: '5.57',
     date: '2026-12-08',
     title: 'Sahne Geçişlerinde Oyuncuya Karşılık',
