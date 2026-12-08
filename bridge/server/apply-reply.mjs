@@ -1,6 +1,7 @@
 // GM cevabını oyun durumuna uygulama
 // (bridge/gm-bridge.mjs'ten bölündü; giriş noktası ve zamanlayıcılar gm-bridge.mjs'te)
 import { trackCombatPressure } from './combat-pressure.mjs';
+import { directTargetRoll, visibleAdjacentTarget } from './roll-visibility.mjs';
 import { enemyHitWarning, normalizeCombatEnemy, resolveEnemyProfile } from './enemy-units.mjs';
 import { trackIdleAllies } from './ally-idle.mjs';
 import { planAllyInventory } from './ally-inventory.mjs';
@@ -375,6 +376,7 @@ export function applyOutboxReply(reply, fileName, state) {
   }
 
   // Pending rolls
+  const rollTargets = new Map();
   if (Array.isArray(reply.pendingRolls)) {
     state.pendingRolls = [];
     const rollIds = new Set();
@@ -446,6 +448,7 @@ export function applyOutboxReply(reply, fileName, state) {
       const id = requestedId && !rollIds.has(requestedId) ? requestedId : `roll_${crypto.randomUUID()}`;
       if (requestedId && requestedId !== id) noteGm('uyarı', `${label}: tekrar eden zar kimliği ${id} olarak değiştirildi.`);
       rollIds.add(id);
+      if (typeof r.targetTokenId === 'string') rollTargets.set(id, r.targetTokenId);
       state.pendingRolls.push({
         id,
         playerId: r.playerId,
@@ -1063,6 +1066,16 @@ export function applyOutboxReply(reply, fileName, state) {
   for (const problem of applyGmNoises(state, reply.noises)) noteGm('uyarı', problem);
   // v4.42: fog of war remembers where the team last saw each enemy
   refreshFog(state);
+  if (Array.isArray(reply.pendingRolls) && state.scene?.conditions?.includes('sis')) {
+    for (const roll of state.pendingRolls) {
+      if (!directTargetRoll(roll)) continue;
+      const targetId = rollTargets.get(roll.id);
+      if (visibleAdjacentTarget(state, roll, targetId)) roll.visibleAdjacentTarget = true;
+      else if (!targetId && state.tacticalMap?.tokens?.some((token) => token?.side === 'enemy')) {
+        noteGm('bilgi', 'Sisli sahnede belirli hedefe atış için targetTokenId yaz. Köprü bitişik ve görünür hedefin sis cezasını kaldırır.');
+      }
+    }
+  }
 
   // Session Recap ("Önceki Bölümde...") patch
   if (reply.recapPatch && typeof reply.recapPatch === 'object') {

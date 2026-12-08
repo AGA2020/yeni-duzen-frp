@@ -135,6 +135,7 @@ Eşya kuralları `docs/items.js` dosyasında tanımlı; köprü ve oyuncu arayü
   | Duman | −2 | +2 | | | +1 |
   | Kalabalık | −2 | +2 | | | |
   | Kar / Buz | | −1 | | −2 | |
+- Sisli sahnede belirli düşmana atışta `pendingRolls[].targetTokenId` alanına kroki jetonunun id’sini yaz. Köprü aynı katta, 2 m veya daha yakında, atanın görüşünü tam engel kesmiyorsa ve hedef gizli değilse yalnız sisin atış cezasını kaldırır. Hedef veya konum doğrulanamazsa ceza kalır. Bastırma, diğer ortam koşulları, siper, zırh ve hasar değişmez.
 - Koşullar iki yönlüdür: sis ekibin de düşmanın da işini zorlaştırır. Düşmanın ateşini anlatırken aynı koşulu hesaba kat.
 
 ## Sayaçlar (Clocks)

@@ -4,6 +4,12 @@
 import { CHANGELOG_ARCHIVE } from './changelog-archive.js';
 export const CHANGELOG = [
   {
+    version: '5.62',
+    date: '2026-12-08',
+    title: 'Sis Bitişik Hedefin İsabetini Düşürmez',
+    items: ['Krokide görünür ve bitişik hedefe doğrudan atışta sis cezası kalkar. Uzak hedef, bastırma, siper ve zırh kuralları aynı kalır.']
+  },
+  {
     version: '5.61',
     date: '2026-12-08',
     title: 'Kararların İzleri Kodeks’te',

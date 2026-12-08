@@ -7,6 +7,11 @@
 // (Oyuncuya dönük yama notları docs/changelog.js'te ayrıca durur.)
 export const PROTOCOL_CHANGES = [
   {
+    version: '5.62',
+    changes: ['Sisli sahnede belirli hedefe atış için pendingRolls[].targetTokenId yaz. Köprü krokide 2 m içinde ve görünür hedefte yalnız sisin atış cezasını kaldırır.'],
+    files: ['protokol/MEKANIK.md']
+  },
+  {
     version: '5.61',
     changes: ['Oyuncuların bildiği kalıcı seçim sonuçları Kodeks → İzler için tracePatch ile kaydedilir. Açık izler writingAid.traces alanında gelir. İzler ek mekanik ceza uygulamaz.'],
     files: ['protokol/KAMPANYA.md']

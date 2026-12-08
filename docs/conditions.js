@@ -69,7 +69,7 @@ export function conditionRollMod(roll, conditions) {
   const sources = [];
   for (const key of keys) {
     const c = SCENE_CONDITIONS[key];
-    if (!c) continue;
+    if (!c || (key === 'sis' && roll.visibleAdjacentTarget === true && kinds.includes('shoot'))) continue;
     const v = kinds.reduce((a, k) => a + (Number(c[k]) || 0), 0);
     if (!v) continue;
     mod += v;
