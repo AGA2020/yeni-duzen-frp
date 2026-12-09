@@ -11,7 +11,7 @@ const OUTBOX_DIR = path.join(CAMPAIGN_DIR, 'outbox');
 const STATE_PATH = path.join(CAMPAIGN_DIR, 'public_state.json');
 const CONTEXT_PATH = path.join(CAMPAIGN_DIR, 'logs', 'gm-packet-context.json');
 
-function hasRollReply(packet) {
+function hasQueuedReply(packet) {
   if (!fs.existsSync(OUTBOX_DIR)) return false;
   return fs.readdirSync(OUTBOX_DIR).some((name) => {
     if (!name.endsWith('.json')) return false;
@@ -31,11 +31,24 @@ function readPendingPacket(state) {
   return packet.requestId === request.requestId && packet.sessionId === state.gmSessionId ? packet : null;
 }
 
-function checkInbox() {
+function checkInbox(afterRequestId) {
   try {
     const state = JSON.parse(fs.readFileSync(STATE_PATH, 'utf8'));
-    const packet = readPendingPacket(state);
-    if (!packet || (state.pendingGmRequest.waitForRolls && hasRollReply(packet))) return false;
+    let packet = readPendingPacket(state);
+    if (!packet) return false;
+    const sameRequest = packet.requestId === afterRequestId;
+    if ((sameRequest || state.pendingGmRequest.waitForRolls) && hasQueuedReply(packet)) return false;
+    if (sameRequest) {
+      // The bridge may have applied or rejected the reply while the outbox was being scanned.
+      const freshState = JSON.parse(fs.readFileSync(STATE_PATH, 'utf8'));
+      packet = readPendingPacket(freshState);
+      if (!packet || packet.requestId !== afterRequestId || hasQueuedReply(packet)) return false;
+      if (!packet.rejectedReply) {
+        console.error('GM_REPLY_REQUIRED: Bu isteğin cevabı henüz outbox’a gönderilmedi. Taslağı node bridge/check-reply.mjs <taslak> --send ile şimdi gönder.');
+        process.exitCode = 2;
+        return true;
+      }
+    }
     console.log(`=== GM_TURN_ARRIVED: ${state.pendingGmRequest.inboxFile} ===`);
     console.log(JSON.stringify(packet, null, 2));
     return true;
@@ -85,10 +98,17 @@ if (wantSummary || process.argv.includes('--map')) {
     process.exitCode = 1;
   }
 } else {
-  fs.mkdirSync(INBOX_DIR, { recursive: true });
-  if (!checkInbox()) {
-    const timer = setInterval(() => {
-      if (checkInbox()) clearInterval(timer);
-    }, 300);
+  const afterArg = process.argv.indexOf('--after', 2);
+  const afterRequestId = afterArg >= 0 ? process.argv[afterArg + 1] : undefined;
+  if (afterArg >= 0 && (!afterRequestId || afterRequestId.startsWith('-'))) {
+    console.error('Kullanım: node bridge/wait-for-turn.mjs --after <requestId>');
+    process.exitCode = 1;
+  } else {
+    fs.mkdirSync(INBOX_DIR, { recursive: true });
+    if (!checkInbox(afterRequestId)) {
+      const timer = setInterval(() => {
+        if (checkInbox(afterRequestId)) clearInterval(timer);
+      }, 300);
+    }
   }
 }

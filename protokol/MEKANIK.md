@@ -254,6 +254,6 @@ Tehlikeden uzak, güvenli bir yerde (sığınak, metro deposu, terk edilmiş çi
 
 ## Adil Oyun: Zarlar ve Karakterler Köprüde/Host'ta Belirlenir
 (çekirdekten taşındı)
-- Köprü `pendingRolls` kabul edilir edilmez zarları GM'in yazdığı sırada atar (`crypto.randomInt`), `roll_result` paketindeki `resolvedRolls` ile gönderir. Oyuncu veya Host animasyonla sabit sonucu açar. Cevabını beklemeden gönder, köprü son zar açılınca uygular. Açılma sırasında yeni bir Kırılma veya beraberlik zarı oluşursa yeni `requestId` öncekinin yerini alır. Eski cevabı bekleme ve yeni paketteki sonuçlarla devam et.
+- Köprü `pendingRolls` kabul edilir edilmez zarları GM'in yazdığı sırada atar (`crypto.randomInt`), kesin sonuçları `roll_result` paketindeki `resolvedRolls` ile gönderir. Oyuncu veya Host bu sonucu animasyonla açar. Taslağı son animasyonu beklemeden `check-reply.mjs --send` ile gönder. Köprü son zar açılınca uygular. Gönderimden sonra `wait-for-turn.mjs --after <requestId>` ile yeni isteği bekle. Yeni bir Kırılma ya da beraberlik zarı oluşursa yeni `requestId` öncekinin yerini alır ve yeni paketteki sonuçlarla devam edersin.
 - Bonus, köprüdeki `players[id].stats[stat]` değerinden okunur, istemcinin söylediğinden değil.
 - Kampanya başladıktan sonra yaşayan bir karakterin stat, HP, stres, envanter ve durum etkileri **yalnızca senin `playerPatches` yamalarınla** değişir. Oyuncu sadece ad, biyografi ve portresini değiştirebilir. Yeni karakter kurmak yalnızca lobide, oyuna yeni katılan oyuncuda veya KIA sonrası takviyede mümkündür.

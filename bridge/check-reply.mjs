@@ -82,6 +82,7 @@ if (asJson) {
     console.log(sentTo
       ? `📤 Gönderildi: ${path.relative(process.cwd(), sentTo)}`
       : report.errors.length ? '⛔ Hata olduğu için gönderilmedi; düzeltip tekrar dene.' : '⛔ Gönderilmedi.');
+    if (sentTo) console.log(`Sonraki istek için: node bridge/wait-for-turn.mjs --after ${reply.requestId}`);
   }
 }
 process.exit(report.errors.length ? 1 : 0);

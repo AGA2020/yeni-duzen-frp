@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { execFileSync, spawn } from 'node:child_process';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import test from 'node:test';
 import { summarizeGmRoll } from '../bridge/gm-roll-summary.mjs';
 import { GEAR, WAIT_FOR_TURN, makePlayer, startTable, waitFor } from './helpers.mjs';
@@ -47,10 +47,22 @@ test('Neon zarları hemen alır, erken cevabı bekletilir ve oyuncular sonuçlar
   assert.deepEqual(logged.packet.resolvedRolls, packet.resolvedRolls);
   assert.deepEqual(logged.rollDetails[0], details.resolvedRolls[0]);
   assert.equal(packet.rosterChanges.upsert.find((p) => p.id === ali.id).inventory[0].ammo, 23);
-  const readyReply = path.join(b.dir, 'outbox', 'reply_early.json');
-  fs.writeFileSync(readyReply, JSON.stringify({ sessionId: packet.sessionId, requestId: packet.requestId,
+  const draft = path.join(b.dir, 'outbox', 'drafts', 'reply_early.json');
+  fs.writeFileSync(draft, JSON.stringify({ sessionId: packet.sessionId, requestId: packet.requestId,
     turnNumber: 2, feedEntries: [{ type: 'narration', text: 'Zarlar açıldı.' }] }));
-  const listener = spawn(process.execPath, [WAIT_FOR_TURN], { env: { ...process.env, YD_CAMPAIGN_DIR: b.dir }, stdio: ['ignore', 'pipe', 'ignore'] });
+  const premature = spawnSync(process.execPath, [WAIT_FOR_TURN, '--after', packet.requestId], { env, encoding: 'utf8', timeout: 5_000 });
+  assert.equal(premature.status, 2, premature.stdout + premature.stderr);
+  assert.match(premature.stderr, /GM_REPLY_REQUIRED.*check-reply.*--send/);
+  assert.equal(premature.stdout, '');
+  assert.ok(fs.existsSync(draft));
+  assert.equal((await b.state()).phase, 'awaiting_roll');
+
+  const checkReply = path.join(path.dirname(WAIT_FOR_TURN), 'check-reply.mjs');
+  const sent = execFileSync(process.execPath, [checkReply, draft, '--send'], { env, encoding: 'utf8', timeout: 5_000 });
+  assert.ok(sent.includes(`node bridge/wait-for-turn.mjs --after ${packet.requestId}`));
+  const readyReply = path.join(b.dir, 'outbox', b.files('outbox')[0]);
+  assert.equal(fs.existsSync(draft), false);
+  const listener = spawn(process.execPath, [WAIT_FOR_TURN, '--after', packet.requestId], { env, stdio: ['ignore', 'pipe', 'ignore'] });
   t.after(() => listener.kill());
   let nextPacket = '';
   listener.stdout.on('data', (chunk) => { nextPacket += chunk; });
@@ -102,6 +114,8 @@ test('kırılma zarı açılmadan eski erken cevap uygulanmaz ve yeni sonuç bir
   assert.equal(critical.json.state.turnNumber, 1);
 
   const env = { ...process.env, YD_CAMPAIGN_DIR: b.dir };
+  const newPacket = execFileSync(process.execPath, [WAIT_FOR_TURN, '--after', initial.requestId], { env, encoding: 'utf8', timeout: 5_000 });
+  assert.ok(newPacket.includes(breaking.requestId), 'yeni kırılma isteği eski cevaptan bağımsız olarak duyurulur');
   const fullNext = JSON.parse(execFileSync(process.execPath, [WAIT_FOR_TURN, '--rolls', next.id], { env, encoding: 'utf8', timeout: 5_000 })).resolvedRolls[0];
   const opened = await b.roll(next.id, ali.id);
   assert.deepEqual(opened.json.roll, fullNext.result);
@@ -111,6 +125,21 @@ test('kırılma zarı açılmadan eski erken cevap uygulanmaz ve yeni sonuç bir
   assert.equal((await b.gmReply({ turnNumber: 2 })).turnNumber, 2);
   assert.equal((await b.post('/api/turn', { eventType: 'player_turn', actions: [] })).status, 200);
   assert.equal(b.latestInbox().briefMode, 'short');
+});
+
+test('reddedilen erken cevap aynı istekle GM’e yeniden duyurulur', async (t) => {
+  const b = await startTable([ali], { dice: [17] });
+  t.after(() => b.stop());
+  await b.gmReply({ turnNumber: 1, pendingRolls: [roll('early', ali.id)] });
+  const packet = b.latestInbox();
+  await b.gmReply({ feedEntries: [{ text: '[GM NOT] prova' }] });
+  const reissued = b.latestInbox();
+  assert.equal(reissued.requestId, packet.requestId);
+  assert.ok(reissued.rejectedReply);
+  const env = { ...process.env, YD_CAMPAIGN_DIR: b.dir };
+  const retried = execFileSync(process.execPath, [WAIT_FOR_TURN, '--after', packet.requestId], { env, encoding: 'utf8', timeout: 5_000 });
+  assert.ok(retried.includes(reissued.rejectedReply));
+  assert.equal((await b.state()).phase, 'awaiting_roll');
 });
 
 test('kayıt yüklemek açılmamış sonucu tekrar atmaz', async (t) => {

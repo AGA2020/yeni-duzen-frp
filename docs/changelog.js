@@ -4,6 +4,12 @@
 import { CHANGELOG_ARCHIVE } from './changelog-archive.js';
 export const CHANGELOG = [
   {
+    version: '5.70',
+    date: '2026-12-09',
+    title: 'Zar Sonrası GM Gönderimi',
+    items: ['GM dinleyicisi, hazır zarların cevabı gönderilmeden bir sonraki istek beklenirse gönderim adımını hatırlatır.']
+  },
+  {
     version: '5.69',
     date: '2026-12-09',
     title: 'Seslendirme Hatası Teşhisi',

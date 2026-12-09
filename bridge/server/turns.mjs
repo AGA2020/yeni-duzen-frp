@@ -279,7 +279,7 @@ export function queuePreparedRolls(state, { reissue = false } = {}) {
   queueInboxPacket(state, {
     eventType: 'roll_result', resolvedRolls, rollPreview: previewRollConsequences(state), waitForRolls: true,
     extra: { rollReveal: {
-      directive: 'Zarlar hazır. Cevabını şimdi gönder. Köprü son zar açılınca uygular. Ek kırılma veya beraberlik zarı bu isteğin yerini alır. Tam hesap dökümü için node bridge/wait-for-turn.mjs --rolls.'
+      directive: 'resolvedRolls, GM cevabında kullanacağın kesin sonuçlardır. Cevabı şimdi check-reply.mjs <taslak> --send ile gönder. Son zarın masada açılmasını köprü bekler. Bir sonraki isteği yalnız gönderimden sonra wait-for-turn.mjs --after <requestId> ile bekle. Ek kırılma veya beraberlik zarı bu isteğin yerini alır. Tam hesap: node bridge/wait-for-turn.mjs --rolls.'
     } }
   });
   return true;
