@@ -7,6 +7,11 @@
 // (Oyuncuya dönük yama notları docs/changelog.js'te ayrıca durur.)
 export const PROTOCOL_CHANGES = [
   {
+    version: '5.69',
+    changes: ['Köprü, başarısız seslendirmelerde hedefi, hata türünü ve varsa sağlayıcının HTTP durum kodunu teknik rapora kaydeder.'],
+    files: []
+  },
+  {
     version: '5.68',
     changes: ['Tazının mekanik çenesinden kaçınma zarı doğal 1 gelirse köprü karşılaşmanın ilk uygun sonucuna result.hitZone: "groin" yazar. İsabeti mevcut kritik hata anlatımına ve savunmanın olağan sonucuna işle.'],
     files: ['protokol/MEKANIK.md']

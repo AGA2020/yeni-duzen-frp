@@ -235,6 +235,47 @@ test('getTtsConfig: ana + birden fazla yedek API anahtarını (numaralı ve virg
   assert.equal(cfg.maxSegments, 3);
 });
 
+test('TTS başarısızlığında sağlayıcının yanıt gövdesi yerine güvenli neden ve HTTP durumu taşınır', async (t) => {
+  resetTtsRateLimiterForTests();
+  t.after(resetTtsRateLimiterForTests);
+  const config = { apiKey: 'test-key', model: 'test-tts', maxRpm: 60 };
+  const segment = { text: 'yerel anlatım', style: 'neutral', voiceName: 'Charon' };
+  const providerError = 'ham sağlayıcı metni: test-key ve yerel anlatım';
+  const sanitized = (error) => error.cause === undefined && !/test-key|yerel anlatım|ham sağlayıcı metni/.test(error.stack || '');
+
+  await assert.rejects(synthesizeSingleSegment(config, segment, {
+    fetchImpl: async () => new Response(providerError, { status: 401 })
+  }), (error) => error.ttsReason === 'http' && error.status === 401 && sanitized(error));
+  await assert.rejects(synthesizeSingleSegment(config, segment, {
+    fetchImpl: async () => { throw new TypeError(providerError); }
+  }), (error) => error.ttsReason === 'network' && sanitized(error));
+  await assert.rejects(synthesizeSingleSegment(config, segment, {
+    fetchImpl: async () => new Response(providerError)
+  }), { ttsReason: 'invalid_response' });
+  await assert.rejects(synthesizeSingleSegment(config, segment, {
+    fetchImpl: async () => Response.json({ candidates: [] })
+  }), { ttsReason: 'no_audio' });
+  await assert.rejects(synthesizeSingleSegment({}, segment), { ttsReason: 'missing_key' });
+});
+
+test('TTS ses dosyası yazılamadığında rapora dosya yolu taşınmaz', async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'yd-tts-output-'));
+  const file = path.join(dir, 'engellenen-yol');
+  t.after(() => {
+    fs.rmSync(file, { force: true });
+    fs.rmdirSync(dir);
+    resetTtsRateLimiterForTests();
+  });
+  resetTtsRateLimiterForTests();
+  fs.writeFileSync(file, '');
+  const fetchImpl = async () => Response.json({
+    candidates: [{ content: { parts: [{ inlineData: { mimeType: 'audio/ogg', data: 'YQ==' } }] } }]
+  });
+  await assert.rejects(synthesizeTurnAudio([{ type: 'narration', text: 'Yerel anlatım.' }], file, 'turn', {
+    config: { enabled: true, apiKey: 'test-key', model: 'test-tts', maxRpm: 60 }, fetchImpl
+  }), (error) => error.ttsReason === 'output' && !String(error).includes(file));
+});
+
 test('429/RPD koruması: günlük kota hatasında birden fazla yedek anahtar arasında sırayla devralır, tek anahtarda RPM bekleyip tekrar dener', async () => {
   resetTtsRateLimiterForTests();
   const fakeB64 = Buffer.from([1, 0, 2, 0]).toString('base64');

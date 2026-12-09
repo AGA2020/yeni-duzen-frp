@@ -4,6 +4,12 @@
 import { CHANGELOG_ARCHIVE } from './changelog-archive.js';
 export const CHANGELOG = [
   {
+    version: '5.69',
+    date: '2026-12-09',
+    title: 'Seslendirme Hatası Teşhisi',
+    items: ['Teknik rapor, tur anlatımı ve bölüm özeti için seslendirme hata türünü ve varsa sağlayıcının HTTP durum kodunu gösterir.']
+  },
+  {
     version: '5.68',
     date: '2026-12-09',
     title: 'Tazıya Karşı Özel Kritik Hata',

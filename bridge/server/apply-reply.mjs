@@ -50,6 +50,15 @@ import crypto from 'node:crypto';
 import path from 'node:path';
 import { runSessionReportInBackground } from '../session-report.mjs';
 
+function recordTtsFailure(state, target, error) {
+  const reason = error?.ttsReason || 'unknown';
+  const status = error?.status;
+  recordBridgeDiagnostic('tts_failed', state, {
+    ttsTarget: target, ttsReason: reason, status, errorType: error?.name
+  });
+  console.warn(`[tts] Turn #${state.turnNumber} ${target}: ${reason}${status ? ` (HTTP ${status})` : ''}`);
+}
+
 export function applyOutboxReply(reply, fileName, state) {
   const whispersMap = readJsonSafe(WHISPERS_PATH, {});
   const request = state.pendingGmRequest;
@@ -1279,9 +1288,8 @@ export function applyOutboxReply(reply, fileName, state) {
         console.log(`[tts] Ready (${res.model}, ${Math.round(res.bytes / 1024)} KB) -> ${res.url}`);
       })
       .catch((err) => {
+        recordTtsFailure(state, 'turn', err);
         clearPendingTts();
-        recordBridgeDiagnostic('tts_failed', state, { errorType: err?.name });
-        console.warn(`[tts] Skipped for Turn #${state.turnNumber}:`, err.message);
       });
   }
 
@@ -1307,8 +1315,7 @@ export function applyOutboxReply(reply, fileName, state) {
         console.log(`[tts] Recap ready (${Math.round(res.bytes / 1024)} KB) -> ${res.url}`);
       })
       .catch((err) => {
-        recordBridgeDiagnostic('tts_failed', state, { errorType: err?.name });
-        console.warn('[tts] Recap skipped:', err.message);
+        recordTtsFailure(state, 'recap', err);
       });
   }
 }

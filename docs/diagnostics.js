@@ -29,6 +29,8 @@ const BRIDGE_EVENTS = new Set([
   'bridge_started', 'api_response', 'turn_queued', 'turn_replayed', 'turn_conflict',
   'gm_reply_applied', 'gm_reply_rejected', 'gm_reply_stale', 'outbox_failed', 'tts_failed'
 ]);
+const TTS_TARGETS = new Set(['turn', 'recap']);
+const TTS_REASONS = new Set(['missing_key', 'network', 'invalid_response', 'no_audio', 'http', 'output', 'unknown']);
 const PHASES = new Set(['lobby', 'playing', 'awaiting_roll', 'gm_thinking']);
 const SCRIPTS = new Set(['app.js', 'audio.js', 'items.js', 'diagnostics.js', 'changelog.js']);
 const ERROR_TYPES = new Set([
@@ -60,7 +62,10 @@ export function cleanDiagnosticError(text) {
 
 // Rebuild with approved fields so request bodies, arbitrary error messages and URLs are never exported.
 export function normalizeDiagnosticEvent(entry) {
-  const { source, event, at, version, phase, turn, operation, status, submissionId, peers, errorType, error, script, line, column } = entry ?? {};
+  const {
+    source, event, at, version, phase, turn, operation, status, submissionId, peers,
+    errorType, error, script, line, column, ttsTarget, ttsReason
+  } = entry ?? {};
   const events = source === 'host' ? HOST_EVENTS : source === 'bridge' ? BRIDGE_EVENTS : null;
   if (!events?.has(event) || typeof at !== 'string' || at.length > 30) return null;
   const time = Date.parse(at);
@@ -74,9 +79,13 @@ export function normalizeDiagnosticEvent(entry) {
   if (typeof submissionId === 'string' && UUID.test(submissionId)) clean.submissionId = submissionId;
   if (Number.isSafeInteger(peers) && peers >= 0) clean.peers = peers;
   if (ERROR_TYPES.has(errorType)) clean.errorType = errorType;
-  if (source === 'bridge' && clean.status >= 400) {
+  if (source === 'bridge' && event === 'api_response' && clean.status >= 400) {
     const text = cleanDiagnosticError(error);
     if (text) clean.error = text;
+  }
+  if (event === 'tts_failed') {
+    if (TTS_TARGETS.has(ttsTarget)) clean.ttsTarget = ttsTarget;
+    if (TTS_REASONS.has(ttsReason)) clean.ttsReason = ttsReason;
   }
   if (SCRIPTS.has(script)) {
     clean.script = script;

@@ -564,12 +564,20 @@ async function acquireKeySlot(cfg, nowImpl, sleepImpl) {
   return run;
 }
 
+class TtsFailure extends Error {
+  constructor(reason, message, status) {
+    super(message);
+    this.ttsReason = reason;
+    if (status !== undefined) this.status = status;
+  }
+}
+
 export async function synthesizeSingleSegment(cfg, seg, deps = {}) {
   const fetchImpl = deps.fetchImpl || fetch;
   const sleepImpl = deps.sleepImpl || defaultSleep;
   const nowImpl = deps.nowImpl || (() => Date.now());
   const keys = cfg.apiKeys?.length ? cfg.apiKeys : (cfg.apiKey ? [cfg.apiKey] : []);
-  if (!keys.length) throw new Error('Gemini TTS API key missing');
+  if (!keys.length) throw new TtsFailure('missing_key', 'Gemini TTS API key missing');
 
   const body = {
     contents: [{
@@ -596,26 +604,34 @@ export async function synthesizeSingleSegment(cfg, seg, deps = {}) {
   for (let attempt = 0; attempt < maxAttempts; attempt++) {
     const { apiKey, keyIndex } = await acquireKeySlot(cfg, nowImpl, sleepImpl);
     const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(cfg.model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
-    const res = await fetchImpl(endpoint, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body)
-    });
+    let res;
+    try {
+      res = await fetchImpl(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body)
+      });
+    } catch {
+      throw new TtsFailure('network', 'Gemini TTS request failed');
+    }
 
     if (res.ok) {
-      const json = await res.json();
-      const parts = json?.candidates?.[0]?.content?.parts || [];
-      const audioPart = parts.find((p) => p?.inlineData?.data);
-      if (!audioPart) {
-        throw new Error('Gemini TTS response contained no inlineData audio');
+      let json;
+      try {
+        json = await res.json();
+      } catch {
+        throw new TtsFailure('invalid_response', 'Gemini TTS returned invalid JSON');
       }
+      const parts = json?.candidates?.[0]?.content?.parts;
+      const audioPart = Array.isArray(parts) && parts.find((p) => typeof p?.inlineData?.data === 'string' && p.inlineData.data);
+      const rawBuf = audioPart ? Buffer.from(audioPart.inlineData.data, 'base64') : null;
+      if (!rawBuf?.length) throw new TtsFailure('no_audio', 'Gemini TTS response contained no inlineData audio');
       const mime = String(audioPart.inlineData.mimeType || 'audio/L16;codec=pcm;rate=24000');
-      const rawBuf = Buffer.from(audioPart.inlineData.data, 'base64');
       return { rawBuf, mime, filter: seg.filter, keyIndex };
     }
 
     const errText = await res.text().catch(() => '');
-    lastErr = new Error(`Gemini TTS HTTP ${res.status}: ${errText.slice(0, 240)}`);
+    lastErr = new TtsFailure('http', `Gemini TTS HTTP ${res.status}`, res.status);
 
     const isQuotaOrRate = res.status === 429 || (res.status === 403 && /quota|rate|limit/i.test(errText));
     const isTransient = res.status >= 500 && res.status <= 504;
@@ -667,6 +683,15 @@ async function mapWithConcurrency(items, limit, fn) {
   return results;
 }
 
+function writeTtsAudio(outDir, fileName, buffer) {
+  try {
+    fs.mkdirSync(outDir, { recursive: true });
+    fs.writeFileSync(path.join(outDir, fileName), buffer);
+  } catch {
+    throw new TtsFailure('output', 'Gemini TTS audio file could not be written');
+  }
+}
+
 /**
  * Generates a single consistent, stitched audio file for the speakable GM entries of a turn.
  * Each speaker segment is synthesized with RPM pacing, automatic 429 backoff + backup API key failover,
@@ -692,9 +717,8 @@ export async function synthesizeTurnAudio(entries, outDir, fileStem, deps = {}) 
       const opus = tryCompressWavToOpus(rawBuf);
       if (opus) { finalBuf = opus; ext = '.ogg'; }
     }
-    fs.mkdirSync(outDir, { recursive: true });
     const fileName = `${fileStem}${ext}`;
-    fs.writeFileSync(path.join(outDir, fileName), finalBuf);
+    writeTtsAudio(outDir, fileName, finalBuf);
     return { fileName, url: `/media/${fileName}`, bytes: finalBuf.length, filter, model: cfg.model };
   }
 
@@ -726,9 +750,8 @@ export async function synthesizeTurnAudio(entries, outDir, fileStem, deps = {}) 
   const finalBuf = opusBuf || wavBuf;
   const ext = opusBuf ? '.ogg' : '.wav';
 
-  fs.mkdirSync(outDir, { recursive: true });
   const fileName = `${fileStem}${ext}`;
-  fs.writeFileSync(path.join(outDir, fileName), finalBuf);
+  writeTtsAudio(outDir, fileName, finalBuf);
 
   return {
     fileName,

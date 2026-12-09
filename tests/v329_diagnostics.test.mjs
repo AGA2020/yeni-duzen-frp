@@ -24,6 +24,20 @@ test('teknik rapor yalnızca tanımlı alanları alır ve geçmişi sınırlar',
   assert.deepEqual(diagnosticHistory(events, 'bridge'), []);
 });
 
+test('TTS teşhisi yalnızca güvenli hata nedeni, hedefi ve HTTP durumunu raporlar', () => {
+  const base = { at: '2026-12-08T20:16:15.546Z', source: 'bridge', event: 'tts_failed', turn: 69 };
+  const valid = { ...base, ttsTarget: 'recap', ttsReason: 'http', status: 429 };
+  assert.deepEqual(diagnosticHistory([{
+    ...valid, error: 'sağlayıcı metni veya API anahtarı', message: 'özel anlatı metni'
+  }], 'bridge'), [valid]);
+  assert.deepEqual(normalizeDiagnosticEvent({
+    ...base, ttsTarget: 'özel başlık', ttsReason: 'özel hata metni'
+  }), base);
+  assert.deepEqual(normalizeDiagnosticEvent({
+    ...valid, event: 'gm_reply_applied', status: undefined
+  }), { ...base, event: 'gm_reply_applied' });
+});
+
 test('Host yetkili köprü raporu turu ve GM yanıtını eşler, oyun metnini saklamaz', async () => {
   const player = makePlayer('p_ali', 'test-oyuncu-adi');
   const b = await startBridge({
