@@ -4505,6 +4505,22 @@ body:has(.chapter-three-screen:not(.hidden)) { overflow: hidden; }
   gap: 5px;
   flex-shrink: 0;
 }
+.composer-map-target [data-map-action-name]::before { content: " · "; }
+.composer-map-target [data-map-action-name] { overflow-wrap: anywhere; }
+.composer-map-examples {
+  display: flex;
+  flex: 1 0 100%;
+  flex-wrap: wrap;
+  gap: 5px;
+  min-width: 0;
+}
+.composer-map-examples button {
+  flex: 1 1 13rem;
+  min-width: 0;
+  white-space: normal;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
 .btn-cyan {
   background: rgba(14, 116, 144, 0.6);
   border: 1px solid rgba(56, 189, 248, 0.65);

@@ -4,9 +4,11 @@ import { $, escapeHtml, showToast } from './dom.js';
 import { carriedDraftFor } from './client-rules.js';
 import { ASSIST_RANGE_M, ASSIST_TEAM, assistReach, cleanAssistTarget } from './assist.js';
 import { detectMentionedUsableItem, itemRule, lastUnreadyStatus } from './items.js';
+import { mapActionTargetFor, withMapActionTarget } from './map-action.js';
 import { linkifyNpcNames } from './reader.js';
 import { app, audio } from './state.js';
 import { carryDraftAtClose, draftForTurn, draftStorageKey, draftText, insertSpeechMarker } from './sync.js';
+import { resolveTacticalActors } from './tactical-svg.js';
 import { renderWalkHint } from './walk-hint.js';
 import { CAMP_ACTIVITIES, campChatTargets, campInterrogationTargets, campTag, stripCampTag } from './camp.js';
 import { STAT_KEYS, STAT_LABELS } from './items.js';
@@ -40,7 +42,7 @@ export function setAssistTarget(targetId) {
 }
 
 export function composeActionText() {
-  const rawBase = ($('actionInput')?.value || '').trim();
+  const rawBase = withMapActionTarget(($('actionInput')?.value || '').trim(), selectedMapActionTarget());
   const assistId = selectedAssistTarget();
   const assistName = assistId ? (app.state?.players?.[assistId]?.name || '') : '';
   const base = rawBase || (assistId === ASSIST_TEAM ? 'Takıma destek oluyorum, kime gerekirse.' : (assistName ? `${assistName} kişisine destek oluyorum.` : ''));
@@ -49,6 +51,63 @@ export function composeActionText() {
   if (!withCamp) return '';
   const style = selectedActionStyle();
   return `${withCamp}${style ? ` [Tarz: ${style}]` : ''}${camp ? ` ${campTag(camp.kind, camp.target)}` : ''}`.slice(0, 1200);
+}
+
+let mapActionPick = null;
+
+function rememberMapActionTarget(id) {
+  mapActionPick = id ? { id, turn: app.state.turnNumber, playerId: app.myPlayerId, room: app.roomCode } : null;
+}
+
+function composerMapTargetById(id) {
+  const tm = app.state?.tacticalMap;
+  return id && tm ? mapActionTargetFor(id, resolveTacticalActors(tm), tm.props || []) : null;
+}
+
+function selectedMapActionTarget() {
+  if (!mapActionPick || mapActionPick.turn !== app.state?.turnNumber ||
+      mapActionPick.playerId !== app.myPlayerId || mapActionPick.room !== app.roomCode) return null;
+  return composerMapTargetById(mapActionPick.id);
+}
+
+function canEditMapAction() {
+  const me = app.state?.players?.[app.myPlayerId];
+  return app.state?.phase === 'playing' && !app.state.sessionClosed &&
+    me && me.alive !== false && (me.hp ?? 1) > 0 && !me.ready && !$('actionInput')?.disabled;
+}
+
+export function setComposerMapTarget(id) {
+  if (!canEditMapAction() || (id && !composerMapTargetById(id))) return;
+  rememberMapActionTarget(id);
+  renderComposerMapTarget();
+  saveComposerDraft();
+}
+
+export function insertMapActionExample(index) {
+  const example = canEditMapAction() && selectedMapActionTarget()?.examples[index];
+  if (!example) return false;
+  const input = $('actionInput');
+  const draft = input.value;
+  if (!draft.split('\n').includes(example)) {
+    input.value = draft.trim() ? `${draft}${draft.endsWith('\n') ? '' : '\n'}${example}` : example;
+  }
+  input.dispatchEvent(new Event('input', { bubbles: true }));
+  return true;
+}
+
+export function renderComposerMapTarget() {
+  const target = canEditMapAction() ? selectedMapActionTarget() : null;
+  for (const id of ['composerMapTarget', 'mapModalComposerTarget']) {
+    const box = $(id);
+    if (!box) continue;
+    box.classList.toggle('hidden', !target || (id === 'mapModalComposerTarget' && app.modalMapMode !== 'tactical'));
+    if (!target) continue;
+    const name = box.querySelector('[data-map-action-name]');
+    if (name.textContent !== target.label) name.textContent = target.label;
+    box.querySelectorAll('[data-map-action-example]').forEach((button, index) => {
+      if (button.textContent !== target.examples[index]) button.textContent = target.examples[index];
+    });
+  }
 }
 
 /** 💬 Replik çipi: hamle kutusuna, imlecin olduğu yere 💬 "" koyar ve imleci tırnakların arasına alır. */
@@ -72,6 +131,7 @@ export function saveComposerDraft() {
       text: $('actionInput')?.value || '',
       style: selectedActionStyle(),
       assistTarget: selectedAssistTarget(),
+      mapTargetId: selectedMapActionTarget()?.id,
       savedAt: Date.now()
     }));
   } catch { /* storage full / private mode */ }
@@ -265,7 +325,10 @@ export function renderComposer() {
     campStatus.classList.toggle('hidden', !text);
     if (campStatus.textContent !== text) campStatus.textContent = text;
   }
-  if (isDead) return;
+  if (isDead) {
+    renderComposerMapTarget();
+    return;
+  }
 
   const closed = Boolean(app.state.sessionClosed);
   const disabled = closed || app.state.phase === 'gm_thinking' || app.state.phase === 'awaiting_roll';
@@ -296,6 +359,7 @@ export function renderComposer() {
     $('actionInput').value = draftText(saved);
     setActionStyle(saved?.style || '');
     setAssistTarget(saved?.assistTarget || '');
+    rememberMapActionTarget(saved?.mapTargetId);
     $('actionInput').dataset.lastTurn = String(app.state.turnNumber);
     if (saved?.carried) {
       saveComposerDraft(); // bu turun taslağı olur; bir sonraki turda yeniden gelmez
@@ -310,6 +374,7 @@ export function renderComposer() {
     showToast('📝 Geçen oturumda yazdığın hamle geri geldi; istersen düzenleyip Hazır de.');
   }
   updateComposerNudge();
+  renderComposerMapTarget();
 
   const lastSt = lastUnreadyStatus(app.state, app.myPlayerId);
   const btn = $('btnToggleReady');

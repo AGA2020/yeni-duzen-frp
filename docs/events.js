@@ -4,7 +4,7 @@ import { cleanAssistTarget } from './assist.js';
 import { formatNarrationRate } from './audio.js';
 import { pushMyCharacterUpdate, sendPlayerWhisper, setMyMoveIntent, toggleMyReady } from './actions.js';
 import { validateAlloc } from './character.js';
-import { composeActionText, insertSpeechIntoAction, saveComposerDraft, selectedAssistTarget, setActionStyle, setAssistTarget, updateComposerNudge } from './composer.js';
+import { composeActionText, insertMapActionExample, insertSpeechIntoAction, saveComposerDraft, selectedAssistTarget, setActionStyle, setAssistTarget, setComposerMapTarget, updateComposerNudge } from './composer.js';
 import { $, computeStats, escapeHtml, showToast } from './dom.js';
 import { ARCHETYPES, GENERATIONS, MAX_FREE_POINTS, PORTRAIT_PRESETS, STATS_META, TEMPERAMENTS, cleanCharacterGender, deleteSavedProfile, draftFromSavedProfile, formatCharacterName, portraitForArchetype, recommendedAllocFor, splitCharacterName, upsertSavedProfile } from './game-data.js';
 import { closeRecapModal, closeSavesModal, closeSessionSummaryModal, copySessionSummaryDiscord, createCampaignSave, downloadStoryBook, endSession, exportCampaignLogMarkdown, exportHostDiagnostics, hostBroadcastSessionSummary, loadCampaignSave, openRecapModal, openSavesModal, openSessionSummaryModal, refreshWritingReport, renderRecapModal, resetCampaign, describeTableRomance, saveTableLimits, togglePlayerAfk } from './host-tools.js';
@@ -989,6 +989,20 @@ export function bindEvents() {
 
   // Map Tactical Ping & Battlemap Action button delegation
   document.addEventListener('click', (e) => {
+    const mapExampleBtn = e.target.closest('[data-map-action-example]');
+    if (mapExampleBtn) {
+      if (insertMapActionExample(Number(mapExampleBtn.dataset.mapActionExample))) {
+        closeMapModal();
+        const input = $('actionInput');
+        input.focus();
+        input.setSelectionRange(input.value.length, input.value.length);
+      }
+      return;
+    }
+    if (e.target.closest('[data-clear-map-action]')) {
+      setComposerMapTarget(null);
+      return;
+    }
     const interactBtn = e.target.closest('[data-interact-target]');
     if (interactBtn) {
       e.stopPropagation();
@@ -1306,6 +1320,7 @@ export function bindEvents() {
     const tacEl = e.target.closest('[data-tac-id]');
     if (!tacEl) return;
     app.selectedTacticalItem = tacEl.dataset.tacId;
+    setComposerMapTarget(tacEl.dataset.tacId);
     renderTacticalMap();
     renderMapModal();
   };

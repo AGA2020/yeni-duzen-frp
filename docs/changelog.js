@@ -4,6 +4,12 @@
 import { CHANGELOG_ARCHIVE } from './changelog-archive.js';
 export const CHANGELOG = [
   {
+    version: '5.67',
+    date: '2026-12-09',
+    title: 'Krokiden Hamle Hedefi Seç',
+    items: ['Krokide bir dosta, nesneye ya da kapıya tıklayınca hamle kutusunda hedef ve iki düzenlenebilir örnek belirir.']
+  },
+  {
     version: '5.66',
     date: '2026-12-09',
     title: 'Sabit İnisiyatif, Zorluk ve Envanter Düzeltmeleri',

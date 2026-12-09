@@ -6,6 +6,7 @@ import { TACTICAL_M_PER_UNIT, buildTacticalInspectData, cleanMoveIntent, npcBack
 import { COMBAT_TILE_SIZE } from './map-movement.js';
 import { syncTacticalKeyboardUi, viewedTacticalLevel } from './keyboard-movement.js';
 import { sameMapLevel } from './map-height.js';
+import { renderComposerMapTarget } from './composer.js';
 import { resolveMediaUrl } from './p2p-media.js';
 import { isCommittedMoveActive, syncStageLayout } from './stage-layout.js';
 import { interactButtonHtml } from './explore.js';
@@ -788,6 +789,7 @@ export function renderWorldMap() {
 export function renderMapModal() {
   const modal = $('mapModal');
   if (!modal || modal.classList.contains('hidden') || !app.state) return;
+  renderComposerMapTarget();
   const svg = $('mapModalSvg');
   const info = $('mapModalInfo');
   const list = $('mapModalNodeList');

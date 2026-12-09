@@ -7,6 +7,11 @@
 // (Oyuncuya dönük yama notları docs/changelog.js'te ayrıca durur.)
 export const PROTOCOL_CHANGES = [
   {
+    version: '5.67',
+    changes: ['Kroki, oyuncunun hamle metnine hedef bağlamı ve düzenlenebilir örnekler ekleyebilir.'],
+    files: []
+  },
+  {
     version: '5.66',
     changes: [
       'İnisiyatifi çatışma başında belirle. Sonradan katılanlar kendi zarlarını atar. Eski rerollEachRound ve reroll alanları yok sayılır.',
