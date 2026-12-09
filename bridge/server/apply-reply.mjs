@@ -984,7 +984,8 @@ export function applyOutboxReply(reply, fileName, state) {
         active: true,
         round,
         enemies,
-        order
+        order,
+        ...(!startingCombat && prevCombat?.houndCriticalBiteUsed ? { houndCriticalBiteUsed: true } : {})
       };
       if (surprise) {
         state.combat.surprise = { side: surprise.side, round, ...(surprise.reason ? { reason: surprise.reason } : {}) };

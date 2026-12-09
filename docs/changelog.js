@@ -4,6 +4,12 @@
 import { CHANGELOG_ARCHIVE } from './changelog-archive.js';
 export const CHANGELOG = [
   {
+    version: '5.68',
+    date: '2026-12-09',
+    title: 'Tazıya Karşı Özel Kritik Hata',
+    items: ['Tazının çenesinden kaçınırken gelen ilk doğal 1, karşılaşmaya özel isabet olarak zar kaydına ve GM sonucuna yansır.']
+  },
+  {
     version: '5.67',
     date: '2026-12-09',
     title: 'Krokiden Hamle Hedefi Seç',

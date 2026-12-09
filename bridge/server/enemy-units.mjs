@@ -1,4 +1,4 @@
-import { enemyProfile, enemyProfileForLabel, OVERSEER_ALPHA } from '../../docs/enemy-profiles.js';
+import { enemyProfile, enemyProfileForLabel, OVERSEER_ALPHA, TRACKER_HOUND } from '../../docs/enemy-profiles.js';
 import { cleanTokenInspect } from '../../docs/items.js';
 import { enemyDamageOf } from './combat-pressure.mjs';
 
@@ -9,6 +9,17 @@ const VENT_WEAKNESS = 'Mızrak savuruşunda açılan sırt kanatları';
 export function resolveEnemyProfile(raw, previous, token) {
   return enemyProfile(previous?.profile) || enemyProfile(raw.profile) || enemyProfile(token?.profile)
     || enemyProfileForLabel(raw.name || previous?.name);
+}
+
+export function defenseCriticalHitZone(combat, roll) {
+  if (!combat?.active || combat.houndCriticalBiteUsed || !roll.defense) return undefined;
+  const evades = roll.defenseReaction === 'evade' || (roll.defenseReaction == null && roll.stat === 'agi');
+  if (!evades) return undefined;
+  const reason = String(roll.reason || '').toLocaleLowerCase('tr-TR');
+  if (!/çene|ısır/u.test(reason) || enemyProfileForLabel(reason)?.id !== TRACKER_HOUND) return undefined;
+  const activeHound = (combat.enemies || []).some((enemy) => enemy && enemy.alive !== false
+    && enemy.hp !== 0 && resolveEnemyProfile(enemy)?.id === TRACKER_HOUND);
+  return activeHound ? 'groin' : undefined;
 }
 
 export function enemyHitWarning(raw, previous, profile) {

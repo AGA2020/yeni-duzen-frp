@@ -6,11 +6,53 @@ import { OVERSEER_ALPHA, TRACKER_HOUND } from '../docs/enemy-profiles.js';
 import { checkReply } from '../bridge/reply-check.mjs';
 import { advancePatrols } from '../bridge/server/patrol.mjs';
 import { portraitForSpeaker } from '../bridge/server/portraits.mjs';
-import { baseState, makePlayer, startBridge } from './helpers.mjs';
+import { baseState, makePlayer, startBridge, startTable } from './helpers.mjs';
 
 function briefing(bridge) {
   return bridge.post('/api/turn', { eventType: 'player_turn', actions: [{ playerId: 'p1', playerName: 'İzci', text: 'Çevreyi inceliyorum.' }] });
 }
+
+test('Tazının çenesinden kaçınırken ilk doğal 1, kasık ısırığını açılan zara taşır', async (t) => {
+  const player = makePlayer('p1', 'İzci');
+  const enemies = [
+    { id: 'tazi', name: 'Asayiş Tazısı', profile: TRACKER_HOUND, hp: 8 },
+    { id: 'guard', name: 'Nöbetçi', hp: 10 }
+  ];
+  const bridge = await startTable([player], { dice: [18, 11, 3, 1, 4, 1, 1, 1] });
+  t.after(() => bridge.stop());
+  await bridge.gmReply({ combatPatch: { active: true, enemies } });
+  const houndRoll = { playerId: player.id, dc: 14, reason: 'Asayiş Tazısı’nın mekanik çenesinden kaçınmak' };
+  const requested = await bridge.gmReply({ pendingRolls: [
+    { id: 'guard', ...houndRoll, reason: 'Nöbetçinin ateşinden sıyrılmak', defenseReaction: 'evade' },
+    { id: 'miss', ...houndRoll, defenseReaction: 'evade' },
+    { id: 'bite', ...houndRoll, defense: true, stat: 'agi' },
+    { id: 'same-batch', ...houndRoll, defenseReaction: 'evade' }
+  ] });
+  assert.ok(requested.pendingRolls.every((roll) => roll.result === null));
+  assert.ok(requested.feed.every((entry) => !entry.text.includes('kasık')));
+  assert.deepEqual(bridge.latestInbox().resolvedRolls.map(({ id, result }) => [id, result.natural, result.hitZone]), [
+    ['guard', 1, undefined], ['miss', 4, undefined], ['bite', 1, 'groin'], ['same-batch', 1, undefined]
+  ]);
+
+  const earlier = (await bridge.roll('same-batch', player.id)).json;
+  assert.equal(earlier.roll.hitZone, undefined);
+  assert.ok(earlier.state.feed.every((entry) => !entry.text.includes('kasık')));
+  const revealed = (await bridge.roll('bite', player.id)).json;
+  assert.equal(revealed.roll.hitZone, 'groin');
+  assert.equal(revealed.roll.outcome, 'critical_fail');
+  assert.equal(revealed.state.players[player.id].stress, earlier.state.players[player.id].stress + 1);
+  assert.equal(revealed.state.players[player.id].hp, player.hp);
+  assert.equal(revealed.state.feed.filter((entry) => entry.type === 'roll' && entry.text.includes('kasık')).length, 1);
+  for (const id of ['guard', 'miss']) assert.equal((await bridge.roll(id, player.id)).status, 200);
+  const resolved = await bridge.gmReply({ playerPatches: { [player.id]: { hpDelta: -3 } } });
+  assert.equal(resolved.players[player.id].hp, player.hp - 3);
+
+  assert.equal((await briefing(bridge)).status, 200);
+  await bridge.gmReply({ pendingRolls: [{ id: 'next-batch', ...houndRoll, defenseReaction: 'evade' }] });
+  const later = (await bridge.roll('next-batch', player.id)).json.roll;
+  assert.equal(later.natural, 1);
+  assert.equal(later.hitZone, undefined);
+});
 
 test('yeni profiller ayrı portre kullanır; Gözetmen ve MK-IV yerleşik portrelerini korur', () => {
   assert.equal(resolveKnownTacticalPortrait({ profile: TRACKER_HOUND, side: 'enemy' }), ENEMY_PORTRAITS.hound);

@@ -4,7 +4,7 @@ const ROLL_CONTEXT_FIELDS = [
 ];
 
 const ROLL_EFFECT_FIELDS = [
-  'outcome', 'softFail', 'outOfAmmo', 'ammo', 'advantageMode', 'assistBonus', 'assistSources',
+  'outcome', 'hitZone', 'softFail', 'outOfAmmo', 'ammo', 'advantageMode', 'assistBonus', 'assistSources',
   'assistStress', 'trainBonus', 'stressPenalty', 'stressIgnoredByPassive', 'coverMod', 'conditionMod',
   'conditionSources', 'passiveSources', 'breakEffect', 'pushWillpower', 'latePush', 'willpowerTierShift'
 ];

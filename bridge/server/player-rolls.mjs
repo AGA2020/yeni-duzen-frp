@@ -4,6 +4,7 @@ import { trainBonusFor } from '../../docs/camp.js';
 import { conditionRollMod } from '../../docs/conditions.js';
 import { OUTCOME_LABELS, archetypeRollEffects, ensurePlayerSessionStats, hasPerk, isTenseScene, rollAdvantage, rollOutcomeTier, statModOf } from '../../docs/items.js';
 import { recordMoment, recordRoll } from '../writing-aid.mjs';
+import { defenseCriticalHitZone } from './enemy-units.mjs';
 import { COVER_LABEL, addStress, capCover, coverRollMod, pushSystemFeed, resolveBreakingRoll, rollDie, sceneCoverMax, stressPenalty, tickClock, validCover } from './rules.mjs';
 
 function calculateRoll(state, targetRoll, now) {
@@ -68,6 +69,7 @@ function calculateRoll(state, targetRoll, now) {
       ? true
       : natural === 20 ? true : natural === 1 ? false : total >= targetRoll.dc;
   const outcome = rollOutcomeTier({ kind: targetRoll.kind, contested: targetRoll.contested, outOfAmmo, natural, total, dc: targetRoll.dc, success });
+  const hitZone = outcome === 'critical_fail' ? defenseCriticalHitZone(state.combat, targetRoll) : undefined;
   const result = {
     id: targetRoll.id,
     kind: targetRoll.kind || 'gm',
@@ -100,6 +102,7 @@ function calculateRoll(state, targetRoll, now) {
     total,
     success,
     ...(outcome ? { outcome } : {}),
+    ...(hitZone ? { hitZone } : {}),
     ...(outcome === 'near_miss' ? { softFail: true } : {}),
     rolledAt: now
   };
@@ -176,6 +179,8 @@ export function revealPreparedRoll(state, roll) {
 
 export function publishRoll(state, targetRoll, rolled, now, settledLegacyRoll = false) {
   const r = rolled;
+  const houndBite = r.hitZone === 'groin';
+  if (houndBite && state.combat?.active) state.combat.houndCriticalBiteUsed = true;
   const isContested = r.contested;
   const isBreaking = r.kind === 'breaking';
   const badge = r.natural === 20 ? 'KRİTİK BAŞARI!' : r.natural === 1 ? 'KRİTİK HATA!'
@@ -195,11 +200,12 @@ export function publishRoll(state, targetRoll, rolled, now, settledLegacyRoll = 
   const passiveNote = (passiveTags.length ? ` [Pasif: ${passiveTags.join(' · ')}]` : '')
     + (r.conditionSources?.length ? ` [Ortam: ${r.conditionSources.join(' · ')}]` : '');
   const ammoNote = r.ammo && !r.outOfAmmo ? ` · 🔫 ${r.ammo.name}: ${r.ammo.left} mermi kaldı` : '';
+  const hitNote = houndBite ? ' · Asayiş Tazısı · kasık ısırığı' : '';
   const rollLine = r.outOfAmmo
     ? `🔫 ŞARJÖR BOŞ — ${r.ammo?.name || 'silah'} tık diye boşa düştü${r.ammo ? ' (' + r.ammo.left + '/' + r.ammo.cost + ' mermi)' : ''} → BAŞARISIZ — "${r.reason}"`
     : isContested
       ? `⚖️ İKNA ÇEKİŞMESİ: ${math}${advNote}${passiveNote} — "${r.reason}"`
-      : `${isBreaking ? '💥' : '🎲'} ${math} (Zorluk ${r.dc}) → ${badge}${advNote}${passiveNote} — "${r.reason}"${ammoNote}`;
+      : `${isBreaking ? '💥' : '🎲'} ${math} (Zorluk ${r.dc}) → ${badge}${advNote}${passiveNote} — "${r.reason}"${ammoNote}${hitNote}`;
 
   const decisionLine = settledLegacyRoll
     ? `🍃 Kıl payı ıskalama (${r.total} / Zorluk ${r.dc}). Hedefe ulaşamadı, bedeli hafif. — "${r.reason}"`
