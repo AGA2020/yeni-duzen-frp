@@ -172,3 +172,36 @@ test('tırnaksız --props biçimi: şablon yerleşimden, ayrıştırma ve geçer
   assert.equal(parsePlainProps(''), null);
   assert.deepEqual(cleanPropPositions(parsePlainProps('rampa:12.5:-3')), { rampa: { x: 12.5, y: 4 } });
 });
+
+test('köprü: hazır eski krokinin hizalama notu yeni sahneye taşınmaz', async (t) => {
+  const ali = makePlayer('p_ali', 'Ali');
+  const b = await startBridge({ state: baseState({ phase: 'playing', players: { [ali.id]: ali } }) });
+  t.after(() => b.stop());
+  const turn = () => b.post('/api/turn', { eventType: 'gm_test_fixture' });
+  await turn();
+  const old = await b.gmReply({
+    scenePatch: { title: 'Liman Deposu' },
+    tacticalMapPatch: { replace: true, title: 'Liman Deposu', props: map().props },
+    autoMedia: false,
+    mediaRequests: [{ id: 'eskidepo', kind: 'battlemap', prompt: 'Konteynerleri ve rampayı gösteren eski depo krokisi.' }]
+  });
+  const id = old.tacticalMap.backdropPending;
+  assert.ok(id);
+  await turn(); // Neon already has the transition packet before the media result arrives.
+  fs.writeFileSync(path.join(b.dir, 'media', `${id}.jpg`), JPG);
+  const delivery = spawnSync(process.execPath, [JOB_CLI, 'done', id, `campaign/media/${id}.jpg`, '--props', 'konteyner:60:36'], {
+    env: { ...process.env, YD_CAMPAIGN_DIR: b.dir }, encoding: 'utf8', timeout: 5000
+  });
+  assert.equal(delivery.status, 0, delivery.stderr);
+  const placed = await waitFor(async () => (await b.state()).tacticalMap?.backdropUrl, { what: 'old map delivery' });
+  assert.equal(placed, `/media/${id}.jpg`);
+  const next = await b.gmReply({
+    scenePatch: { title: 'Yayla' }, autoMedia: false,
+    tacticalMapPatch: { replace: true, title: 'Yayla', backdropUrl: '/media/yayla.jpg', props: [] }
+  });
+  assert.equal(next.tacticalMap.backdropUrl, '/media/yayla.jpg');
+  await turn();
+  const notes = b.latestInbox().gmNotes.map((n) => n.text).join('\n');
+  assert.doesNotMatch(notes, /Yeni konumlara göre anlat|HİZALAMA:/);
+  assert.ok(fs.existsSync(path.join(b.dir, 'media', `${id}.jpg`)), 'old art remains reusable');
+});

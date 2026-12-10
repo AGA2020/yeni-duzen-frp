@@ -70,7 +70,14 @@ export function pollMediaJobs() {
         const file = resolveMediaFile(MEDIA_DIR, job.result.url);
         if (file) {
           clearMediaQuota(state, `${job.result.agent && job.result.agent !== 'isimsiz' ? job.result.agent : 'Görsel Ajanı'} ${job.id} işini teslim etti`);
-          noteGm('bilgi', applyMediaResult(state, job, file.url).note);
+          const result = applyMediaResult(state, job, file.url);
+          const scope = result.applied && job.kind === 'battlemap' ? {
+            sessionId: state.gmSessionId ?? null,
+            sceneTitle: state.scene?.title ?? null,
+            mapTitle: state.tacticalMap?.title ?? null,
+            backdropUrl: file.url
+          } : null;
+          noteGm('bilgi', result.note, scope);
           archiveJob(MEDIA_JOBS_DIR, job.id);
           console.log(`[media] ${job.id} -> ${file.url}`);
           continue;

@@ -12,7 +12,8 @@ test('Kroki hedefi taslağı korur ve gönderilen serbest hamleye bağlam ekler'
       title: 'Prova Deposu',
       tokens: [
         { id: friendPlayer.id, side: 'player', x: 30, y: 43 },
-        { id: writer.id, side: 'player', x: 20, y: 44 }
+        { id: writer.id, side: 'player', x: 20, y: 44 },
+        { id: 'fixture_enemy', label: 'Prova Rakibi', side: 'enemy', x: 36, y: 27, hp: 5 }
       ],
       props: [
         { id: 'crate', label: 'Sandık', kind: 'cover', cover: 'half', x: 54, y: 43, w: 8, h: 5 },
@@ -74,4 +75,16 @@ test('Kroki hedefi taslağı korur ve gönderilen serbest hamleye bağlam ekler'
   await card.getByRole('button', { name: 'Hamle hedefini kaldır' }).click();
   await card.waitFor({ state: 'hidden' });
   assert.equal(await composed(), 'Diğer taraftan gelen sesleri dinliyorum.');
+
+  await input.fill(ownDraft);
+  await board.locator('[data-tac-id="crate"] > rect').first().click();
+  const enemy = board.locator('[data-tac-id="fixture_enemy"]');
+  await enemy.click();
+  assert.equal(await input.inputValue(), ownDraft);
+  assert.equal(await card.locator('[data-map-action-name]').textContent(), 'Sandık');
+  await page.getByRole('button', { name: 'Hedef Al' }).click();
+  await card.waitFor({ state: 'hidden' });
+  assert.match(await composed(), /^Acele etmeden etrafı dinliyorum\. Prova Rakibi hedefine karşı hamle yapıyorum:/);
+  assert.doesNotMatch(await composed(), /Hamle hedefi Sandık/);
+
 });

@@ -60,7 +60,7 @@ export function buildInboxPacket(state, { eventType, actions = [], resolvedRolls
   const backupEnabled = mediaBackupEnabled(MEDIA_JOBS_DIR);
   return {
     protocolVersion: CURRENT_VERSION,
-    gmNotes: takeGmNotes(),
+    gmNotes: takeGmNotes(state),
     briefMode,
     protocolChanges,
     gmBrief: briefMode === 'full' ? GM_BRIEF : protocolChanges ? undefined : GM_BRIEF_SHORT(),
@@ -325,7 +325,7 @@ export function rejectOutboxReply(file, err, state) {
   const original = readJsonSafe(path.join(INBOX_DIR, request.inboxFile), null);
   recordBridgeDiagnostic('gm_reply_rejected', state, { errorType: err?.name, submissionId: request.submissionId });
   if (original) {
-    const packet = { ...original, gmNotes: takeGmNotes(), rejectedReply: file, reissuedAt: new Date().toISOString() };
+    const packet = { ...original, gmNotes: takeGmNotes(state), rejectedReply: file, reissuedAt: new Date().toISOString() };
     writeInboxPacket(state, packet, request.inboxFile);
   }
   appendLog({ kind: 'gm_reply_rejected', fileName: file, error: err.message });

@@ -4,6 +4,16 @@
 import { CHANGELOG_ARCHIVE } from './changelog-archive.js';
 export const CHANGELOG = [
   {
+    version: '5.71',
+    date: '2026-12-10',
+    title: 'Özet ve Kroki Tutarlılığı',
+    items: [
+      'Yeni bölüm özeti eski sesi göstermiyor; geciken indirme yanlış özeti çalmıyor.',
+      'Krokiden açık bir aksiyon seçmek eski hedef etiketini kaldırıyor, taslağı koruyor.',
+      'Eski battlemap yerleşim talimatları yeni sahneye taşınmıyor.'
+    ]
+  },
+  {
     version: '5.70',
     date: '2026-12-09',
     title: 'Zar Sonrası GM Gönderimi',

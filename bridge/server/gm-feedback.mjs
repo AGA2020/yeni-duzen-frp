@@ -15,8 +15,8 @@ import path from 'node:path';
 export const GM_NOTES_PATH = path.join(LOGS_DIR, 'gm_notes.json');
 export let gmNotes = readJsonSafe(GM_NOTES_PATH, []);
 
-export function noteGm(level, text) {
-  gmNotes.push({ level, text });
+export function noteGm(level, text, battlemapScope = null) {
+  gmNotes.push({ level, text, ...(battlemapScope ? { battlemapScope } : {}) });
   if (gmNotes.length > 25) gmNotes = gmNotes.slice(-25);
   writeJsonAtomic(GM_NOTES_PATH, gmNotes);
 }
@@ -27,11 +27,19 @@ export function clearGmNotes() {
   writeJsonAtomic(GM_NOTES_PATH, gmNotes);
 }
 
-export function takeGmNotes() {
+export function takeGmNotes(state) {
   const notes = gmNotes;
   gmNotes = [];
   writeJsonAtomic(GM_NOTES_PATH, gmNotes);
-  return notes;
+  return notes.filter(({ text, battlemapScope: scope }) => {
+    if (scope) return scope.sessionId === (state?.gmSessionId ?? null) &&
+      scope.sceneTitle === (state?.scene?.title ?? null) &&
+      scope.mapTitle === (state?.tacticalMap?.title ?? null) &&
+      scope.backdropUrl === state?.tacticalMap?.backdropUrl;
+    // A previous bridge may have queued an already-installed map instruction without scope.
+    const legacyUrl = /^🗺️ Battlemap hazır ve saha krokisine yerleştirildi: (\S+?)\. (?:Görsel Ajanı|HİZALAMA:)/u.exec(text)?.[1];
+    return !legacyUrl || legacyUrl === state?.tacticalMap?.backdropUrl;
+  }).map(({ battlemapScope, ...note }) => note);
 }
 
 export const GM_BRIEF = [

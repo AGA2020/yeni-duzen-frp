@@ -1045,6 +1045,7 @@ export function bindEvents() {
       }
       const snippet = tacActionBtn.dataset.tacAction || '';
       input.value = input.value.trim() ? `${input.value.trim()} ${snippet}` : snippet;
+      setComposerMapTarget(null);
       closeTacticalInspectModal();
       closeMapModal();
       input.focus();

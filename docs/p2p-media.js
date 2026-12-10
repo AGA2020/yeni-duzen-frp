@@ -7,7 +7,7 @@ import { renderFeed } from './reader.js';
 import { sendToHost } from './session.js';
 import { app, audio } from './state.js';
 import { createUploadBudget } from './sync.js';
-import { narrationBlocked } from './client-rules.js';
+import { canPlayRequestedAudio, narrationBlocked } from './client-rules.js';
 import { isMyLiveSceneActive } from './live-scene-rules.js';
 
 // ================= SAFE P2P SEND & MEDIA P2P ENGINE =================
@@ -330,14 +330,20 @@ export function isAudioPlayable(url) {
   return app.role === 'host' && app.bridgeAvailable;
 }
 
+export function playRequestedAudio(playInfo, url, resolvedSrc) {
+  if (!canPlayRequestedAudio(playInfo.id, url, app.state?.recap?.audioUrl)) return false;
+  app.playedAudioIds.add(playInfo.id);
+  audio.playNarrationAudio(playInfo.id, resolvedSrc, playInfo.filter || 'clean', { startSec: playInfo.startSec || 0 });
+  return true;
+}
+
 export function requestMediaFromHost(url, playInfo = null) {
   if (!url || !url.startsWith('/media/') || app.role !== 'client') return;
   if (playInfo) app.pendingPlayAudio = { url, ...playInfo };
   if (app.mediaCache.has(url)) {
     if (playInfo) {
       app.pendingPlayAudio = null;
-      app.playedAudioIds.add(playInfo.id);
-      audio.playNarrationAudio(playInfo.id, resolveMediaUrl(url), playInfo.filter || 'clean', { startSec: playInfo.startSec || 0 });
+      playRequestedAudio(playInfo, url, resolveMediaUrl(url));
     }
     return;
   }

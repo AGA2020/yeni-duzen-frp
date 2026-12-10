@@ -7,6 +7,11 @@
 // (Oyuncuya dönük yama notları docs/changelog.js'te ayrıca durur.)
 export const PROTOCOL_CHANGES = [
   {
+    version: '5.71',
+    changes: ['Yalnız güncel sahnenin battlemap hizalama notları GM paketinde kalır. Özet metni değişince eski ses bağlantısı temizlenir.'],
+    files: []
+  },
+  {
     version: '5.70',
     changes: ['Hazır zar sonuçlarıyla cevabı check-reply --send ile hemen gönder. Gönderim çıktısındaki wait-for-turn --after komutuyla sıradaki isteği bekle. Köprü son zar açılana kadar gönderilmiş cevabı saklar.'],
     files: ['GM_PROTOCOL.md', 'protokol/MEKANIK.md']

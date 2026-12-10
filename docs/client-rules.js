@@ -413,3 +413,8 @@ export function openingMapReady(state) {
   return !state?.openingMapPending && hasOpeningMap(state?.tacticalMap)
     && (state.tacticalMapScene === undefined || state.tacticalMapScene === (state.scene?.title || null));
 }
+
+// A late guest download may finish after the recap was replaced.
+export function canPlayRequestedAudio(id, url, currentRecapUrl) {
+  return id !== '__recap__' || Boolean(url && url === currentRecapUrl);
+}

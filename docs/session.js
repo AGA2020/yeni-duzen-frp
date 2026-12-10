@@ -11,7 +11,7 @@ import { closeIntroSequence, openChapterThreeSequence, openIntroSequence, openSe
 import { settleKeyboardExploreStep } from './keyboard-movement.js';
 import { mapLevel } from './map-height.js';
 import { canStartChapterThree, chapterThreePending, characterPrinciples } from './principles.js';
-import { hostMaybeCompleteAudioCue, isAudioMediaKey, isAudioPlayable, isNarrationBlocked, resolveMediaUrl, safeSend, tryAutoPlayLatestNarration } from './p2p-media.js';
+import { hostMaybeCompleteAudioCue, isAudioMediaKey, isAudioPlayable, isNarrationBlocked, playRequestedAudio, resolveMediaUrl, safeSend, tryAutoPlayLatestNarration } from './p2p-media.js';
 import { clearWhisperAlert, renderCodex, renderWhispers, syncMyWhispers } from './panels.js';
 import { closePromotionModal, connectHostSSE } from './promotion.js';
 import { getStoryEntries, renderFeed } from './reader.js';
@@ -916,8 +916,7 @@ export function handleHostMessage(msg) {
       if (app.pendingPlayAudio?.url === msg.key) {
         const pending = app.pendingPlayAudio;
         app.pendingPlayAudio = null;
-        app.playedAudioIds.add(pending.id);
-        audio.playNarrationAudio(pending.id, resolvedSrc, pending.filter || 'clean', { startSec: pending.startSec || 0 });
+        playRequestedAudio(pending, msg.key, resolvedSrc);
       } else {
         if (isAudioMediaKey(msg.key)) {
           sendToHost({ type: 'media_ready', key: msg.key }, { silent: true });
@@ -1113,7 +1112,16 @@ export function applyIncomingState(newState, whispersMap) {
     && review.corrections?.some((entry) => entry.playerId === app.myPlayerId)) {
     hydrateDraftFromPlayer(newState.players[app.myPlayerId]);
   }
+  const prevRecap = app.state?.recap;
   app.state = newState;
+  const nextRecap = newState.recap;
+  if (prevRecap?.audioUrl !== nextRecap?.audioUrl) {
+    if (audio.narrationId === '__recap__') audio.stopNarration();
+  }
+  if (prevRecap?.audioUrl !== nextRecap?.audioUrl || prevRecap?.summary !== nextRecap?.summary ||
+      prevRecap?.title !== nextRecap?.title) {
+    if ($('recapModal') && !$('recapModal').classList.contains('hidden')) renderRecapModal();
+  }
   const nowOn = mapLevel(newState.tacticalMap?.tokens?.find((token) => token?.id === app.myPlayerId));
   if (wasOn !== nowOn || newState.tacticalMap?.title !== prevTacticalTitle || !newState.tacticalMap?.roof) app.tacticalLevel = null;
   if (!isFirstSnapshot && newState.tacticalMap && (newState.tacticalMap.title !== prevTacticalTitle

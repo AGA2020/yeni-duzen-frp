@@ -50,6 +50,26 @@ import crypto from 'node:crypto';
 import path from 'node:path';
 import { runSessionReportInBackground } from '../session-report.mjs';
 
+let pendingRecapAudio;
+
+export function mergeRecap(recap, patch, turnNumber, now) {
+  const summary = typeof patch.summary === 'string' ? patch.summary : (recap?.summary || '');
+  const explicitAudio = Object.hasOwn(patch, 'audioUrl');
+  return {
+    ...recap,
+    title: patch.title || recap?.title || `Önceki Bölümde (Tur #${turnNumber})`,
+    summary,
+    audioUrl: explicitAudio ? (patch.audioUrl ?? null) : summary === recap?.summary ? (recap?.audioUrl ?? null) : null,
+    turnNumber,
+    updatedAt: now
+  };
+}
+
+export function recapAudioMatches(state, request) {
+  return Boolean(state?.recap && state.gmSessionId === request.sessionId &&
+    state.recap.summary === request.summary && !state.recap.audioUrl);
+}
+
 function recordTtsFailure(state, target, error) {
   const reason = error?.ttsReason || 'unknown';
   const status = error?.status;
@@ -1070,15 +1090,12 @@ export function applyOutboxReply(reply, fileName, state) {
   }
 
   // Session Recap ("Önceki Bölümde...") patch
-  if (reply.recapPatch && typeof reply.recapPatch === 'object') {
-    state.recap = {
-      ...(state.recap || {}),
-      title: reply.recapPatch.title || state.recap?.title || `Önceki Bölümde (Tur #${state.turnNumber})`,
-      summary: typeof reply.recapPatch.summary === 'string' ? reply.recapPatch.summary : (state.recap?.summary || ''),
-      audioUrl: reply.recapPatch.audioUrl ?? state.recap?.audioUrl ?? null,
-      turnNumber: state.turnNumber,
-      updatedAt: now
-    };
+  const recapPatch = reply.recapPatch;
+  let recapAudioChanged = false;
+  if (recapPatch && typeof recapPatch === 'object') {
+    const previous = state.recap;
+    state.recap = mergeRecap(previous, recapPatch, state.turnNumber, now);
+    recapAudioChanged = state.recap.summary !== previous?.summary || Object.hasOwn(recapPatch, 'audioUrl');
   }
 
   // Private whispers (strictly keyed per playerId)
@@ -1294,17 +1311,21 @@ export function applyOutboxReply(reply, fileName, state) {
   }
 
   // Optional Gemini TTS for "Önceki Bölümde..." recap when GM sets recapPatch.speak = true
-  if (reply.recapPatch?.speak && reply.recapPatch?.summary?.trim() && getTtsConfig().enabled) {
+  if (recapAudioChanged) pendingRecapAudio = undefined;
+  if (recapPatch?.speak && typeof recapPatch.summary === 'string' &&
+      state.recap?.summary?.trim() && !state.recap.audioUrl && getTtsConfig().enabled) {
+    const audioRequest = { sessionId: state.gmSessionId, summary: state.recap.summary };
+    pendingRecapAudio = audioRequest;
     const recapStem = `tts_recap_t${String(state.turnNumber || 0).padStart(3, '0')}_${Date.now()}`;
     synthesizeTurnAudio(
-      [{ type: 'narration', speaker: 'ANLATICI', text: reply.recapPatch.summary.trim() }],
+      [{ type: 'narration', speaker: 'ANLATICI', text: audioRequest.summary.trim() }],
       MEDIA_DIR,
       recapStem
     )
       .then((res) => {
         if (!res) return;
         const freshState = readJsonSafe(PUBLIC_STATE_PATH, null);
-        if (freshState?.gmSessionId !== state.gmSessionId || freshState?.recap?.updatedAt !== state.recap.updatedAt) return;
+        if (pendingRecapAudio !== audioRequest || !recapAudioMatches(freshState, audioRequest)) return;
         freshState.recap.audioUrl = res.url;
         writeJsonAtomic(PUBLIC_STATE_PATH, freshState);
         broadcastSSE('state_update', {
@@ -1316,6 +1337,9 @@ export function applyOutboxReply(reply, fileName, state) {
       })
       .catch((err) => {
         recordTtsFailure(state, 'recap', err);
+      })
+      .finally(() => {
+        if (pendingRecapAudio === audioRequest) pendingRecapAudio = undefined;
       });
   }
 }
